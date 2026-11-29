@@ -245,16 +245,16 @@ async function home() {
   if (Array.isArray(DATA.vocab) && DATA.vocab.length) VOCAB = DATA.vocab;
   const c = DATA.cfg || { active: {} }; c.active = c.active || {};
   $("sub").textContent = "";
-  $("main").innerHTML = `<div class="card"><b>Ta voix à la place du copilote</b>
+  $("main").innerHTML = `<div id="msg" class="warn" style="display:none"></div><div class="card"><b>Ta voix à la place du copilote</b>
       <div class="muted">Enregistre une fois les ${VOCAB.length} mots et phrases du copilote (prompteur ou mot par mot). RSIM les enchaîne pour dire chaque note
       au bon moment pendant la spéciale, sur le PC. Coupe la voix du copilote dans le menu son du jeu (garde-la seulement pour « Apprendre les notes »).</div></div>
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Mes voix</h2>
-      <div class="row"><button id="bNew" class="pri">+ Nouvelle voix</button><button id="bImp">Importer un .zip</button></div></div>
+      <div class="row"><button id="bNew" class="pri">+ Nouvelle voix</button><button id="bImp">Importer une voix (.zip)</button></div></div>
       <div id="newF" style="display:none;margin-top:10px" class="row"><input type="text" id="nName" placeholder="Nom (ex : Rémi FR)" maxlength="40">
         <select id="nGame"><option value="">Tous les jeux</option>${GAMES.map(g => `<option>${g}</option>`).join("")}</select><button class="pri" id="nOk">Créer</button></div>
       ${DATA.presets.length ? DATA.presets.map(p => `<div class="pr"><div><b>${esc(p.name)}</b> <span class="muted">${esc(p.game || "tous les jeux")}${p.author ? " · " + esc(p.author) : ""}</span>
           <div class="muted">${p.n} / ${p.total} mots · ${p.phrases || 0} phrases</div><div class="bar"><i style="width:${Math.round(p.n / p.total * 100)}%"></i></div></div>
-          <div class="row"><button class="pri" data-open="${esc(p.id)}">Ouvrir</button>${DATA.offline ? "" : `<a href="api/voices/export?id=${encodeURIComponent(p.id)}"><button>Exporter</button></a>`}
+          <div class="row"><button class="pri" data-open="${esc(p.id)}">Ouvrir</button><button data-share="${esc(p.id)}">Partager</button>
           <button data-del="${esc(p.id)}">Supprimer</button></div></div>`).join("") : '<div class="muted" style="padding:14px 0">Pas encore de voix. Crée-en une, puis enregistre-toi avec le prompteur.</div>'}</div>
     <div class="card"><h2 style="margin:0 0 6px">En course (PC)</h2>
       <div class="row" style="justify-content:space-between"><div class="muted">Les notes sont dites par le PC (casque ou haut-parleurs) avec un peu d'avance selon ta vitesse.</div>
@@ -269,6 +269,7 @@ async function home() {
     if (r && r.id) { if ($("nGame").value) await post("api/voices/cfg", { active: { [$("nGame").value]: r.id } }); openPreset(r.id); } };
   $("bImp").onclick = () => $("fZip").click();
   document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openPreset(b.dataset.open));
+  document.querySelectorAll("[data-share]").forEach(b => b.onclick = () => sharePreset(b.dataset.share, b));
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!ask("Supprimer cette voix et tous ses enregistrements ?")) return; await post("api/voices/delete", { id: b.dataset.del }); home(); });
   $("bOn").onclick = async () => { await post("api/voices/cfg", { on: !c.on }); home(); };
   document.querySelectorAll("[data-g]").forEach(s => s.onchange = () => post("api/voices/cfg", { active: { [s.dataset.g]: s.value } }));
@@ -277,9 +278,59 @@ async function home() {
   flowBind("h");
 }
 const ask = m => { try { return confirm(m); } catch (e) { return true; } };
+/* ---------- partage : une voix = un .zip (preset.json + un .wav par ligne), meme format sur le PC et le telephone ---------- */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipMake(files) {                          // zip sans compression (les .wav ne gagnent presque rien)
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  files.forEach(({ name, data }) => { const nm = enc.encode(name), c = crc32(data), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(8, 0, true); h.setUint32(14, c, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+    parts.push(new Uint8Array(h.buffer), nm, data);
+    const d = new DataView(new ArrayBuffer(46)); d.setUint32(0, 0x02014b50, true); d.setUint16(4, 20, true); d.setUint16(6, 20, true); d.setUint32(16, c, true);
+    d.setUint32(20, data.length, true); d.setUint32(24, data.length, true); d.setUint16(28, nm.length, true); d.setUint32(42, off, true);
+    cen.push(new Uint8Array(d.buffer), nm); off += 30 + nm.length + data.length; });
+  const csz = cen.reduce((a, x) => a + x.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csz, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], { type: "application/zip" });
+}
+async function zipRead(buf) {                      // lit un .zip (sans compression ou deflate, ex. celui du PC)
+  const u = new Uint8Array(buf), v = new DataView(buf), out = []; let e = u.length - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error("ce n'est pas un .zip");
+  let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true), dec = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    const meth = v.getUint16(p + 10, true), csz = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true),
+      lo = v.getUint32(p + 42, true), name = dec.decode(u.subarray(p + 46, p + 46 + nl));
+    const ds = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true); let data = u.slice(ds, ds + csz);
+    if (meth === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    else if (meth !== 0) throw new Error("compression non gérée");
+    out.push({ name: name.split("/").pop(), data }); p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+const b64 = u => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+async function sharePreset(id, btn) {
+  const t0 = btn.textContent; btn.disabled = true; btn.textContent = "Préparation…";
+  try {
+    const p = await (await fetch("api/voices/preset?id=" + encodeURIComponent(id))).json(), files = [];
+    const info = { id: p.id, name: p.name, game: p.game || "", author: p.author || "", phrases: p.phrases || [], version: 1, app: "RSIM voix copilote" };
+    files.push({ name: "preset.json", data: new TextEncoder().encode(JSON.stringify(info, null, 1)) });
+    for (const [k, u] of Object.entries(p.clips || {})) files.push({ name: k + ".wav", data: new Uint8Array(await (await fetch(u)).arrayBuffer()) });
+    const fname = "voix_" + (p.name || id).replace(/[^\p{L}\p{N}_-]+/gu, "_") + ".zip", blob = zipMake(files), file = new File([blob], fname, { type: "application/zip" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: "Voix copilote RSIM : " + p.name, text: "Ma voix de copilote pour RSIM (Voix copilote › Importer)" });
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+  } catch (e) { if (e.name !== "AbortError") msg("Partage impossible : " + e.message); }
+  btn.disabled = false; btn.textContent = t0;
+}
 $("fZip").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-  const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
-  const r = await post("api/voices/import", { zip: b64, name: f.name.replace(/\.zip$/i, "") }); if (r && r.id) openPreset(r.id); else msg(r.error || "Import impossible"); };
+  try {
+    const files = await zipRead(await f.arrayBuffer()), pj = files.find(x => x.name === "preset.json");
+    const info = pj ? JSON.parse(new TextDecoder().decode(pj.data)) : {}, ex = (DATA.presets || []).map(x => x.id);
+    let id = String(info.id || "voix").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 34) || "voix", base = id, k = 2; while (ex.includes(id)) id = base + "_" + k++;
+    const r = await post("api/voices/preset", { id, name: info.name || f.name.replace(/\.zip$/i, ""), game: info.game || "", author: info.author || "", phrases: info.phrases || [] });
+    if (!r || !r.id) throw new Error(r && r.error || "création refusée");
+    let n = 0; for (const x of files) if (/\.wav$/i.test(x.name)) { const q = await post("api/voices/clip", { id: r.id, key: x.name.slice(0, -4), wav: "data:audio/wav;base64," + b64(x.data) }); if (q && q.clips) n++; }
+    await openPreset(r.id); msg("Voix « " + (info.name || r.id) + " » importée : " + n + " enregistrements ✔", true);
+  } catch (x) { msg("Import impossible : " + x.message); } };
 function msg(t, ok) { const m = $("msg"); if (m) { m.className = ok ? "ok" : "warn"; m.textContent = t; m.style.display = t ? "block" : "none"; } else if (t) alert(t); }
 
 async function openPreset(id) {
