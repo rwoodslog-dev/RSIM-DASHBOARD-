@@ -96,5 +96,7 @@ async function poll() {
 }
 poll(); setInterval(poll, 3000);
 </script>
+<a id="ver" href="settings.html#secUpd" style="display:block;text-align:center;color:#6b7d8f;font:13px 'Segoe UI',sans-serif;padding:14px 0 calc(14px + env(safe-area-inset-bottom));text-decoration:none"></a>
+<script>fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(v => { if (v) document.getElementById("ver").textContent = "RSIM · version n° " + v.build + " · mises à jour ›"; }).catch(() => {});</script>
 </body>
 </html>
