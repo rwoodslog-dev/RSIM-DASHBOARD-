@@ -2970,3 +2970,157 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
 })();
 
 ;
+
+/* ======================= pnlane.js ======================= */
+/* Dash "Notes défilantes + rapport" (Mode Rally) : rapport en chiffre rouge digital a gauche,
+   notes en fleches qui defilent de droite a gauche vers la ligne, dans le theme choisi dans Pacenotes
+   (classic / arcade / elegant / real / sign), barre de progression qui se remplit jusqu'au virage. */
+(function () {
+  const W = 1100, H = 500, X0 = 300, LANE = 760, MAXD = 600;
+  const LVC = { 1: "#ff2d2d", 2: "#ff7a1a", 3: "#ffb000", 4: "#ffe14a", 5: "#9be15d", 6: "#2fd06b", 0: "#ff2d2d" };
+  const THS = ["classic", "arcade", "elegant", "real", "sign"];
+  let TH = "classic", thAt = 0;
+  try { const o = JSON.parse(localStorage.getItem("rsimOv") || "{}"); if (THS.includes(o.style)) TH = o.style; } catch (e) {}
+  function theme() {                                  // theme de Pacenotes (PC ou hors-ligne), relu toutes les 5 s
+    const now = Date.now(); if (now - thAt < 5000) return TH; thAt = now;
+    fetch((window.RSIMAPI && RSIMAPI.url ? RSIMAPI.url("api/overlay") : "api/overlay"), { cache: "no-store" }).then(r => r.json())
+      .then(j => { if (j && THS.includes(j.style)) TH = j.style; }).catch(() => {});
+    return TH;
+  }
+  if (!document.getElementById("rsim-pnfonts")) { const l = document.createElement("link"); l.id = "rsim-pnfonts"; l.rel = "stylesheet";
+    l.href = "https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Russo+One&family=Cormorant+Garamond:ital,wght@1,600&family=Barlow+Condensed:wght@600;800&display=swap";
+    document.head.appendChild(l); }
+
+  /* ---- fleches : memes dessins que l'ecran des notes (SVG -> image, en cache) ---- */
+  function parse(t) {
+    const w = String(t || "").toLowerCase().split(/\s+/), dir = w.includes("gauche") ? -1 : w.includes("droite") ? 1 : 0, ep = w.includes("épingle");
+    const lv = ep ? 0 : +(w.find(x => /^[1-6]$/.test(x)) || 0);
+    const rest = String(t || "").replace(/^(gauche|droite)\s*/i, "").replace(/^([1-6]|épingle)\s*/i, "").replace(/^(gauche|droite)\s*/i, "");
+    return { dir, ep, lv, rest: (ep ? "épingle " : "") + rest };
+  }
+  function path(dir, lv, ep) {
+    if (ep) { const x0 = 50 - dir * 17, x1 = 50 + dir * 17; return { d: `M${x0} 94 L${x0} 38 A17 17 0 0 ${dir > 0 ? 1 : 0} ${x1} 38 L${x1} 60` }; }
+    const ang = [0, 125, 100, 80, 60, 42, 25][lv] || 60, a = ang * Math.PI / 180 * dir, ex = 50 + Math.sin(a) * 34, ey = 50 - Math.cos(a) * 34;
+    return { d: `M50 94 L50 60 Q50 46 ${ex.toFixed(1)} ${ey.toFixed(1)}` };
+  }
+  const mk = (id, fill) => `<defs><marker id="${id}" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${fill}"/></marker></defs>`;
+  function danger(th) {
+    const c = th === "arcade" ? "#ffe600" : th === "elegant" ? "#fff" : th === "sign" ? "#111" : "#ffb000";
+    return (th === "arcade" ? `<polygon points="50,10 92,88 8,88" fill="none" stroke="#000" stroke-width="18" stroke-linejoin="round"/>` : "") +
+      `<polygon points="50,10 92,88 8,88" fill="${th === "sign" ? "#ffc400" : "none"}" stroke="${c}" stroke-width="${th === "elegant" ? 3 : th === "arcade" ? 10 : 8}" stroke-linejoin="round"/>
+      <rect x="45.5" y="36" width="9" height="28" rx="2" fill="${c}"/><circle cx="50" cy="74" r="5" fill="${c}"/>`;
+  }
+  function svgOf(t, th) {
+    const { dir, ep, lv } = parse(t);
+    let s;
+    if (!dir) s = danger(th);
+    else { const p = path(dir, lv, ep), num = lv ? String(lv) : "", nx = 50 - dir * 30, col = LVC[lv] || "#fff";
+      if (th === "arcade") s = `${mk("ha", "#ffe600")}${mk("hb", "#000")}<path d="${p.d}" fill="none" stroke="#000" stroke-width="22" stroke-linecap="round" marker-end="url(#hb)"/>
+        <path d="${p.d}" fill="none" stroke="#ffe600" stroke-width="13" stroke-linecap="round" marker-end="url(#ha)"/>
+        ${num ? `<text x="${nx}" y="44" font-size="40" font-family="sans-serif" font-weight="900" fill="#18f0ff" stroke="#000" stroke-width="3" paint-order="stroke" text-anchor="middle" font-style="italic">${num}</text>` : ""}`;
+      else if (th === "elegant") s = `${mk("he", "#fff")}<path d="${p.d}" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" marker-end="url(#he)"/>
+        ${num ? `<text x="${nx}" y="44" font-size="30" font-family="Georgia,serif" font-style="italic" fill="#fff" text-anchor="middle">${num}</text>` : ""}`;
+      else if (th === "real") s = `${mk("hr", "#fff")}<path d="${p.d}" fill="none" stroke="#fff" stroke-width="9" marker-end="url(#hr)"/>
+        ${num || ep ? `<circle cx="${nx}" cy="32" r="15" fill="${col}"/><text x="${nx}" y="40" font-size="${ep ? 13 : 22}" font-weight="800" font-family="sans-serif" fill="#000" text-anchor="middle">${ep ? "ÉP" : num}</text>` : ""}`;
+      else if (th === "sign") s = `${mk("hs", "#111")}<rect x="18" y="18" width="64" height="64" rx="6" transform="rotate(45 50 50)" fill="#ffc400" stroke="#111" stroke-width="4"/>
+        <g transform="translate(15 16) scale(.7)"><path d="${p.d}" fill="none" stroke="#111" stroke-width="11" stroke-linecap="round" marker-end="url(#hs)"/></g>
+        ${num ? `<text x="${50 - dir * 15}" y="45" font-size="18" font-weight="800" font-family="sans-serif" fill="#111" text-anchor="middle">${num}</text>` : ""}`;
+      else s = `${mk("hc", "#fff")}<path d="${p.d}" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" marker-end="url(#hc)"/>
+        ${num ? `<text x="${nx + dir * 2}" y="44" font-size="32" font-weight="800" fill="#fff" text-anchor="middle" font-family="sans-serif">${num}</text>` : ""}`; }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="200" height="200">${s}</svg>`;
+  }
+  const IMG = {};
+  function img(t, th) {
+    const k = th + "|" + t; if (IMG[k]) return IMG[k].complete ? IMG[k] : null;
+    const i = new Image(); i.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgOf(t, th)); IMG[k] = i; return null;
+  }
+
+  /* ---- styles des cartes ---- */
+  const ST = {
+    classic: { font: "Rajdhani", tw: 700, up: true, x: "#fff", m: "rgba(255,255,255,.85)", bar: "#1f5bff", hot: "#e10600" },
+    arcade: { font: "Russo One", tw: 400, up: true, x: "#ffe600", m: "#18f0ff", bar: "#18f0ff", hot: "#ffe600" },
+    elegant: { font: "Cormorant Garamond", tw: 600, it: true, x: "#fff", m: "rgba(255,255,255,.7)", mf: "Rajdhani", bar: "#ffffff", hot: "#ffb3a8" },
+    real: { font: "Barlow Condensed", tw: 800, up: true, x: "#fff", m: null, bar: null, hot: "#ff2d2d" },
+    sign: { font: "Barlow Condensed", tw: 800, up: true, x: "#111", m: "#fff", bar: "#ffc400", hot: "#ff2d2d" },
+  };
+  const rr = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  function card(c, r, th, first, near, t) {          // dessine une note a l'origine (0,0 = coin haut-gauche), echelle 1 ; renvoie [w, h]
+    const s = ST[th], p = parse(r.t), lv = LVC[p.ep ? 0 : p.lv] || "#888";
+    let lab = p.rest || (p.lv ? "" : r.t); if (s.up) lab = lab.toUpperCase();
+    c.font = `${s.it ? "italic " : ""}${s.tw} 19px "${s.font}", Rajdhani, sans-serif`;
+    const w = Math.max(124, c.measureText(lab).width + 24 + (th === "sign" ? 16 : 0)), h = 150;
+    c.save();
+    if (th === "arcade") { c.save(); c.transform(1, 0, -0.14, 1, h / 2 * 0.14, 0); }
+    if (th === "classic") { c.fillStyle = first ? (near ? "#e10600" : "#1f5bff") : "rgba(10,12,16,1)"; c.fillRect(0, 0, w, h); }
+    else if (th === "arcade") { const col = first ? (near ? "#ffe600" : "#18f0ff") : "#ff2bd6";
+      rr(c, 0, 0, w, h, 8); c.fillStyle = "rgba(20,0,40,1)"; c.fill(); c.shadowColor = col; c.shadowBlur = first ? 20 : 14; c.lineWidth = 3; c.strokeStyle = col; c.stroke(); c.shadowBlur = 0; }
+    else if (th === "elegant") { rr(c, 0, 0, w, h, 18); c.fillStyle = first ? "rgba(0,0,0,.45)" : "rgba(255,255,255,.10)"; c.fill();
+      c.lineWidth = 1; c.strokeStyle = first ? (near ? "#ffb3a8" : "rgba(255,255,255,.85)") : "rgba(255,255,255,.35)"; c.stroke(); }
+    else if (th === "real") { rr(c, 0, 0, w, h, 4); c.fillStyle = "rgba(8,8,8,1)"; c.fill(); c.fillStyle = lv; c.fillRect(0, 0, w, 6); }
+    if (th === "arcade") c.restore();
+    const im = img(r.t, th);
+    const blink = th === "sign" && first && near && Math.floor(t * 4) % 2;
+    if (im) { if (blink) { c.shadowColor = "#ffc400"; c.shadowBlur = 14; } c.drawImage(im, w / 2 - 46, 8, 92, 92); c.shadowBlur = 0; }
+    c.textAlign = "center"; c.textBaseline = "middle";
+    if (th === "sign" && lab) { const tw = c.measureText(lab).width + 16; c.fillStyle = "#ffc400"; c.fillRect(w / 2 - tw / 2, 103, tw, 23); c.lineWidth = 2; c.strokeStyle = "#111"; c.strokeRect(w / 2 - tw / 2, 103, tw, 23); }
+    if (th === "arcade") { c.fillStyle = "#000"; c.fillText(lab, w / 2 + 2, 116); }
+    c.fillStyle = s.x; c.fillText(lab, w / 2, 114);
+    c.font = `700 15px "${s.mf || "Rajdhani"}", Rajdhani, sans-serif`; c.fillStyle = s.m || lv;
+    c.fillText(Math.max(0, Math.round(r.in)) + " m", w / 2, 137);
+    c.restore();
+    return [w, h];
+  }
+
+  /* ---- rapport : chiffre 7 segments rouge, segments eteints visibles ---- */
+  const T7 = 7, Hs = (x1, x2, y) => [[x1, y], [x1 + T7, y - T7], [x2 - T7, y - T7], [x2, y], [x2 - T7, y + T7], [x1 + T7, y + T7]],
+    Vs = (x, y1, y2) => [[x, y1], [x + T7, y1 + T7], [x + T7, y2 - T7], [x, y2], [x - T7, y2 - T7], [x - T7, y1 + T7]];
+  const SEG = { a: Hs(22, 78, 12), g: Hs(22, 78, 85), d: Hs(22, 78, 158), f: Vs(18, 16, 81), b: Vs(82, 16, 81), e: Vs(18, 89, 154), c: Vs(82, 89, 154) };
+  const DIG = { N: "ceg", R: "efg", "-": "g", 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
+  function seven(c, ch, x, y, k) {
+    const on = DIG[ch] || "";
+    Object.entries(SEG).forEach(([n, pts]) => { const lit = on.includes(n);
+      c.beginPath(); pts.forEach(([px, py], i) => { const X = x + (px + 8 - py * 0.105) * k, Y = y + py * k; i ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.closePath();
+      c.fillStyle = lit ? "#ff1a1a" : "#2a0707"; if (lit) { c.shadowColor = "#ff1a1a"; c.shadowBlur = 18; } c.fill(); c.shadowBlur = 0; });
+  }
+
+  const START = {};                                   // distance au moment ou la note devient la prochaine (pour la barre)
+  function pnLane(c, d, _th, t) {
+    const th = theme(), s = ST[th];
+    c.fillStyle = "#000"; c.fillRect(0, 0, W, H);
+    // rapport
+    rr(c, 28, 60, 250, 380, 14); c.fillStyle = "#050000"; c.fill(); c.lineWidth = 2; c.strokeStyle = "#1c0000"; c.stroke();
+    const g = d.gear == null ? "-" : d.gear < 0 ? "R" : d.gear === 0 ? "N" : String(d.gear).slice(-1);
+    seven(c, g, 28 + 125 - 50 * 1.75, 250 - 85 * 1.75, 1.75);
+    // ligne d'arrivee des notes
+    const lg = c.createLinearGradient(0, 60, 0, 440); lg.addColorStop(0, "rgba(255,26,26,0)"); lg.addColorStop(0.5, "#ff1a1a"); lg.addColorStop(1, "rgba(255,26,26,0)");
+    c.fillStyle = lg; c.fillRect(X0, 60, 3, 380);
+    const pn = d.pn, rows = pn && pn.next ? pn.next.slice(0, 4) : [];
+    if (!rows.length) { c.fillStyle = "#555"; c.font = '600 24px Rajdhani, sans-serif'; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText(pn ? "Pas de notes pour cette spéciale" : "Notes : en attente d'une spéciale (Mode Rally)", X0 + LANE / 2 + 20, 250); return; }
+    // barre de progression jusqu'au prochain virage
+    const r0 = rows[0], id = r0.id != null ? r0.id : r0.t + "@" + Math.round((pn.d || 0) + r0.in);
+    if (!START[id] || START[id].in < r0.in) { for (const k in START) delete START[k]; START[id] = { in: Math.max(60, r0.in) }; }
+    const k = Math.max(0, Math.min(1, 1 - r0.in / START[id].in)), near = r0.in < 80, p0 = parse(r0.t);
+    const bc = near ? s.hot : (s.bar || LVC[p0.ep ? 0 : p0.lv] || "#888"), bx = X0 + 20, bw = W - bx - 30, by = 462, bh = th === "elegant" ? 4 : 12;
+    rr(c, bx, by, bw, bh, bh / 2); c.fillStyle = "#151515"; c.fill();
+    if (k > 0) { rr(c, bx, by, Math.max(bh, bw * k), bh, bh / 2); c.fillStyle = bc; if (th === "arcade" || near) { c.shadowColor = bc; c.shadowBlur = 14; } c.fill(); c.shadowBlur = 0; }
+    c.fillStyle = "#777"; c.font = '700 15px Rajdhani, sans-serif'; c.textAlign = "right"; c.textBaseline = "bottom"; c.fillText(Math.max(0, Math.round(r0.in)) + " m", bx + bw, by - 6);
+    // notes : position = distance, poussees vers la droite pour ne jamais se chevaucher
+    let edge = -1e9;
+    rows.forEach((r, i) => {
+      const first = i === 0, sc = first ? 1.55 : Math.max(0.75, 1.05 - r.in / 1600);
+      c.save(); c.globalAlpha = r.in > 420 ? 0.55 : 1;
+      c.font = `${s.it ? "italic " : ""}${s.tw} 19px "${s.font}", Rajdhani, sans-serif`;
+      const p = parse(r.t); let lab = p.rest || (p.lv ? "" : r.t); if (s.up) lab = lab.toUpperCase();
+      const cw = Math.max(124, c.measureText(lab).width + 24 + (th === "sign" ? 16 : 0)) * sc;
+      let x = X0 + 20 + Math.max(0, r.in) / MAXD * LANE; if (x < edge) x = edge; edge = x + cw + 18;
+      if (x > W) { c.restore(); return; }
+      c.translate(x, 250 - 75 * sc); c.scale(sc, sc);
+      card(c, r, th, first, first && near, t);
+      c.restore();
+    });
+  }
+  RSIM.FAMILIES.pnLane = pnLane;
+  RSIM.ASPECT = RSIM.ASPECT || {};
+  RSIM.ASPECT.pnLane = [W, H];
+})();

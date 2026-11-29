@@ -571,6 +571,16 @@
    "cat": "Rallye"
   },
   {
+   "id": "rally_pnlane",
+   "name": "Notes défilantes + rapport",
+   "family": "pnLane",
+   "games": [],
+   "match": [],
+   "theme": {},
+   "cat": "Rallye",
+   "mode": "rally"
+  },
+  {
    "id": "d169_formula",
    "name": "Monoplace (volant formule)",
    "family": "formula",
