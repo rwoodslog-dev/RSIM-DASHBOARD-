@@ -1,0 +1,151 @@
+/* RSIM · Ingénieur de course (Mode GT3) : ce que l'ingénieur dit, composé avec les enregistrements de la voix.
+   Catalogue : ingenieur.json (phrases entières, débuts de phrases, nombres, unités, questions du pilote).
+   RSIMING.answer(id, D) -> liste de clés à enchaîner ; RSIMING.watch(D) -> messages automatiques (drapeaux, spotter, course...). */
+"use strict";
+(function () {
+  const ING = { cat: null };
+  ING.load = async () => ING.cat || (ING.cat = await (await fetch("ingenieur.json", { cache: "no-cache" })).json());
+  ING.lines = () => { const c = ING.cat; return c ? c.msgs.concat(c.links, c.words) : []; };      /* ordre du prompteur */
+  ING.text = k => { const l = ING.lines().find(x => x.key === k); return l ? l.text : k; };
+
+  /* ---------- nombres, temps, ecarts ---------- */
+  const num = (n, fem) => { n = Math.round(Math.abs(n)); if (fem && n === 1) return ["i_x1f"];
+    if (n <= 100) return ["i_x" + n]; if (n < 200) return ["i_x100"].concat(num(n - 100)); if (n === 200) return ["i_x200"];
+    return num(Math.floor(n / 100)).concat(["i_x100"], n % 100 ? num(n % 100) : []); };
+  const dec = (v, nd = 1) => { const a = Math.abs(v), i = Math.floor(a), f = Math.round((a - i) * Math.pow(10, nd));
+    return num(i).concat(f ? ["i_u_virgule"].concat(num(f)) : []); };
+  function time(s) {                                  /* 112.38 -> une minute cinquante-deux virgule quatre */
+    if (!(s > 0)) return []; const m = Math.floor(s / 60), r = s - m * 60, sec = Math.floor(r), t = Math.round((r - sec) * 10) % 10;
+    return (m ? num(m, true).concat([m > 1 ? "i_u_minutes" : "i_u_minute"]) : []).concat(num(sec, true), t ? ["i_u_virgule"].concat(num(t)) : []);
+  }
+  function gap(s) {                                   /* 0.8 -> huit dixiemes ; 1.2 -> une seconde deux ; 14.3 -> quatorze secondes */
+    s = Math.abs(s || 0); if (s < 1) return num(Math.max(1, Math.round(s * 10))).concat(["i_u_dixiemes"]);
+    if (s >= 60) return time(s); const i = Math.floor(s), t = Math.round((s - i) * 10) % 10;
+    return num(i, true).concat([i > 1 ? "i_u_secondes" : "i_u_seconde"], s < 10 && t ? num(t) : []);
+  }
+  const pl = (n, one, many) => [Math.round(n) > 1 ? many : one];
+  ING.num = num; ING.time = time; ING.gap = gap;
+
+  /* ---------- donnees de course utiles (depuis la trame du PC) ---------- */
+  function info(D) {
+    const b = D.board || [], i = b.findIndex(r => r.me), me = b[i] || null, ah = i > 0 ? b[i - 1] : null, bh = i >= 0 ? b[i + 1] : null;
+    const lapT = D.best > 0 ? D.best : D.last > 0 ? D.last : null;
+    let left = D.lapsLeft != null ? D.lapsLeft : D.lapsTotal ? D.lapsTotal - (D.lapsDone || 0) : D.sessionLeft != null && lapT ? Math.ceil(D.sessionLeft / lapT) : null;
+    const fuelLaps = D.fuelLaps != null ? D.fuelLaps : D.fuel != null && D.fuelPerLap > 0 ? D.fuel / D.fuelPerLap : null;
+    const bestRace = b.reduce((a, r) => r.b > 0 && (!a || r.b < a.b) ? r : a, null);
+    return { me, ah, bh, left, fuelLaps, bestRace, n: D.numCars || b.length || null,
+      gapAhead: me && me.i != null && i > 0 ? me.i : null, gapBehind: bh && bh.i != null ? bh.i : null, gapLeader: me && me.g != null && i > 0 ? me.g : null };
+  }
+  const avg = (a, i, j) => a && a[i] != null && a[j] != null ? (a[i] + a[j]) / 2 : null;
+  const NA = ["i_m_pas_dispo"];
+
+  /* ---------- reponses aux questions ---------- */
+  function answer(id, D, st) {
+    const I = info(D);
+    switch (id) {
+      case "tours": if (I.left == null) return NA; if (I.left >= 1 && I.left <= 5) return ["i_l_reste_" + Math.round(I.left)];
+        return ["i_l_il_te_reste"].concat(num(I.left), pl(I.left, "i_u_tour", "i_u_tours"));
+      case "temps": if (D.sessionLeft == null) return NA; { const m = Math.round(D.sessionLeft / 60);
+        return m >= 1 ? ["i_l_il_reste"].concat(num(m, true), pl(m, "i_u_minute", "i_u_minutes")) : ["i_l_il_reste"].concat(num(Math.round(D.sessionLeft), true), ["i_u_secondes"]); }
+      case "best": return D.best > 0 ? ["i_l_ton_meilleur"].concat(time(D.best)) : NA;
+      case "last": if (!(D.last > 0)) return NA; { const out = ["i_l_ton_dernier"].concat(time(D.last));
+        if (D.best > 0 && D.last - D.best > 0.05) out.push("i_u_plus", ...gap(D.last - D.best)); return out; }
+      case "lap": if (!D.lap) return NA; return ["i_l_tu_es_dans_tour"].concat(num(D.lap), D.lapsTotal ? ["i_u_sur"].concat(num(D.lapsTotal)) : []);
+      case "pos": if (!D.pos) return NA; if (D.pos === 1) return ["i_m_tete"];
+        return ["i_l_tu_es", "i_u_p"].concat(num(D.pos), I.n ? ["i_u_sur"].concat(num(I.n)) : []);
+      case "ahead": if (D.pos === 1) return ["i_m_tete"]; return I.gapAhead != null ? ["i_l_devant_a"].concat(gap(I.gapAhead)) : NA;
+      case "behind": return I.gapBehind != null ? ["i_l_derriere_a"].concat(gap(I.gapBehind)) : NA;
+      case "leader": if (D.pos === 1) return ["i_m_tete"]; return I.gapLeader != null ? ["i_l_leader_a"].concat(gap(I.gapLeader)) : NA;
+      case "bestrace": return I.bestRace ? ["i_l_meilleur_course"].concat(time(I.bestRace.b)) : NA;
+      case "fuel": if (D.fuel == null) return NA;
+        return ["i_l_il_te_reste"].concat(num(D.fuel), pl(D.fuel, "i_u_litre", "i_u_litres"), I.fuelLaps != null ? ["i_l_environ"].concat(num(Math.floor(I.fuelLaps)), pl(I.fuelLaps, "i_u_tour", "i_u_tours")) : []);
+      case "conso": return D.fuelPerLap > 0 ? ["i_l_tu_consommes"].concat(dec(D.fuelPerLap), ["i_u_litres", "i_l_par_tour"]) : NA;
+      case "finish": { if (I.fuelLaps == null || I.left == null) return NA; const m = I.fuelLaps - I.left;
+        if (m >= 0.3) return ["i_m_fuel_ok", "i_l_avec"].concat(num(Math.max(1, Math.floor(m)) ), pl(m, "i_u_tour", "i_u_tours"), ["i_l_de_marge"]);
+        if (m >= 0) return ["i_m_fuel_juste"];
+        return ["i_m_fuel_manque", "i_l_il_manque"].concat(num(Math.ceil(-m * (D.fuelPerLap || 0))), ["i_u_litres"]); }
+      case "tyret": { const f = avg(D.tyreT, 0, 1), r = avg(D.tyreT, 2, 3); if (f == null) return NA;
+        return ["i_l_pneus_avant"].concat(num(f), ["i_u_degres", "i_l_arriere"], num(r), ["i_u_degres"]); }
+      case "tyrep": { const f = avg(D.tyreP, 0, 1), r = avg(D.tyreP, 2, 3); if (f == null) return NA; const u = f > 10 ? "i_u_psi" : "i_u_bar";
+        return ["i_l_pressions_avant"].concat(dec(f), ["i_l_arriere"], dec(r), [u]); }
+      case "wear": { const w = (D.tyreWear || []).filter(v => v != null); if (!w.length) return NA; const v = Math.max(...w); const p = v <= 1 ? v * 100 : v;
+        return ["i_l_usure_max"].concat(num(p), ["i_u_pct"]); }
+      case "brakes": { const f = avg(D.brakeT, 0, 1), r = avg(D.brakeT, 2, 3); if (f == null) return NA;
+        return ["i_l_freins_avant"].concat(num(f), ["i_u_degres", "i_l_arriere"], num(r), ["i_u_degres"]); }
+      case "engine": if (D.water == null) return NA; return ["i_l_eau"].concat(num(D.water), ["i_u_degres"], D.oil != null ? ["i_l_huile"].concat(num(D.oil), ["i_u_degres"]) : []);
+      case "tc": return D.tc != null ? ["i_l_tc"].concat(num(D.tc)) : NA;
+      case "abs": return D.abs != null ? ["i_l_abs"].concat(num(D.abs)) : NA;
+      case "bb": return D.bb != null ? ["i_l_repartition"].concat(dec(D.bb)) : NA;
+      case "weather": return D.rain != null ? [D.rain > 0.05 ? "i_m_pluie" : "i_m_pas_pluie"].concat(D.roadT != null ? answer("track", D) : []) : D.roadT != null ? answer("track", D) : NA;
+      case "track": return D.roadT != null ? ["i_l_piste"].concat(num(D.roadT), ["i_u_degres"], D.airT != null ? ["i_l_air"].concat(num(D.airT), ["i_u_degres"]) : []) : NA;
+      case "point": { const out = ["i_m_point"]; ["pos", "ahead", "behind", "tours", "fuel"].forEach(q => { const a = answer(q, D); if (a !== NA && a[0] !== "i_m_pas_dispo") out.push(...a); }); return out; }
+      case "repeat": return st && st.lastSaid ? st.lastSaid : ["i_m_pas_compris"];
+      case "mute": return ["i_m_silence"];
+      case "unmute": return ["i_m_reparle"];
+    }
+    return ["i_m_pas_compris"];
+  }
+  ING.answer = answer; ING.info = info;
+
+  /* ---------- reconnaissance (texte -> question) : utilise par le PC (Vosk) et par le test au clavier ---------- */
+  const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  ING.match = text => { const t = norm(text); let best = null, bl = 0;
+    (ING.cat ? ING.cat.questions : []).forEach(q => q.says.forEach(s => { const n = norm(s); if (n && t.includes(n) && n.length > bl) { best = q.id; bl = n.length; } }));
+    return best; };
+
+  /* ---------- messages automatiques : compare la trame a la precedente ---------- */
+  ING.watcher = () => {
+    const S = { prev: null, said: {}, spot: "", spotAt: 0 };
+    const once = (k, ms) => { const now = Date.now(); if (S.said[k] && now - S.said[k] < ms) return false; S.said[k] = now; return true; };
+    return D => {
+      const out = [], P = S.prev; S.prev = Object.assign({}, D, { board: D.board });
+      if (!P || D.paused) return out;
+      const I = info(D);
+      // drapeaux
+      const sf = D.sectorFlags || [];
+      sf.forEach((f, k) => { if (f && !(P.sectorFlags || [])[k] && once("y" + k, 20000)) out.push({ p: 3, keys: ["i_m_jaune_s" + (k + 1)] }); });
+      if (D.flagYellow && !P.flagYellow && !sf.some(Boolean) && once("y", 20000)) out.push({ p: 3, keys: ["i_m_jaune"] });
+      if (!D.flagYellow && P.flagYellow && once("g", 15000)) out.push({ p: 2, keys: ["i_m_vert"] });
+      if (D.flagBlue && !P.flagBlue && once("b", 25000)) out.push({ p: 3, keys: ["i_m_bleu"] });
+      if (D.flagBlack && !P.flagBlack) out.push({ p: 3, keys: ["i_m_noir"] });
+      if (D.flagWhite && !P.flagWhite && once("w", 30000)) out.push({ p: 2, keys: ["i_m_blanc"] });
+      if (D.flagChecker && !P.flagChecker) out.push({ p: 3, keys: ["i_m_damier"] });
+      if (D.safetyCar && !P.safetyCar) out.push({ p: 3, keys: ["i_m_sc"] });
+      // spotter (gauche / droite / degage)
+      const sp = D.spot || "";
+      if (sp !== S.spot) { const was = S.spot; S.spot = sp;
+        if (sp === "left") out.push({ p: 4, keys: ["i_m_gauche"] }); else if (sp === "right") out.push({ p: 4, keys: ["i_m_droite"] });
+        else if (sp === "both") out.push({ p: 4, keys: ["i_m_gauche_droite"] }); else if (!sp && was) out.push({ p: 4, keys: [was === "left" ? "i_m_degage_g" : was === "right" ? "i_m_degage_d" : "i_m_degage"] }); }
+      // course
+      if (D.lap !== P.lap && D.lap) {
+        if (I.left === 1 && once("last", 60000)) out.push({ p: 3, keys: ["i_m_dernier_tour"] });
+        else if (I.left === 2 && once("two", 60000)) out.push({ p: 2, keys: ["i_m_deux_tours"] });
+        if (D.last > 0 && D.best > 0 && Math.abs(D.last - D.best) < 0.002 && (!P.best || D.best < P.best)) out.push({ p: 2, keys: ["i_l_meilleur_perso"].concat(time(D.best)) });
+      }
+      if (D.pos && P.pos && D.pos !== P.pos && once("pos", 4000)) out.push({ p: 2, keys: [D.pos < P.pos ? "i_l_tu_gagnes_p" : "i_l_tu_perds_p", "i_u_p"].concat(num(D.pos)) });
+      if (D.sessionLeft != null && P.sessionLeft != null) {
+        if (P.sessionLeft > 300 && D.sessionLeft <= 300) out.push({ p: 2, keys: ["i_m_cinq_min"] });
+        if (P.sessionLeft > 60 && D.sessionLeft <= 60) out.push({ p: 2, keys: ["i_m_une_min"] });
+      }
+      // essence / voiture / stands
+      if (I.fuelLaps != null && I.left != null && D.lap !== P.lap) {
+        if (I.fuelLaps < 1.3 && I.left > I.fuelLaps && once("fuelin", 120000)) out.push({ p: 3, keys: ["i_m_fuel_rentrer"] });
+        else if (I.fuelLaps < 3.5 && I.left > I.fuelLaps && once("fuel3", 300000)) out.push({ p: 2, keys: ["i_l_essence_pour"].concat(num(Math.floor(I.fuelLaps)), pl(I.fuelLaps, "i_u_tour", "i_u_tours")) });
+      }
+      if (D.inPit && !P.inPit && !D.limiter && once("lim", 30000)) out.push({ p: 3, keys: ["i_m_limiteur"] });
+      if (!D.inPit && P.inPit && once("out", 30000)) out.push({ p: 2, keys: ["i_m_sortie"] });
+      const tf = avg(D.tyreT, 0, 1); if (tf != null && tf > 105 && once("tyreh", 120000)) out.push({ p: 1, keys: ["i_m_pneus_av_chauds"] });
+      if (D.water != null && D.water > 110 && once("eng", 180000)) out.push({ p: 2, keys: ["i_m_moteur_chaud"] });
+      return out;
+    };
+  };
+
+  /* ---------- course de demo (test sur le telephone, sans PC) ---------- */
+  ING.demo = () => ({ game: "Le Mans Ultimate", lap: 14, lapsTotal: 20, lapsDone: 13, pos: 5, numCars: 22, best: 112.384, last: 113.071, sessionLeft: 735,
+    fuel: 23.4, fuelPerLap: 3.8, tyreT: [86, 84, 79, 77], tyreP: [27.4, 27.6, 26.9, 27.1], tyreWear: [0.72, 0.75, 0.81, 0.83], brakeT: [520, 515, 380, 372],
+    water: 92, oil: 104, tc: 3, abs: 2, bb: 56.5, roadT: 31, airT: 22, rain: 0,
+    board: [{ p: 1, n: "#7", g: null, i: null, b: 111.902 }, { p: 2, n: "#33", g: 4.1, i: 4.1, b: 112.1 }, { p: 3, n: "#51", g: 8.6, i: 4.5, b: 112.3 },
+      { p: 4, n: "#92", g: 12.8, i: 4.2, b: 112.5 }, { p: 5, n: "TOI", g: 14.0, i: 1.2, b: 112.384, me: true }, { p: 6, n: "#46", g: 14.8, i: 0.8, b: 112.6 }] });
+
+  window.RSIMING = ING;
+})();

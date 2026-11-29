@@ -945,8 +945,19 @@ def phrase_say(keys):
     return " ".join(out).replace(" ,", ",")
 
 
+ING_RE = re.compile(r"^i_[a-z0-9_]{1,60}$")        # voix ingenieur (Mode GT3) : cles du catalogue web/ingenieur.json
+
+
+def ing_total():
+    try:
+        j = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "ingenieur.json"), encoding="utf-8"))
+        return len(j["words"]) + len(j["msgs"]) + len(j["links"])
+    except Exception:
+        return 0
+
+
 def valid_clip_key(k):
-    return k in VOICE_KEYS or bool(PHRASE_RE.match(k or "") and all(x in VOICE_KEYS for x in _split_phrase(k)))
+    return bool(ING_RE.match(k or "")) or k in VOICE_KEYS or bool(PHRASE_RE.match(k or "") and all(x in VOICE_KEYS for x in _split_phrase(k)))
 
 
 def _split_phrase(k):
@@ -1000,8 +1011,12 @@ class Voice:
         for pid in sorted(os.listdir(self.dir)):
             j = self.preset(pid)
             if j:
+                if j.get("kind") == "ing":
+                    out.append({"id": pid, "name": j.get("name", pid), "game": j.get("game", ""), "author": j.get("author", ""), "kind": "ing",
+                                "n": sum(1 for k in j["clips"] if k.startswith("i_")), "total": ing_total(), "phrases": 0, "updated": j.get("updated")})
+                    continue
                 nw = sum(1 for k in j["clips"] if k in VOICE_KEYS)
-                out.append({"id": pid, "name": j.get("name", pid), "game": j.get("game", ""), "author": j.get("author", ""),
+                out.append({"id": pid, "name": j.get("name", pid), "game": j.get("game", ""), "author": j.get("author", ""), "kind": "copilote",
                             "n": nw, "total": len(VOICE_VOCAB), "phrases": len(j["clips"]) - nw, "updated": j.get("updated")})
         return out
 
@@ -1010,6 +1025,8 @@ class Voice:
         d = self.pdir(pid)
         os.makedirs(d, exist_ok=True)
         j = recorder.load_json(os.path.join(d, "preset.json"), {}) or {}
+        if data.get("kind") in ("ing", "copilote"):
+            j["kind"] = data["kind"]
         for k in ("name", "game", "author", "lang"):
             if k in data:
                 j[k] = str(data[k])[:80]
@@ -1070,7 +1087,7 @@ class Voice:
                 if b.endswith(".wav") and valid_clip_key(b[:-4]):
                     with open(os.path.join(self.pdir(pid), b), "wb") as f:
                         f.write(z.read(fn))
-        return self.save_preset({"id": pid, "name": name or info.get("name") or pid, "game": info.get("game", ""), "author": info.get("author", ""),
+        return self.save_preset({"id": pid, "name": name or info.get("name") or pid, "game": info.get("game", ""), "author": info.get("author", ""), "kind": info.get("kind", "copilote"),
                                  "phrases": info.get("phrases", [])})
 
     def save_cfg(self, data):

@@ -48,18 +48,22 @@
 <link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<header><a href="index.html?home">⌂ Menu</a><h1>Voix copilote</h1><span class="muted" id="sub"></span></header>
+<header><a href="index.html?home">⌂ Menu</a><h1 id="h1">Voix copilote</h1><span class="muted" id="sub"></span></header>
 <main id="main"><div class="muted">Chargement…</div></main>
 <input type="file" id="fAudio" accept="audio/*" capture hidden>
 <input type="file" id="fZip" accept=".zip,application/zip" hidden>
 <script src="api.js"></script>
+<script src="ingenieur.js"></script>
 <script>
 "use strict";
 {
 const $ = id => document.getElementById(id);
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const post = async (u, b) => (await fetch(u, { method: "POST", body: JSON.stringify(b || {}) })).json();
-const GAMES = ["AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR"];
+/* Mode GT3 : voix de l'ingenieur de course (catalogue ingenieur.json) ; Mode Rally : voix du copilote */
+const ENG = (window.RSIMAPI && RSIMAPI.mode === "gt3") || /[?&]kind=ing\b/.test(location.search);
+const GAMES = ENG ? ["Le Mans Ultimate", "ACC", "Assetto Corsa", "AMS2", "RaceRoom", "AC EVO"] : ["AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR"];
+if (ENG) { document.title = "RSIM · Voix ingénieur"; $("h1").textContent = "Voix ingénieur"; }
 /* liste de secours (la vraie vient du PC : analysis.VOICE_VOCAB) */
 let VOCAB = [["gauche", "gauche", "Sens"], ["droite", "droite", "Sens"], ["n1", "un", "Chiffres"], ["n2", "deux", "Chiffres"], ["n3", "trois", "Chiffres"],
   ["n4", "quatre", "Chiffres"], ["n5", "cinq", "Chiffres"], ["n6", "six", "Chiffres"], ["epingle", "épingle", "Chiffres"], ["serre", "serre", "Précisions"],
@@ -111,6 +115,7 @@ async function loadStagePhrases() {                // toutes les notes de tes sp
   STAGE_PH = out;
 }
 function script() {                               // UNE liste : tes spéciales, les phrases, tes phrases, puis chaque mot (secours)
+  if (ENG) return RSIMING.lines().map(v => Object.assign({}, v));
   const seen = new Set(), out = [], add = v => { if (!seen.has(v.key)) { seen.add(v.key); out.push(v); } };
   STAGE_PH.forEach(v => add(Object.assign({}, v, { sec: "Mes spéciales · " + v.sec })));
   basePhrases().forEach(add);
@@ -243,29 +248,34 @@ async function home() {
   try { DATA = await (await fetch("api/voices")).json(); } catch (e) { DATA = null; }
   if (!DATA || DATA.error) DATA = { presets: [], cfg: { on: false, active: {}, lead: 3.5 }, offline: true };
   if (Array.isArray(DATA.vocab) && DATA.vocab.length) VOCAB = DATA.vocab;
+  if (ENG) { try { await RSIMING.load(); } catch (e) {} }
+  DATA.presets = (DATA.presets || []).filter(p => ENG ? p.kind === "ing" : p.kind !== "ing");
   const c = DATA.cfg || { active: {} }; c.active = c.active || {};
   $("sub").textContent = "";
-  $("main").innerHTML = `<div id="msg" class="warn" style="display:none"></div><div class="card"><b>Ta voix à la place du copilote</b>
+  $("main").innerHTML = `<div id="msg" class="warn" style="display:none"></div>${ENG ? `<div class="card"><b>Ta voix d'ingénieur de course</b>
+      <div class="muted">Enregistre une fois les ${RSIMING.lines().length} lignes de l'ingénieur (drapeaux, spotter, course, essence, pneus, réponses, nombres).
+      En course, RSIM les enchaîne : messages automatiques (drapeau jaune secteur 2, voiture à gauche, dernier tour…) et réponses quand tu dis
+      « Ingénieur… » (combien de tours, position, écart, essence…).</div></div>` : `<div class="card"><b>Ta voix à la place du copilote</b>
       <div class="muted">Enregistre une fois les ${VOCAB.length} mots et phrases du copilote (prompteur ou mot par mot). RSIM les enchaîne pour dire chaque note
-      au bon moment pendant la spéciale, sur le PC. Coupe la voix du copilote dans le menu son du jeu (garde-la seulement pour « Apprendre les notes »).</div></div>
+      au bon moment pendant la spéciale, sur le PC. Coupe la voix du copilote dans le menu son du jeu (garde-la seulement pour « Apprendre les notes »).</div></div>`}
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Mes voix</h2>
       <div class="row"><button id="bNew" class="pri">+ Nouvelle voix</button><button id="bImp">Importer une voix (.zip)</button></div></div>
-      <div id="newF" style="display:none;margin-top:10px" class="row"><input type="text" id="nName" placeholder="Nom (ex : Rémi FR)" maxlength="40">
+      <div id="newF" style="display:none;margin-top:10px" class="row"><input type="text" id="nName" placeholder="${ENG ? "Nom (ex : Rémi ingénieur)" : "Nom (ex : Rémi FR)"}" maxlength="40">
         <select id="nGame"><option value="">Tous les jeux</option>${GAMES.map(g => `<option>${g}</option>`).join("")}</select><button class="pri" id="nOk">Créer</button></div>
       ${DATA.presets.length ? DATA.presets.map(p => `<div class="pr"><div><b>${esc(p.name)}</b> <span class="muted">${esc(p.game || "tous les jeux")}${p.author ? " · " + esc(p.author) : ""}</span>
-          <div class="muted">${p.n} / ${p.total} mots · ${p.phrases || 0} phrases</div><div class="bar"><i style="width:${Math.round(p.n / p.total * 100)}%"></i></div></div>
+          <div class="muted">${p.kind === "ing" ? p.n + " / " + p.total + " lignes" : p.n + " / " + p.total + " mots · " + (p.phrases || 0) + " phrases"}</div><div class="bar"><i style="width:${Math.round(p.n / p.total * 100)}%"></i></div></div>
           <div class="row"><button class="pri" data-open="${esc(p.id)}">Ouvrir</button><button data-share="${esc(p.id)}">Partager</button>
           <button data-del="${esc(p.id)}">Supprimer</button></div></div>`).join("") : '<div class="muted" style="padding:14px 0">Pas encore de voix. Crée-en une, puis enregistre-toi avec le prompteur.</div>'}</div>
     <div class="card"><h2 style="margin:0 0 6px">En course (PC)</h2>
-      <div class="row" style="justify-content:space-between"><div class="muted">Les notes sont dites par le PC (casque ou haut-parleurs) avec un peu d'avance selon ta vitesse.</div>
+      <div class="row" style="justify-content:space-between"><div class="muted">${ENG ? "L'ingénieur parle par le PC (casque ou haut-parleurs) ; le micro du PC écoute « Ingénieur… »." : "Les notes sont dites par le PC (casque ou haut-parleurs) avec un peu d'avance selon ta vitesse."}</div>
       <button id="bOn" class="${c.on ? "on" : ""}">${c.on ? "● Ta voix est active" : "Activer ta voix en course"}</button></div>
       <div style="display:grid;gap:8px;margin-top:10px">${GAMES.map(g => `<label class="rng" style="grid-template-columns:120px minmax(0,1fr)"><span>${g}</span><select data-g="${g}"><option value="">— voix du jeu —</option>
         ${DATA.presets.map(p => `<option value="${esc(p.id)}"${c.active[g] === p.id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>`).join("")}
-      <label class="rng"><span>Avance</span><input type="range" id="lead" min="1.5" max="6" step="0.5" value="${c.lead || 3.5}"><b id="leadV">${c.lead || 3.5} s</b></label>
+      ${ENG ? "" : `<label class="rng"><span>Avance</span><input type="range" id="lead" min="1.5" max="6" step="0.5" value="${c.lead || 3.5}"><b id="leadV">${c.lead || 3.5} s</b></label>`}
       ${flowCtl("h")}</div>
       ${DATA.offline ? '<div class="warn" style="margin-top:10px">Hors-ligne : tu peux enregistrer ta voix ici ; la lecture en course se règle quand le PC est connecté.</div>' : ""}</div>`;
   $("bNew").onclick = () => { $("newF").style.display = "flex"; $("nName").focus(); };
-  $("nOk").onclick = async () => { const name = $("nName").value.trim() || "Ma voix"; const r = await post("api/voices/preset", { name, game: $("nGame").value });
+  $("nOk").onclick = async () => { const name = $("nName").value.trim() || "Ma voix"; const r = await post("api/voices/preset", { name, game: $("nGame").value, kind: ENG ? "ing" : "copilote" });
     if (r && r.id) { if ($("nGame").value) await post("api/voices/cfg", { active: { [$("nGame").value]: r.id } }); openPreset(r.id); } };
   $("bImp").onclick = () => $("fZip").click();
   document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openPreset(b.dataset.open));
@@ -273,8 +283,8 @@ async function home() {
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!ask("Supprimer cette voix et tous ses enregistrements ?")) return; await post("api/voices/delete", { id: b.dataset.del }); home(); });
   $("bOn").onclick = async () => { await post("api/voices/cfg", { on: !c.on }); home(); };
   document.querySelectorAll("[data-g]").forEach(s => s.onchange = () => post("api/voices/cfg", { active: { [s.dataset.g]: s.value } }));
-  $("lead").oninput = e => { $("leadV").textContent = e.target.value + " s"; };
-  $("lead").onchange = e => post("api/voices/cfg", { lead: +e.target.value });
+  if ($("lead")) { $("lead").oninput = e => { $("leadV").textContent = e.target.value + " s"; };
+    $("lead").onchange = e => post("api/voices/cfg", { lead: +e.target.value }); }
   flowBind("h");
 }
 const ask = m => { try { return confirm(m); } catch (e) { return true; } };
@@ -312,11 +322,12 @@ async function sharePreset(id, btn) {
   const t0 = btn.textContent; btn.disabled = true; btn.textContent = "Préparation…";
   try {
     const p = await (await fetch("api/voices/preset?id=" + encodeURIComponent(id))).json(), files = [];
-    const info = { id: p.id, name: p.name, game: p.game || "", author: p.author || "", phrases: p.phrases || [], version: 1, app: "RSIM voix copilote" };
+    const info = { id: p.id, name: p.name, game: p.game || "", author: p.author || "", phrases: p.phrases || [], kind: p.kind || "copilote", version: 1, app: ENG ? "RSIM voix ingénieur" : "RSIM voix copilote" };
     files.push({ name: "preset.json", data: new TextEncoder().encode(JSON.stringify(info, null, 1)) });
     for (const [k, u] of Object.entries(p.clips || {})) files.push({ name: k + ".wav", data: new Uint8Array(await (await fetch(u)).arrayBuffer()) });
-    const fname = "voix_" + (p.name || id).replace(/[^\p{L}\p{N}_-]+/gu, "_") + ".zip", blob = zipMake(files), file = new File([blob], fname, { type: "application/zip" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: "Voix copilote RSIM : " + p.name, text: "Ma voix de copilote pour RSIM (Voix copilote › Importer)" });
+    const fname = (ENG ? "ingenieur_" : "voix_") + (p.name || id).replace(/[^\p{L}\p{N}_-]+/gu, "_") + ".zip", blob = zipMake(files), file = new File([blob], fname, { type: "application/zip" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: (ENG ? "Voix ingénieur RSIM : " : "Voix copilote RSIM : ") + p.name,
+      text: ENG ? "Ma voix d'ingénieur pour RSIM (Mode GT3 › Voix ingénieur › Importer)" : "Ma voix de copilote pour RSIM (Voix copilote › Importer)" });
     else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
   } catch (e) { if (e.name !== "AbortError") msg("Partage impossible : " + e.message); }
   btn.disabled = false; btn.textContent = t0;
@@ -326,7 +337,8 @@ $("fZip").onchange = async e => { const f = e.target.files[0]; e.target.value = 
     const files = await zipRead(await f.arrayBuffer()), pj = files.find(x => x.name === "preset.json");
     const info = pj ? JSON.parse(new TextDecoder().decode(pj.data)) : {}, ex = (DATA.presets || []).map(x => x.id);
     let id = String(info.id || "voix").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 34) || "voix", base = id, k = 2; while (ex.includes(id)) id = base + "_" + k++;
-    const r = await post("api/voices/preset", { id, name: info.name || f.name.replace(/\.zip$/i, ""), game: info.game || "", author: info.author || "", phrases: info.phrases || [] });
+    const r = await post("api/voices/preset", { id, name: info.name || f.name.replace(/\.zip$/i, ""), game: info.game || "", author: info.author || "", phrases: info.phrases || [], kind: info.kind || (files.some(x => /^i_/.test(x.name)) ? "ing" : "copilote") });
+    if ((r.kind || info.kind) === "ing" && !ENG) msg("C'est une voix d'ingénieur : elle se trouve dans Mode GT3 › Voix ingénieur.");
     if (!r || !r.id) throw new Error(r && r.error || "création refusée");
     let n = 0; for (const x of files) if (/\.wav$/i.test(x.name)) { const q = await post("api/voices/clip", { id: r.id, key: x.name.slice(0, -4), wav: "data:audio/wav;base64," + b64(x.data) }); if (q && q.clips) n++; }
     await openPreset(r.id); msg("Voix « " + (info.name || r.id) + " » importée : " + n + " enregistrements ✔", true);
@@ -334,6 +346,7 @@ $("fZip").onchange = async e => { const f = e.target.files[0]; e.target.value = 
 function msg(t, ok) { const m = $("msg"); if (m) { m.className = ok ? "ok" : "warn"; m.textContent = t; m.style.display = t ? "block" : "none"; } else if (t) alert(t); }
 
 async function openPreset(id) {
+  if (ENG) { try { await RSIMING.load(); } catch (e) {} }
   P = await (await fetch("api/voices/preset?id=" + encodeURIComponent(id))).json();
   if (!P || P.error) return home();
   P.clips = P.clips || {}; P.phrases = P.phrases || []; await loadStagePhrases(); render();
@@ -346,10 +359,11 @@ function render() {
   $("main").innerHTML = `<div class="row"><button id="bBack">← Mes voix</button><b>${esc(P.name)}</b><span class="muted">${esc(P.game || "tous les jeux")}</span>
       <button id="bShare" style="margin-left:auto">📤 Partager</button></div>
     <div class="card"><div class="row" style="justify-content:space-between"><div><b>${done} / ${IT.length} lignes enregistrées</b>
-      <div class="muted">${nph} phrases dites d'une traite (ta vraie voix, avec les liaisons) puis ${IT.length - nph} mots seuls qui servent de secours
-      pour tout ce qui n'a pas de phrase. Tu peux t'arrêter et reprendre : le prompteur repart à la première ligne manquante.</div></div></div>
+      <div class="muted">${ENG ? "Phrases entières d'abord (drapeaux, spotter, course, réponses), puis les débuts de phrases, les nombres et les unités que l'ingénieur enchaîne pour les réponses chiffrées."
+        : `${nph} phrases dites d'une traite (ta vraie voix, avec les liaisons) puis ${IT.length - nph} mots seuls qui servent de secours pour tout ce qui n'a pas de phrase.`}
+      Tu peux t'arrêter et reprendre : le prompteur repart à la première ligne manquante.</div></div></div>
       <div class="bar" style="width:100%"><i style="width:${Math.round(done / Math.max(1, IT.length) * 100)}%"></i></div>
-      <details style="margin-top:8px"><summary class="muted">+ Ajouter une phrase à moi</summary>
+      <details style="margin-top:8px${ENG ? ";display:none" : ""}"><summary class="muted">+ Ajouter une phrase à moi</summary>
         <div class="row" style="margin-top:8px"><input type="text" id="phTxt" placeholder="ex : attention danger dans 400 mètres" style="flex:1"><button class="pri" id="phAdd">+ Ajouter</button></div>
         <div class="muted">Avec les mots du copilote : gauche / droite, 1 à 6, épingle, serre, long, sur, crête, attention, dans, 100, mètres…</div></details></div>
     <div class="tabs">${[["prompt", "📜 Prompteur"], ["word", "🎙 Ligne par ligne"], ["list", "✔ Vérifier / corriger"], ["test", "▶ Tester"]]
@@ -362,14 +376,14 @@ function render() {
     const k = pkey(ks); if (!P.phrases.includes(k)) P.phrases.push(k);
     const r = await post("api/voices/preset", { id: P.id, phrases: P.phrases }); if (r && r.phrases) P.phrases = r.phrases; render(); msg("Ajoutée : « " + phraseSay(ks) + " »", true); };
   document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { VIEW = b.dataset.v; render(); });
-  ({ prompt: viewPrompt, word: viewWord, list: viewList, test: viewTest })[VIEW]();
+  ({ prompt: viewPrompt, word: viewWord, list: viewList, test: ENG ? viewTestIng : viewTest })[VIEW]();
 }
 
 /* ---------- 1) prompteur : on lit tout le texte d'une traite, une pause entre chaque ligne ---------- */
 function viewPrompt() {
   let sec = "";
   $("view").innerHTML = `<div class="card"><div class="muted">Lis chaque ligne à voix haute, <b>deux secondes de pause</b> entre deux lignes. Dis chaque phrase d'une traite avec les liaisons, comme en spéciale
-      (« droite-eu trois », « épingle-eu droite »). La ligne en cours avance toute seule à chaque pause. Arrête quand tu veux : la prochaine fois tu repars
+      ${ENG ? "(ton naturel d'ingénieur à la radio, calme et clair)" : "(« droite-eu trois », « épingle-eu droite »)"}. La ligne en cours avance toute seule à chaque pause. Arrête quand tu veux : la prochaine fois tu repars
       où tu en étais (ou touche une ligne pour repartir de là). Après l'arrêt, tu vérifies dans « Vérifier / corriger ».</div>
     <div class="row" style="margin:10px 0"><button class="rec" id="bRec">● Enregistrer tout le texte</button><button id="bFile">Importer un enregistrement</button>
       <span class="muted" id="st"></span></div><div class="lvl"><i id="lv"></i></div>
@@ -529,6 +543,42 @@ function viewTest() {
     if (where === "pc") post("api/voices/test", { id: P.id, text: $("tTxt").value }); else enqueue(rs.map(r => r[0]).filter(Boolean)); };
   $("tPlay").onclick = () => go("ici"); if ($("tPC")) $("tPC").onclick = () => go("pc");
   document.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { $("tTxt").value = b.dataset.ex; go("ici"); });
+}
+/* ---------- 4 bis) tester l'ingenieur : questions, messages automatiques, course simulee ---------- */
+let SIMI = null;
+function sayKeys(keys) {                                     // cles -> sons enregistres (les manquants sont sautes et barres)
+  const rs = keys.map(k => [clipUrl(k), RSIMING.text(k)]);
+  $("iInfo").innerHTML = rs.map(([u, t]) => u ? esc(t) : "<s>" + esc(t) + "</s>").join(" · ") + (rs.some(r => !r[0]) ? " <span class='muted'>(barré : pas encore enregistré)</span>" : "");
+  enqueue(rs.map(r => r[0]).filter(Boolean));
+}
+function viewTestIng() {
+  const D = RSIMING.demo(), C = RSIMING.cat, AUTO = C.msgs.filter(m => m.auto);
+  $("view").innerHTML = `<div class="card"><b>Pose ta question</b><div class="muted">Comme en course après « Ingénieur… » (course de démo : P5 sur 22, tour 14 sur 20, 23 L d'essence).</div>
+      <div class="row" style="margin-top:8px"><input type="text" id="iQ" placeholder="ex : combien de tours il reste" style="flex:1"><button class="pri" id="iAsk">▶ Demander</button></div>
+      <div class="row" style="margin-top:8px">${C.questions.filter(q => !/^(repeat|mute|unmute)$/.test(q.id)).map(q => `<button data-q="${q.id}">${esc(q.text)}</button>`).join("")}</div>
+      <div class="ok" id="iInfo" style="margin-top:10px">—</div><div style="margin-top:10px">${flowCtl("t")}</div></div>
+    <div class="card"><b>Messages automatiques</b><div class="row" style="margin-top:8px">${AUTO.map(m => `<button data-m="${m.key}">${esc(m.text)}</button>`).join("")}</div></div>
+    <div class="card"><b>Course simulée</b><div class="muted">Une minute de course accélérée : départ, spotter, drapeaux, dépassements, essence, dernier tour.</div>
+      <div class="row" style="margin-top:8px"><button class="pri" id="iSim">▶ Lancer</button><span class="muted" id="iSimS"></span></div></div>`;
+  flowBind("t");
+  const ask = id => { const k = RSIMING.answer(id, D); sayKeys(k); };
+  document.querySelectorAll("[data-q]").forEach(b => b.onclick = () => ask(b.dataset.q));
+  document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => sayKeys([b.dataset.m]));
+  $("iAsk").onclick = () => { const id = RSIMING.match($("iQ").value); if (!id) { sayKeys(["i_m_pas_compris"]); return; } ask(id); };
+  $("iQ").onkeydown = e => { if (e.key === "Enter") $("iAsk").click(); };
+  $("iSim").onclick = () => {
+    if (SIMI) { SIMI.forEach(clearTimeout); SIMI = null; $("iSim").textContent = "▶ Lancer"; $("iSimS").textContent = ""; return; }
+    const W = RSIMING.watcher(), F = Object.assign(RSIMING.demo(), { lap: 16, lapsTotal: 20, pos: 6, fuel: 9.5, sessionLeft: 400 }), steps = [];
+    const at = (s, ch, label) => steps.push([s, ch, label]);
+    W(F);
+    at(1, { spot: "left" }, "voiture à gauche"); at(4, { spot: "" }, "dégagé"); at(7, { sectorFlags: [0, 1, 0], flagYellow: true }, "jaune secteur 2");
+    at(13, { sectorFlags: [0, 0, 0], flagYellow: false }, "drapeau vert"); at(17, { pos: 5 }, "dépassement"); at(21, { lap: 17, last: 112.3, best: 112.3 }, "meilleur tour");
+    at(27, { lap: 18, fuel: 4.6 }, "essence"); at(33, { flagBlue: true }, "drapeau bleu"); at(37, { flagBlue: false, spot: "right" }, "voiture à droite");
+    at(40, { spot: "" }, "dégagé"); at(43, { lap: 19 }, "plus que 2 tours"); at(50, { lap: 20 }, "dernier tour"); at(58, { flagChecker: true }, "arrivée");
+    QT = 0; enqueue([]); $("iSim").textContent = "■ Stop";
+    SIMI = steps.map(([s, ch, label]) => setTimeout(() => { Object.assign(F, ch); $("iSimS").textContent = label;
+      W(F).sort((a, b) => b.p - a.p).forEach(m => sayKeys(m.keys)); if (s >= 58) { SIMI = null; $("iSim").textContent = "▶ Lancer"; } }, s * 1000));
+  };
 }
 const Q = new URLSearchParams(location.search);              /* lien direct : voix.html?id=<voix>&v=prompt|word|list|test */
 if (Q.get("v")) VIEW = Q.get("v");

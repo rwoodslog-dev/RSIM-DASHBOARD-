@@ -1,0 +1,1415 @@
+{
+"version": 1,
+"words": [
+{
+"key": "i_x0",
+"text": "zéro",
+"sec": "Nombres"
+},
+{
+"key": "i_x1",
+"text": "un",
+"sec": "Nombres"
+},
+{
+"key": "i_x2",
+"text": "deux",
+"sec": "Nombres"
+},
+{
+"key": "i_x3",
+"text": "trois",
+"sec": "Nombres"
+},
+{
+"key": "i_x4",
+"text": "quatre",
+"sec": "Nombres"
+},
+{
+"key": "i_x5",
+"text": "cinq",
+"sec": "Nombres"
+},
+{
+"key": "i_x6",
+"text": "six",
+"sec": "Nombres"
+},
+{
+"key": "i_x7",
+"text": "sept",
+"sec": "Nombres"
+},
+{
+"key": "i_x8",
+"text": "huit",
+"sec": "Nombres"
+},
+{
+"key": "i_x9",
+"text": "neuf",
+"sec": "Nombres"
+},
+{
+"key": "i_x10",
+"text": "dix",
+"sec": "Nombres"
+},
+{
+"key": "i_x11",
+"text": "onze",
+"sec": "Nombres"
+},
+{
+"key": "i_x12",
+"text": "douze",
+"sec": "Nombres"
+},
+{
+"key": "i_x13",
+"text": "treize",
+"sec": "Nombres"
+},
+{
+"key": "i_x14",
+"text": "quatorze",
+"sec": "Nombres"
+},
+{
+"key": "i_x15",
+"text": "quinze",
+"sec": "Nombres"
+},
+{
+"key": "i_x16",
+"text": "seize",
+"sec": "Nombres"
+},
+{
+"key": "i_x17",
+"text": "dix-sept",
+"sec": "Nombres"
+},
+{
+"key": "i_x18",
+"text": "dix-huit",
+"sec": "Nombres"
+},
+{
+"key": "i_x19",
+"text": "dix-neuf",
+"sec": "Nombres"
+},
+{
+"key": "i_x20",
+"text": "vingt",
+"sec": "Nombres"
+},
+{
+"key": "i_x21",
+"text": "vingt et un",
+"sec": "Nombres"
+},
+{
+"key": "i_x22",
+"text": "vingt-deux",
+"sec": "Nombres"
+},
+{
+"key": "i_x23",
+"text": "vingt-trois",
+"sec": "Nombres"
+},
+{
+"key": "i_x24",
+"text": "vingt-quatre",
+"sec": "Nombres"
+},
+{
+"key": "i_x25",
+"text": "vingt-cinq",
+"sec": "Nombres"
+},
+{
+"key": "i_x26",
+"text": "vingt-six",
+"sec": "Nombres"
+},
+{
+"key": "i_x27",
+"text": "vingt-sept",
+"sec": "Nombres"
+},
+{
+"key": "i_x28",
+"text": "vingt-huit",
+"sec": "Nombres"
+},
+{
+"key": "i_x29",
+"text": "vingt-neuf",
+"sec": "Nombres"
+},
+{
+"key": "i_x30",
+"text": "trente",
+"sec": "Nombres"
+},
+{
+"key": "i_x31",
+"text": "trente et un",
+"sec": "Nombres"
+},
+{
+"key": "i_x32",
+"text": "trente-deux",
+"sec": "Nombres"
+},
+{
+"key": "i_x33",
+"text": "trente-trois",
+"sec": "Nombres"
+},
+{
+"key": "i_x34",
+"text": "trente-quatre",
+"sec": "Nombres"
+},
+{
+"key": "i_x35",
+"text": "trente-cinq",
+"sec": "Nombres"
+},
+{
+"key": "i_x36",
+"text": "trente-six",
+"sec": "Nombres"
+},
+{
+"key": "i_x37",
+"text": "trente-sept",
+"sec": "Nombres"
+},
+{
+"key": "i_x38",
+"text": "trente-huit",
+"sec": "Nombres"
+},
+{
+"key": "i_x39",
+"text": "trente-neuf",
+"sec": "Nombres"
+},
+{
+"key": "i_x40",
+"text": "quarante",
+"sec": "Nombres"
+},
+{
+"key": "i_x41",
+"text": "quarante et un",
+"sec": "Nombres"
+},
+{
+"key": "i_x42",
+"text": "quarante-deux",
+"sec": "Nombres"
+},
+{
+"key": "i_x43",
+"text": "quarante-trois",
+"sec": "Nombres"
+},
+{
+"key": "i_x44",
+"text": "quarante-quatre",
+"sec": "Nombres"
+},
+{
+"key": "i_x45",
+"text": "quarante-cinq",
+"sec": "Nombres"
+},
+{
+"key": "i_x46",
+"text": "quarante-six",
+"sec": "Nombres"
+},
+{
+"key": "i_x47",
+"text": "quarante-sept",
+"sec": "Nombres"
+},
+{
+"key": "i_x48",
+"text": "quarante-huit",
+"sec": "Nombres"
+},
+{
+"key": "i_x49",
+"text": "quarante-neuf",
+"sec": "Nombres"
+},
+{
+"key": "i_x50",
+"text": "cinquante",
+"sec": "Nombres"
+},
+{
+"key": "i_x51",
+"text": "cinquante et un",
+"sec": "Nombres"
+},
+{
+"key": "i_x52",
+"text": "cinquante-deux",
+"sec": "Nombres"
+},
+{
+"key": "i_x53",
+"text": "cinquante-trois",
+"sec": "Nombres"
+},
+{
+"key": "i_x54",
+"text": "cinquante-quatre",
+"sec": "Nombres"
+},
+{
+"key": "i_x55",
+"text": "cinquante-cinq",
+"sec": "Nombres"
+},
+{
+"key": "i_x56",
+"text": "cinquante-six",
+"sec": "Nombres"
+},
+{
+"key": "i_x57",
+"text": "cinquante-sept",
+"sec": "Nombres"
+},
+{
+"key": "i_x58",
+"text": "cinquante-huit",
+"sec": "Nombres"
+},
+{
+"key": "i_x59",
+"text": "cinquante-neuf",
+"sec": "Nombres"
+},
+{
+"key": "i_x60",
+"text": "soixante",
+"sec": "Nombres"
+},
+{
+"key": "i_x61",
+"text": "soixante et un",
+"sec": "Nombres"
+},
+{
+"key": "i_x62",
+"text": "soixante-deux",
+"sec": "Nombres"
+},
+{
+"key": "i_x63",
+"text": "soixante-trois",
+"sec": "Nombres"
+},
+{
+"key": "i_x64",
+"text": "soixante-quatre",
+"sec": "Nombres"
+},
+{
+"key": "i_x65",
+"text": "soixante-cinq",
+"sec": "Nombres"
+},
+{
+"key": "i_x66",
+"text": "soixante-six",
+"sec": "Nombres"
+},
+{
+"key": "i_x67",
+"text": "soixante-sept",
+"sec": "Nombres"
+},
+{
+"key": "i_x68",
+"text": "soixante-huit",
+"sec": "Nombres"
+},
+{
+"key": "i_x69",
+"text": "soixante-neuf",
+"sec": "Nombres"
+},
+{
+"key": "i_x70",
+"text": "soixante-dix",
+"sec": "Nombres"
+},
+{
+"key": "i_x71",
+"text": "soixante et onze",
+"sec": "Nombres"
+},
+{
+"key": "i_x72",
+"text": "soixante-douze",
+"sec": "Nombres"
+},
+{
+"key": "i_x73",
+"text": "soixante-treize",
+"sec": "Nombres"
+},
+{
+"key": "i_x74",
+"text": "soixante-quatorze",
+"sec": "Nombres"
+},
+{
+"key": "i_x75",
+"text": "soixante-quinze",
+"sec": "Nombres"
+},
+{
+"key": "i_x76",
+"text": "soixante-seize",
+"sec": "Nombres"
+},
+{
+"key": "i_x77",
+"text": "soixante-dix-sept",
+"sec": "Nombres"
+},
+{
+"key": "i_x78",
+"text": "soixante-dix-huit",
+"sec": "Nombres"
+},
+{
+"key": "i_x79",
+"text": "soixante-dix-neuf",
+"sec": "Nombres"
+},
+{
+"key": "i_x80",
+"text": "quatre-vingts",
+"sec": "Nombres"
+},
+{
+"key": "i_x81",
+"text": "quatre-vingt-un",
+"sec": "Nombres"
+},
+{
+"key": "i_x82",
+"text": "quatre-vingt-deux",
+"sec": "Nombres"
+},
+{
+"key": "i_x83",
+"text": "quatre-vingt-trois",
+"sec": "Nombres"
+},
+{
+"key": "i_x84",
+"text": "quatre-vingt-quatre",
+"sec": "Nombres"
+},
+{
+"key": "i_x85",
+"text": "quatre-vingt-cinq",
+"sec": "Nombres"
+},
+{
+"key": "i_x86",
+"text": "quatre-vingt-six",
+"sec": "Nombres"
+},
+{
+"key": "i_x87",
+"text": "quatre-vingt-sept",
+"sec": "Nombres"
+},
+{
+"key": "i_x88",
+"text": "quatre-vingt-huit",
+"sec": "Nombres"
+},
+{
+"key": "i_x89",
+"text": "quatre-vingt-neuf",
+"sec": "Nombres"
+},
+{
+"key": "i_x90",
+"text": "quatre-vingt-dix",
+"sec": "Nombres"
+},
+{
+"key": "i_x91",
+"text": "quatre-vingt-onze",
+"sec": "Nombres"
+},
+{
+"key": "i_x92",
+"text": "quatre-vingt-douze",
+"sec": "Nombres"
+},
+{
+"key": "i_x93",
+"text": "quatre-vingt-treize",
+"sec": "Nombres"
+},
+{
+"key": "i_x94",
+"text": "quatre-vingt-quatorze",
+"sec": "Nombres"
+},
+{
+"key": "i_x95",
+"text": "quatre-vingt-quinze",
+"sec": "Nombres"
+},
+{
+"key": "i_x96",
+"text": "quatre-vingt-seize",
+"sec": "Nombres"
+},
+{
+"key": "i_x97",
+"text": "quatre-vingt-dix-sept",
+"sec": "Nombres"
+},
+{
+"key": "i_x98",
+"text": "quatre-vingt-dix-huit",
+"sec": "Nombres"
+},
+{
+"key": "i_x99",
+"text": "quatre-vingt-dix-neuf",
+"sec": "Nombres"
+},
+{
+"key": "i_x100",
+"text": "cent",
+"sec": "Nombres"
+},
+{
+"key": "i_x1f",
+"text": "une",
+"sec": "Nombres"
+},
+{
+"key": "i_x200",
+"text": "deux cents",
+"sec": "Nombres"
+},
+{
+"key": "i_u_tour",
+"text": "tour",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_tours",
+"text": "tours",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_minute",
+"text": "minute",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_minutes",
+"text": "minutes",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_seconde",
+"text": "seconde",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_secondes",
+"text": "secondes",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_dixiemes",
+"text": "dixièmes",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_virgule",
+"text": "virgule",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_litre",
+"text": "litre",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_litres",
+"text": "litres",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_degres",
+"text": "degrés",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_pct",
+"text": "pour cent",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_p",
+"text": "P",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_sur",
+"text": "sur",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_et",
+"text": "et",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_plus",
+"text": "plus",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_moins",
+"text": "moins",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_bar",
+"text": "bar",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_psi",
+"text": "PSI",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_voiture",
+"text": "voiture",
+"sec": "Unités et liaisons"
+}
+],
+"msgs": [
+{
+"key": "i_m_jaune_s1",
+"text": "Attention, drapeau jaune secteur un",
+"sec": "Drapeaux",
+"auto": "flag"
+},
+{
+"key": "i_m_jaune_s2",
+"text": "Attention, drapeau jaune secteur deux",
+"sec": "Drapeaux",
+"auto": "flag"
+},
+{
+"key": "i_m_jaune_s3",
+"text": "Attention, drapeau jaune secteur trois",
+"sec": "Drapeaux",
+"auto": "flag"
+},
+{
+"key": "i_m_jaune",
+"text": "Drapeau jaune, ralentis",
+"sec": "Drapeaux",
+"auto": "flag"
+},
+{
+"key": "i_m_jaune_dbl",
+"text": "Double drapeau jaune, prudence",
+"sec": "Drapeaux",
+"auto": "flag"
+},
+{
+"key": "i_m_vert",
+"text": "Piste dégagée, drapeau vert",
+"sec": "Drapeaux",
+"auto": "flag"
+},
+{
+"key": "i_m_bleu",
+"text": "Drapeau bleu, laisse passer",
+"sec": "Drapeaux",
+"auto": "flag"
+},
+{
+"key": "i_m_noir",
+"text": "Drapeau noir, rentre aux stands",
+"sec": "Drapeaux",
+"auto": "flag"
+},
+{
+"key": "i_m_blanc",
+"text": "Drapeau blanc, voiture lente devant",
+"sec": "Drapeaux",
+"auto": "flag"
+},
+{
+"key": "i_m_damier",
+"text": "Drapeau à damier, bravo !",
+"sec": "Drapeaux",
+"auto": "flag"
+},
+{
+"key": "i_m_sc",
+"text": "Safety car, reste derrière",
+"sec": "Drapeaux",
+"auto": "flag"
+},
+{
+"key": "i_m_fcy",
+"text": "Full course yellow, ralentis",
+"sec": "Drapeaux",
+"auto": "flag"
+},
+{
+"key": "i_m_gauche",
+"text": "Voiture à gauche",
+"sec": "Spotter",
+"auto": "spot"
+},
+{
+"key": "i_m_droite",
+"text": "Voiture à droite",
+"sec": "Spotter",
+"auto": "spot"
+},
+{
+"key": "i_m_gauche_droite",
+"text": "Voiture à gauche et à droite",
+"sec": "Spotter",
+"auto": "spot"
+},
+{
+"key": "i_m_trois_front",
+"text": "Trois de front",
+"sec": "Spotter",
+"auto": "spot"
+},
+{
+"key": "i_m_degage",
+"text": "Dégagé",
+"sec": "Spotter",
+"auto": "spot"
+},
+{
+"key": "i_m_degage_g",
+"text": "Dégagé à gauche",
+"sec": "Spotter",
+"auto": "spot"
+},
+{
+"key": "i_m_degage_d",
+"text": "Dégagé à droite",
+"sec": "Spotter",
+"auto": "spot"
+},
+{
+"key": "i_m_double_g",
+"text": "Il te passe par la gauche",
+"sec": "Spotter",
+"auto": "spot"
+},
+{
+"key": "i_m_double_d",
+"text": "Il te passe par la droite",
+"sec": "Spotter",
+"auto": "spot"
+},
+{
+"key": "i_m_toujours_la",
+"text": "Toujours là",
+"sec": "Spotter",
+"auto": "spot"
+},
+{
+"key": "i_m_dernier_tour",
+"text": "Dernier tour !",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_deux_tours",
+"text": "Plus que deux tours",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_cinq_min",
+"text": "Cinq minutes restantes",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_une_min",
+"text": "Plus qu'une minute",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_gagne_place",
+"text": "Tu gagnes une place",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_perd_place",
+"text": "Tu perds une place",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_best_perso",
+"text": "Meilleur tour personnel !",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_best_course",
+"text": "Meilleur tour de la course !",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_bonne_course",
+"text": "Bonne course, concentre-toi",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_cest_parti",
+"text": "C'est parti !",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_depart_1min",
+"text": "Départ dans une minute",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_fin_qualif_2min",
+"text": "Fin des qualifs dans deux minutes",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_fin_session",
+"text": "Fin de la session, bien joué",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_tete",
+"text": "Tu es en tête !",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_podium",
+"text": "Tu es sur le podium",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_tour_invalide",
+"text": "Tour invalidé, attention aux limites de piste",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_penalite",
+"text": "Pénalité, regarde les infos",
+"sec": "Course",
+"auto": "race"
+},
+{
+"key": "i_m_fuel_rentrer",
+"text": "Il faut rentrer ce tour-ci pour l'essence",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_fuel_ok",
+"text": "Tu as assez d'essence jusqu'à l'arrivée",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_fuel_juste",
+"text": "L'essence est juste, économise",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_fuel_manque",
+"text": "Tu n'as pas assez d'essence pour finir",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_pneus_froids",
+"text": "Pneus froids, attention",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_pneus_av_chauds",
+"text": "Pneus avant trop chauds",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_pneus_ar_chauds",
+"text": "Pneus arrière trop chauds",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_pneus_uses",
+"text": "Pneus très usés",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_freins_chauds",
+"text": "Freins trop chauds",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_moteur_chaud",
+"text": "Température moteur élevée",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_rentre",
+"text": "Rentre aux stands ce tour",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_limiteur",
+"text": "Limiteur !",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_sortie",
+"text": "Bonne sortie des stands, attention en sortie",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_pit_ok",
+"text": "Arrêt terminé, go go go !",
+"sec": "Essence, pneus, stands",
+"auto": "car"
+},
+{
+"key": "i_m_recu",
+"text": "Reçu",
+"sec": "Réponses courtes"
+},
+{
+"key": "i_m_pas_compris",
+"text": "Pas compris, répète",
+"sec": "Réponses courtes"
+},
+{
+"key": "i_m_silence",
+"text": "D'accord, je me tais",
+"sec": "Réponses courtes"
+},
+{
+"key": "i_m_reparle",
+"text": "Je suis là, je te reparle",
+"sec": "Réponses courtes"
+},
+{
+"key": "i_m_pas_dispo",
+"text": "Je n'ai pas cette info dans ce jeu",
+"sec": "Réponses courtes"
+},
+{
+"key": "i_m_oui",
+"text": "Oui",
+"sec": "Réponses courtes"
+},
+{
+"key": "i_m_non",
+"text": "Non",
+"sec": "Réponses courtes"
+},
+{
+"key": "i_m_pluie",
+"text": "Il pleut",
+"sec": "Réponses courtes"
+},
+{
+"key": "i_m_pas_pluie",
+"text": "Pas de pluie pour l'instant",
+"sec": "Réponses courtes"
+},
+{
+"key": "i_m_point",
+"text": "Je te fais le point",
+"sec": "Réponses courtes"
+}
+],
+"links": [
+{
+"key": "i_l_il_te_reste",
+"text": "Il te reste",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_il_reste",
+"text": "Il reste",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_ton_meilleur",
+"text": "Ton meilleur tour",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_ton_dernier",
+"text": "Ton dernier tour",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_meilleur_perso",
+"text": "Meilleur tour personnel",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_tu_es_dans_tour",
+"text": "Tu es dans le tour",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_tu_es",
+"text": "Tu es",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_devant_a",
+"text": "Devant, à",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_derriere_a",
+"text": "Derrière, à",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_leader_a",
+"text": "Le leader est à",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_tu_reprends",
+"text": "Tu reprends",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_tu_perds",
+"text": "Tu perds",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_il_revient",
+"text": "Il revient",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_il_seloigne",
+"text": "Il s'éloigne",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_essence_pour",
+"text": "Essence pour",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_environ",
+"text": "environ",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_tu_consommes",
+"text": "Tu consommes",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_par_tour",
+"text": "par tour",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_avec",
+"text": "avec",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_de_marge",
+"text": "de marge",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_il_manque",
+"text": "Il manque",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_pneus_avant",
+"text": "Pneus avant",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_arriere",
+"text": "arrière",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_pressions_avant",
+"text": "Pressions avant",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_usure_max",
+"text": "Le pneu le plus usé est à",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_freins_avant",
+"text": "Freins avant",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_eau",
+"text": "Eau",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_huile",
+"text": "huile",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_tc",
+"text": "TC",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_abs",
+"text": "ABS",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_repartition",
+"text": "Répartition",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_piste",
+"text": "Température piste",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_air",
+"text": "air",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_meilleur_course",
+"text": "Meilleur tour de la course",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_tu_gagnes_p",
+"text": "Tu gagnes une place, tu es",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_tu_perds_p",
+"text": "Tu perds une place, tu es",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_reste_1",
+"text": "Il te reste un tour",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_reste_2",
+"text": "Il te reste deux tours",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_reste_3",
+"text": "Il te reste trois tours",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_reste_4",
+"text": "Il te reste quatre tours",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_reste_5",
+"text": "Il te reste cinq tours",
+"sec": "Débuts de phrases"
+}
+],
+"questions": [
+{
+"id": "tours",
+"text": "Combien de tours il reste ?",
+"says": [
+"combien de tours",
+"tours restants",
+"il reste combien de tours"
+]
+},
+{
+"id": "temps",
+"text": "Combien de temps il reste ?",
+"says": [
+"combien de temps",
+"temps restant"
+]
+},
+{
+"id": "best",
+"text": "Quel est mon meilleur temps ?",
+"says": [
+"meilleur temps",
+"meilleur tour"
+]
+},
+{
+"id": "last",
+"text": "Mon dernier tour ?",
+"says": [
+"dernier tour",
+"dernier temps"
+]
+},
+{
+"id": "lap",
+"text": "Je suis dans quel tour ?",
+"says": [
+"quel tour",
+"numéro du tour"
+]
+},
+{
+"id": "pos",
+"text": "À quelle position je suis ?",
+"says": [
+"position",
+"quelle place",
+"je suis combien"
+]
+},
+{
+"id": "ahead",
+"text": "Quel écart devant ?",
+"says": [
+"écart devant",
+"devant"
+]
+},
+{
+"id": "behind",
+"text": "Quel écart derrière ?",
+"says": [
+"écart derrière",
+"derrière"
+]
+},
+{
+"id": "leader",
+"text": "Écart avec le leader ?",
+"says": [
+"leader",
+"premier"
+]
+},
+{
+"id": "bestrace",
+"text": "Meilleur tour de la course ?",
+"says": [
+"meilleur tour de la course",
+"record"
+]
+},
+{
+"id": "fuel",
+"text": "Combien d'essence ?",
+"says": [
+"essence",
+"carburant"
+]
+},
+{
+"id": "conso",
+"text": "Ma consommation ?",
+"says": [
+"consommation",
+"conso"
+]
+},
+{
+"id": "finish",
+"text": "J'ai assez d'essence pour finir ?",
+"says": [
+"assez pour finir",
+"assez d'essence"
+]
+},
+{
+"id": "tyret",
+"text": "Température des pneus ?",
+"says": [
+"température des pneus",
+"pneus"
+]
+},
+{
+"id": "tyrep",
+"text": "Pression des pneus ?",
+"says": [
+"pression"
+]
+},
+{
+"id": "wear",
+"text": "Usure des pneus ?",
+"says": [
+"usure"
+]
+},
+{
+"id": "brakes",
+"text": "Température des freins ?",
+"says": [
+"freins"
+]
+},
+{
+"id": "engine",
+"text": "Température moteur ?",
+"says": [
+"moteur",
+"température d'eau"
+]
+},
+{
+"id": "tc",
+"text": "Quel TC ?",
+"says": [
+"TC",
+"antipatinage"
+]
+},
+{
+"id": "abs",
+"text": "Quel ABS ?",
+"says": [
+"ABS"
+]
+},
+{
+"id": "bb",
+"text": "Répartition de freinage ?",
+"says": [
+"répartition",
+"balance de frein"
+]
+},
+{
+"id": "weather",
+"text": "Il pleut ? Quelle météo ?",
+"says": [
+"pluie",
+"météo",
+"il pleut"
+]
+},
+{
+"id": "track",
+"text": "Température de la piste ?",
+"says": [
+"température piste",
+"piste"
+]
+},
+{
+"id": "point",
+"text": "Fais-moi le point",
+"says": [
+"fais le point",
+"résumé",
+"situation"
+]
+},
+{
+"id": "repeat",
+"text": "Répète",
+"says": [
+"répète",
+"redis"
+]
+},
+{
+"id": "mute",
+"text": "Silence",
+"says": [
+"silence",
+"tais-toi"
+]
+},
+{
+"id": "unmute",
+"text": "Reparle-moi",
+"says": [
+"reparle",
+"parle"
+]
+}
+]
+}

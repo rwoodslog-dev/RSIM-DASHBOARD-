@@ -182,7 +182,8 @@
   const voxLoad = async () => VOX || (VOX = (await IDB.get("voices")) || { presets: {}, cfg: { on: false, active: {}, lead: 3.5, gap: 20, rate: 1 } });
   const voxSave = () => IDB.set("voices", VOX);
   const voxMeta = p => { const ks = Object.keys(p.clips || {}), np = ks.filter(k => k.startsWith("p_")).length;
-    return { id: p.id, name: p.name, game: p.game || "", author: p.author || "", n: ks.length - np, phrases: np, total: 46, updated: p.updated }; };
+    if (p.kind === "ing") return { id: p.id, name: p.name, game: p.game || "", author: p.author || "", kind: "ing", n: ks.filter(k => k.startsWith("i_")).length, phrases: 0, total: 227, updated: p.updated };
+    return { id: p.id, name: p.name, game: p.game || "", author: p.author || "", kind: "copilote", n: ks.length - np, phrases: np, total: 46, updated: p.updated }; };
   async function voxRoute(path, method, q, body) {
     await voxLoad();
     if (method === "GET" && path === "api/voices") return { presets: Object.values(VOX.presets).map(voxMeta), cfg: VOX.cfg, offline: true };
@@ -190,6 +191,7 @@
     if (path === "api/voices/preset") { const id = String(body.id || "voix_" + Date.now()).replace(/[^a-z0-9_-]/gi, "").toLowerCase().slice(0, 40);
       const p = VOX.presets[id] = Object.assign(VOX.presets[id] || { id, clips: {}, created: Date.now() }, { updated: Date.now() });
       ["name", "game", "author"].forEach(k => { if (k in body) p[k] = String(body[k]).slice(0, 80); });
+      if (body.kind === "ing" || body.kind === "copilote") p.kind = body.kind;
       if (Array.isArray(body.phrases)) p.phrases = body.phrases.filter(k => /^p_[a-z0-9_]+$/.test(k)).slice(0, 500); await voxSave(); return p; }
     if (path === "api/voices/clip") { const p = VOX.presets[body.id]; if (!p) return null;
       if (body.delete) delete p.clips[body.key]; else if (body.wav) p.clips[body.key] = body.wav; p.updated = Date.now(); await voxSave(); return p; }

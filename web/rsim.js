@@ -3147,7 +3147,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     const k = Math.max(0, Math.min(1, 1 - r0.in / START[id].in)), near = r0.in <= 50, p0 = parse(r0.t);
     c.font = "700 16px Rajdhani, sans-serif"; c.fillStyle = "#666"; c.fillText("PROCHAIN", 212, 26); c.fillText("ENSUITE", 888, 26);
     [[r0, 212, 1.75, true], [rows[1], 888, 1.3, false]].forEach(([r, cx, sc, first]) => { if (!r) return;
-      c.save(); if (!first) c.globalAlpha = 0.8; const cw = cardW(c, r, th) * sc, fit = Math.min(1, 380 / cw);
+      c.save(); if (!first) { c.globalAlpha = 0.6; c.filter = "grayscale(1)"; } const cw = cardW(c, r, th) * sc, fit = Math.min(1, 380 / cw);
       c.translate(cx - cw * fit / 2, 230 - 75 * sc * fit); c.scale(sc * fit, sc * fit); card(c, r, th, first, first && near, t); c.restore(); });
     const bc = barCol(r0.in), bx = 30, bw = W - 60, by = 452, bh = th === "elegant" ? 6 : 22;
     rr(c, bx, by, bw, bh, bh / 2); c.fillStyle = "#151515"; c.fill();
