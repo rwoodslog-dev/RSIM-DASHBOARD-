@@ -128,7 +128,7 @@ const VX = { ctx: null, clips: {}, buf: {}, said: new Set(), lastD: -1, cfg: {},
 const W2K = { gauche: "gauche", droite: "droite", "épingle": "epingle", serre: "serre", "s'ouvre": "ouvre", long: "long", court: "court", "très": "tres", attention: "attention",
   prudence: "prudence", danger: "danger", bosse: "bosse", saut: "saut", "crête": "crete", compression: "compression", coupe: "coupe", gravier: "gravier", pont: "pont",
   jonction: "jonction", et: "et", puis: "puis", dans: "dans", "arrivée": "arrivee", "mètres": "metres", "mètre": "metres", metres: "metres", sur: "sur", "jusqu'à": "jusqua",
-  "intérieur": "interieur", "extérieur": "exterieur", glissant: "glissant", pierres: "pierres", "ornières": "ornieres", eau: "eau" };
+  "intérieur": "interieur", "extérieur": "exterieur", glissant: "glissant", pierres: "pierres", "ornières": "ornieres", eau: "eau", flaque: "flaque", boue: "boue", verglas: "verglas", neige: "neige", humide: "humide", "mouillé": "mouille" };
 const vxKeys = t => String(t || "").toLowerCase().replace("ne coupe pas", " __ncp__ ").replace(/·/g, " ").split(/\s+/).filter(Boolean)
   .map(w => w === "__ncp__" ? "ncp" : /^[1-6]$/.test(w) ? "n" + w : /^\d{2,}$/.test(w) ? "d" + w : W2K[w]).filter(Boolean);
 function vxResolve(keys) {                         // la plus longue phrase enregistree d'abord, sinon les mots
@@ -170,7 +170,7 @@ function vxTick(f) {
   if (!PHONE || !PH.voice || !f || !f.pn || !f.pn.next || !VX.ctx || VX.ctx.state !== "running") return;
   vxLoad();
   const pn = f.pn; if (pn.d < VX.lastD - 60) VX.said.clear(); VX.lastD = pn.d;
-  const ahead = Math.max(+VX.cfg.minlead || 45, (f.speed || 0) / 3.6 * (+VX.cfg.lead || 3.5));
+  const ahead = Math.max(+VX.cfg.minlead || 45, (f.speed || 0) / 3.6 * (+VX.cfg.lead || 3.5)) * ({ damp: 1.3, wet: 1.3, snow: 1.6 }[pn.wx] || 1);
   pn.next.forEach(n => { const id = n.id != null ? n.id : n.t + "@" + Math.round(pn.d + n.in);
     if (!VX.said.has(id) && n.in >= -5 && n.in <= ahead) { VX.said.add(id); vxPlay(vxResolve(vxKeys(n.t))); } });
 }

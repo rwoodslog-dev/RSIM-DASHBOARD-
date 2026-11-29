@@ -76,13 +76,14 @@ let VOCAB = [["gauche", "gauche", "Sens"], ["droite", "droite", "Sens"], ["n1", 
   ["d300", "trois cents", "Distances"], ["d400", "quatre cents", "Distances"], ["d500", "cinq cents", "Distances"],
   ["metres", "mètres", "Liaisons"], ["sur", "sur", "Liaisons"], ["jusqua", "jusqu'à", "Liaisons"], ["interieur", "intérieur", "Précisions"],
   ["exterieur", "extérieur", "Précisions"], ["glissant", "glissant", "Dangers"], ["pierres", "pierres", "Dangers"], ["ornieres", "ornières", "Dangers"],
-  ["eau", "eau", "Dangers"], ["et", "et", "Liaisons"], ["puis", "puis", "Liaisons"], ["dans", "dans", "Liaisons"],
+  ["eau", "eau", "Dangers"], ["flaque", "flaque", "Météo"], ["boue", "boue", "Météo"], ["verglas", "verglas", "Météo"], ["neige", "neige", "Météo"],
+  ["humide", "humide", "Météo"], ["mouille", "mouillé", "Météo"], ["et", "et", "Liaisons"], ["puis", "puis", "Liaisons"], ["dans", "dans", "Liaisons"],
   ["depart", "Départ dans cinq secondes", "Spéciale"], ["compte", "Trois, deux, un, partez !", "Spéciale"], ["arrivee", "Arrivée !", "Spéciale"],
   ["bravo", "Bien joué, belle spéciale !", "Spéciale"], ["restart", "On recommence.", "Spéciale"]].map(([key, text, sec]) => ({ key, text, sec }));
 const TOK = { gauche: "gauche", droite: "droite", "épingle": "epingle", serre: "serre", "s'ouvre": "ouvre", long: "long", court: "court", "très": "tres",
   attention: "attention", prudence: "prudence", danger: "danger", bosse: "bosse", saut: "saut", "crête": "crete", compression: "compression", coupe: "coupe",
   gravier: "gravier", pont: "pont", jonction: "jonction", et: "et", puis: "puis", dans: "dans", "arrivée": "arrivee", "mètres": "metres", metres: "metres", "mètre": "metres",
-  sur: "sur", "jusqu'à": "jusqua", "intérieur": "interieur", "extérieur": "exterieur", glissant: "glissant", pierres: "pierres", "ornières": "ornieres", eau: "eau" };
+  sur: "sur", "jusqu'à": "jusqua", "intérieur": "interieur", "extérieur": "exterieur", glissant: "glissant", pierres: "pierres", "ornières": "ornieres", eau: "eau", flaque: "flaque", boue: "boue", verglas: "verglas", neige: "neige", humide: "humide", "mouillé": "mouille" };
 const noteKeys = t => (t || "").toLowerCase().replace("ne coupe pas", " __ncp__ ").replace(/·/g, " ").split(/\s+/).filter(Boolean)
   .map(w => w === "__ncp__" ? "ncp" : /^[1-6]$/.test(w) ? "n" + w : /^\d{2,}$/.test(w) ? "d" + w : TOK[w]).filter(k => VOCAB.some(v => v.key === k));
 
@@ -101,7 +102,8 @@ function basePhrases() {                           // 2 sens x 7 niveaux x 4 pre
     if (m === "long" && l === "epingle") return; out.push(ph([d, l].concat(m ? [m] : []), "Notes" + (m ? " · " + say(m) : ""))); })));
   [["attention", "danger"], ["attention", "bosse"], ["attention", "saut"], ["attention", "crete"], ["attention", "compression"], ["ncp"], ["attention", "gravier"],
    ["attention", "pont"], ["jonction"], ["sur", "crete"], ["sur", "bosse"], ["attention", "glissant"], ["attention", "pierres"], ["attention", "ornieres"],
-   ["attention", "eau"], ["ncp", "interieur"], ["attention", "danger", "dans", "d100", "metres"], ["attention", "danger", "dans", "d200", "metres"],
+   ["attention", "eau"], ["attention", "flaque"], ["attention", "boue"], ["attention", "verglas"], ["attention", "prudence", "neige"], ["attention", "prudence", "mouille"],
+   ["ncp", "interieur"], ["attention", "danger", "dans", "d100", "metres"], ["attention", "danger", "dans", "d200", "metres"],
    ["attention", "danger", "dans", "d400", "metres"]].forEach(k => out.push(ph(k, "Dangers")));
   ["d100", "d200", "d300", "d400", "d500"].forEach(d => out.push(ph(["dans", d, "metres"], "Distances")));
   return out;

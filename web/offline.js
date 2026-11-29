@@ -37,7 +37,7 @@
 
   /* ---------- etat local (remplace celui du PC) ---------- */
   const S = Object.assign({ live: null, ctr: {}, assign: {}, dashes: {}, page: 0, lastAuto: null }, LS.get("rsimOffState", {}));
-  const save = () => LS.set("rsimOffState", { live: S.live, ctr: S.ctr, assign: S.assign, dashes: S.dashes, page: S.page, pn: S.pn, ov: S.ov });
+  const save = () => LS.set("rsimOffState", { live: S.live, ctr: S.ctr, assign: S.assign, dashes: S.dashes, page: S.page, pn: S.pn, ov: S.ov, wx: S.wx });
   let P = {}, rev = 1;
   const OFF = window.RSIMOFF = { IDB, CARS, demoCar, ready: null, info: null,
     setCar(i) { LS.set("rsimDemoCar:" + modeNow(), i); S.page = 0; rev++; },
@@ -152,7 +152,8 @@
         last: 88.9 + k * 0.31, pit: k === 9, me: n === "TOI", ld: Math.round(f * 50000) / 10, x: Math.round(p[0] * 10) / 10, z: Math.round(p[1] * 10) / 10 }; });
     if (rally) { const st = pnStage(); if (st && st.len) {                 /* hors-ligne : la voiture "roule" la speciale synchronisee */
       d.track = st.track; const dist = d.lapPct * st.len;
-      d.pn = { d: Math.round(dist), len: st.len, learn: false, next: st.notes.filter(n => n.at >= dist - 5).slice(0, 3).map(n => ({ t: n.text, in: Math.round(n.at - dist), id: n.id })) };
+      const wx = wxNow(), ns = wxNotes(st.notes, wx);
+      d.pn = { d: Math.round(dist), len: st.len, learn: false, wx, next: ns.filter(n => n.at >= dist - 5).slice(0, 3).map(n => Object.assign({ t: n.text, in: Math.round(n.at - dist), id: n.id }, n.wxc ? { wxc: 1 } : {})) };
       if (st.trk && st.trk.length) { const q = st.trk[Math.min(st.trk.length - 1, Math.round(dist / 5))]; d.posX = q[0]; d.posZ = q[1]; } } }
     const auto = S.lastAuto = resolve(game, car, d.carClass);
     S.page = S.page % nPages();
@@ -165,13 +166,25 @@
   /* pacenotes : copie du PC (pack) + tes modifications faites hors-ligne */
   const pnKey = (g, t) => ((g || "") + "_" + (t || "")).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 80);
   const pnGet = k => (S.pn && S.pn[k]) || P["api/pacenotes/stage?k=" + encodeURIComponent(k)] || null;
+  /* meteo : memes regles que le PC (analysis.wx_adjust) */
+  const WXDOWN = { damp: [5, 6], wet: [4, 5, 6], snow: [3, 4, 5, 6] }, WXRISK = ["compression", "crête", "saut", "bosse", "glissant", "eau", "pierres", "ornières", "flaque", "boue", "verglas"];
+  const wxSel = () => (S.wx && S.wx.sel) || "auto", wxNow = () => ["dry", "damp", "wet", "snow"].includes(wxSel()) ? wxSel() : "dry";
+  function wxAdjust(t, wx) { if (!WXDOWN[wx]) return t;
+    t = String(t || "").split(/\s+/).map(x => /^\d$/.test(x) && WXDOWN[wx].includes(+x) ? String(+x - 1) : x).join(" ");
+    if ((WXRISK.some(r => t.includes(r)) || (wx === "snow" && t.startsWith("attention"))) && !t.includes("prudence"))
+      t = t.startsWith("attention") ? t.replace("attention", "attention prudence") : t + " prudence";
+    return t; }
+  const wxText = (n, wx) => wx === "dry" ? n.text : ((n.wx || {})[wx] != null ? n.wx[wx] : wxAdjust(n.text, wx));
+  const wxNotes = (ns, wx) => ns.filter(n => !n.only || n.only === wx).map(n => { const t = wxText(n, wx); return Object.assign({}, n, { text: t, wxc: !!n.only || t !== n.text }); });
   const pnStage = () => { const l = P["api/pacenotes"] || []; return l.length ? pnGet(l[0].key) : null; };
   function pnEdit(b) {
     const j0 = pnGet(b.k); if (!j0) return null;
     const j = JSON.parse(JSON.stringify(j0)), ns = j.notes;
-    if (b.add) ns.push({ at: Math.round(+b.add.at || 0), text: b.add.text || "", orig: "", src: "toi", edited: true, added: true });
+    const wx = ["damp", "wet", "snow"].includes(b.wx) ? b.wx : null;
+    if (b.add) ns.push(Object.assign({ at: Math.round(+b.add.at || 0), text: b.add.text || "", orig: "", src: "toi", edited: true, added: true }, wx ? { only: wx } : {}));
     const n = ns.find(x => x.id === b.id);
-    if (n && b.delete) ns.splice(ns.indexOf(n), 1);
+    if (n && wx && !n.only && !b.delete) { n.wx = n.wx || {}; if (b.restore) delete n.wx[wx]; else if (b.text != null) n.wx[wx] = String(b.text).trim(); }
+    else if (n && b.delete) ns.splice(ns.indexOf(n), 1);
     else if (n && b.restore) { n.text = n.orig || n.text; n.edited = false; }
     else if (n && b.text != null) { n.text = String(b.text).trim(); n.edited = n.text !== n.orig; }
     ns.sort((a, c) => a.at - c.at); ns.forEach((x, i) => x.id = i + 1);
@@ -183,7 +196,7 @@
   const voxSave = () => IDB.set("voices", VOX);
   const voxMeta = p => { const ks = Object.keys(p.clips || {}), np = ks.filter(k => k.startsWith("p_")).length;
     if (p.kind === "ing") return { id: p.id, name: p.name, game: p.game || "", author: p.author || "", kind: "ing", n: ks.filter(k => k.startsWith("i_")).length, phrases: 0, total: 227, updated: p.updated };
-    return { id: p.id, name: p.name, game: p.game || "", author: p.author || "", kind: "copilote", n: ks.length - np, phrases: np, total: 46, updated: p.updated }; };
+    return { id: p.id, name: p.name, game: p.game || "", author: p.author || "", kind: "copilote", n: ks.length - np, phrases: np, total: 60, updated: p.updated }; };
   async function voxRoute(path, method, q, body) {
     await voxLoad();
     if (method === "GET" && path === "api/voices") return { presets: Object.values(VOX.presets).map(voxMeta), cfg: VOX.cfg, offline: true };
@@ -222,6 +235,7 @@
       if (path === "api/overlay") { const o = S.ov = Object.assign({}, S.ov || {});            /* reglages des notes gardes sur le telephone */
         ["on", "locked", "style", "scale", "opacity", "count", "pos", "warn"].forEach(k => { if (k in body) o[k] = body[k]; }); save();
         return J(Object.assign({}, DEFAULTS["api/overlay"], o, { saved: true })); }
+      if (path === "api/pacenotes/wx") { S.wx = { sel: ["auto", "dry", "damp", "wet", "snow"].includes(body.sel) ? body.sel : "auto" }; save(); return J({ sel: wxSel(), wx: wxNow(), game: null }); }
       if (path === "api/pacenotes/edit") { const j = pnEdit(body); return j ? J(j) : J({ error: "introuvable" }, 404); }
       if (path === "api/dashboard/delete") { delete S.dashes[body.id]; rev++; save(); return J({ ok: true }); }
       return J(NEED_PC);
@@ -236,6 +250,7 @@
       const c = (P.circuits || {})[k]; return J(c && c.pts ? { pts: c.pts, done: c.pts.filter(Boolean).length / c.pts.length } : /d.mo/.test(q.get("track") || "") ? DEMO_TRACK : { pts: [], done: 0 }); }
     if (path === "api/device") return J({ error: "hors-ligne" }, 404);
     if (path === "api/overlay") return J(Object.assign({}, DEFAULTS["api/overlay"], S.ov || {}, S.ov ? { saved: true } : {}));
+    if (path === "api/pacenotes/wx") return J({ sel: wxSel(), wx: wxNow(), game: null });
     if (path === "api/pacenotes/status") return J({ offline: true, learn: false, ok: false, why: "PC nécessaire pour écouter le copilote" });
     if (path === "api/pacenotes/stage") { const k = q.get("k") || pnKey(q.get("game"), q.get("track")), j = pnGet(k);
       return j ? J(Object.assign({}, j, { key: k })) : J({ error: "Hors-ligne : pas de notes synchronisées pour cette spéciale. Reconnecte le PC puis Paramètres › Synchroniser." }); }

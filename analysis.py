@@ -697,6 +697,47 @@ class Learner:
         return parse_calls(ws)
 
 
+# ---------------------------------------------------------------- meteo : les notes s'adaptent (sec / humide / pluie / neige)
+WX = ("dry", "damp", "wet", "snow")
+WX_LEAD = {"dry": 1.0, "damp": 1.3, "wet": 1.3, "snow": 1.6}          # avance de la voix
+WX_DOWN = {"damp": (5, 6), "wet": (4, 5, 6), "snow": (3, 4, 5, 6)}     # niveaux baisses d'un cran
+WX_RISK = ("compression", "crête", "saut", "bosse", "glissant", "eau", "pierres", "ornières", "flaque", "boue", "verglas")
+
+
+def wx_adjust(text, wx):
+    """Note du sec -> note ajustee pour la meteo (niveau baisse d'un cran sur les rapides, 'prudence' sur les pieges)."""
+    if wx not in WX_DOWN:
+        return text
+    w = (text or "").split()
+    lv = WX_DOWN[wx]
+    w = [str(int(x) - 1) if x.isdigit() and int(x) in lv else x for x in w]
+    t = " ".join(w)
+    risky = any(r in t for r in WX_RISK) or (wx == "snow" and t.startswith("attention"))
+    if risky and "prudence" not in t:
+        t = t.replace("attention", "attention prudence", 1) if t.startswith("attention") else t + " prudence"
+    return t
+
+
+def wx_text(n, wx):
+    """Texte d'une note pour la meteo : ta correction pour cette meteo, sinon l'ajustement automatique."""
+    if wx == "dry" or wx not in WX:
+        return n["text"]
+    o = (n.get("wx") or {}).get(wx)
+    return o if o is not None else wx_adjust(n["text"], wx)
+
+
+def wx_notes(notes, wx):
+    """Notes de la speciale pour la meteo (sans les notes ajoutees pour une autre meteo)."""
+    out = []
+    for n in notes:
+        only = n.get("only")
+        if only and only != wx:
+            continue
+        t = wx_text(n, wx)
+        out.append(dict(n, text=t, wxc=bool(only) or t != n["text"]))
+    return out
+
+
 class Pacenotes:
     def __init__(self, tele_dir, learner=None):
         self.tele = tele_dir
@@ -708,6 +749,17 @@ class Pacenotes:
         self.cache = {}                                 # cle -> (mtime, donnees)
         self.live = {"key": None, "i": 0, "dist": 0.0, "t": None, "timeline": [], "calls": []}
         self.lock = threading.Lock()
+        self.wx_path = os.path.join(self.dir, "_meteo.json")
+        self.wx_sel = (recorder.load_json(self.wx_path, {}) or {}).get("sel", "auto")      # auto = donnee par le jeu, sinon choix du pilote
+        self.wx_game = None
+
+    def wx(self):
+        return self.wx_sel if self.wx_sel in WX else (self.wx_game if self.wx_game in WX else "dry")
+
+    def set_wx(self, sel):
+        self.wx_sel = sel if sel in WX + ("auto",) else "auto"
+        recorder.save_json(self.wx_path, {"sel": self.wx_sel})
+        return {"sel": self.wx_sel, "wx": self.wx(), "game": self.wx_game}
 
     @staticmethod
     def key(game, track):
@@ -737,7 +789,7 @@ class Pacenotes:
     def listing(self):
         out = []
         for fn in sorted(os.listdir(self.dir)):
-            if fn.endswith(".json"):
+            if fn.endswith(".json") and not fn.startswith("_"):
                 j = recorder.load_json(os.path.join(self.dir, fn)) or {}
                 ns = j.get("notes") or []
                 out.append({"key": fn[:-5], "game": j.get("game"), "track": j.get("track"), "n": len(ns),
@@ -799,15 +851,23 @@ class Pacenotes:
         self.save(k, j)
         return j
 
-    def edit(self, k, nid, text=None, restore=False, delete=False, add=None):
+    def edit(self, k, nid, text=None, restore=False, delete=False, add=None, wx=None):
         j = self.get(k)
         if not j:
             return None
         ns = j["notes"]
+        wx = wx if wx in WX[1:] else None                            # correction pour une meteo (le sec reste la base)
         if add:                                                      # note ajoutee a la main (ex : "attention bosse")
-            ns.append({"at": round(float(add.get("at", 0))), "text": add.get("text", ""), "orig": "", "src": "toi", "edited": True, "added": True})
+            ns.append(dict({"at": round(float(add.get("at", 0))), "text": add.get("text", ""), "orig": "", "src": "toi", "edited": True, "added": True},
+                           **({"only": wx} if wx else {})))
         n = next((x for x in ns if x.get("id") == nid), None)
-        if n and delete:
+        if n and wx and not n.get("only") and not delete:
+            o = n.setdefault("wx", {})
+            if restore:
+                o.pop(wx, None)
+            elif text is not None:
+                o[wx] = text.strip()
+        elif n and delete:
             ns.remove(n)
         elif n and restore:
             n["text"], n["edited"] = n.get("orig") or n["text"], False
@@ -851,11 +911,15 @@ class Pacenotes:
             if not j:
                 d["pn"] = {"d": round(L["dist"]), "next": [], "learn": self.learn}
                 return
+            if d.get("wx") in WX:                           # meteo donnee par le jeu (si l'adaptateur la connait)
+                self.wx_game = d["wx"]
+            wx = self.wx()
+            notes = wx_notes(j["notes"], wx)
             if self.voice:                                   # ta voix de copilote (voix.html), synchro avec la distance
-                self.voice.tick(d.get("game"), k, L["dist"], spd, j["notes"])
-            nx = [n for n in j["notes"] if n["at"] >= L["dist"] - 5][:3]
-            d["pn"] = {"d": round(L["dist"]), "len": j.get("len"), "learn": self.learn,
-                       "next": [{"t": n["text"], "in": round(n["at"] - L["dist"]), "id": n["id"]} for n in nx]}
+                self.voice.tick(d.get("game"), k, L["dist"], spd * WX_LEAD.get(wx, 1.0), notes)
+            nx = [n for n in notes if n["at"] >= L["dist"] - 5][:3]
+            d["pn"] = {"d": round(L["dist"]), "len": j.get("len"), "learn": self.learn, "wx": wx,
+                       "next": [dict({"t": n["text"], "in": round(n["at"] - L["dist"]), "id": n["id"]}, **({"wxc": 1} if n["wxc"] else {})) for n in nx]}
 
     def _finish(self):
         """Fin d'une speciale en apprentissage : annonces du jeu -> distance -> notes de la speciale."""
@@ -915,13 +979,16 @@ VOICE_VOCAB = [
     ("depart", "Départ dans cinq secondes", "Spéciale"), ("compte", "Trois, deux, un, partez !", "Spéciale"),
     ("arrivee", "Arrivée !", "Spéciale"), ("bravo", "Bien joué, belle spéciale !", "Spéciale"), ("restart", "On recommence.", "Spéciale"),
 ]
+VOICE_VOCAB += [(k, t, "Météo") for k, t in (("flaque", "flaque"), ("boue", "boue"), ("verglas", "verglas"), ("neige", "neige"),
+                                              ("humide", "humide"), ("mouille", "mouillé"))]
 VOICE_KEYS = {k for k, _, _ in VOICE_VOCAB}
 _TOK = {"gauche": "gauche", "droite": "droite", "épingle": "epingle", "serre": "serre", "s'ouvre": "ouvre", "long": "long", "court": "court",
         "très": "tres", "attention": "attention", "prudence": "prudence", "danger": "danger", "bosse": "bosse", "saut": "saut", "crête": "crete",
         "compression": "compression", "coupe": "coupe", "gravier": "gravier", "pont": "pont", "jonction": "jonction", "et": "et", "puis": "puis",
         "dans": "dans", "arrivée": "arrivee", "mètres": "metres", "metres": "metres", "mètre": "metres",
         "sur": "sur", "jusqu'à": "jusqua", "intérieur": "interieur", "extérieur": "exterieur", "glissant": "glissant", "pierres": "pierres",
-        "ornières": "ornieres", "eau": "eau"}
+        "ornières": "ornieres", "eau": "eau", "flaque": "flaque", "boue": "boue", "verglas": "verglas", "neige": "neige", "humide": "humide",
+        "mouillé": "mouille"}
 
 
 _SAY = {k: t for k, t, _ in VOICE_VOCAB}

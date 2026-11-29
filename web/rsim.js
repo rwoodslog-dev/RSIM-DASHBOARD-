@@ -3084,7 +3084,14 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   }
 
   const BARC = [[50, [255, 26, 26]], [110, [255, 128, 0]], [180, [255, 208, 0]], [260, [33, 224, 93]]];
-  function barCol(m) {                                // vert loin, jaune, orange, rouge a 50 m (fondu entre les paliers)
+  const WXF = { dry: 1, damp: 1.3, wet: 1.6, snow: 2 }, WXL = { damp: "\u{1F4A7} HUMIDE", wet: "\u{1F4A7} PLUIE", snow: "\u2744 NEIGE" };
+  const wxOf = d => (d.pn && d.pn.wx) || d.wx || "dry";
+  function wxBadge(c, d, x, y) { const w = wxOf(d); if (!WXL[w]) return; c.save(); c.font = "800 18px Rajdhani, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    const tw = c.measureText(WXL[w]).width + 26; rr(c, x - tw / 2, y - 15, tw, 30, 15); c.fillStyle = w === "snow" ? "#dff3ff" : "#1f6bff"; c.fill();
+    c.fillStyle = w === "snow" ? "#0b2a44" : "#fff"; c.fillText(WXL[w], x, y + 1); c.restore(); }
+  function wxDot(c, r, x, y) { if (!r.wxc) return; c.save(); c.beginPath(); c.arc(x, y, 9, 0, 7); c.fillStyle = "#2f8bff"; c.shadowColor = "#2f8bff"; c.shadowBlur = 10; c.fill(); c.restore(); }
+  function barCol(m, f) {                             // vert loin, jaune, orange, rouge a 50 m (x1,6 sous la pluie : rouge a 80 m)
+    m = m / (f || 1);
     if (m <= BARC[0][0]) return "rgb(255,26,26)";
     for (let i = 1; i < BARC.length; i++) if (m <= BARC[i][0]) { const [d0, a0] = BARC[i - 1], [d1, a1] = BARC[i], f = (m - d0) / (d1 - d0);
       return "rgb(" + a0.map((v, j) => Math.round(v + (a1[j] - v) * f)).join(",") + ")"; }
@@ -3107,10 +3114,10 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     // barre de progression jusqu'au prochain virage
     const r0 = rows[0], id = r0.id != null ? r0.id : r0.t + "@" + Math.round((pn.d || 0) + r0.in);
     if (!START[id] || START[id].in < r0.in) { for (const k in START) delete START[k]; START[id] = { in: Math.max(60, r0.in) }; }
-    const k = Math.max(0, Math.min(1, 1 - r0.in / START[id].in)), near = r0.in <= 50, p0 = parse(r0.t);
-    const bc = barCol(r0.in), bx = X0 + 20, bw = W - bx - 30, by = 462, bh = th === "elegant" ? 4 : 12;
+    const k = Math.max(0, Math.min(1, 1 - r0.in / START[id].in)), near = r0.in <= 50 * (WXF[wxOf(d)] || 1), p0 = parse(r0.t);
+    const wf = WXF[wxOf(d)] || 1, bc = barCol(r0.in, wf), bx = X0 + 20, bw = W - bx - 30, by = 462, bh = th === "elegant" ? 4 : 12;
     rr(c, bx, by, bw, bh, bh / 2); c.fillStyle = "#151515"; c.fill();
-    if (k > 0) { rr(c, bx, by, Math.max(bh, bw * k), bh, bh / 2); c.fillStyle = bc; if (th === "arcade" || r0.in <= 50) { c.shadowColor = bc; c.shadowBlur = 14; } c.fill(); c.shadowBlur = 0; }
+    if (k > 0) { rr(c, bx, by, Math.max(bh, bw * k), bh, bh / 2); c.fillStyle = bc; if (th === "arcade" || r0.in <= 50 * wf) { c.shadowColor = bc; c.shadowBlur = 14; } c.fill(); c.shadowBlur = 0; }
     c.fillStyle = "#777"; c.font = '700 15px Rajdhani, sans-serif'; c.textAlign = "right"; c.textBaseline = "bottom"; c.fillText(Math.max(0, Math.round(r0.in)) + " m", bx + bw, by - 6);
     // notes : position = distance, poussees vers la droite pour ne jamais se chevaucher
     let edge = -1e9;
@@ -3121,11 +3128,12 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       const p = parse(r.t); let lab = p.rest || (p.lv ? "" : r.t); if (s.up) lab = lab.toUpperCase();
       const cw = Math.max(124, c.measureText(lab).width + 24 + (th === "sign" ? 16 : 0)) * sc;
       let x = X0 + 20 + Math.max(0, r.in) / MAXD * LANE; if (x < edge) x = edge; edge = x + cw + 18;
-      if (x > W) { c.restore(); return; }
+      if (x + cw > W - 6) { c.restore(); edge = 1e9; return; }          // pas de note coupee au bord
       c.translate(x, 250 - 75 * sc); c.scale(sc, sc);
       card(c, r, th, first, first && near, t);
-      c.restore();
+      c.restore(); wxDot(c, r, x + cw - 4, 250 - 75 * sc + 4);
     });
+    wxBadge(c, d, W - 90, 28);
   }
   RSIM.FAMILIES.pnLane = pnLane;
   RSIM.ASPECT = RSIM.ASPECT || {};
@@ -3144,14 +3152,16 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       c.fillText(pn ? "Pas de notes" : "En attente", 212, 230); c.fillText("d'une spéciale", 888, 230); return; }
     const r0 = rows[0], id = r0.id != null ? r0.id : r0.t + "@" + Math.round((pn.d || 0) + r0.in);
     if (!START[id] || START[id].in < r0.in) { for (const k in START) delete START[k]; START[id] = { in: Math.max(60, r0.in) }; }
-    const k = Math.max(0, Math.min(1, 1 - r0.in / START[id].in)), near = r0.in <= 50, p0 = parse(r0.t);
+    const k = Math.max(0, Math.min(1, 1 - r0.in / START[id].in)), near = r0.in <= 50 * (WXF[wxOf(d)] || 1), p0 = parse(r0.t);
     c.font = "700 16px Rajdhani, sans-serif"; c.fillStyle = "#666"; c.fillText("PROCHAIN", 212, 26); c.fillText("ENSUITE", 888, 26);
     [[r0, 212, 1.75, true], [rows[1], 888, 1.3, false]].forEach(([r, cx, sc, first]) => { if (!r) return;
       c.save(); if (!first) { c.globalAlpha = 0.6; c.filter = "grayscale(1)"; } const cw = cardW(c, r, th) * sc, fit = Math.min(1, 380 / cw);
-      c.translate(cx - cw * fit / 2, 230 - 75 * sc * fit); c.scale(sc * fit, sc * fit); card(c, r, th, first, first && near, t); c.restore(); });
-    const bc = barCol(r0.in), bx = 30, bw = W - 60, by = 452, bh = th === "elegant" ? 6 : 22;
+      c.translate(cx - cw * fit / 2, 230 - 75 * sc * fit); c.scale(sc * fit, sc * fit); card(c, r, th, first, first && near, t); c.restore();
+      wxDot(c, r, cx + cw * fit / 2 - 4, 230 - 75 * sc * fit + 4); });
+    wxBadge(c, d, 550, 22);
+    const wf = WXF[wxOf(d)] || 1, bc = barCol(r0.in, wf), bx = 30, bw = W - 60, by = 452, bh = th === "elegant" ? 6 : 22;
     rr(c, bx, by, bw, bh, bh / 2); c.fillStyle = "#151515"; c.fill();
-    if (k > 0) { rr(c, bx, by, Math.max(bh, bw * k), bh, bh / 2); c.fillStyle = bc; if (th === "arcade" || r0.in <= 50) { c.shadowColor = bc; c.shadowBlur = 16; } c.fill(); c.shadowBlur = 0; }
+    if (k > 0) { rr(c, bx, by, Math.max(bh, bw * k), bh, bh / 2); c.fillStyle = bc; if (th === "arcade" || r0.in <= 50 * wf) { c.shadowColor = bc; c.shadowBlur = 16; } c.fill(); c.shadowBlur = 0; }
     c.font = "800 18px Rajdhani, sans-serif"; c.textAlign = "right"; c.fillStyle = k > 0.93 ? "#000" : "#bbb"; c.fillText(Math.max(0, Math.round(r0.in)) + " m", bx + bw - 12, by + bh / 2 + 1);
   }
   RSIM.FAMILIES.pnCenter = pnCenter;

@@ -786,6 +786,8 @@ def make_handler(st):
             # ---- telemetrie (tours)
             if p == "/api/offline/pack":                   # tout pour le telephone sans PC (Parametres > Hors-ligne > Synchroniser)
                 return self.send(200, build_pack(st))
+            if p == "/api/pacenotes/wx":
+                return self.send(200, {"sel": st.pn.wx_sel, "wx": st.pn.wx(), "game": st.pn.wx_game})
             if p == "/api/pacenotes":                      # speciales qui ont des notes
                 return self.send(200, st.pn.listing())
             if p == "/api/pacenotes/stage":
@@ -1024,8 +1026,10 @@ def make_handler(st):
                 j = st.pn.build(data.get("game", ""), data.get("track", ""), keep_edits=not data.get("reset"))
                 return self.send(200 if j else 404, dict(j, key=st.pn.key(data.get("game", ""), data.get("track", ""))) if j else {"error": "Aucun run complet sur cette spéciale"})
             if p == "/api/pacenotes/edit":
-                j = st.pn.edit(data.get("k", ""), data.get("id"), data.get("text"), bool(data.get("restore")), bool(data.get("delete")), data.get("add"))
+                j = st.pn.edit(data.get("k", ""), data.get("id"), data.get("text"), bool(data.get("restore")), bool(data.get("delete")), data.get("add"), data.get("wx"))
                 return self.send(200 if j else 404, dict(j, key=data.get("k")) if j else {"error": "introuvable"})
+            if p == "/api/pacenotes/wx":                   # meteo des notes : auto (jeu) / dry / damp / wet / snow
+                return self.send(200, st.pn.set_wx(data.get("sel", "auto")))
             if p == "/api/pacenotes/learn":
                 st.pn.learn = bool(data.get("on"))
                 if not st.pn.learn and st.pn.learner:

@@ -37,6 +37,9 @@
   .tile .badge { position:absolute; top:14px; right:14px; font-size:11px; padding:2px 8px; background:#222; color:var(--m); text-transform:uppercase; font-weight:700; }
   .tile .sub { margin-top:auto; align-self:flex-start; color:#fff; background:rgba(0,0,0,.45); border:1px solid #444; padding:6px 12px; text-decoration:none; font-weight:700; font-size:13px; position:relative; z-index:2; }
   @media (max-width:560px) { .tile.big { grid-column:span 1; } }
+  .wxbar { display:none; margin:0 16px 12px; padding:10px 12px; background:#101318; border:1px solid #232a35; align-items:center; gap:8px; flex-wrap:wrap; }
+  .wxbar b { margin-right:6px; } .wxbar button { font:inherit; font-weight:700; color:#fff; background:#171b22; border:1px solid #2a3240; padding:8px 12px; cursor:pointer; }
+  .wxbar button.on { background:var(--r, #1f5bff); border-color:var(--r, #1f5bff); } .wxbar small { color:#8b93a0; width:100%; }
 </style>
 <link rel="stylesheet" href="theme.css">
 </head>
@@ -49,6 +52,7 @@
 <div class="games" id="games"></div>
 <div class="note" id="note"></div>
 <div class="demo" id="demo"></div>
+<div class="wxbar" id="wxbar"></div>
 <main id="tiles"></main>
 <script src="api.js"></script>
 <script>
@@ -107,6 +111,17 @@ function demoBar(on) {
     <small>Hors-ligne : RSIM simule un ${M === "rally" ? "run en spéciale" : "tour de circuit"} pour tester dashs et box. <a href="settings.html">Synchro PC ›</a></small>`;
   $("dCar").onchange = e => { RSIMOFF.setCar(+e.target.value); poll(); };
 }
+/* Mode Rally : meteo de la prochaine speciale (les notes, la voix et la barre du dash s'adaptent) */
+async function wxBar(sel) {
+  if (M !== "rally") return; const el = $("wxbar"); el.style.display = "flex";
+  let r = null; try { r = sel ? await (await fetch("api/pacenotes/wx", { method: "POST", body: JSON.stringify({ sel }) })).json() : await (await fetch("api/pacenotes/wx", { cache: "no-store" })).json(); } catch (e) {}
+  r = r && r.wx ? r : { sel: "auto", wx: "dry" };
+  el.innerHTML = `<b>Météo</b>${[["auto", "Auto (jeu)"], ["dry", "☀ Sec"], ["damp", "💧 Humide"], ["wet", "🌧 Pluie"], ["snow", "❄ Neige"]]
+    .map(([k, l]) => `<button data-wx="${k}" class="${r.sel === k ? "on" : ""}">${l}</button>`).join("")}
+    <small>Les notes, la voix et la barre du dash s'adaptent. ${r.sel === "auto" ? "Auto : le jeu donne la météo (sinon sec)." : ""}</small>`;
+  el.querySelectorAll("[data-wx]").forEach(b => b.onclick = () => wxBar(b.dataset.wx));
+}
+wxBar();
 poll(); setInterval(poll, 3000);
 </script>
 </body>

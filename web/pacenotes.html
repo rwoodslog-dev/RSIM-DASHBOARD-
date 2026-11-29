@@ -41,6 +41,10 @@
   .ovp iframe { position:absolute; border:0; background:transparent; z-index:2; transform-origin:0 0; pointer-events:none; }
   .rng { display:grid; grid-template-columns:110px minmax(0,1fr) 54px; gap:8px; align-items:center; } .rng input { width:100%; }
   .warn { padding:10px 12px; background:#1a1405; border:1px solid #5a4410; color:#ffd58a; }
+  .wxs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; } .wxs button { padding:10px 0; font-weight:700; }
+  .wxo { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; } .wxo div { background:#0b0d12; border:1px solid #262c38; padding:7px 9px; font-size:12px; color:var(--m, #999); }
+  .wxo b { display:block; font-size:16px; color:#7fb2ff; }
+  .nt s { display:block; color:#6a717d; font-size:12px; } .nt .tag.auto { background:#13254a; color:#7fb2ff; } .nt .tag.toi { background:#0f2e1c; color:#57e08a; }
 </style>
 <link rel="stylesheet" href="theme.css">
 </head>
@@ -56,8 +60,38 @@ const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&": "&
 const post = async (u, b) => (await fetch(u, { method: "POST", body: JSON.stringify(b || {}) })).json();
 const LV = ["1", "2", "3", "4", "5", "6", "épingle"], MODS = ["serre", "s'ouvre", "long", "court", "très"],
   HAZ = ["attention", "sur", "bosse", "saut", "crête", "compression", "ne coupe pas", "coupe", "intérieur", "extérieur", "gravier", "glissant", "pierres",
-    "ornières", "eau", "pont", "jonction"];
+    "ornières", "eau", "pont", "jonction", "prudence", "flaque", "boue", "verglas", "neige", "humide", "mouillé"];
 let STG = [], PN = [], ST = null, J = null, SEL = null, STATUS = null, OVC = null;
+/* ---------- meteo : memes regles que le PC (analysis.wx_adjust) ---------- */
+const WXS = [["dry", "☀ Sec"], ["damp", "💧 Humide"], ["wet", "🌧 Pluie"], ["snow", "❄ Neige"]], WXN = { dry: "sec", damp: "humide", wet: "pluie", snow: "neige" };
+const WXDOWN = { damp: [5, 6], wet: [4, 5, 6], snow: [3, 4, 5, 6] }, WXRISK = ["compression", "crête", "saut", "bosse", "glissant", "eau", "pierres", "ornières", "flaque", "boue", "verglas"];
+const WXLEAD = { dry: 0, damp: 30, wet: 30, snow: 60 }, WXRED = { dry: 50, damp: 65, wet: 80, snow: 100 };
+let WXI = { sel: "auto", wx: "dry", game: null };
+function wxAdjust(t, wx) { if (!WXDOWN[wx]) return t;
+  t = String(t || "").split(/\s+/).map(x => /^\d$/.test(x) && WXDOWN[wx].includes(+x) ? String(+x - 1) : x).join(" ");
+  if ((WXRISK.some(r => t.includes(r)) || (wx === "snow" && t.startsWith("attention"))) && !t.includes("prudence"))
+    t = t.startsWith("attention") ? t.replace("attention", "attention prudence") : t + " prudence";
+  return t; }
+/* notes affichees pour la meteo : text = texte en course, base = texte du sec, how = "" | "auto" | "toi" */
+const NOTES = () => { const wx = WXI.wx; return J.notes.filter(n => !n.only || n.only === wx).map(n => {
+  if (wx === "dry") return Object.assign({}, n, { base: n.text, how: "" });
+  if (n.only) return Object.assign({}, n, { base: "", how: "toi" });
+  const own = (n.wx || {})[wx], t = own != null ? own : wxAdjust(n.text, wx);
+  return Object.assign({}, n, { text: t, base: n.text, how: own != null ? (own !== n.text ? "toi" : "") : t !== n.text ? "auto" : "" }); }); };
+async function wxLoad() { try { const r = await (await fetch("api/pacenotes/wx", { cache: "no-store" })).json(); if (r && r.wx) WXI = r; } catch (e) {} }
+async function wxSet(sel) { try { const r = await post("api/pacenotes/wx", { sel }); if (r && r.wx) WXI = r; } catch (e) {} }
+function wxBar() {
+  const ns = J ? NOTES() : [], au = ns.filter(n => n.how === "auto").length, me = ns.filter(n => n.how === "toi").length;
+  return `<div class="card"><div class="wxs">${WXS.map(([k, l]) => `<button data-wx="${k}" class="${WXI.wx === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="muted" style="margin-top:6px">${WXI.sel === "auto" ? `● Auto : météo donnée par le jeu${WXI.game ? "" : " (pas encore reçue : sec par défaut)"}` : `● ${WXN[WXI.sel][0].toUpperCase() + WXN[WXI.sel].slice(1)} choisi${/pluie|neige/.test(WXN[WXI.sel]) ? "e" : ""} à la main`}
+      · <a href="#" id="wxAuto">${WXI.sel === "auto" ? "" : "repasser en auto"}</a></div>
+    ${J && WXI.wx !== "dry" ? `<div style="margin-top:8px"><b>Notes ${WXN[WXI.wx]}</b> = tes notes du sec ajustées : <b>${au} changement${au > 1 ? "s" : ""} auto</b>, <b>${me} correction${me > 1 ? "s" : ""} à toi</b> (gardées pour ${WXN[WXI.wx] === "neige" ? "la neige" : WXN[WXI.wx] === "pluie" ? "la pluie" : "l'humide"}).</div>` : ""}
+    ${WXI.wx !== "dry" ? `<div class="wxo"><div>Voix en avance<b>+${WXLEAD[WXI.wx]} %</b></div><div>Barre rouge à<b>${WXRED[WXI.wx]} m</b></div></div>` : ""}</div>`;
+}
+function wxBind(after) {
+  document.querySelectorAll("[data-wx]").forEach(b => b.onclick = async () => { await wxSet(b.dataset.wx); SEL = null; after(); });
+  const a = $("wxAuto"); if (a) a.onclick = async e => { e.preventDefault(); await wxSet("auto"); after(); };
+}
 /* ---------- overlay des notes sur le PC (fenetre transparente au-dessus du jeu) ---------- */
 const STY = [["classic", "Classique"], ["arcade", "Arcade"], ["elegant", "Élégant"], ["real", "Réel (WRC)"], ["sign", "Panneau"]],
   POS = [["top", "Haut"], ["topleft", "Haut gauche"], ["topright", "Haut droite"], ["left", "Gauche"], ["right", "Droite"], ["bottom", "Bas"]];
@@ -129,7 +163,7 @@ async function home() {
   if ($("bLearn")) $("bLearn").onclick = async () => { await post("api/pacenotes/learn", { on: !STATUS.learn }); home(); };
 }
 async function openStage(s) {
-  ST = s; SEL = null;
+  ST = s; SEL = null; await wxLoad();
   let r = await (await fetch("api/pacenotes/stage?game=" + encodeURIComponent(s.game) + "&track=" + encodeURIComponent(s.track))).json();
   if (r.error && !r.notes) { $("main").innerHTML = `<div class="warn">${esc(r.error)}</div><button id="bBack">← Spéciales</button>`; $("bBack").onclick = home; return; }
   J = r; render();
@@ -140,6 +174,7 @@ function render() {
   $("main").innerHTML = `<div class="row"><button id="bBack">← Spéciales</button>
       <span class="muted">${J.notes.length} notes · ${jeu} apprises du jeu · ${(J.len / 1000).toFixed(2)} km</span>
       <button id="bRegen" style="margin-left:auto">Refaire depuis le meilleur run</button></div>
+    ${wxBar()}
     <div class="lay"><div class="card">${J.trk ? '<canvas id="map"></canvas>' : '<div class="muted">Pas de tracé (le jeu n\'envoie pas la position) : édite les notes dans la liste.</div>'}
       <div class="leg" style="margin-top:8px"><span><i style="background:#e9e9e9"></i>apprise du jeu</span><span><i style="background:#777"></i>estimée (tracé)</span>
       <span><i style="background:var(--r,#1f5bff)"></i>modifiée</span><span><i style="background:var(--o)"></i>danger</span>
@@ -149,15 +184,17 @@ function render() {
   $("bBack").onclick = () => { J = null; home(); };
   $("bRegen").onclick = async () => { if (!confirmIn("Refaire les notes depuis le meilleur run ? Tes modifications sont gardées.")) return;
     const r = await post("api/pacenotes/build", { game: J.game, track: J.track }); if (r.error) return toast(r.error); J = r; render(); };
-  list(); drawMap(); editor();
+  list(); drawMap(); editor(); wxBind(render);
   if ($("map")) $("map").onclick = mapClick;
 }
 function confirmIn(msg) { try { return confirm(msg); } catch (e) { return true; } }   /* cadre protege : pas de confirm -> on fait */
 function toast(m) { const e = $("ed"); if (e) e.insertAdjacentHTML("afterbegin", `<div class="warn">${esc(m)}</div>`); }
 const isHaz = n => !/gauche|droite/.test(n.text);
 function list() {
-  $("list").innerHTML = J.notes.map(n => `<div class="nt ${n.src === "jeu" ? "jeu" : ""} ${n.edited ? "edited" : ""} ${isHaz(n) ? "haz" : ""} ${SEL === n.id ? "sel" : ""}" data-id="${n.id}">
-    <span class="d">${n.at} m</span><b>${esc(n.text)}</b><span class="tag">${n.edited ? "modifiée" : n.src === "jeu" ? "jeu" : n.src === "toi" ? "ajoutée" : "estimée"}</span></div>`).join("")
+  const wet = WXI.wx !== "dry";
+  $("list").innerHTML = NOTES().map(n => `<div class="nt ${n.src === "jeu" ? "jeu" : ""} ${n.edited ? "edited" : ""} ${isHaz(n) ? "haz" : ""} ${SEL === n.id ? "sel" : ""}" data-id="${n.id}">
+    <span class="d">${n.at} m</span><b>${wet && n.how && n.base ? `<s>${esc(n.base)}</s>` : ""}${esc(n.text)}</b>${wet ? (n.how ? `<span class="tag ${n.how}">${n.how === "auto" ? "AUTO" : "TOI"}</span>` : '<span class="tag">inchangé</span>')
+      : `<span class="tag">${n.edited ? "modifiée" : n.src === "jeu" ? "jeu" : n.src === "toi" ? "ajoutée" : "estimée"}</span>`}</div>`).join("")
     || '<div class="empty">Aucune note.</div>';
   document.querySelectorAll(".nt").forEach(el => el.onclick = () => { SEL = +el.dataset.id; ADD = null; list(); drawMap(); editor(); });
 }
@@ -177,9 +214,10 @@ function drawMap() {
   const [sx, sy] = P(T[0]); c.fillStyle = "#2fd06b"; c.fillRect(sx - 5, sy - 5, 10, 10);
   const [ex, ey] = P(T[T.length - 1]); c.fillStyle = "#fff"; c.fillRect(ex - 5, ey - 5, 10, 10);
   c.font = "700 11px Titillium Web, Segoe UI, sans-serif"; c.textBaseline = "middle";
-  const placed = [], dots = J.notes.map(n => { const q = T[Math.max(0, Math.min(T.length - 1, Math.round(n.at / 5)))]; return q ? [n.id, ...P(q)] : null; }).filter(Boolean);
-  J.notes.forEach(n => { const q = T[Math.max(0, Math.min(T.length - 1, Math.round(n.at / 5)))]; if (!q) return; const [a, b] = P(q);
-    const col = n.edited ? getComputedStyle(document.documentElement).getPropertyValue("--r").trim() || "#1f5bff" : isHaz(n) ? "#ffb000" : n.src === "jeu" ? "#e9e9e9" : "#777";
+  const NS = NOTES();
+  const placed = [], dots = NS.map(n => { const q = T[Math.max(0, Math.min(T.length - 1, Math.round(n.at / 5)))]; return q ? [n.id, ...P(q)] : null; }).filter(Boolean);
+  NS.forEach(n => { const q = T[Math.max(0, Math.min(T.length - 1, Math.round(n.at / 5)))]; if (!q) return; const [a, b] = P(q);
+    const col = n.how ? "#2f8bff" : n.edited ? getComputedStyle(document.documentElement).getPropertyValue("--r").trim() || "#1f5bff" : isHaz(n) ? "#ffb000" : n.src === "jeu" ? "#e9e9e9" : "#777";
     c.fillStyle = col; c.beginPath(); c.arc(a, b, SEL === n.id ? 9 : 6, 0, 7); c.fill();
     if (SEL === n.id) { c.strokeStyle = "#fff"; c.lineWidth = 2; c.stroke(); }
     const lab = n.text, tw = c.measureText(lab).width + 8, lx = a + 10 + tw > W ? a - 10 - tw : a + 10;
@@ -193,7 +231,7 @@ function mapClick(e) {
   const r = $("map").getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
   let bi = 0, bd = 1e9; MG.T.forEach((q, i) => { const [a, b] = MG.P(q), d = (a - mx) ** 2 + (b - my) ** 2; if (d < bd) { bd = d; bi = i; } });
   if (bd > 40 ** 2) return;
-  const at = bi * 5, n = J.notes.reduce((best, x) => Math.abs(x.at - at) < Math.abs((best ? best.at : 1e9) - at) ? x : best, null);
+  const at = bi * 5, n = NOTES().reduce((best, x) => Math.abs(x.at - at) < Math.abs((best ? best.at : 1e9) - at) ? x : best, null);
   if (n && Math.abs(n.at - at) < 40) { SEL = n.id; ADD = null; } else { SEL = null; ADD = at; }
   list(); drawMap(); editor();
 }
@@ -206,19 +244,19 @@ function parts(t) {
 const compose = p => [p.haz.join(" "), p.dir, p.lv, ...p.mods, p.rest].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 function editor() {
   const ed = $("ed"); if (!ed) return;
-  const n = J.notes.find(x => x.id === SEL);
+  const n = NOTES().find(x => x.id === SEL), WX = WXI.wx !== "dry" ? WXI.wx : null;
   if (!n && ADD == null) { ed.innerHTML = '<div class="muted">Choisis une note sur le tracé ou dans la liste.</div>'; return; }
   const p = parts(n ? n.text : "");
   const btns = (arr, cur, key) => arr.map(v => `<button data-k="${key}" data-v="${esc(v)}" class="${(Array.isArray(cur) ? cur.includes(v) : cur === v) ? "on" : ""}">${esc(v)}</button>`).join("");
   ed.innerHTML = `<div class="big" id="prev">${esc(compose(p)) || "—"}</div>
-    <div class="muted">${n ? `à ${n.at} m · ${n.src === "jeu" ? "annoncée par le copilote du jeu" + (n.call != null ? " à " + n.call + " m" : "") : n.src === "toi" ? "ajoutée par toi" : "estimée depuis le tracé"}${n.edited && n.orig ? " · d'origine : <b>" + esc(n.orig) + "</b>" : ""}` : `Nouvelle note à ${ADD} m`}</div>
+    <div class="muted">${n ? `à ${n.at} m · ${n.src === "jeu" ? "annoncée par le copilote du jeu" + (n.call != null ? " à " + n.call + " m" : "") : n.src === "toi" ? "ajoutée par toi" : "estimée depuis le tracé"}${WX ? (n.base && n.how ? " · sur le sec : <b>" + esc(n.base) + "</b>" : "") + " · réglage pour " + WXN[WX] : n.edited && n.orig ? " · d'origine : <b>" + esc(n.orig) + "</b>" : ""}` : `Nouvelle note à ${ADD} m${WX ? " (seulement par temps de " + WXN[WX] + ")" : ""}`}</div>
     <div class="grp">${btns(["gauche", "droite"], p.dir, "dir")}</div>
     <div class="grp">${btns(LV, p.lv, "lv")}</div>
     <div class="grp">${btns(MODS, p.mods, "mods")}</div>
     <div class="grp">${btns(HAZ, p.haz, "haz")}</div>
     <input type="text" id="txt" value="${esc(compose(p))}" aria-label="Texte de la note">
     <div class="row"><button class="on" id="bSave">${n ? "Enregistrer" : "Ajouter la note"}</button>
-      ${n && n.edited && n.orig ? `<button id="bRest">↺ Remettre « ${esc(n.orig)} »</button>` : ""}
+      ${WX ? (n && !n.only && (n.wx || {})[WX] != null ? '<button id="bRest">↺ Remettre l\'auto</button>' : "") : n && n.edited && n.orig ? `<button id="bRest">↺ Remettre « ${esc(n.orig)} »</button>` : ""}
       ${n ? '<button id="bDel">Supprimer</button>' : ""}</div>`;
   ed.querySelectorAll(".grp button").forEach(b => b.onclick = () => {
     const k = b.dataset.k, v = b.dataset.v;
@@ -227,9 +265,9 @@ function editor() {
     $("txt").value = compose(p); $("prev").textContent = compose(p) || "—"; });
   $("txt").oninput = () => { $("prev").textContent = $("txt").value || "—"; };
   $("bSave").onclick = async () => { const t = $("txt").value.trim(); if (!t) return;
-    const r = n ? await post("api/pacenotes/edit", { k: J.key, id: n.id, text: t }) : await post("api/pacenotes/edit", { k: J.key, add: { at: ADD, text: t } });
-    if (r.error) return toast(r.error); J = r; const m = J.notes.find(x => x.at === (n ? n.at : ADD) && x.text === t); SEL = m ? m.id : null; ADD = null; list(); drawMap(); editor(); };
-  if ($("bRest")) $("bRest").onclick = async () => { const r = await post("api/pacenotes/edit", { k: J.key, id: n.id, restore: true }); if (r.error) return toast(r.error); J = r; list(); drawMap(); editor(); };
+    const r = n ? await post("api/pacenotes/edit", { k: J.key, id: n.id, text: t, wx: WX }) : await post("api/pacenotes/edit", { k: J.key, add: { at: ADD, text: t }, wx: WX });
+    if (r.error) return toast(r.error); J = r; const m = NOTES().find(x => x.at === (n ? n.at : ADD) && x.text === t); SEL = m ? m.id : null; ADD = null; list(); drawMap(); editor(); };
+  if ($("bRest")) $("bRest").onclick = async () => { const r = await post("api/pacenotes/edit", { k: J.key, id: n.id, restore: true, wx: WX }); if (r.error) return toast(r.error); J = r; list(); drawMap(); editor(); };
   if ($("bDel")) $("bDel").onclick = async () => { const r = await post("api/pacenotes/edit", { k: J.key, id: n.id, delete: true }); if (r.error) return toast(r.error); J = r; SEL = null; list(); drawMap(); editor(); };
 }
 addEventListener("resize", () => { if (J) drawMap(); });
