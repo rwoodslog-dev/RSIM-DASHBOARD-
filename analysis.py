@@ -540,7 +540,9 @@ PN_DIST = {"trente": 30, "quarante": 40, "cinquante": 50, "soixante": 60, "quatr
 PN_MOD = {"serre": "serre", "serré": "serre", "serrée": "serre", "ouvre": "s'ouvre", "s'ouvre": "s'ouvre", "long": "long", "longue": "long",
           "très": "très", "épingle": "épingle", "courte": "court", "court": "court"}
 PN_HAZ = {"attention": "attention", "prudence": "prudence", "danger": "danger", "bosse": "bosse", "saut": "saut", "crête": "crête",
-          "compression": "compression", "coupe": "coupe", "gravier": "gravier", "pont": "pont", "arrivée": "arrivée", "jonction": "jonction"}
+          "compression": "compression", "coupe": "coupe", "gravier": "gravier", "pont": "pont", "arrivée": "arrivée", "jonction": "jonction",
+          "sur": "sur", "jusqu'à": "jusqu'à", "intérieur": "intérieur", "extérieur": "extérieur", "glissant": "glissant", "pierres": "pierres",
+          "ornières": "ornières", "eau": "eau", "mètres": "mètres", "dans": "dans"}
 PN_WORDS = sorted(set(list(PN_NUM) + list(PN_DIST) + list(PN_MOD) + list(PN_HAZ) +
                       ["gauche", "droite", "ne", "pas", "et", "puis", "dans", "jusqu'à", "virage", "pied", "à", "fond", "tient", "garde"]))
 
@@ -906,6 +908,9 @@ VOICE_VOCAB = [
     ("d80", "quatre-vingts", "Distances"), ("d100", "cent", "Distances"), ("d150", "cent cinquante", "Distances"),
     ("d200", "deux cents", "Distances"), ("d300", "trois cents", "Distances"), ("d400", "quatre cents", "Distances"),
     ("d500", "cinq cents", "Distances"), ("metres", "mètres", "Liaisons"),
+    ("sur", "sur", "Liaisons"), ("jusqua", "jusqu'à", "Liaisons"),
+    ("interieur", "intérieur", "Précisions"), ("exterieur", "extérieur", "Précisions"),
+    ("glissant", "glissant", "Dangers"), ("pierres", "pierres", "Dangers"), ("ornieres", "ornières", "Dangers"), ("eau", "eau", "Dangers"),
     ("et", "et", "Liaisons"), ("puis", "puis", "Liaisons"), ("dans", "dans", "Liaisons"),
     ("depart", "Départ dans cinq secondes", "Spéciale"), ("compte", "Trois, deux, un, partez !", "Spéciale"),
     ("arrivee", "Arrivée !", "Spéciale"), ("bravo", "Bien joué, belle spéciale !", "Spéciale"), ("restart", "On recommence.", "Spéciale"),
@@ -914,7 +919,9 @@ VOICE_KEYS = {k for k, _, _ in VOICE_VOCAB}
 _TOK = {"gauche": "gauche", "droite": "droite", "épingle": "epingle", "serre": "serre", "s'ouvre": "ouvre", "long": "long", "court": "court",
         "très": "tres", "attention": "attention", "prudence": "prudence", "danger": "danger", "bosse": "bosse", "saut": "saut", "crête": "crete",
         "compression": "compression", "coupe": "coupe", "gravier": "gravier", "pont": "pont", "jonction": "jonction", "et": "et", "puis": "puis",
-        "dans": "dans", "arrivée": "arrivee", "mètres": "metres", "metres": "metres", "mètre": "metres"}
+        "dans": "dans", "arrivée": "arrivee", "mètres": "metres", "metres": "metres", "mètre": "metres",
+        "sur": "sur", "jusqu'à": "jusqua", "intérieur": "interieur", "extérieur": "exterieur", "glissant": "glissant", "pierres": "pierres",
+        "ornières": "ornieres", "eau": "eau"}
 
 
 _SAY = {k: t for k, t, _ in VOICE_VOCAB}

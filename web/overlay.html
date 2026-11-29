@@ -58,7 +58,12 @@ function arrow(t) {
   const lv = ep ? 0 : +(w.find(x => /^[1-6]$/.test(x)) || 0);
   if (!dir) return `<svg viewBox="0 0 100 100"><polygon points="50,8 94,90 6,90" fill="none" stroke="#ffb000" stroke-width="9" stroke-linejoin="round"/>
     <rect x="45" y="36" width="10" height="28" fill="#ffb000"/><rect x="45" y="70" width="10" height="10" fill="#ffb000"/></svg>`;
-  const ang = ep ? 165 : [0, 125, 100, 80, 60, 42, 25][lv] || 60, a = ang * Math.PI / 180 * dir;
+  if (ep) {                                         /* epingle : demi-tour */
+    const x0 = 50 - dir * 17, x1 = 50 + dir * 17;
+    return `<svg viewBox="0 0 100 100"><defs><marker id="h" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fff"/></marker></defs>
+      <path d="M${x0} 94 L${x0} 38 A17 17 0 0 ${dir > 0 ? 1 : 0} ${x1} 38 L${x1} 58" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" marker-end="url(#h)"/></svg>`;
+  }
+  const ang = [0, 125, 100, 80, 60, 42, 25][lv] || 60, a = ang * Math.PI / 180 * dir;
   const ex = (50 + Math.sin(a) * 34).toFixed(1), ey = (50 - Math.cos(a) * 34).toFixed(1), qy = ep ? 30 : 46;
   return `<svg viewBox="0 0 100 100"><defs><marker id="h" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fff"/></marker></defs>
     <path d="M50 94 L50 60 Q50 ${qy} ${ex} ${ey}" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" marker-end="url(#h)"/>
@@ -78,12 +83,18 @@ function render(pn) {
       ${i === 0 ? `<div class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, 1 - r.in / 250)) * 100)}%"></i></div>` : ""}</div>`).join("")}</div>`;
 }
 async function cfg() {
+  if (Q.has("embed")) {                                                   /* apercu : reglages donnes par la page, pas par le PC */
+    CFG.scale = +(Q.get("scale") || 1); CFG.opacity = +(Q.get("opacity") || 0.85); CFG.count = +(Q.get("count") || 3);
+    if (!CFG._s) CFG.style = Q.get("style") || "arrows"; return;
+  }
   try { const j = await (await fetch("api/overlay", { cache: "no-store" })).json(); if (j && !j.error) CFG = Object.assign(CFG, j); } catch (e) {}
   ["style", "scale", "opacity", "count"].forEach(k => { if (Q.get(k) != null) CFG[k] = k === "style" ? Q.get(k) : +Q.get(k); });
   document.body.classList.toggle("unlock", !CFG.locked && !Q.has("demo"));
 }
 cfg(); setInterval(cfg, 1500);
-if (Q.has("demo")) setInterval(() => render(SAMPLE), 300);                 /* apercu dans les reglages */
+if (Q.has("embed")) {                                                     /* apercu pilote par la page (voix.html) */
+  addEventListener("message", e => { const m = e.data || {}; if (m.style) { CFG.style = m.style; CFG._s = true; } if ("pn" in m) render(m.pn); });
+} else if (Q.has("demo")) setInterval(() => render(SAMPLE), 300);           /* apercu dans les reglages */
 else {
   const es = new EventSource("api/stream");
   es.onmessage = e => { try { F = JSON.parse(e.data); } catch (x) { return; } const now = performance.now(); if (now - last < 60) return; last = now;

@@ -55,7 +55,8 @@ const $ = id => document.getElementById(id);
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const post = async (u, b) => (await fetch(u, { method: "POST", body: JSON.stringify(b || {}) })).json();
 const LV = ["1", "2", "3", "4", "5", "6", "épingle"], MODS = ["serre", "s'ouvre", "long", "court", "très"],
-  HAZ = ["attention", "bosse", "saut", "crête", "compression", "ne coupe pas", "coupe", "gravier", "pont", "jonction"];
+  HAZ = ["attention", "sur", "bosse", "saut", "crête", "compression", "ne coupe pas", "coupe", "intérieur", "extérieur", "gravier", "glissant", "pierres",
+    "ornières", "eau", "pont", "jonction"];
 let STG = [], PN = [], ST = null, J = null, SEL = null, STATUS = null, OVC = null;
 /* ---------- overlay des notes sur le PC (fenetre transparente au-dessus du jeu) ---------- */
 const STY = [["band", "Bandeau"], ["pile", "Pile"], ["arrows", "Flèches"]],
