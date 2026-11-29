@@ -69,7 +69,7 @@ function overlayCard() {
       <div class="muted" id="ovMsg">${c.offline ? "Hors-ligne : réglages en aperçu seulement." : c.app ? "" : "⚠ Ouvre RSIM.exe sur le PC (la fenêtre d'overlay vient de l'appli)."}</div></div>
       <div class="row"><button id="ovOn" class="${c.on ? "on" : ""}">${c.on ? "● Affichées" : "Afficher sur le PC"}</button>
       <button id="ovLock">${c.locked ? "🔒 Verrouillées" : "✥ Déplaçables"}</button>
-      <a href="overlay.html?phone"><button>📱 Notes sur ce téléphone</button></a></div></div>
+      <a href="overlay.html?phone&mode=rally"><button>📱 Notes sur ce téléphone</button></a></div></div>
     <div class="ovp" id="ovp" style="margin-top:10px"><iframe id="ovf" title="Aperçu de l'overlay"></iframe></div>
     <div class="grp" style="margin-top:10px">${STY.map(([v, l]) => b("style", v, l)).join("")}</div>
     <div class="grp" style="margin-top:6px">${POS.map(([v, l]) => b("pos", v, l)).join("")}${c.pos === "custom" ? '<button class="on" disabled>Placée à la main</button>' : ""}</div>

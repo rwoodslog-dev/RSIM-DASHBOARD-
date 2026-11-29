@@ -29,6 +29,10 @@
   #bar button.on { background:#1f5bff; border-color:#1f5bff; } #bar .sp { flex:1; } #bar small { color:#aaa; }
   #hint { position:fixed; bottom:calc(10px + env(safe-area-inset-bottom)); left:0; right:0; text-align:center; color:#666; font:600 13px "Segoe UI",sans-serif; display:none; }
   body.phone #hint { display:block; } body.bar #hint { display:none; }
+  #vst { position:fixed; top:calc(10px + env(safe-area-inset-top)); left:0; right:0; text-align:center; display:none; }
+  #vst span { display:inline-block; background:#1d2228; color:#ffcc33; border:1px solid #444; border-radius:20px; padding:6px 14px; font:600 14px "Segoe UI",sans-serif; }
+  #vst a { color:#6cf; }
+  body.phone #vst { display:block; } body.bar #vst { display:none; }
   /* ---------- disposition : rangee (paysage) ou colonne (portrait) ---------- */
   .row { display:flex; align-items:flex-end; gap:calc(10px*var(--s)); }
   .col { display:flex; flex-direction:column; align-items:stretch; gap:calc(10px*var(--s)); width:min(92vw, calc(460px*var(--s))); }
@@ -85,7 +89,7 @@
 </head>
 <body>
 <div id="ov" class="hide"></div>
-<div id="bar"></div><div id="hint">Touche l'écran : thème, taille, voix</div>
+<div id="bar"></div><div id="hint">Touche l'écran : thème, taille, voix</div><div id="vst"></div>
 <div class="grip"><span>RSIM Notes · déplace-moi puis « Verrouiller » dans Pacenotes</span></div>
 <script src="api.js"></script>
 <script>
@@ -114,7 +118,7 @@ function bar() {
   document.querySelectorAll("[data-th]").forEach(b => b.onclick = e => { e.stopPropagation(); PH.style = b.dataset.th; phSave(); keep(); });
   $("bM").onclick = e => { e.stopPropagation(); PH.scale = Math.max(0.5, +(PH.scale - 0.1).toFixed(2)); phSave(); keep(); };
   $("bP").onclick = e => { e.stopPropagation(); PH.scale = Math.min(2, +(PH.scale + 0.1).toFixed(2)); phSave(); keep(); };
-  $("bV").onclick = e => { e.stopPropagation(); PH.voice = !PH.voice; phSave(); if (PH.voice) vxUnlock(); keep(); };
+  $("bV").onclick = e => { e.stopPropagation(); PH.voice = !PH.voice; phSave(); if (PH.voice) vxUnlock(); vst(); keep(); };
   $("bar").onclick = e => e.stopPropagation();
 }
 const keep = () => { clearTimeout(barT); barT = setTimeout(() => document.body.classList.remove("bar"), 5000); };
@@ -138,11 +142,20 @@ async function vxLoad() {
   if (Date.now() - VX.t < 20000) return; VX.t = Date.now();
   try { const j = await (await fetch("api/voices")).json(); VX.cfg = j.cfg || {};
     const g = (F && F.game) || "AC Rally", act = VX.cfg.active || {};
-    const pid = act[g] || act["*"] || ((j.presets || []).find(p => p.n || p.phrases) || {}).id;
+    const ps = j.presets || [], ok = id => ps.some(p => p.id === id);
+    const pid = [act[g], act["*"]].find(ok) || (ps.find(p => p.n || p.phrases) || ps[0] || {}).id;
+    VX.none = !pid; vst();
     if (pid && pid !== VX.pid) { const p = await (await fetch("api/voices/preset?id=" + encodeURIComponent(pid))).json(); VX.clips = p.clips || {}; VX.pid = pid; VX.name = p.name || pid; VX.buf = {}; bar(); }
   } catch (e) {}
 }
-function vxUnlock() { try { VX.ctx = VX.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (VX.ctx.state === "suspended") VX.ctx.resume(); } catch (e) {} }
+function vxUnlock() { try { VX.ctx = VX.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (VX.ctx.state !== "running") VX.ctx.resume().then(vst, vst);
+    const s = VX.ctx.createBufferSource(); s.buffer = VX.ctx.createBuffer(1, 1, 22050); s.connect(VX.ctx.destination); s.start(0); } catch (e) {} vst(); }
+function vst() {                                   /* etat de la voix, en clair, en haut de l'ecran */
+  if (!PHONE) return; const el = $("vst"); if (!el) return;
+  const m = !PH.voice ? "" : VX.none ? `🎙 Aucune voix enregistrée — <a href="voix.html" onclick="event.stopPropagation()">l'enregistrer</a>`
+    : !VX.ctx || VX.ctx.state !== "running" ? "🔇 Touche l'écran pour activer la voix" : "";
+  el.innerHTML = m ? `<span>${m}</span>` : "";
+}
 async function vxPlay(urls) {
   if (!VX.ctx || !urls.length) return;
   const gap = (VX.cfg.gap != null ? +VX.cfg.gap : 20) / 1000, rate = +VX.cfg.rate || 1; let t = Math.max(VX.ctx.currentTime + 0.03, VX.QT);
@@ -154,7 +167,7 @@ async function vxPlay(urls) {
   VX.QT = t + 0.15;
 }
 function vxTick(f) {
-  if (!PHONE || !PH.voice || !f || !f.pn || !f.pn.next) return;
+  if (!PHONE || !PH.voice || !f || !f.pn || !f.pn.next || !VX.ctx || VX.ctx.state !== "running") return;
   vxLoad();
   const pn = f.pn; if (pn.d < VX.lastD - 60) VX.said.clear(); VX.lastD = pn.d;
   const ahead = Math.max(+VX.cfg.minlead || 45, (f.speed || 0) / 3.6 * (+VX.cfg.lead || 3.5));
@@ -251,7 +264,7 @@ else {
     wake(); document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
     document.addEventListener("click", () => { try { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); } catch (e) {}
       vxUnlock(); vxLoad(); document.body.classList.toggle("bar"); bar(); keep(); });
-    bar(); vxLoad();
+    bar(); vxLoad(); vst(); setInterval(vst, 2000);
     setInterval(() => { if (!F || !F.pn || !F.pn.next || !F.pn.next.length) { const o = $("ov"); o.classList.remove("hide");
       o.innerHTML = `<div style="text-align:center;color:#888;font:600 18px Rajdhani,sans-serif;padding:20px">Notes du copilote<br><small>elles s'affichent ici pendant la spéciale (Mode Rally)</small></div>`; } }, 1500);
   }
