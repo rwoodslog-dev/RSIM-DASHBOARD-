@@ -581,6 +581,16 @@
    "mode": "rally"
   },
   {
+   "id": "rally_pncenter",
+   "name": "Notes + rapport au centre",
+   "family": "pnCenter",
+   "games": [],
+   "match": [],
+   "theme": {},
+   "cat": "Rallye",
+   "mode": "rally"
+  },
+  {
    "id": "d169_formula",
    "name": "Monoplace (volant formule)",
    "family": "formula",
