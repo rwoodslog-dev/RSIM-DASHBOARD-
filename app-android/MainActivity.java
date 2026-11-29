@@ -22,14 +22,16 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);   // paysage fixe (le dash ne tourne pas avec le volant)
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER);        // libre (portrait ou paysage) ; le dash verrouille lui-meme le paysage
         immersive();
         // pont accessible aussi depuis les pages servies par le PC : window.RSIMNative.orient("landscape-secondary")
         getBridge().getWebView().addJavascriptInterface(new Object() {
             @JavascriptInterface
             public void orient(String o) {
                 final int v = "landscape-secondary".equals(o) ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
-                        : "off".equals(o) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+                        : "portrait-primary".equals(o) ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                        : "portrait-secondary".equals(o) ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+                        : "off".equals(o) ? ActivityInfo.SCREEN_ORIENTATION_USER : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
                 runOnUiThread(() -> setRequestedOrientation(v));
             }
 

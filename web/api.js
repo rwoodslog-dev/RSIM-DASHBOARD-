@@ -9,6 +9,13 @@
   const m = {}; try { Object.defineProperty(window, n, { configurable: true, value: { getItem: k => k in m ? m[k] : null,
     setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; }, clear: () => { for (const k in m) delete m[k]; }, key: i => Object.keys(m)[i] || null,
     get length() { return Object.keys(m).length; } } }); } catch (e2) {} } });
+/* orientation libre partout sauf dans le dash et la telecommande (qui verrouillent eux-memes) :
+   un verrou laisse par le dash (APK / appli installee) ne doit pas bloquer le reste de l'appli en paysage */
+if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () => {
+  try { if (window.RSIMNative && RSIMNative.orient) RSIMNative.orient("off"); } catch (e) {}
+  try { const P = window.Capacitor && window.Capacitor.Plugins; if (P && P.ScreenOrientation) P.ScreenOrientation.unlock(); } catch (e) {}
+  try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+});
 (function () {
   /* vibration : passe par l'appli Android (plus fiable que navigator.vibrate dans l'APK) */
   if (window.RSIMNative && window.RSIMNative.vibrate) {
