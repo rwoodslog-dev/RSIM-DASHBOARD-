@@ -69,7 +69,7 @@ function overlayCard() {
       <div class="muted" id="ovMsg">${c.offline ? "Hors-ligne : réglages en aperçu seulement." : c.app ? "" : "⚠ Ouvre RSIM.exe sur le PC (la fenêtre d'overlay vient de l'appli)."}</div></div>
       <div class="row"><button id="ovOn" class="${c.on ? "on" : ""}">${c.on ? "● Affichées" : "Afficher sur le PC"}</button>
       <button id="ovLock">${c.locked ? "🔒 Verrouillées" : "✥ Déplaçables"}</button>
-      <a href="overlay.html?phone&style=${c.style}"><button>📱 Notes sur ce téléphone</button></a></div></div>
+      <a href="overlay.html?phone"><button>📱 Notes sur ce téléphone</button></a></div></div>
     <div class="ovp" id="ovp" style="margin-top:10px"><iframe id="ovf" title="Aperçu de l'overlay"></iframe></div>
     <div class="grp" style="margin-top:10px">${STY.map(([v, l]) => b("style", v, l)).join("")}</div>
     <div class="grp" style="margin-top:6px">${POS.map(([v, l]) => b("pos", v, l)).join("")}${c.pos === "custom" ? '<button class="on" disabled>Placée à la main</button>' : ""}</div>
@@ -79,21 +79,20 @@ function overlayCard() {
       <label class="rng"><span>Notes</span><input type="range" id="ovCount" min="1" max="4" step="1" value="${c.count}"><b id="ovCountV">${c.count}</b></label></div></div>`;
 }
 let ovT = null;
-async function ovSave(ch) {
+async function ovSave(ch) {                        // applique tout de suite a l'apercu, sauve (PC ou telephone) juste apres
   Object.assign(OVC, ch); ovPreview();
-  clearTimeout(ovT); ovT = setTimeout(async () => { try { const r = await post("api/overlay", ch); if (r && !r.error) Object.assign(OVC, r); } catch (e) {} }, 250);
+  try { localStorage.setItem("rsimOv", JSON.stringify(OVC)); } catch (e) {}
+  clearTimeout(ovT); ovT = setTimeout(async () => { try {
+    const r = await post("api/overlay", { on: OVC.on, locked: OVC.locked, style: OVC.style, scale: OVC.scale, opacity: OVC.opacity, count: OVC.count, pos: OVC.pos });
+    if (r && !r.error) Object.assign(OVC, r); } catch (e) {} }, 250);
 }
-function ovPreview() {
+const OV_SAMPLE = { d: 250, len: 1800, next: [{ t: "droite 3 serre", in: 62 }, { t: "gauche épingle", in: 325 }, { t: "attention bosse", in: 540 }, { t: "droite 5 long", in: 700 }] };
+function ovPreview() {                              // ecran de jeu 1280 x 720 reduit dans la carte : la taille se voit en vrai
   const box = $("ovp"), f = $("ovf"); if (!box || !f) return;
-  const W = box.clientWidth, H = box.clientHeight, sc = Math.min(1, W / 1280);
-  const u = `overlay.html?demo&style=${OVC.style}&scale=${Math.min(OVC.scale, W / 560).toFixed(2)}&opacity=${OVC.opacity}&count=${OVC.count}`;
-  if (f.dataset.u !== u) { f.dataset.u = u; f.src = u; }
-  f.style.width = W / sc + "px"; f.style.height = H / sc + "px"; f.style.transform = `scale(${sc})`;
-  const top = /top|left|right/.test(OVC.pos) ? "start" : "end";
-  f.style.left = "0"; f.style.top = "0";
-  f.contentWindow && f.contentWindow.document && f.contentWindow.document.getElementById("ov") &&
-    Object.assign(f.contentWindow.document.getElementById("ov").style, { alignItems: OVC.pos === "bottom" ? "flex-end" : OVC.pos === "left" || OVC.pos === "right" ? "center" : "flex-start",
-      justifyContent: /left/.test(OVC.pos) ? "flex-start" : /right/.test(OVC.pos) ? "flex-end" : "center", padding: "24px" });
+  const W = box.clientWidth, sc = W / 1280; box.style.height = Math.round(720 * sc) + "px";
+  if (!f.dataset.u) { f.dataset.u = 1; f.src = "overlay.html?embed"; }
+  Object.assign(f.style, { width: "1280px", height: "720px", transform: `scale(${sc})`, left: "0", top: "0" });
+  try { f.contentWindow.postMessage({ style: OVC.style, scale: OVC.scale, opacity: OVC.opacity, count: OVC.count, pos: OVC.pos, pn: OV_SAMPLE }, "*"); } catch (e) {}
 }
 function overlayBind() {
   if (!$("ovp")) return;
@@ -109,7 +108,8 @@ function overlayBind() {
 async function home() {
   const js = u => fetch(u).then(r => r.json()).catch(() => null);
   [STG, PN, STATUS, OVC] = await Promise.all([js("api/stages"), js("api/pacenotes"), js("api/pacenotes/status"), js("api/overlay")]);
-  OVC = Object.assign({ on: false, locked: true, style: "classic", scale: 1, opacity: 0.85, count: 3, pos: "top" }, OVC || {});
+  let mem = {}; try { mem = JSON.parse(localStorage.getItem("rsimOv") || "{}"); } catch (e) {}
+  OVC = Object.assign({ on: false, locked: true, style: "classic", scale: 1, opacity: 0.85, count: 3, pos: "top" }, mem, OVC && !OVC.offline ? OVC : (OVC && OVC.saved ? OVC : {}));
   if (!STY.some(x => x[0] === OVC.style)) OVC.style = "classic";
   if (!Array.isArray(STG)) STG = []; if (!Array.isArray(PN)) PN = [];
   STG = STG.filter(s => RSIMAPI.modeOfGame(s.game) === "rally");

@@ -37,7 +37,7 @@
 
   /* ---------- etat local (remplace celui du PC) ---------- */
   const S = Object.assign({ live: null, ctr: {}, assign: {}, dashes: {}, page: 0, lastAuto: null }, LS.get("rsimOffState", {}));
-  const save = () => LS.set("rsimOffState", { live: S.live, ctr: S.ctr, assign: S.assign, dashes: S.dashes, page: S.page, pn: S.pn });
+  const save = () => LS.set("rsimOffState", { live: S.live, ctr: S.ctr, assign: S.assign, dashes: S.dashes, page: S.page, pn: S.pn, ov: S.ov });
   let P = {}, rev = 1;
   const OFF = window.RSIMOFF = { IDB, CARS, demoCar, ready: null, info: null,
     setCar(i) { LS.set("rsimDemoCar:" + modeNow(), i); S.page = 0; rev++; },
@@ -217,6 +217,9 @@
       if (path === "api/assign") { const k = (body.game || "") + "|" + (body.car || ""); if (body.profile) S.assign[k] = body.profile; else delete S.assign[k]; save(); return J({ ok: true }); }
       if (path === "api/dashboard") { const d = Object.assign({}, body); d.id = String(d.id || "dash_" + Date.now()).replace(/[^a-zA-Z0-9_-]/g, "_");
         S.dashes[d.id] = d; rev++; save(); return J({ ok: true, id: d.id }); }
+      if (path === "api/overlay") { const o = S.ov = Object.assign({}, S.ov || {});            /* reglages des notes gardes sur le telephone */
+        ["on", "locked", "style", "scale", "opacity", "count", "pos", "warn"].forEach(k => { if (k in body) o[k] = body[k]; }); save();
+        return J(Object.assign({}, DEFAULTS["api/overlay"], o, { saved: true })); }
       if (path === "api/pacenotes/edit") { const j = pnEdit(body); return j ? J(j) : J({ error: "introuvable" }, 404); }
       if (path === "api/dashboard/delete") { delete S.dashes[body.id]; rev++; save(); return J({ ok: true }); }
       return J(NEED_PC);
@@ -230,6 +233,7 @@
     if (path === "api/trackmap") { const k = ((q.get("game") || "") + "_" + (q.get("track") || "")).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
       const c = (P.circuits || {})[k]; return J(c && c.pts ? { pts: c.pts, done: c.pts.filter(Boolean).length / c.pts.length } : /d.mo/.test(q.get("track") || "") ? DEMO_TRACK : { pts: [], done: 0 }); }
     if (path === "api/device") return J({ error: "hors-ligne" }, 404);
+    if (path === "api/overlay") return J(Object.assign({}, DEFAULTS["api/overlay"], S.ov || {}, S.ov ? { saved: true } : {}));
     if (path === "api/pacenotes/status") return J({ offline: true, learn: false, ok: false, why: "PC nécessaire pour écouter le copilote" });
     if (path === "api/pacenotes/stage") { const k = q.get("k") || pnKey(q.get("game"), q.get("track")), j = pnGet(k);
       return j ? J(Object.assign({}, j, { key: k })) : J({ error: "Hors-ligne : pas de notes synchronisées pour cette spéciale. Reconnecte le PC puis Paramètres › Synchroniser." }); }
