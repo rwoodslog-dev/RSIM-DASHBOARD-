@@ -35,3 +35,5 @@ tools/vosk-model-*/
 simhub/
 .appwindow/
 !demo/telemetry/
+web/version.json
+web/update.zip

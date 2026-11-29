@@ -21,6 +21,8 @@
   .hint { color:var(--m); font-size:13px; } .ok { color:var(--g); } .ko { color:#ff6b5a; }
   ol { margin:6px 0 0; padding-left:20px; color:var(--m); font-size:14px; }
   .first { background:#12233d; border-color:#1d6fe0; }
+  #upLog li { padding:6px 0; border-top:1px solid var(--b); } #upLog b { color:var(--t); } #upLog .new b { color:#ffcc33; }
+  #upLog .tag { font-size:11px; border-radius:6px; padding:1px 6px; margin-left:6px; background:#163; color:var(--g); } #upLog .new .tag { background:#432; color:#ffcc33; }
 </style>
 <link rel="stylesheet" href="theme.css">
 </head>
@@ -59,6 +61,15 @@
     <div class="row"><button class="dan" id="bOffReset">Effacer les réglages faits hors-ligne</button></div>
     <div class="hint" style="margin-top:8px">La synchro copie sur le téléphone tes dashs, box, pages, compteurs, circuits et tours enregistrés.
       Sans PC, l'appli reste utilisable : dashs et box en démo (voiture simulée), télémétrie et circuits synchronisés.</div>
+  </section>
+  <section id="secUpd">
+    <h2>Mises à jour</h2>
+    <div id="upCur" class="hint">…</div>
+    <div id="upSt" class="hint" style="margin-top:6px"></div>
+    <div class="row" id="upBtns"></div>
+    <label class="hint" id="upAutoL" style="display:none;margin-top:10px"><input type="checkbox" id="upAuto" style="width:auto"> Mises à jour automatiques (téléchargées en Wi-Fi/4G, appliquées sur le menu ou à la prochaine ouverture)</label>
+    <div class="hint" style="margin-top:12px">Journal des mises à jour :</div>
+    <ol id="upLog" style="list-style:none;padding-left:0"></ol>
   </section>
   <section>
     <h2>À venir</h2>
@@ -115,6 +126,44 @@ $("bOff").onclick = () => location.href = "index.html?offline";
 $("bOn").onclick = () => location.href = "index.html?online";
 $("bOffReset").onclick = () => { if (confirm("Effacer les dashs, pages et compteurs modifiés hors-ligne ?")) { localStorage.removeItem("rsimOffState"); location.reload(); } };
 offInfo(); if (window.RSIMOFF) RSIMOFF.ready.then(offInfo);
+/* ---- mises a jour ---- */
+const UPD = "https://rwoodslog-dev.github.io/RSIM-DASHBOARD-/";
+const N = window.RSIMNative && RSIMNative.updInfo ? RSIMNative : null;
+const fmtD = d => { try { return new Date(d).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { return d; } };
+const getV = async u => { try { const r = await fetch(u, { cache: "no-store" }); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+let upT = null;
+async function upd() {
+  const cur = await getV("version.json?t=" + Date.now());
+  const remote = location.host.endsWith("github.io") ? cur : await getV(UPD + "version.json?t=" + Date.now());
+  const inf = N ? JSON.parse(N.updInfo() || "{}") : null;
+  const b = cur ? cur.build : 0;
+  $("upCur").innerHTML = cur ? `Version appliquée : <b class="ok">n° ${b}</b> du ${fmtD(cur.date)}` + (inf && inf.applied ? ` · installée le ${fmtD(inf.applied)}` : "")
+    + (inf ? (inf.build > inf.bundled ? " · <i>téléchargée</i>" : " · <i>celle de l'APK</i>") : "")
+    : RSIMAPI.servedByAgent ? "Pages servies par ton PC (fichiers locaux, pas de numéro de version)." : "Version inconnue (build local).";
+  const st = [];
+  if (inf) { if (inf.status) st.push(inf.status); if (inf.checked) st.push("dernière recherche : " + fmtD(inf.checked)); }
+  if (remote && remote.build > b) st.push(`<span style="color:#ffcc33">Nouvelle version n° ${remote.build} disponible</span>`);
+  else if (remote && cur) st.push('<span class="ok">✔ À jour</span>');
+  $("upSt").innerHTML = st.join(" · ");
+  const btn = [];
+  if (N) { btn.push('<button class="pri" id="upChk">⟳ Rechercher maintenant</button>');
+    if (inf.ready > inf.build) btn.push(`<button class="pri" id="upApp">⬇ Appliquer la n° ${inf.ready}</button>`);
+    if (inf.build > inf.bundled) btn.push('<button id="upRst">↺ Revenir à la version de l\'APK</button>');
+    $("upAutoL").style.display = ""; $("upAuto").checked = inf.auto !== false; }
+  else if (remote && remote.build > b && !RSIMAPI.servedByAgent) btn.push('<button class="pri" id="upRel">⟳ Charger la nouvelle version</button>');
+  $("upBtns").innerHTML = btn.join("");
+  if ($("upChk")) $("upChk").onclick = () => { N.updCheck(); poll(); };
+  if ($("upApp")) $("upApp").onclick = () => N.updApply();
+  if ($("upRst")) $("upRst").onclick = () => { if (confirm("Revenir aux pages livrées avec l'APK ?")) N.updReset(); };
+  if ($("upRel")) $("upRel").onclick = () => location.replace(location.pathname + "?v=" + remote.build);
+  const log = ((remote && remote.build >= b ? remote : cur) || {}).log || [];
+  $("upLog").innerHTML = log.length ? log.map(l => `<li class="${l.b > b ? "new" : ""}"><b>n° ${l.b}</b> · ${fmtD(l.d)}<span class="tag">${l.b > b ? "à venir" : l.b === b ? "actuelle" : "appliquée"}</span><br>${esc(l.m)}</li>`).join("")
+    : '<li class="hint">Journal indisponible (pas d\'internet ?)</li>';
+}
+const esc = t => String(t || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function poll() { clearInterval(upT); let n = 0; upT = setInterval(() => { upd(); if (++n > 40 || /À jour|Prête|appliquée|Échec|connexion/.test(JSON.parse(N.updInfo()).status)) { clearInterval(upT); upd(); } }, 1500); }
+$("upAuto").onchange = e => N && N.updAuto(e.target.checked);
+upd();
 $("start").onchange = e => localStorage.setItem("rsimStart", e.target.value);
 $("orient").value = localStorage.getItem("orient") || "landscape-primary";
 $("orient").onchange = e => localStorage.setItem("orient", e.target.value);

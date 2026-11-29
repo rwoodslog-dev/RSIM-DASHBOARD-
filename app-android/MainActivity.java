@@ -14,13 +14,28 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
+import android.content.SharedPreferences;
+
 import com.getcapacitor.BridgeActivity;
+
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /* RSIM : vrai plein ecran (barres Android cachees, y compris la zone de la camera / encoche).
    Glisser depuis le bord fait reapparaitre les barres quelques secondes. */
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        updPrepare();                                                       // avant Capacitor : quelle version des pages charger
         super.onCreate(savedInstanceState);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER);        // libre (portrait ou paysage) ; le dash verrouille lui-meme le paysage
         immersive();
@@ -49,8 +64,131 @@ public class MainActivity extends BridgeActivity {
                     try { getBridge().getWebView().performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); } catch (Exception e) { }
                 });
             }
+
+            /* ---- mises a jour automatiques (Parametres > Mises a jour) ---- */
+            @JavascriptInterface
+            public String updInfo() {
+                try {
+                    JSONObject j = new JSONObject();
+                    j.put("bundled", bundled()); j.put("build", current()); j.put("ready", up().getInt("ready", 0));
+                    j.put("status", ST); j.put("checked", up().getLong("checked", 0)); j.put("applied", up().getLong("applied", 0));
+                    j.put("auto", up().getBoolean("auto", true));
+                    return j.toString();
+                } catch (Exception e) { return "{}"; }
+            }
+            @JavascriptInterface public void updCheck() { updCheckAsync(true); }
+            @JavascriptInterface public void updApply() { runOnUiThread(() -> updApplyNow()); }
+            @JavascriptInterface public void updAuto(boolean on) { up().edit().putBoolean("auto", on).apply(); }
+            @JavascriptInterface public void updReset() {                 // revenir aux pages livrees avec l'APK
+                cap().edit().remove("serverBasePath").apply();
+                up().edit().putInt("build", 0).putInt("ready", 0).apply();
+                runOnUiThread(() -> { getBridge().setServerAssetPath("public"); getBridge().getWebView().loadUrl("http://localhost/settings.html"); });
+            }
         }, "RSIMNative");
-        route(getIntent(), 600);
+        route(getIntent(), 600);                                            // + recherche de mise a jour : onResume
+    }
+
+    /* ======== mises a jour : les pages web sont telechargees depuis le site GitHub, sans reinstaller l'APK ========
+       version.json (numero = nombre de commits) + update.zip (dossier web complet). Le code Android lui-meme
+       (cette classe) ne change qu'en reinstallant l'APK. */
+    private static final String UPD = "https://rwoodslog-dev.github.io/RSIM-DASHBOARD-/";
+    private static volatile String ST = "";
+    private SharedPreferences up() { return getSharedPreferences("rsimUpdate", MODE_PRIVATE); }
+    private SharedPreferences cap() { return getSharedPreferences("CapWebViewSettings", MODE_PRIVATE); }
+
+    private int bundled() {                                                  // version embarquee dans l'APK
+        try (InputStream in = getAssets().open("public/version.json")) { return new JSONObject(read(in)).optInt("build", 0); }
+        catch (Exception e) { return 0; }
+    }
+    private int current() { int b = up().getInt("build", 0); return Math.max(b, bundled()); }
+
+    private void updPrepare() {
+        try {
+            SharedPreferences.Editor ce = cap().edit();
+            int b = up().getInt("build", 0), r = up().getInt("ready", 0);
+            File dl = new File(getFilesDir(), "web/" + r);
+            if (r > b && r > bundled() && new File(dl, "index.html").exists()) {          // telechargee la fois d'avant : appliquee maintenant
+                ce.putString("serverBasePath", dl.getAbsolutePath());
+                up().edit().putInt("build", r).putLong("applied", System.currentTimeMillis()).apply(); b = r;
+            }
+            String p = cap().getString("serverBasePath", null);
+            if (b <= bundled() || p == null || !new File(p, "index.html").exists()) {      // APK plus recent (reinstalle) : pages de l'APK
+                ce.remove("serverBasePath"); up().edit().putInt("build", 0).apply();
+            }
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);   // Capacitor : "meme APK" -> garde le dossier
+            ce.putString("lastBinaryVersionCode", Integer.toString(Build.VERSION.SDK_INT >= 28 ? (int) pi.getLongVersionCode() : pi.versionCode))
+              .putString("lastBinaryVersionName", pi.versionName).apply();
+        } catch (Exception e) { /* au pire : pages de l'APK */ }
+    }
+
+    private static volatile boolean BUSY = false;
+    private void updCheckAsync(final boolean manual) {
+        if (BUSY) return; BUSY = true;
+        new Thread(() -> {
+            try {
+                ST = "Recherche…";
+                JSONObject v = new JSONObject(read(open(UPD + "version.json?t=" + System.currentTimeMillis())));
+                int nb = v.optInt("build", 0);
+                up().edit().putLong("checked", System.currentTimeMillis()).apply();
+                if (nb <= current()) { ST = "À jour"; return; }
+                if (up().getInt("ready", 0) == nb && new File(getFilesDir(), "web/" + nb + "/index.html").exists()) { ST = "Prête"; autoApply(manual); return; }
+                ST = "Téléchargement de la version " + nb + "…";
+                File tmp = new File(getFilesDir(), "web/tmp"), dst = new File(getFilesDir(), "web/" + nb);
+                del(tmp); tmp.mkdirs();
+                try (ZipInputStream z = new ZipInputStream(new BufferedInputStream(open(UPD + "update.zip?t=" + nb)))) {
+                    ZipEntry e; byte[] buf = new byte[65536];
+                    String root = tmp.getCanonicalPath() + File.separator;
+                    while ((e = z.getNextEntry()) != null) {
+                        File f = new File(tmp, e.getName());
+                        if (!f.getCanonicalPath().startsWith(root)) continue;              // securite : pas de sortie du dossier
+                        if (e.isDirectory()) { f.mkdirs(); continue; }
+                        f.getParentFile().mkdirs();
+                        try (FileOutputStream o = new FileOutputStream(f)) { int n; while ((n = z.read(buf)) > 0) o.write(buf, 0, n); }
+                    }
+                }
+                if (!new File(tmp, "index.html").exists()) { ST = "Échec : paquet incomplet"; return; }
+                del(dst); if (!tmp.renameTo(dst)) { ST = "Échec : écriture"; return; }
+                File[] old = new File(getFilesDir(), "web").listFiles();                    // menage : garde l'actuelle et la nouvelle
+                if (old != null) for (File f : old) { String n = f.getName(); if (!n.equals("" + nb) && !n.equals("" + up().getInt("build", 0))) del(f); }
+                up().edit().putInt("ready", nb).apply();
+                ST = "Prête";
+                autoApply(manual);
+            } catch (Exception e) { ST = "Pas de connexion internet (" + e.getClass().getSimpleName() + ")"; }
+            finally { BUSY = false; }
+        }).start();
+    }
+
+    /* appliquee tout de suite si on est sur le menu ou les parametres, sinon a la prochaine ouverture (pas de coupure en pleine course) */
+    private void autoApply(boolean manual) {
+        runOnUiThread(() -> {
+            String u = String.valueOf(getBridge().getWebView().getUrl());
+            if (manual || u.matches(".*/(index\\.html.*|settings\\.html.*|mode\\.html.*)?$")) updApplyNow();
+        });
+    }
+
+    private void updApplyNow() {
+        int r = up().getInt("ready", 0);
+        File d = new File(getFilesDir(), "web/" + r);
+        if (r <= current() || !new File(d, "index.html").exists()) return;
+        cap().edit().putString("serverBasePath", d.getAbsolutePath()).apply();
+        up().edit().putInt("build", r).putLong("applied", System.currentTimeMillis()).apply();
+        ST = "Version " + r + " appliquée";
+        getBridge().setServerBasePath(d.getAbsolutePath());                 // Capacitor recharge la page avec la nouvelle version
+    }
+
+    private static InputStream open(String u) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+        c.setUseCaches(false); c.setConnectTimeout(8000); c.setReadTimeout(20000);
+        if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+        return c.getInputStream();
+    }
+    private static String read(InputStream in) throws Exception {
+        ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[8192]; int n;
+        while ((n = in.read(b)) > 0) o.write(b, 0, n); in.close(); return o.toString("UTF-8");
+    }
+    private static void del(File f) {
+        File[] l = f.listFiles(); if (l != null) for (File x : l) del(x);
+        f.delete();
     }
 
     /* raccourcis "Télécommande" / "Dash" : ouvre directement la bonne page */
@@ -68,6 +206,12 @@ public class MainActivity extends BridgeActivity {
         final String page = "remote".equals(u.getHost()) ? "remote.html" : "dash".equals(u.getHost()) ? "live.html?show=live" : null;
         if (page == null || getBridge() == null) return;
         getBridge().getWebView().postDelayed(() -> getBridge().getWebView().loadUrl("http://localhost/" + page), delay);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (up().getBoolean("auto", true) && System.currentTimeMillis() - up().getLong("checked", 0) > 30 * 60000L) updCheckAsync(false);
     }
 
     @Override
