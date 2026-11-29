@@ -2,41 +2,77 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
 <title>RSIM Notes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Russo+One&family=Cormorant+Garamond:wght@500;600&family=Barlow+Condensed:wght@600;800&display=swap" rel="stylesheet">
 <style>
-  /* Fenetre transparente posee au-dessus du jeu (RSIM.exe). Fond transparent, rien d'autre que les notes. */
+  /* Notes de copilote en fleches. 5 themes (style dans overlay.json / ?style=) :
+     classic = sobre RSIM ; arcade = jeu d'arcade (neon, gros contours) ; elegant = fin et discret (verre) ;
+     real = facon WRC (couleur selon la difficulte) ; sign = panneau routier jaune.
+     Fenetre transparente sur le PC (RSIM.exe) ; ?phone = ecran plein du telephone (portrait ou paysage). */
   html, body { margin:0; height:100%; background:transparent; overflow:hidden; }
-  body { font-family:"Rajdhani","Titillium Web","Segoe UI",sans-serif; color:#fff; -webkit-user-select:none; user-select:none; }
+  body { font-family:"Rajdhani","Segoe UI",sans-serif; color:#fff; -webkit-user-select:none; user-select:none; }
+  body.phone { background:#050607; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing:border-box; }
   #ov { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; transition:opacity .25s; }
   #ov.hide { opacity:0; }
   .grip { position:fixed; inset:0; border:2px dashed rgba(255,255,255,.55); pointer-events:none; display:none; }
   body.unlock .grip { display:block; }
   .grip span { position:absolute; left:8px; top:6px; font:700 12px "Segoe UI",sans-serif; background:rgba(0,0,0,.7); padding:2px 8px; }
-  /* --- design "Bandeau" --- */
-  .band { display:flex; align-items:stretch; gap:calc(8px*var(--s)); }
-  .band .n { display:flex; flex-direction:column; justify-content:center; padding:calc(8px*var(--s)) calc(18px*var(--s)); background:rgba(10,12,16,var(--o)); border-bottom:calc(4px*var(--s)) solid #555; }
-  .band .n.first { background:rgba(31,91,255,var(--o)); border-color:#fff; }
-  .band .n.first.near { background:rgba(225,6,0,var(--o)); }
-  .band .t { font-weight:800; font-size:calc(44px*var(--s)); line-height:1; text-transform:uppercase; white-space:nowrap; font-style:italic; }
-  .band .n:not(.first) .t { font-size:calc(28px*var(--s)); color:#d6d6d6; }
-  .band .m { font-weight:700; font-size:calc(17px*var(--s)); opacity:.85; margin-top:calc(3px*var(--s)); font-variant-numeric:tabular-nums; }
-  .band .bar { height:calc(4px*var(--s)); background:rgba(255,255,255,.25); margin-top:calc(6px*var(--s)); } .band .bar i { display:block; height:100%; background:#fff; }
-  /* --- design "Pile" --- */
-  .pile { display:grid; gap:calc(6px*var(--s)); width:calc(420px*var(--s)); }
-  .pile .n { display:flex; justify-content:space-between; align-items:center; padding:calc(8px*var(--s)) calc(14px*var(--s)); background:rgba(10,12,16,var(--o)); border-left:calc(6px*var(--s)) solid #555; }
-  .pile .n.first { background:rgba(31,91,255,var(--o)); border-left-color:#fff; } .pile .n.first.near { background:rgba(225,6,0,var(--o)); }
-  .pile .t { font-weight:800; font-size:calc(30px*var(--s)); text-transform:uppercase; white-space:nowrap; font-style:italic; }
-  .pile .n.first .t { font-size:calc(40px*var(--s)); }
-  .pile .m { font-weight:700; font-size:calc(20px*var(--s)); font-variant-numeric:tabular-nums; opacity:.85; }
-  /* --- design "Fleches" --- */
-  .arr { display:flex; gap:calc(10px*var(--s)); align-items:flex-end; }
-  .arr .n { display:grid; justify-items:center; gap:calc(2px*var(--s)); padding:calc(6px*var(--s)) calc(10px*var(--s)); background:rgba(10,12,16,var(--o)); min-width:calc(120px*var(--s)); }
-  .arr .n.first { background:rgba(31,91,255,var(--o)); } .arr .n.first.near { background:rgba(225,6,0,var(--o)); }
-  .arr svg { width:calc(96px*var(--s)); height:calc(96px*var(--s)); }
-  .arr .n:not(.first) svg { width:calc(64px*var(--s)); height:calc(64px*var(--s)); opacity:.85; }
-  .arr .x { font-weight:800; font-size:calc(20px*var(--s)); text-transform:uppercase; white-space:nowrap; }
-  .arr .m { font-weight:700; font-size:calc(16px*var(--s)); opacity:.85; }
+
+  /* ---------- disposition : rangee (paysage) ou colonne (portrait) ---------- */
+  .row { display:flex; align-items:flex-end; gap:calc(10px*var(--s)); }
+  .col { display:flex; flex-direction:column; align-items:stretch; gap:calc(10px*var(--s)); width:min(92vw, calc(460px*var(--s))); }
+  .n { position:relative; display:grid; justify-items:center; align-content:center; gap:calc(2px*var(--s)); padding:calc(8px*var(--s)) calc(12px*var(--s));
+       min-width:calc(124px*var(--s)); box-sizing:border-box; }
+  .n svg { width:calc(92px*var(--s)); height:calc(92px*var(--s)); }
+  .n:not(.first) svg { width:calc(62px*var(--s)); height:calc(62px*var(--s)); }
+  .n .x { font-weight:700; font-size:calc(19px*var(--s)); text-transform:uppercase; white-space:nowrap; line-height:1.05; }
+  .n .m { font-weight:700; font-size:calc(15px*var(--s)); opacity:.85; font-variant-numeric:tabular-nums; }
+  .n .bar { width:100%; height:calc(4px*var(--s)); background:rgba(255,255,255,.2); } .n .bar i { display:block; height:100%; background:currentColor; }
+  /* portrait : la note qui arrive en grand en haut, les suivantes en lignes */
+  .col .n { grid-template-columns:auto minmax(0,1fr) auto; justify-items:start; align-items:center; column-gap:calc(12px*var(--s)); padding:calc(8px*var(--s)) calc(14px*var(--s)); }
+  .col .n .x { white-space:normal; min-width:0; } .col .n .m { white-space:nowrap; }
+  .col .n .bar { grid-column:1 / -1; }
+  .col .n .m { justify-self:end; font-size:calc(20px*var(--s)); }
+  .col .n.first { grid-template-columns:1fr; justify-items:center; padding:calc(16px*var(--s)); }
+  .col .n.first svg { width:calc(170px*var(--s)); height:calc(170px*var(--s)); }
+  .col .n.first .x { font-size:calc(34px*var(--s)); } .col .n.first .m { justify-self:center; font-size:calc(28px*var(--s)); }
+
+  /* ---------- classic ---------- */
+  .th-classic .n { background:rgba(10,12,16,var(--o)); }
+  .th-classic .n.first { background:rgba(31,91,255,var(--o)); } .th-classic .n.first.near { background:rgba(225,6,0,var(--o)); }
+  /* ---------- arcade : neon, gros contours, ecriture penchee ---------- */
+  .th-arcade { font-family:"Russo One","Rajdhani",sans-serif; }
+  .th-arcade .n { background:rgba(20,0,40,var(--o)); border:calc(3px*var(--s)) solid #ff2bd6; box-shadow:0 0 calc(14px*var(--s)) #ff2bd6, inset 0 0 calc(10px*var(--s)) rgba(255,43,214,.5); transform:skewX(-8deg); border-radius:calc(8px*var(--s)); }
+  .th-arcade .n > * { transform:skewX(8deg); }
+  .th-arcade .n.first { border-color:#18f0ff; box-shadow:0 0 calc(18px*var(--s)) #18f0ff, inset 0 0 calc(12px*var(--s)) rgba(24,240,255,.5); }
+  .th-arcade .n.first.near { border-color:#ffe600; box-shadow:0 0 calc(22px*var(--s)) #ffe600, inset 0 0 calc(14px*var(--s)) rgba(255,230,0,.55); animation:pulse .5s infinite alternate; }
+  .th-arcade .n .x { color:#ffe600; text-shadow:2px 2px 0 #000, 0 0 8px rgba(255,230,0,.6); letter-spacing:1px; }
+  .th-arcade .n .m { color:#18f0ff; }
+  @keyframes pulse { to { transform:skewX(-8deg) scale(1.05); } }
+  /* ---------- elegant : fin, verre depoli, typo fine ---------- */
+  .th-elegant { font-family:"Cormorant Garamond",Georgia,serif; }
+  .th-elegant .n { background:rgba(255,255,255,calc(var(--o)*.10)); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+                   border:1px solid rgba(255,255,255,.35); border-radius:calc(18px*var(--s)); }
+  .th-elegant .n.first { border-color:rgba(255,255,255,.85); background:rgba(0,0,0,calc(var(--o)*.45)); }
+  .th-elegant .n.first.near { border-color:#ffb3a8; }
+  .th-elegant .n .x { font-weight:600; text-transform:none; font-style:italic; letter-spacing:.5px; }
+  .th-elegant .n .m { font-family:"Rajdhani",sans-serif; font-weight:600; letter-spacing:2px; opacity:.7; }
+  /* ---------- real : facon WRC, couleur selon la difficulte ---------- */
+  .th-real { font-family:"Barlow Condensed","Rajdhani",sans-serif; }
+  .th-real .n { background:rgba(8,8,8,var(--o)); border-top:calc(6px*var(--s)) solid var(--lv, #888); border-radius:0 0 calc(4px*var(--s)) calc(4px*var(--s)); }
+  .th-real .n.first { box-shadow:0 calc(4px*var(--s)) calc(18px*var(--s)) rgba(0,0,0,.6); }
+  .th-real .n .x { font-weight:800; letter-spacing:.5px; }
+  .th-real .n .m { color:var(--lv, #ccc); opacity:1; }
+  /* ---------- sign : panneau routier ---------- */
+  .th-sign { font-family:"Barlow Condensed","Rajdhani",sans-serif; }
+  .th-sign .n { background:transparent; padding-top:0; }
+  .th-sign .n .x { color:#111; background:#ffc400; padding:0 calc(8px*var(--s)); border:calc(2px*var(--s)) solid #111; font-weight:800; }
+  .th-sign .n .m { color:#fff; text-shadow:0 1px 3px #000; }
+  .th-sign .n.first.near svg { animation:blink .45s infinite alternate; }
+  @keyframes blink { to { filter:brightness(1.35) drop-shadow(0 0 6px #ffc400); } }
 </style>
 </head>
 <body>
@@ -48,58 +84,96 @@
 {
 const $ = id => document.getElementById(id);
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-const Q = new URLSearchParams(location.search);
-let CFG = { style: "band", scale: 1, opacity: 0.85, count: 3, warn: 80, locked: true }, last = 0, F = null;
-const SAMPLE = { d: 250, len: 1800, next: [{ t: "droite 3 serre", in: 62 }, { t: "gauche 4 long", in: 325 }, { t: "attention bosse", in: 540 }] };
+const Q = new URLSearchParams(location.search), PHONE = Q.has("phone");
+const THEMES = ["classic", "arcade", "elegant", "real", "sign"];
+let CFG = { style: "classic", scale: 1, opacity: 0.85, count: 3, warn: 80, locked: true }, last = 0, F = null, LAST = null;
+const SAMPLE = { d: 250, len: 1800, next: [{ t: "droite 3 serre", in: 62 }, { t: "gauche épingle", in: 325 }, { t: "attention bosse", in: 540 }] };
+const LVC = { 1: "#ff2d2d", 2: "#ff7a1a", 3: "#ffb000", 4: "#ffe14a", 5: "#9be15d", 6: "#2fd06b", 0: "#ff2d2d" };   // couleur = difficulte
+if (PHONE) document.body.classList.add("phone");
 
-/* fleche du virage : sens + severite (1 = tres serre ... 6 = presque droit), epingle = demi-tour */
-function arrow(t) {
-  const w = t.split(/\s+/), dir = w.includes("gauche") ? -1 : w.includes("droite") ? 1 : 0, ep = w.includes("épingle");
+function parse(t) {
+  const w = String(t || "").toLowerCase().split(/\s+/), dir = w.includes("gauche") ? -1 : w.includes("droite") ? 1 : 0, ep = w.includes("épingle");
   const lv = ep ? 0 : +(w.find(x => /^[1-6]$/.test(x)) || 0);
-  if (!dir) return `<svg viewBox="0 0 100 100"><polygon points="50,8 94,90 6,90" fill="none" stroke="#ffb000" stroke-width="9" stroke-linejoin="round"/>
-    <rect x="45" y="36" width="10" height="28" fill="#ffb000"/><rect x="45" y="70" width="10" height="10" fill="#ffb000"/></svg>`;
-  if (ep) {                                         /* epingle : demi-tour */
-    const x0 = 50 - dir * 17, x1 = 50 + dir * 17;
-    return `<svg viewBox="0 0 100 100"><defs><marker id="h" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fff"/></marker></defs>
-      <path d="M${x0} 94 L${x0} 38 A17 17 0 0 ${dir > 0 ? 1 : 0} ${x1} 38 L${x1} 58" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" marker-end="url(#h)"/></svg>`;
-  }
-  const ang = [0, 125, 100, 80, 60, 42, 25][lv] || 60, a = ang * Math.PI / 180 * dir;
-  const ex = (50 + Math.sin(a) * 34).toFixed(1), ey = (50 - Math.cos(a) * 34).toFixed(1), qy = ep ? 30 : 46;
-  return `<svg viewBox="0 0 100 100"><defs><marker id="h" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fff"/></marker></defs>
-    <path d="M50 94 L50 60 Q50 ${qy} ${ex} ${ey}" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" marker-end="url(#h)"/>
-    ${lv ? `<text x="${50 - dir * 28}" y="44" font-size="32" font-weight="800" fill="#fff" text-anchor="middle" font-family="Rajdhani,Segoe UI,sans-serif">${lv}</text>` : ""}</svg>`;
+  const rest = String(t || "").replace(/^(gauche|droite)\s*/i, "").replace(/^([1-6]|épingle)\s*/i, "").replace(/^(gauche|droite)\s*/i, "");
+  return { dir, ep, lv, rest };
+}
+/* ---------- dessins de fleches selon le theme ---------- */
+function path(dir, lv, ep) {                         // trace de la fleche (commun) : courbure selon la note, demi-tour pour l'epingle
+  if (ep) { const x0 = 50 - dir * 17, x1 = 50 + dir * 17; return { d: `M${x0} 94 L${x0} 38 A17 17 0 0 ${dir > 0 ? 1 : 0} ${x1} 38 L${x1} 60`, end: [x1, 60], ang: 90 }; }
+  const ang = [0, 125, 100, 80, 60, 42, 25][lv] || 60, a = ang * Math.PI / 180 * dir, ex = 50 + Math.sin(a) * 34, ey = 50 - Math.cos(a) * 34;
+  return { d: `M50 94 L50 60 Q50 46 ${ex.toFixed(1)} ${ey.toFixed(1)}`, end: [ex, ey] };
+}
+const mk = (id, fill) => `<defs><marker id="${id}" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${fill}"/></marker></defs>`;
+function danger(th) {
+  const c = th === "arcade" ? "#ffe600" : th === "elegant" ? "#fff" : th === "sign" ? "#111" : "#ffb000";
+  const body = `<polygon points="50,10 92,88 8,88" fill="${th === "sign" ? "#ffc400" : "none"}" stroke="${c}" stroke-width="${th === "elegant" ? 3 : th === "arcade" ? 10 : 8}" stroke-linejoin="round"/>
+    <rect x="45.5" y="36" width="9" height="28" rx="2" fill="${c}"/><circle cx="50" cy="74" r="5" fill="${c}"/>`;
+  return `<svg viewBox="0 0 100 100">${th === "arcade" ? `<polygon points="50,10 92,88 8,88" fill="none" stroke="#000" stroke-width="18" stroke-linejoin="round"/>` : ""}${body}</svg>`;
+}
+function arrow(t, th) {
+  const { dir, ep, lv } = parse(t);
+  if (!dir) return danger(th);
+  const p = path(dir, lv, ep), num = lv ? String(lv) : "", nx = 50 - dir * 30, col = LVC[lv] || "#fff";
+  if (th === "arcade") return `<svg viewBox="0 0 100 100">${mk("ha", "#ffe600")}${mk("hb", "#000")}
+      <path d="${p.d}" fill="none" stroke="#000" stroke-width="22" stroke-linecap="round" marker-end="url(#hb)"/>
+      <path d="${p.d}" fill="none" stroke="#ffe600" stroke-width="13" stroke-linecap="round" marker-end="url(#ha)"/>
+      ${num ? `<text x="${nx}" y="44" font-size="40" font-family="Russo One,sans-serif" fill="#18f0ff" stroke="#000" stroke-width="3" paint-order="stroke" text-anchor="middle" font-style="italic">${num}</text>` : ""}</svg>`;
+  if (th === "elegant") return `<svg viewBox="0 0 100 100">${mk("he", "#fff")}
+      <path d="${p.d}" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" marker-end="url(#he)"/>
+      ${num ? `<text x="${nx}" y="44" font-size="30" font-family="Cormorant Garamond,serif" font-style="italic" fill="#fff" text-anchor="middle">${num}</text>` : ""}</svg>`;
+  if (th === "real") return `<svg viewBox="0 0 100 100">${mk("hr", "#fff")}
+      <path d="${p.d}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="butt" marker-end="url(#hr)"/>
+      ${num || ep ? `<circle cx="${nx}" cy="32" r="15" fill="${col}"/><text x="${nx}" y="40" font-size="${ep ? 13 : 22}" font-weight="800" font-family="Barlow Condensed,sans-serif" fill="#000" text-anchor="middle">${ep ? "ÉP" : num}</text>` : ""}</svg>`;
+  if (th === "sign") return `<svg viewBox="0 0 100 100">${mk("hs", "#111")}
+      <rect x="18" y="18" width="64" height="64" rx="6" transform="rotate(45 50 50)" fill="#ffc400" stroke="#111" stroke-width="4"/>
+      <g transform="translate(15 16) scale(.7)"><path d="${p.d}" fill="none" stroke="#111" stroke-width="11" stroke-linecap="round" marker-end="url(#hs)"/></g>
+      ${num ? `<text x="${50 - dir * 15}" y="45" font-size="18" font-weight="800" font-family="Barlow Condensed,sans-serif" fill="#111" text-anchor="middle">${num}</text>` : ""}</svg>`;
+  return `<svg viewBox="0 0 100 100">${mk("hc", "#fff")}
+      <path d="${p.d}" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" marker-end="url(#hc)"/>
+      ${num ? `<text x="${nx + dir * 2}" y="44" font-size="32" font-weight="800" fill="#fff" text-anchor="middle" font-family="Rajdhani,Segoe UI,sans-serif">${num}</text>` : ""}</svg>`;
 }
 function render(pn) {
-  const ov = $("ov");
-  document.documentElement.style.setProperty("--s", CFG.scale); document.documentElement.style.setProperty("--o", CFG.opacity);
+  LAST = pn;
+  const ov = $("ov"), th = THEMES.includes(CFG.style) ? CFG.style : "classic";
+  const portrait = PHONE || Q.has("embed") || Q.has("demo") ? innerHeight > innerWidth * 1.05 : false;
+  document.documentElement.style.setProperty("--s", PHONE ? Math.min(innerWidth, innerHeight) / (portrait ? 420 : 380) * CFG.scale : CFG.scale);
+  document.documentElement.style.setProperty("--o", PHONE ? 1 : CFG.opacity);
+  document.body.className = (PHONE ? "phone " : "") + "th-" + th + (!CFG.locked && !Q.has("demo") && !Q.has("embed") && !PHONE ? " unlock" : "");
   if (!pn || !pn.next || !pn.next.length) { ov.classList.add("hide"); return; }
   ov.classList.remove("hide");
   const rows = pn.next.slice(0, Math.max(1, Math.min(4, CFG.count)));
-  const cls = (i, r) => "n" + (i === 0 ? " first" + (r.in < CFG.warn ? " near" : "") : "");
-  const m = r => Math.max(0, r.in) + " m";
-  if (CFG.style === "pile") ov.innerHTML = `<div class="pile">${rows.map((r, i) => `<div class="${cls(i, r)}"><span class="t">${esc(r.t)}</span><span class="m">${m(r)}</span></div>`).join("")}</div>`;
-  else if (CFG.style === "arrows") ov.innerHTML = `<div class="arr">${rows.map((r, i) => `<div class="${cls(i, r)}">${arrow(r.t)}<span class="x">${esc(r.t.replace(/^(gauche|droite)\s*/, "").replace(/^[1-6]\s*/, "")) || "&nbsp;"}</span><span class="m">${m(r)}</span></div>`).join("")}</div>`;
-  else ov.innerHTML = `<div class="band">${rows.map((r, i) => `<div class="${cls(i, r)}"><span class="t">${esc(r.t)}</span><span class="m">${m(r)}</span>
-      ${i === 0 ? `<div class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, 1 - r.in / 250)) * 100)}%"></i></div>` : ""}</div>`).join("")}</div>`;
+  ov.innerHTML = `<div class="${portrait ? "col" : "row"}">${rows.map((r, i) => {
+    const { lv, ep, rest } = parse(r.t), near = i === 0 && r.in < CFG.warn;
+    return `<div class="n${i === 0 ? " first" : ""}${near ? " near" : ""}" style="--lv:${LVC[ep ? 0 : lv] || "#888"}">${arrow(r.t, th)}
+      <span class="x">${esc(rest) || (lv ? "" : esc(r.t)) || "&nbsp;"}</span><span class="m">${Math.max(0, r.in)} m</span>
+      ${i === 0 ? `<div class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, 1 - r.in / 250)) * 100)}%"></i></div>` : ""}</div>`; }).join("")}</div>`;
 }
+addEventListener("resize", () => render(LAST));
 async function cfg() {
-  if (Q.has("embed")) {                                                   /* apercu : reglages donnes par la page, pas par le PC */
+  if (Q.has("embed")) {                                                   /* apercu : reglages donnes par la page */
     CFG.scale = +(Q.get("scale") || 1); CFG.opacity = +(Q.get("opacity") || 0.85); CFG.count = +(Q.get("count") || 3);
-    if (!CFG._s) CFG.style = Q.get("style") || "arrows"; return;
+    if (!CFG._s) CFG.style = Q.get("style") || "classic"; return;
   }
   try { const j = await (await fetch("api/overlay", { cache: "no-store" })).json(); if (j && !j.error) CFG = Object.assign(CFG, j); } catch (e) {}
   ["style", "scale", "opacity", "count"].forEach(k => { if (Q.get(k) != null) CFG[k] = k === "style" ? Q.get(k) : +Q.get(k); });
-  document.body.classList.toggle("unlock", !CFG.locked && !Q.has("demo"));
+  if (PHONE) { try { const s = localStorage.getItem("rsimPhoneTheme"); if (s) CFG.style = s; } catch (e) {} }
 }
 cfg(); setInterval(cfg, 1500);
-if (Q.has("embed")) {                                                     /* apercu pilote par la page (voix.html) */
-  addEventListener("message", e => { const m = e.data || {}; if (m.style) { CFG.style = m.style; CFG._s = true; } if ("pn" in m) render(m.pn); });
-} else if (Q.has("demo")) setInterval(() => render(SAMPLE), 300);           /* apercu dans les reglages */
+if (Q.has("embed")) {
+  addEventListener("message", e => { const m = e.data || {}; if (m.style) { CFG.style = m.style; CFG._s = true; } if ("pn" in m) render(m.pn); else if (m.style) render(LAST); });
+} else if (Q.has("demo")) setInterval(() => render(SAMPLE), 300);
 else {
   const es = new EventSource("api/stream");
   es.onmessage = e => { try { F = JSON.parse(e.data); } catch (x) { return; } const now = performance.now(); if (now - last < 60) return; last = now;
-    render(F && F.connected && !F.paused ? F.pn : (!CFG.locked ? SAMPLE : null)); };
-  setInterval(() => { if (!F && !CFG.locked) render(SAMPLE); }, 500);
+    render(F && F.connected && !F.paused ? F.pn : (!CFG.locked && !PHONE ? SAMPLE : null)); };
+  setInterval(() => { if (!F && !CFG.locked && !PHONE) render(SAMPLE); }, 500);
+  if (PHONE) {                                                            /* telephone : ecran allume + plein ecran au toucher */
+    const wake = async () => { try { await navigator.wakeLock.request("screen"); } catch (e) {} };
+    wake(); document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+    document.addEventListener("click", () => { try { document.documentElement.requestFullscreen(); } catch (e) {} });
+    setInterval(() => { if (!F || !F.pn || !F.pn.next || !F.pn.next.length) { const o = $("ov"); o.classList.remove("hide");
+      o.innerHTML = `<div style="text-align:center;color:#888;font:600 18px Rajdhani,sans-serif;padding:20px">Notes du copilote<br><small>elles s'affichent ici pendant la spéciale (Mode Rally)</small></div>`; } }, 1500);
+  }
 }
 }
 </script>

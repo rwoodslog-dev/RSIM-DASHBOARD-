@@ -93,7 +93,7 @@ def main():
     def ov_size(c):
         k = float(c.get("scale") or 1)
         n = int(c.get("count") or 3)
-        w, h = {"pile": (470, 70 * n + 40), "arrows": (180 * n + 40, 230)}.get(c.get("style"), (330 * n + 80, 150))
+        w, h = 165 * n + 60, 240                    # fleches cote a cote (tous les themes)
         return int(w * k), int(h * k)
 
     def ov_place(c, w, h):

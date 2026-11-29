@@ -36,7 +36,7 @@
   input[type=text] { width:100%; font:inherit; font-size:16px; color:var(--t); background:#0d0d0d; border:1px solid #333; padding:9px 10px; }
   .leg { display:flex; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--m); } .leg i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; vertical-align:-1px; }
   .empty { color:var(--m); padding:30px 10px; text-align:center; }
-  .ovp { position:relative; height:170px; overflow:hidden; background:linear-gradient(180deg,#5c7894 0%,#9db3c4 45%,#6d6150 46%,#3e3a33 100%); border:1px solid #333; }
+  .ovp { position:relative; height:220px; overflow:hidden; background:linear-gradient(180deg,#5c7894 0%,#9db3c4 45%,#6d6150 46%,#3e3a33 100%); border:1px solid #333; }
   .ovp::after { content:""; position:absolute; left:50%; bottom:0; width:60%; height:52%; transform:translateX(-50%); background:linear-gradient(90deg,transparent,#2b2b2b 30%,#2b2b2b 70%,transparent); clip-path:polygon(42% 0,58% 0,100% 100%,0 100%); }
   .ovp iframe { position:absolute; border:0; background:transparent; z-index:2; transform-origin:0 0; pointer-events:none; }
   .rng { display:grid; grid-template-columns:110px minmax(0,1fr) 54px; gap:8px; align-items:center; } .rng input { width:100%; }
@@ -59,7 +59,7 @@ const LV = ["1", "2", "3", "4", "5", "6", "épingle"], MODS = ["serre", "s'ouvre
     "ornières", "eau", "pont", "jonction"];
 let STG = [], PN = [], ST = null, J = null, SEL = null, STATUS = null, OVC = null;
 /* ---------- overlay des notes sur le PC (fenetre transparente au-dessus du jeu) ---------- */
-const STY = [["band", "Bandeau"], ["pile", "Pile"], ["arrows", "Flèches"]],
+const STY = [["classic", "Classique"], ["arcade", "Arcade"], ["elegant", "Élégant"], ["real", "Réel (WRC)"], ["sign", "Panneau"]],
   POS = [["top", "Haut"], ["topleft", "Haut gauche"], ["topright", "Haut droite"], ["left", "Gauche"], ["right", "Droite"], ["bottom", "Bas"]];
 function overlayCard() {
   const c = OVC, b = (k, v, l) => `<button data-ok="${k}" data-ov="${v}" class="${String(c[k]) === String(v) ? "on" : ""}">${l}</button>`;
@@ -68,7 +68,8 @@ function overlayCard() {
       coupe l'affichage des notes dans le jeu (menu HUD) pour ne pas les avoir en double.</div>
       <div class="muted" id="ovMsg">${c.offline ? "Hors-ligne : réglages en aperçu seulement." : c.app ? "" : "⚠ Ouvre RSIM.exe sur le PC (la fenêtre d'overlay vient de l'appli)."}</div></div>
       <div class="row"><button id="ovOn" class="${c.on ? "on" : ""}">${c.on ? "● Affichées" : "Afficher sur le PC"}</button>
-      <button id="ovLock">${c.locked ? "🔒 Verrouillées" : "✥ Déplaçables"}</button></div></div>
+      <button id="ovLock">${c.locked ? "🔒 Verrouillées" : "✥ Déplaçables"}</button>
+      <a href="overlay.html?phone&style=${c.style}"><button>📱 Notes sur ce téléphone</button></a></div></div>
     <div class="ovp" id="ovp" style="margin-top:10px"><iframe id="ovf" title="Aperçu de l'overlay"></iframe></div>
     <div class="grp" style="margin-top:10px">${STY.map(([v, l]) => b("style", v, l)).join("")}</div>
     <div class="grp" style="margin-top:6px">${POS.map(([v, l]) => b("pos", v, l)).join("")}${c.pos === "custom" ? '<button class="on" disabled>Placée à la main</button>' : ""}</div>
@@ -85,7 +86,7 @@ async function ovSave(ch) {
 function ovPreview() {
   const box = $("ovp"), f = $("ovf"); if (!box || !f) return;
   const W = box.clientWidth, H = box.clientHeight, sc = Math.min(1, W / 1280);
-  const u = `overlay.html?demo&style=${OVC.style}&scale=${OVC.scale}&opacity=${OVC.opacity}&count=${OVC.count}`;
+  const u = `overlay.html?demo&style=${OVC.style}&scale=${Math.min(OVC.scale, W / 560).toFixed(2)}&opacity=${OVC.opacity}&count=${OVC.count}`;
   if (f.dataset.u !== u) { f.dataset.u = u; f.src = u; }
   f.style.width = W / sc + "px"; f.style.height = H / sc + "px"; f.style.transform = `scale(${sc})`;
   const top = /top|left|right/.test(OVC.pos) ? "start" : "end";
@@ -108,7 +109,8 @@ function overlayBind() {
 async function home() {
   const js = u => fetch(u).then(r => r.json()).catch(() => null);
   [STG, PN, STATUS, OVC] = await Promise.all([js("api/stages"), js("api/pacenotes"), js("api/pacenotes/status"), js("api/overlay")]);
-  OVC = Object.assign({ on: false, locked: true, style: "band", scale: 1, opacity: 0.85, count: 3, pos: "top" }, OVC || {});
+  OVC = Object.assign({ on: false, locked: true, style: "classic", scale: 1, opacity: 0.85, count: 3, pos: "top" }, OVC || {});
+  if (!STY.some(x => x[0] === OVC.style)) OVC.style = "classic";
   if (!Array.isArray(STG)) STG = []; if (!Array.isArray(PN)) PN = [];
   STG = STG.filter(s => RSIMAPI.modeOfGame(s.game) === "rally");
   $("sub").textContent = "";

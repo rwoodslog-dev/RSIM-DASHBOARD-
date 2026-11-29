@@ -202,7 +202,7 @@
   /* ---------- routes ---------- */
   const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } });
   const NEED_PC = { ok: false, offline: true, error: "Hors-ligne : cette action a besoin du PC." };
-  const DEFAULTS = { "api/videos": [], "api/photos": [], "api/launchers": [], "api/tele/sessions": [], "api/analysis/list": [], "api/stages": [], "api/pacenotes": [], "api/overlay": { on: false, locked: true, style: "band", scale: 1, opacity: 0.85, count: 3, pos: "top", app: false, offline: true },
+  const DEFAULTS = { "api/videos": [], "api/photos": [], "api/launchers": [], "api/tele/sessions": [], "api/analysis/list": [], "api/stages": [], "api/pacenotes": [], "api/overlay": { on: false, locked: true, style: "classic", scale: 1, opacity: 0.85, count: 3, pos: "top", app: false, offline: true },
     "api/idle/all": { dir: "", games: [] }, "api/joy": { devices: [], last: null }, "api/capture": { offline: true, ffmpeg: false },
     "api/devices": { devices: [], phoneUrl: "", sims: [], game: "" }, "api/ffb": { profiles: [], offline: true } };
   async function route(url, opt) {

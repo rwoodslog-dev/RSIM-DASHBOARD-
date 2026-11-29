@@ -343,7 +343,8 @@ function render() {
   IT = script();
   const done = IT.filter(v => clipUrl(v.key)).length, nph = IT.filter(v => v.key.startsWith("p_")).length;
   $("sub").textContent = P.name;
-  $("main").innerHTML = `<div class="row"><button id="bBack">← Mes voix</button><b>${esc(P.name)}</b><span class="muted">${esc(P.game || "tous les jeux")}</span></div>
+  $("main").innerHTML = `<div class="row"><button id="bBack">← Mes voix</button><b>${esc(P.name)}</b><span class="muted">${esc(P.game || "tous les jeux")}</span>
+      <button id="bShare" style="margin-left:auto">📤 Partager</button></div>
     <div class="card"><div class="row" style="justify-content:space-between"><div><b>${done} / ${IT.length} lignes enregistrées</b>
       <div class="muted">${nph} phrases dites d'une traite (ta vraie voix, avec les liaisons) puis ${IT.length - nph} mots seuls qui servent de secours
       pour tout ce qui n'a pas de phrase. Tu peux t'arrêter et reprendre : le prompteur repart à la première ligne manquante.</div></div></div>
@@ -355,6 +356,7 @@ function render() {
       .map(([v, l]) => `<button data-v="${v}" class="${VIEW === v ? "on" : ""}">${l}</button>`).join("")}</div>
     <div id="msg" class="warn" style="display:none"></div><div id="view"></div>`;
   $("bBack").onclick = home;
+  $("bShare").onclick = () => sharePreset(P.id, $("bShare"));
   $("phAdd").onclick = async () => { const ks = noteKeys($("phTxt").value);
     if (ks.length < 2) return msg("Phrase non reconnue : utilise les mots du copilote (au moins 2).");
     const k = pkey(ks); if (!P.phrases.includes(k)) P.phrases.push(k);
@@ -465,8 +467,9 @@ function viewList() {
 }
 
 /* ---------- simulation : la voiture "roule" une speciale et ta voix dit les notes ---------- */
-let SIM = null, OVS = "arrows", LASTPN = null;
-try { OVS = localStorage.getItem("rsimOvStyle") || "arrows"; } catch (e) {}
+let SIM = null, OVS = "classic", LASTPN = null;
+try { OVS = localStorage.getItem("rsimOvStyle") || "classic"; } catch (e) {}
+if (!["classic", "arcade", "elegant", "real", "sign"].includes(OVS)) OVS = "classic";
 function showNotes(pn) {                            // envoie les notes a l'apercu (meme rendu que l'overlay PC)
   LASTPN = pn; const f = $("ovv"); if (f && f.contentWindow) f.contentWindow.postMessage({ pn, style: OVS }, "*");
 }
@@ -506,7 +509,7 @@ function viewTest() {
     <div class="row" style="margin-top:8px">${ex.map(t => `<button data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>
     <div class="muted" id="tInfo" style="margin-top:8px"></div>
     <div style="margin-top:10px">${flowCtl("t")}</div></div>
-    <div class="card"><div class="row" style="justify-content:space-between"><b>Ce que tu verras en jeu</b><div class="row">${[["arrows", "Flèches"], ["band", "Bandeau"], ["pile", "Pile"]]
+    <div class="card"><div class="row" style="justify-content:space-between"><b>Ce que tu verras en jeu</b><div class="row">${[["classic", "Classique"], ["arcade", "Arcade"], ["elegant", "Élégant"], ["real", "Réel"], ["sign", "Panneau"]]
       .map(([v, l]) => `<button data-ov="${v}" class="${OVS === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
       <div class="ovv"><iframe id="ovv" src="overlay.html?embed&style=${OVS}&scale=${Math.max(0.45, Math.min(1, (Math.min(innerWidth, 1100) - 70) / 640)).toFixed(2)}" title="Aperçu des notes en jeu"></iframe></div></div>
     <div class="card"><b>Rouler une spéciale avec ta voix</b><div class="muted">RSIM fait défiler la spéciale à la vitesse choisie et te lit chaque note

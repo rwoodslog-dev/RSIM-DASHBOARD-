@@ -1279,7 +1279,8 @@ OLD_BB = {"bb_gt3": "bbg_acc", "bb_rally": "bbg_acr", "bb_proto": "bbg_lmu"}
 
 # ---- overlay des notes sur le PC (fenetre transparente au-dessus du jeu, geree par rsim_app.py)
 OV_FILE = os.path.join(BASE, "overlay.json")
-OV_DEFAULT = {"on": False, "locked": True, "style": "band", "scale": 1.0, "opacity": 0.85, "count": 3, "warn": 80, "pos": "top", "x": None, "y": None}
+OV_DEFAULT = {"on": False, "locked": True, "style": "classic", "scale": 1.0, "opacity": 0.85, "count": 3, "warn": 80, "pos": "top", "x": None, "y": None}
+OV_THEMES = ("classic", "arcade", "elegant", "real", "sign")      # fleches : sobre, arcade, elegant, facon WRC, panneau routier
 OV_KEYS = {"on": bool, "locked": bool, "style": str, "scale": float, "opacity": float, "count": int, "warn": int, "pos": str, "x": int, "y": int}
 
 
@@ -1290,7 +1291,7 @@ def overlay_set(st, data):
                 st.ov[k] = typ(data[k])
             except (TypeError, ValueError):
                 pass
-    st.ov["style"] = st.ov["style"] if st.ov["style"] in ("band", "pile", "arrows") else "band"
+    st.ov["style"] = st.ov["style"] if st.ov["style"] in OV_THEMES else "classic"
     st.ov["scale"] = max(0.5, min(2.5, st.ov["scale"]))
     st.ov["opacity"] = max(0.2, min(1.0, st.ov["opacity"]))
     st.ov["count"] = max(1, min(4, st.ov["count"]))
