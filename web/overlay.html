@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSIM Notes</title>
+<style>
+  /* Fenetre transparente posee au-dessus du jeu (RSIM.exe). Fond transparent, rien d'autre que les notes. */
+  html, body { margin:0; height:100%; background:transparent; overflow:hidden; }
+  body { font-family:"Rajdhani","Titillium Web","Segoe UI",sans-serif; color:#fff; -webkit-user-select:none; user-select:none; }
+  #ov { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; transition:opacity .25s; }
+  #ov.hide { opacity:0; }
+  .grip { position:fixed; inset:0; border:2px dashed rgba(255,255,255,.55); pointer-events:none; display:none; }
+  body.unlock .grip { display:block; }
+  .grip span { position:absolute; left:8px; top:6px; font:700 12px "Segoe UI",sans-serif; background:rgba(0,0,0,.7); padding:2px 8px; }
+  /* --- design "Bandeau" --- */
+  .band { display:flex; align-items:stretch; gap:calc(8px*var(--s)); }
+  .band .n { display:flex; flex-direction:column; justify-content:center; padding:calc(8px*var(--s)) calc(18px*var(--s)); background:rgba(10,12,16,var(--o)); border-bottom:calc(4px*var(--s)) solid #555; }
+  .band .n.first { background:rgba(31,91,255,var(--o)); border-color:#fff; }
+  .band .n.first.near { background:rgba(225,6,0,var(--o)); }
+  .band .t { font-weight:800; font-size:calc(44px*var(--s)); line-height:1; text-transform:uppercase; white-space:nowrap; font-style:italic; }
+  .band .n:not(.first) .t { font-size:calc(28px*var(--s)); color:#d6d6d6; }
+  .band .m { font-weight:700; font-size:calc(17px*var(--s)); opacity:.85; margin-top:calc(3px*var(--s)); font-variant-numeric:tabular-nums; }
+  .band .bar { height:calc(4px*var(--s)); background:rgba(255,255,255,.25); margin-top:calc(6px*var(--s)); } .band .bar i { display:block; height:100%; background:#fff; }
+  /* --- design "Pile" --- */
+  .pile { display:grid; gap:calc(6px*var(--s)); width:calc(420px*var(--s)); }
+  .pile .n { display:flex; justify-content:space-between; align-items:center; padding:calc(8px*var(--s)) calc(14px*var(--s)); background:rgba(10,12,16,var(--o)); border-left:calc(6px*var(--s)) solid #555; }
+  .pile .n.first { background:rgba(31,91,255,var(--o)); border-left-color:#fff; } .pile .n.first.near { background:rgba(225,6,0,var(--o)); }
+  .pile .t { font-weight:800; font-size:calc(30px*var(--s)); text-transform:uppercase; white-space:nowrap; font-style:italic; }
+  .pile .n.first .t { font-size:calc(40px*var(--s)); }
+  .pile .m { font-weight:700; font-size:calc(20px*var(--s)); font-variant-numeric:tabular-nums; opacity:.85; }
+  /* --- design "Fleches" --- */
+  .arr { display:flex; gap:calc(10px*var(--s)); align-items:flex-end; }
+  .arr .n { display:grid; justify-items:center; gap:calc(2px*var(--s)); padding:calc(6px*var(--s)) calc(10px*var(--s)); background:rgba(10,12,16,var(--o)); min-width:calc(120px*var(--s)); }
+  .arr .n.first { background:rgba(31,91,255,var(--o)); } .arr .n.first.near { background:rgba(225,6,0,var(--o)); }
+  .arr svg { width:calc(96px*var(--s)); height:calc(96px*var(--s)); }
+  .arr .n:not(.first) svg { width:calc(64px*var(--s)); height:calc(64px*var(--s)); opacity:.85; }
+  .arr .x { font-weight:800; font-size:calc(20px*var(--s)); text-transform:uppercase; white-space:nowrap; }
+  .arr .m { font-weight:700; font-size:calc(16px*var(--s)); opacity:.85; }
+</style>
+</head>
+<body>
+<div id="ov" class="hide"></div>
+<div class="grip"><span>RSIM Notes · déplace-moi puis « Verrouiller » dans Pacenotes</span></div>
+<script src="api.js"></script>
+<script>
+"use strict";
+{
+const $ = id => document.getElementById(id);
+const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const Q = new URLSearchParams(location.search);
+let CFG = { style: "band", scale: 1, opacity: 0.85, count: 3, warn: 80, locked: true }, last = 0, F = null;
+const SAMPLE = { d: 250, len: 1800, next: [{ t: "droite 3 serre", in: 62 }, { t: "gauche 4 long", in: 325 }, { t: "attention bosse", in: 540 }] };
+
+/* fleche du virage : sens + severite (1 = tres serre ... 6 = presque droit), epingle = demi-tour */
+function arrow(t) {
+  const w = t.split(/\s+/), dir = w.includes("gauche") ? -1 : w.includes("droite") ? 1 : 0, ep = w.includes("épingle");
+  const lv = ep ? 0 : +(w.find(x => /^[1-6]$/.test(x)) || 0);
+  if (!dir) return `<svg viewBox="0 0 100 100"><polygon points="50,8 94,90 6,90" fill="none" stroke="#ffb000" stroke-width="9" stroke-linejoin="round"/>
+    <rect x="45" y="36" width="10" height="28" fill="#ffb000"/><rect x="45" y="70" width="10" height="10" fill="#ffb000"/></svg>`;
+  const ang = ep ? 165 : [0, 125, 100, 80, 60, 42, 25][lv] || 60, a = ang * Math.PI / 180 * dir;
+  const ex = (50 + Math.sin(a) * 34).toFixed(1), ey = (50 - Math.cos(a) * 34).toFixed(1), qy = ep ? 30 : 46;
+  return `<svg viewBox="0 0 100 100"><defs><marker id="h" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fff"/></marker></defs>
+    <path d="M50 94 L50 60 Q50 ${qy} ${ex} ${ey}" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" marker-end="url(#h)"/>
+    ${lv ? `<text x="${50 - dir * 28}" y="44" font-size="32" font-weight="800" fill="#fff" text-anchor="middle" font-family="Rajdhani,Segoe UI,sans-serif">${lv}</text>` : ""}</svg>`;
+}
+function render(pn) {
+  const ov = $("ov");
+  document.documentElement.style.setProperty("--s", CFG.scale); document.documentElement.style.setProperty("--o", CFG.opacity);
+  if (!pn || !pn.next || !pn.next.length) { ov.classList.add("hide"); return; }
+  ov.classList.remove("hide");
+  const rows = pn.next.slice(0, Math.max(1, Math.min(4, CFG.count)));
+  const cls = (i, r) => "n" + (i === 0 ? " first" + (r.in < CFG.warn ? " near" : "") : "");
+  const m = r => Math.max(0, r.in) + " m";
+  if (CFG.style === "pile") ov.innerHTML = `<div class="pile">${rows.map((r, i) => `<div class="${cls(i, r)}"><span class="t">${esc(r.t)}</span><span class="m">${m(r)}</span></div>`).join("")}</div>`;
+  else if (CFG.style === "arrows") ov.innerHTML = `<div class="arr">${rows.map((r, i) => `<div class="${cls(i, r)}">${arrow(r.t)}<span class="x">${esc(r.t.replace(/^(gauche|droite)\s*/, "").replace(/^[1-6]\s*/, "")) || "&nbsp;"}</span><span class="m">${m(r)}</span></div>`).join("")}</div>`;
+  else ov.innerHTML = `<div class="band">${rows.map((r, i) => `<div class="${cls(i, r)}"><span class="t">${esc(r.t)}</span><span class="m">${m(r)}</span>
+      ${i === 0 ? `<div class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, 1 - r.in / 250)) * 100)}%"></i></div>` : ""}</div>`).join("")}</div>`;
+}
+async function cfg() {
+  try { const j = await (await fetch("api/overlay", { cache: "no-store" })).json(); if (j && !j.error) CFG = Object.assign(CFG, j); } catch (e) {}
+  ["style", "scale", "opacity", "count"].forEach(k => { if (Q.get(k) != null) CFG[k] = k === "style" ? Q.get(k) : +Q.get(k); });
+  document.body.classList.toggle("unlock", !CFG.locked && !Q.has("demo"));
+}
+cfg(); setInterval(cfg, 1500);
+if (Q.has("demo")) setInterval(() => render(SAMPLE), 300);                 /* apercu dans les reglages */
+else {
+  const es = new EventSource("api/stream");
+  es.onmessage = e => { try { F = JSON.parse(e.data); } catch (x) { return; } const now = performance.now(); if (now - last < 60) return; last = now;
+    render(F && F.connected && !F.paused ? F.pn : (!CFG.locked ? SAMPLE : null)); };
+  setInterval(() => { if (!F && !CFG.locked) render(SAMPLE); }, 500);
+}
+}
+</script>
+</body>
+</html>

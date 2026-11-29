@@ -1,0 +1,214 @@
+# RSIM - appli PC (RSIM.exe) : lance l'agent sans fenetre CMD et affiche RSIM dans sa propre fenetre (pas Edge).
+# Les fichiers .py / web / cars.json poses a cote de RSIM.exe sont utilises en priorite :
+# les mises a jour continuent de se faire en remplacant juste les fichiers, sans recompiler l'exe.
+import os
+import sys
+import threading
+import time
+import urllib.request
+
+BASE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+os.chdir(BASE)
+sys.path.insert(0, BASE)                  # les .py du dossier passent avant ceux integres a l'exe
+
+LOG = open(os.path.join(BASE, "rsim.log"), "a", encoding="utf-8", buffering=1)
+if sys.stdout is None or getattr(sys, "frozen", False):
+    sys.stdout = sys.stderr = LOG          # pas de console : tout va dans rsim.log
+
+PORT = 8888
+URL = "http://localhost:%d/index.html" % PORT
+
+
+def running():
+    try:
+        urllib.request.urlopen("http://127.0.0.1:%d/api/state" % PORT, timeout=0.6).read(1)
+        return True
+    except Exception:
+        return False
+
+
+def win_icon(title):
+    """Windows : icone RS sur la fenetre et dans la barre des taches (sinon c'est l'icone de Python)."""
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        ico = os.path.join(BASE, "rsim.ico")
+        if not os.path.isfile(ico):
+            return
+        big = u.LoadImageW(None, ico, 1, 256, 256, 0x10)       # IMAGE_ICON, LR_LOADFROMFILE
+        small = u.LoadImageW(None, ico, 1, 32, 32, 0x10)
+        for _ in range(60):                                    # on attend que la fenetre existe
+            h = u.FindWindowW(None, title)
+            if h:
+                u.SendMessageW(h, 0x80, 1, big)               # WM_SETICON ICON_BIG
+                u.SendMessageW(h, 0x80, 0, small)             # WM_SETICON ICON_SMALL
+                return
+            time.sleep(0.1)
+    except Exception:
+        pass
+
+
+def main():
+    try:                                   # identite propre "RSIM" : barre des taches separee de Python, icone RS
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("RSIM.Dashboard")
+    except Exception:
+        pass
+    import server                          # import explicite = PyInstaller embarque tout ce dont l'agent a besoin
+    import telemetry, recorder, ffb, capture, inputs, analysis, optimize, devices, shimport  # noqa: F401
+    if "--no-browser" in sys.argv:         # demarrage auto avec Windows : agent seul, sans fenetre
+        if not running():
+            sys.argv = [sys.argv[0], "--no-browser", "--port", str(PORT)]
+            server.main()
+        return
+    try:
+        import webview                     # pywebview : fenetre native (moteur Edge WebView2 integre a Windows)
+    except ImportError:                    # pywebview absent : agent + fenetre Edge mode appli (sans console)
+        if not running():
+            sys.argv = [sys.argv[0], "--port", str(PORT)]
+            server.main()
+        else:
+            server.open_app_window(URL)
+        return
+
+    deja = running()                       # RSIM deja lance ? on ouvre juste une fenetre de plus
+    if not deja:
+        sys.argv = [sys.argv[0], "--no-browser", "--port", str(PORT)]
+        threading.Thread(target=server.main, daemon=True).start()
+        for _ in range(100):
+            if running():
+                break
+            time.sleep(0.1)
+
+    win = webview.create_window("RSIM", URL, width=1360, height=820, min_size=(900, 560), background_color="#000000")
+
+    def ouvrir(url):                       # galerie / telemetrie demandees depuis le telephone -> nouvelle fenetre RSIM
+        titre = "RSIM - " + url.rsplit("/", 1)[-1].replace(".html", "").capitalize()
+        w2 = webview.create_window(titre, url, width=1280, height=800, background_color="#000000")
+        w2.events.shown += lambda: threading.Thread(target=win_icon, args=(titre,), daemon=True).start()
+    server.APP["open"] = ouvrir
+
+    OV = {"w": None, "cfg": {}}                # overlay des notes : fenetre transparente, sans bord, au-dessus du jeu
+
+    def ov_size(c):
+        k = float(c.get("scale") or 1)
+        n = int(c.get("count") or 3)
+        w, h = {"pile": (470, 70 * n + 40), "arrows": (180 * n + 40, 230)}.get(c.get("style"), (330 * n + 80, 150))
+        return int(w * k), int(h * k)
+
+    def ov_place(c, w, h):
+        try:
+            sc = webview.screens[0]
+            sw, sh = sc.width, sc.height
+        except Exception:
+            sw, sh = 1920, 1080
+        if c.get("pos") == "custom" and c.get("x") is not None:
+            return int(c["x"]), int(c["y"])
+        return {"top": ((sw - w) // 2, 40), "bottom": ((sw - w) // 2, sh - h - 90), "left": (30, (sh - h) // 3),
+                "right": (sw - w - 30, (sh - h) // 3), "topleft": (30, 40), "topright": (sw - w - 30, 40)}.get(c.get("pos"), ((sw - w) // 2, 40))
+
+    def ov_clickthrough(title, on):            # verrouillee = les clics traversent vers le jeu ; deverrouillee = on peut la deplacer
+        try:
+            import ctypes
+            u = ctypes.windll.user32
+            for _ in range(50):
+                h = u.FindWindowW(None, title)
+                if h:
+                    ex = u.GetWindowLongW(h, -20) | 0x80000 | 0x80 | 0x8          # LAYERED + TOOLWINDOW (pas dans la barre) + TOPMOST
+                    ex = ex | 0x20 if on else ex & ~0x20                         # TRANSPARENT = clic au travers
+                    u.SetWindowLongW(h, -20, ex)
+                    u.SetWindowPos(h, -1, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40)    # HWND_TOPMOST, sans bouger
+                    return
+                time.sleep(0.1)
+        except Exception:
+            pass
+
+    def ov_moved(x, y):                         # deplacee a la main -> position gardee
+        try:
+            if not OV["cfg"].get("locked"):
+                server.overlay_set(server.APP["st"], {"pos": "custom", "x": x, "y": y})
+        except Exception:
+            pass
+
+    def overlay(c):
+        old, OV["cfg"] = OV["cfg"], c
+        w = OV["w"]
+        if not c.get("on"):
+            if w:
+                OV["w"] = None
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
+            return
+        ww, hh = ov_size(c)
+        x, y = ov_place(c, ww, hh)
+        if not w:
+            kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=True, transparent=True,
+                      background_color="#000000", resizable=False, focus=False)
+            try:
+                w = webview.create_window("RSIM Notes", URL.rsplit("/", 1)[0] + "/overlay.html", **kw)
+            except TypeError:                   # pywebview ancien : sans focus / transparent
+                kw.pop("focus", None)
+                w = webview.create_window("RSIM Notes", URL.rsplit("/", 1)[0] + "/overlay.html", **kw)
+            OV["w"] = w
+            try:
+                w.events.moved += ov_moved
+            except Exception:
+                pass
+            w.events.shown += lambda: threading.Thread(target=ov_clickthrough, args=("RSIM Notes", c.get("locked", True)), daemon=True).start()
+            return
+        try:
+            if (old.get("style"), old.get("scale"), old.get("count")) != (c.get("style"), c.get("scale"), c.get("count")):
+                w.resize(ww, hh)
+            if (old.get("pos"), old.get("x"), old.get("y"), old.get("style"), old.get("scale"), old.get("count")) != \
+               (c.get("pos"), c.get("x"), c.get("y"), c.get("style"), c.get("scale"), c.get("count")) and c.get("pos") != "custom":
+                w.move(x, y)
+        except Exception:
+            pass
+        if old.get("locked") != c.get("locked"):
+            threading.Thread(target=ov_clickthrough, args=("RSIM Notes", c.get("locked", True)), daemon=True).start()
+    server.APP["overlay"] = overlay
+
+    def fin():                             # fenetre principale fermee -> on arrete proprement (video sauvee, ffmpeg ferme)
+        if not deja:
+            try:
+                server.APP["st"].cap.shutdown()
+            except Exception:
+                pass
+        LOG.flush()
+        os._exit(0)
+    win.events.closed += fin
+    win.events.shown += lambda: threading.Thread(target=win_icon, args=("RSIM",), daemon=True).start()
+
+    def ov_start():                            # overlay deja active la derniere fois -> on le rouvre
+        for _ in range(100):
+            st = server.APP.get("st")
+            if st:
+                if st.ov.get("on"):
+                    overlay(dict(st.ov))
+                return
+            time.sleep(0.1)
+    if not deja:
+        win.events.shown += lambda: threading.Thread(target=ov_start, daemon=True).start()
+
+    ico = os.path.join(BASE, "rsim.ico")
+    try:
+        webview.start(icon=ico if os.path.isfile(ico) else None, private_mode=False,
+                      storage_path=os.path.join(BASE, ".appwindow"))
+    except TypeError:                      # anciennes versions de pywebview
+        webview.start()
+
+    fin()
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        import traceback
+        traceback.print_exc(file=LOG)
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, "RSIM n'a pas pu demarrer.\nDetail dans rsim.log", "RSIM", 0x10)
+        except Exception:
+            pass

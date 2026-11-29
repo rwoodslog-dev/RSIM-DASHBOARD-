@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#060606">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Voix copilote</title>
+<style>
+  :root { --bg:#070707; --p:#111; --p2:#171717; --b:#2a2a2a; --t:#f2f2f2; --m:#9a9a9a; --g:#2fd06b; --o:#ffb000; --red:#e10600; }
+  * { box-sizing:border-box; min-width:0; }
+  body { margin:0; background:var(--bg); color:var(--t); font:15px/1.45 "Titillium Web","Segoe UI",Roboto,sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:12px 16px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; }
+  main { padding:12px 16px 60px; display:grid; gap:14px; max-width:1100px; }
+  .card { background:var(--p); border:1px solid var(--b); padding:12px 14px; }
+  .muted { color:var(--m); font-size:13px; }
+  button { font:inherit; color:var(--t); background:var(--p2); border:1px solid #333; padding:9px 14px; min-height:42px; cursor:pointer; }
+  button.on, button.pri { background:var(--r, #1f5bff); border-color:var(--r, #1f5bff); color:#fff; }
+  button.rec { background:var(--red); border-color:var(--red); color:#fff; }
+  button:disabled { opacity:.45; cursor:default; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  input[type=text], select { font:inherit; font-size:16px; color:var(--t); background:#0d0d0d; border:1px solid #333; padding:9px 10px; }
+  .pr { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 0; border-top:1px solid var(--b); }
+  .pr:first-of-type { border-top:0; }
+  .bar { height:6px; background:#222; margin-top:6px; width:200px; max-width:100%; } .bar i { display:block; height:100%; background:var(--g); }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; }
+  /* prompteur */
+  .tp { max-height:58vh; overflow:auto; padding:8px 4px; scroll-behavior:smooth; background:#050505; border:1px solid #222; }
+  .tp h4 { margin:14px 10px 4px; font-size:12px; color:var(--m); text-transform:uppercase; letter-spacing:.5px; }
+  .tp .it { display:flex; gap:12px; align-items:baseline; padding:6px 12px; font-size:26px; font-weight:700; color:#777; transition:color .15s, background .15s; }
+  .tp .it small { font-size:12px; color:#555; width:28px; text-align:right; flex:none; }
+  .tp .it.done { color:#cfcfcf; } .tp .it.cur { color:#fff; background:rgba(31,91,255,.25); font-size:34px; }
+  .tp .it.has::after { content:"✔"; color:var(--g); font-size:14px; margin-left:auto; }
+  .lvl { height:10px; background:#1a1a1a; position:relative; overflow:hidden; } .lvl i { position:absolute; left:0; top:0; bottom:0; background:var(--g); width:0; transition:width .06s; }
+  .big { font-size:clamp(34px, 9vw, 64px); font-weight:900; font-style:italic; text-transform:uppercase; text-align:center; padding:18px 6px; line-height:1.05; }
+  .list { display:grid; gap:6px; }
+  .li { display:grid; grid-template-columns:34px minmax(0,1fr) auto; gap:8px; align-items:center; padding:6px 10px; background:var(--p2); border:1px solid #262626; border-left:4px solid #444; }
+  .li.has { border-left-color:var(--g); } .li.pend { border-left-color:var(--o); }
+  .li b { font-size:17px; } .li .k { color:var(--m); font-size:12px; text-align:right; }
+  .li .act { display:flex; gap:4px; } .li .act button { min-height:36px; padding:4px 10px; }
+  .warn { padding:10px 12px; background:#1a1405; border:1px solid #5a4410; color:#ffd58a; }
+  .ok { padding:10px 12px; background:#06170c; border:1px solid #1d5a33; color:#9ff0bd; }
+  .rng { display:grid; grid-template-columns:110px minmax(0,1fr) 76px; gap:8px; align-items:center; } .rng input { width:100%; }
+</style>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<header><a href="index.html?home">⌂ Menu</a><h1>Voix copilote</h1><span class="muted" id="sub"></span></header>
+<main id="main"><div class="muted">Chargement…</div></main>
+<input type="file" id="fAudio" accept="audio/*" capture hidden>
+<input type="file" id="fZip" accept=".zip,application/zip" hidden>
+<script src="api.js"></script>
+<script>
+"use strict";
+{
+const $ = id => document.getElementById(id);
+const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const post = async (u, b) => (await fetch(u, { method: "POST", body: JSON.stringify(b || {}) })).json();
+const GAMES = ["AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR"];
+/* liste de secours (la vraie vient du PC : analysis.VOICE_VOCAB) */
+let VOCAB = [["gauche", "gauche", "Sens"], ["droite", "droite", "Sens"], ["n1", "un", "Chiffres"], ["n2", "deux", "Chiffres"], ["n3", "trois", "Chiffres"],
+  ["n4", "quatre", "Chiffres"], ["n5", "cinq", "Chiffres"], ["n6", "six", "Chiffres"], ["epingle", "épingle", "Chiffres"], ["serre", "serre", "Précisions"],
+  ["ouvre", "s'ouvre", "Précisions"], ["long", "long", "Précisions"], ["court", "court", "Précisions"], ["tres", "très", "Précisions"],
+  ["attention", "attention", "Dangers"], ["prudence", "prudence", "Dangers"], ["danger", "danger", "Dangers"], ["bosse", "bosse", "Dangers"],
+  ["saut", "saut", "Dangers"], ["crete", "crête", "Dangers"], ["compression", "compression", "Dangers"], ["ncp", "ne coupe pas", "Dangers"],
+  ["coupe", "coupe", "Dangers"], ["gravier", "gravier", "Dangers"], ["pont", "pont", "Dangers"], ["jonction", "jonction", "Dangers"],
+  ["d30", "trente", "Distances"], ["d40", "quarante", "Distances"], ["d50", "cinquante", "Distances"], ["d60", "soixante", "Distances"],
+  ["d80", "quatre-vingts", "Distances"], ["d100", "cent", "Distances"], ["d150", "cent cinquante", "Distances"], ["d200", "deux cents", "Distances"],
+  ["d300", "trois cents", "Distances"], ["et", "et", "Liaisons"], ["puis", "puis", "Liaisons"], ["dans", "dans", "Liaisons"],
+  ["depart", "Départ dans cinq secondes", "Spéciale"], ["compte", "Trois, deux, un, partez !", "Spéciale"], ["arrivee", "Arrivée !", "Spéciale"],
+  ["bravo", "Bien joué, belle spéciale !", "Spéciale"], ["restart", "On recommence.", "Spéciale"]].map(([key, text, sec]) => ({ key, text, sec }));
+const TOK = { gauche: "gauche", droite: "droite", "épingle": "epingle", serre: "serre", "s'ouvre": "ouvre", long: "long", court: "court", "très": "tres",
+  attention: "attention", prudence: "prudence", danger: "danger", bosse: "bosse", saut: "saut", "crête": "crete", compression: "compression", coupe: "coupe",
+  gravier: "gravier", pont: "pont", jonction: "jonction", et: "et", puis: "puis", dans: "dans", "arrivée": "arrivee" };
+const noteKeys = t => (t || "").toLowerCase().replace("ne coupe pas", " __ncp__ ").replace(/·/g, " ").split(/\s+/).filter(Boolean)
+  .map(w => w === "__ncp__" ? "ncp" : /^[1-6]$/.test(w) ? "n" + w : /^\d{2,}$/.test(w) ? "d" + w : TOK[w]).filter(k => VOCAB.some(v => v.key === k));
+
+let DATA = null, P = null, VIEW = "prompt", PEND = null;   // PEND = decoupage du texte complet pas encore enregistre
+
+/* =================================== audio =================================== */
+const OUT_SR = 24000;
+const AUD = {
+  ctx: null, stream: null, proc: null, chunks: [], sr: 48000, onblock: null,
+  async start(onblock) {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+      throw new Error("Micro indisponible ici. Ouvre cette page dans RSIM sur le PC (fenêtre RSIM) ou dans l'appli Android, ou importe un fichier audio.");
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.sr = this.ctx.sampleRate; this.chunks = []; this.onblock = onblock;
+    const src = this.ctx.createMediaStreamSource(this.stream); this.proc = this.ctx.createScriptProcessor(2048, 1, 1);
+    this.proc.onaudioprocess = e => { const x = new Float32Array(e.inputBuffer.getChannelData(0)); this.chunks.push(x); if (this.onblock) this.onblock(x, this.sr); };
+    src.connect(this.proc); this.proc.connect(this.ctx.destination);
+  },
+  stop() {
+    try { this.proc && this.proc.disconnect(); } catch (e) {}
+    try { this.stream && this.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    try { this.ctx && this.ctx.close(); } catch (e) {}
+    const n = this.chunks.reduce((a, c) => a + c.length, 0), x = new Float32Array(n); let o = 0; this.chunks.forEach(c => { x.set(c, o); o += c.length; });
+    this.proc = this.stream = this.ctx = null; this.chunks = [];
+    return { x, sr: this.sr };
+  },
+  get on() { return !!this.stream; },
+};
+const db = x => { let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i]; return 10 * Math.log10(s / Math.max(1, x.length) + 1e-10); };
+/* detecteur de voix en direct (prompteur, mot par mot) : seuil = bruit de fond + 12 dB, fin de mot = 0,35 s de silence */
+function vad(onSeg, onLevel) {
+  let floor = null, cal = [], voiced = 0, sil = 0, inSeg = false, t = 0, start = 0;
+  return (x, sr) => {
+    const d = db(x), dt = x.length / sr; t += dt;
+    if (cal.length < 8) { cal.push(d); if (cal.length === 8) floor = cal.slice().sort((a, b) => a - b)[3]; onLevel && onLevel(d, -100); return; }
+    const thr = Math.max(floor + 12, -55); onLevel && onLevel(d, thr);
+    if (d > thr) { voiced += dt; sil = 0; if (!inSeg && voiced > 0.08) { inSeg = true; start = t - voiced; } }
+    else { sil += dt; if (!inSeg) { voiced = 0; floor = floor * 0.97 + Math.min(d, floor + 6) * 0.03; } else if (sil > 0.35) { inSeg = false; voiced = 0; onSeg(start, t - sil); } }
+  };
+}
+/* decoupage d'un enregistrement entier en mots/phrases (trames de 10 ms) */
+function split(x, sr, minSil = 0.33, minVoice = 0.12) {
+  const hop = Math.round(sr * 0.01), n = Math.floor(x.length / hop), e = new Float32Array(n);
+  for (let i = 0; i < n; i++) e[i] = db(x.subarray(i * hop, (i + 1) * hop));
+  const srt = Array.from(e).sort((a, b) => a - b), floor = srt[Math.floor(n * 0.1)] || -80, thr = Math.max(floor + 12, -55);
+  const segs = []; let s = -1, lastV = -1;
+  for (let i = 0; i < n; i++) { if (e[i] > thr) { if (s < 0) s = i; lastV = i; } else if (s >= 0 && (i - lastV) * 0.01 >= minSil) { segs.push([s, lastV + 1]); s = -1; } }
+  if (s >= 0) segs.push([s, lastV + 1]);
+  return segs.filter(([a, b]) => (b - a) * 0.01 >= minVoice).map(([a, b]) => [Math.max(0, a * hop - sr * 0.06) | 0, Math.min(x.length, b * hop + sr * 0.08) | 0]);
+}
+async function toClip(x, sr) {                 // morceau -> mono 24 kHz normalise -> WAV 16 bits (data URL)
+  let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
+  const g = pk > 0 ? 0.9 / pk : 1, len = Math.max(1, Math.round(x.length * OUT_SR / sr));
+  const oc = new OfflineAudioContext(1, len, OUT_SR), buf = oc.createBuffer(1, x.length, sr), ch = buf.getChannelData(0);
+  for (let i = 0; i < x.length; i++) ch[i] = x[i] * g;
+  const fade = Math.min(x.length >> 2, Math.round(sr * 0.012)); for (let i = 0; i < fade; i++) { ch[i] *= i / fade; ch[x.length - 1 - i] *= i / fade; }
+  const s = oc.createBufferSource(); s.buffer = buf; s.connect(oc.destination); s.start();
+  const y = (await oc.startRendering()).getChannelData(0), b = new ArrayBuffer(44 + y.length * 2), v = new DataView(b);
+  const W = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  W(0, "RIFF"); v.setUint32(4, 36 + y.length * 2, true); W(8, "WAVE"); W(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, OUT_SR, true); v.setUint32(28, OUT_SR * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); W(36, "data"); v.setUint32(40, y.length * 2, true);
+  for (let i = 0; i < y.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, y[i])) * 32767, true);
+  let bin = ""; const u8 = new Uint8Array(b); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return "data:audio/wav;base64," + btoa(bin);
+}
+async function decodeFile(f) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(), ab = await ctx.decodeAudioData(await f.arrayBuffer());
+  const x = new Float32Array(ab.length); for (let c = 0; c < ab.numberOfChannels; c++) { const d = ab.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] += d[i] / ab.numberOfChannels; }
+  ctx.close(); return { x, sr: ab.sampleRate };
+}
+let PLAYER = null;
+async function play(urls) {                   // enchaine des enregistrements comme le fera le PC
+  try { PLAYER && PLAYER.close(); } catch (e) {}
+  const ctx = PLAYER = new (window.AudioContext || window.webkitAudioContext)();
+  let t = ctx.currentTime + 0.05;
+  for (const u of urls) { try { const b = await ctx.decodeAudioData(await (await fetch(u)).arrayBuffer()); const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(t); t += b.duration + 0.06; } catch (e) {} }
+}
+const clipUrl = k => P && P.clips && P.clips[k];
+const BUF = {};                                   // sons deja decodes (lecture sans trou pendant la simulation)
+let QCTX = null, QT = 0;
+async function enqueue(urls) {                    // comme le PC : une note apres l'autre, jamais par-dessus
+  if (!QCTX) { QCTX = new (window.AudioContext || window.webkitAudioContext)(); QT = 0; }
+  if (QCTX.state === "suspended") await QCTX.resume();
+  let t = Math.max(QCTX.currentTime + 0.03, QT);
+  for (const u of urls) { try { const b = BUF[u] || (BUF[u] = await QCTX.decodeAudioData(await (await fetch(u)).arrayBuffer()));
+    const s = QCTX.createBufferSource(); s.buffer = b; s.connect(QCTX.destination); s.start(t); t += b.duration + 0.06; } catch (e) {} }
+  QT = t + 0.12;
+}
+
+/* =================================== ecrans =================================== */
+async function home() {
+  P = null; PEND = null; stopRec();
+  try { DATA = await (await fetch("api/voices")).json(); } catch (e) { DATA = null; }
+  if (!DATA || DATA.error) DATA = { presets: [], cfg: { on: false, active: {}, lead: 3.5 }, offline: true };
+  if (Array.isArray(DATA.vocab) && DATA.vocab.length) VOCAB = DATA.vocab;
+  const c = DATA.cfg || { active: {} }; c.active = c.active || {};
+  $("sub").textContent = "";
+  $("main").innerHTML = `<div class="card"><b>Ta voix à la place du copilote</b>
+      <div class="muted">Enregistre une fois les ${VOCAB.length} mots et phrases du copilote (prompteur ou mot par mot). RSIM les enchaîne pour dire chaque note
+      au bon moment pendant la spéciale, sur le PC. Coupe la voix du copilote dans le menu son du jeu (garde-la seulement pour « Apprendre les notes »).</div></div>
+    <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Mes voix</h2>
+      <div class="row"><button id="bNew" class="pri">+ Nouvelle voix</button><button id="bImp">Importer un .zip</button></div></div>
+      <div id="newF" style="display:none;margin-top:10px" class="row"><input type="text" id="nName" placeholder="Nom (ex : Rémi FR)" maxlength="40">
+        <select id="nGame"><option value="">Tous les jeux</option>${GAMES.map(g => `<option>${g}</option>`).join("")}</select><button class="pri" id="nOk">Créer</button></div>
+      ${DATA.presets.length ? DATA.presets.map(p => `<div class="pr"><div><b>${esc(p.name)}</b> <span class="muted">${esc(p.game || "tous les jeux")}${p.author ? " · " + esc(p.author) : ""}</span>
+          <div class="muted">${p.n} / ${p.total} enregistrés</div><div class="bar"><i style="width:${Math.round(p.n / p.total * 100)}%"></i></div></div>
+          <div class="row"><button class="pri" data-open="${esc(p.id)}">Ouvrir</button>${DATA.offline ? "" : `<a href="api/voices/export?id=${encodeURIComponent(p.id)}"><button>Exporter</button></a>`}
+          <button data-del="${esc(p.id)}">Supprimer</button></div></div>`).join("") : '<div class="muted" style="padding:14px 0">Pas encore de voix. Crée-en une, puis enregistre-toi avec le prompteur.</div>'}</div>
+    <div class="card"><h2 style="margin:0 0 6px">En course (PC)</h2>
+      <div class="row" style="justify-content:space-between"><div class="muted">Les notes sont dites par le PC (casque ou haut-parleurs) avec un peu d'avance selon ta vitesse.</div>
+      <button id="bOn" class="${c.on ? "on" : ""}">${c.on ? "● Ta voix est active" : "Activer ta voix en course"}</button></div>
+      <div style="display:grid;gap:8px;margin-top:10px">${GAMES.map(g => `<label class="rng" style="grid-template-columns:120px minmax(0,1fr)"><span>${g}</span><select data-g="${g}"><option value="">— voix du jeu —</option>
+        ${DATA.presets.map(p => `<option value="${esc(p.id)}"${c.active[g] === p.id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>`).join("")}
+      <label class="rng"><span>Avance</span><input type="range" id="lead" min="1.5" max="6" step="0.5" value="${c.lead || 3.5}"><b id="leadV">${c.lead || 3.5} s</b></label></div>
+      ${DATA.offline ? '<div class="warn" style="margin-top:10px">Hors-ligne : tu peux enregistrer ta voix ici ; la lecture en course se règle quand le PC est connecté.</div>' : ""}</div>`;
+  $("bNew").onclick = () => { $("newF").style.display = "flex"; $("nName").focus(); };
+  $("nOk").onclick = async () => { const name = $("nName").value.trim() || "Ma voix"; const r = await post("api/voices/preset", { name, game: $("nGame").value });
+    if (r && r.id) { if ($("nGame").value) await post("api/voices/cfg", { active: { [$("nGame").value]: r.id } }); openPreset(r.id); } };
+  $("bImp").onclick = () => $("fZip").click();
+  document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openPreset(b.dataset.open));
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!ask("Supprimer cette voix et tous ses enregistrements ?")) return; await post("api/voices/delete", { id: b.dataset.del }); home(); });
+  $("bOn").onclick = async () => { await post("api/voices/cfg", { on: !c.on }); home(); };
+  document.querySelectorAll("[data-g]").forEach(s => s.onchange = () => post("api/voices/cfg", { active: { [s.dataset.g]: s.value } }));
+  $("lead").oninput = e => { $("leadV").textContent = e.target.value + " s"; };
+  $("lead").onchange = e => post("api/voices/cfg", { lead: +e.target.value });
+}
+const ask = m => { try { return confirm(m); } catch (e) { return true; } };
+$("fZip").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+  const r = await post("api/voices/import", { zip: b64, name: f.name.replace(/\.zip$/i, "") }); if (r && r.id) openPreset(r.id); else msg(r.error || "Import impossible"); };
+function msg(t, ok) { const m = $("msg"); if (m) { m.className = ok ? "ok" : "warn"; m.textContent = t; m.style.display = t ? "block" : "none"; } else if (t) alert(t); }
+
+async function openPreset(id) {
+  P = await (await fetch("api/voices/preset?id=" + encodeURIComponent(id))).json();
+  if (!P || P.error) return home();
+  P.clips = P.clips || {}; render();
+}
+function render() {
+  stopRec(); if (SIM) { clearInterval(SIM.t); SIM = null; }
+  const n = VOCAB.filter(v => clipUrl(v.key)).length;
+  $("sub").textContent = P.name;
+  $("main").innerHTML = `<div class="row"><button id="bBack">← Mes voix</button><b>${esc(P.name)}</b><span class="muted">${esc(P.game || "tous les jeux")} · ${n} / ${VOCAB.length} enregistrés</span></div>
+    <div class="tabs">${[["prompt", "📜 Prompteur (texte complet)"], ["word", "🎙 Mot par mot"], ["list", "✔ Vérifier / corriger"], ["test", "▶ Tester une note"]]
+      .map(([v, l]) => `<button data-v="${v}" class="${VIEW === v ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div id="msg" class="warn" style="display:none"></div><div id="view"></div>`;
+  $("bBack").onclick = home;
+  document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { VIEW = b.dataset.v; render(); });
+  ({ prompt: viewPrompt, word: viewWord, list: viewList, test: viewTest })[VIEW]();
+}
+
+/* ---------- 1) prompteur : on lit tout le texte d'une traite, une pause entre chaque ligne ---------- */
+function viewPrompt() {
+  let sec = "";
+  $("view").innerHTML = `<div class="card"><div class="muted">Lis chaque ligne à voix haute, <b>une seconde de pause</b> entre deux lignes. La ligne en cours avance toute seule
+      quand tu marques la pause. Parle comme en spéciale : net, rythmé. Après l'arrêt, RSIM découpe chaque mot ; tu vérifies dans « Vérifier / corriger ».</div>
+    <div class="row" style="margin:10px 0"><button class="rec" id="bRec">● Enregistrer tout le texte</button><button id="bFile">Importer un enregistrement</button>
+      <span class="muted" id="st"></span></div><div class="lvl"><i id="lv"></i></div>
+    <div class="tp" id="tp" style="margin-top:10px">${VOCAB.map((v, i) => { const h = v.sec !== sec ? (sec = v.sec, `<h4>${esc(v.sec)}</h4>`) : "";
+      return h + `<div class="it ${clipUrl(v.key) ? "has" : ""}" id="it${i}"><small>${i + 1}</small><span>${esc(v.text)}</span></div>`; }).join("")}</div></div>`;
+  let cur = 0;
+  const mark = i => { document.querySelectorAll(".tp .it").forEach((el, k) => { el.classList.toggle("cur", k === i); el.classList.toggle("done", k < i); });
+    const el = $("it" + i), tp = $("tp"); if (el && tp) tp.scrollTop = el.offsetTop - tp.offsetTop - tp.clientHeight / 2 + el.clientHeight / 2; };
+  mark(0);
+  $("bRec").onclick = async () => {
+    if (AUD.on) { $("bRec").disabled = true; $("st").textContent = "Découpage…"; const r = AUD.stop(); await afterFull(r.x, r.sr); return; }
+    try { cur = 0; mark(0);
+      let said = 0;
+      await AUD.start(vad(() => { said++; cur = Math.min(VOCAB.length - 1, cur + 1); mark(cur); $("st").textContent = Math.min(said, VOCAB.length) + " / " + VOCAB.length + " lues"; },
+        (d, thr) => { $("lv").style.width = Math.max(0, Math.min(100, (d + 70) * 1.6)) + "%"; $("lv").style.background = d > thr ? "#2fd06b" : "#555"; }));
+      $("bRec").textContent = "■ Terminer"; $("st").textContent = "Parle… (calibrage du silence au début)";
+    } catch (e) { msg(e.message); }
+  };
+  $("bFile").onclick = () => { $("fAudio").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    $("st").textContent = "Lecture du fichier…"; try { const r = await decodeFile(f); await afterFull(r.x, r.sr); } catch (x) { msg("Fichier audio illisible : " + x.message); } }; $("fAudio").click(); };
+}
+async function afterFull(x, sr) {
+  let segs = split(x, sr);
+  const head = segs.length && (segs[0][0] === 0 || (segs[0][0] < sr * 0.35 && segs[0][1] - segs[0][0] < sr * 0.3));   // mot coupe / clic du bouton au debut
+  if (head && segs.length > VOCAB.length) segs = segs.slice(1);
+  while (segs.length > VOCAB.length) {             // morceaux en trop : on enleve les plus courts s'ils ressemblent a des bruits
+    let k = 0; segs.forEach((g, i) => { if (g[1] - g[0] < segs[k][1] - segs[k][0]) k = i; });
+    if (segs[k][1] - segs[k][0] > sr * 0.22) break; segs.splice(k, 1); }
+  if (!segs.length) { msg("Aucune voix détectée : parle plus fort ou rapproche le micro."); render(); return; }
+  PEND = { x, sr, segs, map: VOCAB.map((v, i) => i < segs.length ? i : -1) };
+  VIEW = "list"; render();
+  msg(segs.length === VOCAB.length ? `${segs.length} morceaux trouvés pour ${VOCAB.length} lignes : écoute-les puis « Enregistrer tout ».`
+    : `${segs.length} morceaux trouvés pour ${VOCAB.length} lignes : décale (← →) là où ça se décale, refais les lignes en trop ou manquantes, puis « Enregistrer tout ».`, segs.length === VOCAB.length);
+}
+
+/* ---------- 2) mot par mot : un mot affiche en grand, il s'enregistre tout seul et on passe au suivant ---------- */
+let WI = 0;
+function viewWord() {
+  const first = VOCAB.findIndex(v => !clipUrl(v.key)); if (WI === 0 && first > 0) WI = first;
+  $("view").innerHTML = `<div class="card"><div class="muted" id="wpos"></div><div class="big" id="word"></div><div class="lvl"><i id="lv"></i></div>
+    <div class="row" style="margin-top:10px;justify-content:center"><button id="wPrev">◀</button><button class="rec" id="wRec">● Démarrer</button>
+      <button id="wPlay">▶ Écouter</button><button id="wNext">▶▶</button></div>
+    <div class="muted" style="text-align:center;margin-top:8px" id="wst">Appuie sur Démarrer puis dis le mot : RSIM l'enregistre au silence et passe au suivant.</div></div>`;
+  const show = () => { const v = VOCAB[WI]; $("word").textContent = v.text; $("wpos").textContent = `${WI + 1} / ${VOCAB.length} · ${v.sec}${clipUrl(v.key) ? " · ✔ déjà enregistré" : ""}`;
+    $("wPlay").disabled = !clipUrl(v.key); };
+  show();
+  $("wPrev").onclick = () => { WI = Math.max(0, WI - 1); show(); };
+  $("wNext").onclick = () => { WI = Math.min(VOCAB.length - 1, WI + 1); show(); };
+  $("wPlay").onclick = () => clipUrl(VOCAB[WI].key) && play([clipUrl(VOCAB[WI].key)]);
+  $("wRec").onclick = async () => {
+    if (AUD.on) { stopRec(); $("wRec").textContent = "● Démarrer"; $("wst").textContent = "En pause."; return; }
+    let base = 0;
+    try { await AUD.start(vad(async (a, b) => {
+        const all = AUD.chunks, sr = AUD.sr, n = all.reduce((s, c) => s + c.length, 0), x = new Float32Array(n); let o = 0; all.forEach(c => { x.set(c, o); o += c.length; });
+        const s0 = Math.max(0, Math.round(a * sr - sr * 0.08) - base), s1 = Math.min(x.length, Math.round(b * sr + sr * 0.1) - base);
+        if (s1 - s0 < sr * 0.1) return;
+        const key = VOCAB[WI].key, wav = await toClip(x.subarray(s0, s1), sr);
+        const r = await post("api/voices/clip", { id: P.id, key, wav }); if (r && r.clips) P.clips = r.clips;
+        $("wst").textContent = "✔ « " + VOCAB[WI].text + " » enregistré"; if (WI < VOCAB.length - 1) { WI++; show(); } else { stopRec(); $("wRec").textContent = "● Démarrer"; $("wst").textContent = "Terminé ✔"; }
+      }, (d, thr) => { const l = $("lv"); if (l) { l.style.width = Math.max(0, Math.min(100, (d + 70) * 1.6)) + "%"; l.style.background = d > thr ? "#2fd06b" : "#555"; } }));
+      $("wRec").textContent = "■ Pause"; $("wst").textContent = "À toi : dis le mot affiché.";
+    } catch (e) { msg(e.message); }
+  };
+}
+function stopRec() { if (AUD.on) AUD.stop(); }
+
+/* ---------- 3) verifier / corriger : chaque ligne, son enregistrement, refaire une ligne ---------- */
+function viewList() {
+  const pend = PEND;
+  const seg = i => pend && pend.map[i] >= 0 ? pend.segs[pend.map[i]] : null;
+  $("view").innerHTML = `<div class="card">${pend ? `<div class="row" style="margin-bottom:10px"><button class="pri" id="bSaveAll">💾 Enregistrer tout (${pend.map.filter(m => m >= 0).length})</button>
+      <button id="bDrop">Annuler le découpage</button><span class="muted">Orange = pas encore enregistré. ← → décale cette ligne et les suivantes.</span></div>` : ""}
+    <div class="list">${VOCAB.map((v, i) => { const sg = seg(i), has = !!clipUrl(v.key);
+      return `<div class="li ${sg ? "pend" : has ? "has" : ""}"><span class="k">${i + 1}</span><div><b>${esc(v.text)}</b> <span class="muted">${sg ? "nouveau (" + ((sg[1] - sg[0]) / pend.sr).toFixed(1) + " s)" : has ? "enregistré" : "manquant"}</span></div>
+        <div class="act">${sg ? `<button data-l="${i}" title="Décaler vers le morceau précédent">←</button><button data-r="${i}" title="Décaler vers le morceau suivant">→</button>` : ""}
+        <button data-p="${i}" ${sg || has ? "" : "disabled"}>▶</button><button data-rec="${i}" title="Refaire cette ligne">🎙</button>${has && !sg ? `<button data-x="${i}" title="Effacer">✕</button>` : ""}</div></div>`; }).join("")}</div></div>`;
+  document.querySelectorAll("[data-p]").forEach(b => b.onclick = async () => { const i = +b.dataset.p, sg = seg(i);
+    if (sg) play([await toClip(pend.x.subarray(sg[0], sg[1]), pend.sr)]); else play([clipUrl(VOCAB[i].key)]); });
+  document.querySelectorAll("[data-l],[data-r]").forEach(b => b.onclick = () => { const i = +(b.dataset.l || b.dataset.r), d = b.dataset.l ? -1 : 1;
+    for (let k = i; k < VOCAB.length; k++) if (pend.map[k] >= 0 || k === i) { const v = pend.map[k] + d; pend.map[k] = v >= 0 && v < pend.segs.length ? v : -1; }
+    viewList(); });
+  document.querySelectorAll("[data-x]").forEach(b => b.onclick = async () => { const r = await post("api/voices/clip", { id: P.id, key: VOCAB[+b.dataset.x].key, delete: true }); if (r && r.clips) P.clips = r.clips; viewList(); });
+  document.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => { WI = +b.dataset.rec; if (PEND) PEND.map[WI] = -1; VIEW = "word"; render(); });
+  if (pend) {
+    $("bDrop").onclick = () => { PEND = null; viewList(); msg(""); };
+    $("bSaveAll").onclick = async () => { $("bSaveAll").disabled = true; let k = 0;
+      for (let i = 0; i < VOCAB.length; i++) { const sg = seg(i); if (!sg) continue; $("bSaveAll").textContent = "Enregistrement… " + (++k);
+        const r = await post("api/voices/clip", { id: P.id, key: VOCAB[i].key, wav: await toClip(pend.x.subarray(sg[0], sg[1]), pend.sr) }); if (r && r.clips) P.clips = r.clips; }
+      PEND = null; render(); msg(k + " enregistrements gardés ✔", true); };
+  }
+}
+
+/* ---------- simulation : la voiture "roule" une speciale et ta voix dit les notes ---------- */
+let SIM = null;
+async function simBind() {
+  let L = []; try { L = await (await fetch("api/pacenotes")).json(); } catch (e) {}
+  const sel = $("sStage"); if (!sel) return;
+  if (!Array.isArray(L) || !L.length) { sel.innerHTML = "<option>Aucune spéciale avec des notes</option>"; $("sGo").disabled = true; return; }
+  sel.innerHTML = L.map(x => `<option value="${esc(x.key)}">${esc(x.track)} · ${x.n} notes</option>`).join("");
+  $("sSpd").oninput = e => $("sSpdV").textContent = e.target.value + " km/h";
+  $("sLead").oninput = e => $("sLeadV").textContent = e.target.value + " s";
+  $("sGo").onclick = async () => {
+    if (SIM) { clearInterval(SIM.t); SIM = null; $("sGo").textContent = "▶ Rouler"; return; }
+    const j = await (await fetch("api/pacenotes/stage?k=" + encodeURIComponent(sel.value))).json(); if (!j.notes) return msg(j.error || "Notes introuvables");
+    const miss = new Set(); j.notes.forEach(n => noteKeys(n.text).forEach(k => { if (!clipUrl(k)) miss.add(k); }));
+    if (miss.size) msg("Pas encore enregistré : " + [...miss].map(k => (VOCAB.find(v => v.key === k) || {}).text).join(", ") + " (ces mots seront sautés)");
+    QT = 0; await enqueue([]);                     // debloque le son (clic) avant de rouler
+    SIM = { d: 0, said: new Set(), last: performance.now(), j };
+    $("sGo").textContent = "■ Stop";
+    SIM.t = setInterval(() => { const now = performance.now(), v = +$("sSpd").value / 3.6, dt = (now - SIM.last) / 1000; SIM.last = now; SIM.d += v * dt;
+      const ahead = Math.max(45, v * +$("sLead").value), ns = SIM.j.notes;
+      ns.forEach(n => { if (!SIM.said.has(n.id) && n.at >= SIM.d - 5 && n.at - SIM.d <= ahead) { SIM.said.add(n.id); enqueue(noteKeys(n.text).filter(clipUrl).map(clipUrl));
+        $("sNote").textContent = n.text; } });
+      const nx = ns.filter(n => n.at > SIM.d).slice(0, 2);
+      $("sPos").textContent = Math.round(SIM.d) + " / " + (SIM.j.len || "?") + " m";
+      $("sNext").textContent = nx.length ? "Ensuite : " + nx.map(n => n.text + " (" + Math.round(n.at - SIM.d) + " m)").join(" · ") : "";
+      if (SIM.d >= (SIM.j.len || 0) + 30) { clearInterval(SIM.t); SIM = null; $("sGo").textContent = "▶ Rouler"; $("sNote").textContent = "Arrivée !";
+        if (clipUrl("arrivee")) enqueue([clipUrl("arrivee")]); } }, 100);
+  };
+}
+
+/* ---------- 4) tester : composer une note comme en spéciale ---------- */
+function viewTest() {
+  const ex = ["droite 3 serre", "gauche 4 long · 100", "attention bosse ne coupe pas", "droite épingle", "gauche 6 et droite 5"];
+  $("view").innerHTML = `<div class="card"><div class="row"><input type="text" id="tTxt" value="droite 3 serre · 100" style="flex:1" aria-label="Note à dire">
+      <button class="pri" id="tPlay">▶ Écouter ici</button>${DATA && !DATA.offline ? '<button id="tPC">🔊 Sur le PC</button>' : ""}</div>
+    <div class="row" style="margin-top:8px">${ex.map(t => `<button data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+    <div class="muted" id="tInfo" style="margin-top:8px"></div></div>
+    <div class="card"><b>Rouler une spéciale avec ta voix</b><div class="muted">RSIM fait défiler la spéciale à la vitesse choisie et te lit chaque note
+      avec l'avance réglée, comme en course.</div>
+      <div class="row" style="margin-top:8px"><select id="sStage" style="flex:1"></select></div>
+      <label class="rng" style="margin-top:8px"><span>Vitesse</span><input type="range" id="sSpd" min="40" max="160" step="10" value="90"><b id="sSpdV">90 km/h</b></label>
+      <label class="rng"><span>Avance</span><input type="range" id="sLead" min="1.5" max="6" step="0.5" value="${(DATA && DATA.cfg && DATA.cfg.lead) || 3.5}"><b id="sLeadV">${(DATA && DATA.cfg && DATA.cfg.lead) || 3.5} s</b></label>
+      <div class="row" style="margin-top:8px"><button class="pri" id="sGo">▶ Rouler</button><span class="muted" id="sPos"></span></div>
+      <div class="big" id="sNote" style="font-size:clamp(28px,8vw,52px)">—</div><div class="muted" id="sNext" style="text-align:center"></div></div>`;
+  simBind();
+  const go = async where => { const keys = noteKeys($("tTxt").value), miss = keys.filter(k => !clipUrl(k));
+    $("tInfo").textContent = keys.length ? "Enchaînement : " + keys.map(k => (VOCAB.find(v => v.key === k) || {}).text).join(" + ") + (miss.length ? " · manquant : " + miss.map(k => (VOCAB.find(v => v.key === k) || {}).text).join(", ") : "") : "Aucun mot reconnu.";
+    if (where === "pc") post("api/voices/test", { id: P.id, text: $("tTxt").value }); else enqueue(keys.filter(clipUrl).map(clipUrl)); };
+  $("tPlay").onclick = () => go("ici"); if ($("tPC")) $("tPC").onclick = () => go("pc");
+  document.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { $("tTxt").value = b.dataset.ex; go("ici"); });
+}
+const Q = new URLSearchParams(location.search);              /* lien direct : voix.html?id=<voix>&v=prompt|word|list|test */
+if (Q.get("v")) VIEW = Q.get("v");
+if (Q.get("id")) openPreset(Q.get("id")); else home();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+# Site de test sur GitHub Pages : l'appli web en mode hors-ligne (sans PC), en https -> le micro marche sur le telephone.
+# Une fois : Settings > Pages > Source = "GitHub Actions".
+name: Site de test (GitHub Pages)
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", "demo/**", "*.py", "buttonboxes/**", "dashboards/**", "cars.json", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pack hors-ligne (dashs, box + speciale de demo)
+        run: |
+          mkdir -p telemetry && cp -r demo/telemetry/. telemetry/
+          python3 server.py --pack web/pack.json
+          touch web/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: deploy
+        uses: actions/deploy-pages@v4

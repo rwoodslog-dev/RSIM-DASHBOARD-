@@ -1,0 +1,1502 @@
+"""RSIM Dash - serveur. Lance :  python server.py   (ou  python server.py --demo)
+
+Telephone : http://<IP du PC>:8888        Page admin (sur le PC) : http://localhost:8888/admin
+"""
+import argparse
+import glob
+import base64
+import json
+import os
+import socket
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs, unquote, quote as _q
+import re
+
+import inputs
+import telemetry
+import recorder
+import ffb
+import capture
+import shimport
+import devices
+import optimize
+import analysis
+
+BASE = os.path.dirname(os.path.abspath(sys.argv[0] if getattr(sys, "frozen", False) else __file__))
+WEB = os.path.join(BASE, "web")
+SIMHUB = os.path.join(BASE, "simhub")      # dashboards SimHub importes
+CARS = os.path.join(BASE, "cars.json")
+ASSIGN = os.path.join(BASE, "assignments.json")
+SEEN = os.path.join(BASE, "seen_cars.json")
+CTR_FILE = os.path.join(BASE, "compteurs.json")
+LIVE_PATH = os.path.join(BASE, "live_pages.json")
+DASH_DIR = os.path.join(BASE, "dashboards")
+BB_DIR = os.path.join(BASE, "buttonboxes")      # button box fournies (modeles d'origine)
+BINDS = os.path.join(BASE, "bindings.json")
+
+
+def do_input(data):
+    """telecommande : souris / clavier / texte (HTTP ou WebSocket)"""
+    t = data.get("t")
+    if t == "move":
+        inputs.mouse_move(data.get("dx", 0), data.get("dy", 0))
+    elif t == "btn":
+        inputs.mouse_button(data.get("b", "left"), bool(data.get("down")))
+    elif t == "click":
+        inputs.mouse_click(data.get("b", "left"), bool(data.get("double")))
+    elif t == "wheel":
+        inputs.mouse_wheel(data.get("d", 0), bool(data.get("h")))
+    elif t == "bs":
+        for _ in range(min(200, int(data.get("n", 1)))):
+            inputs.key_state("BACKSPACE", False); inputs.key_state("BACKSPACE", True)
+    elif t == "text":
+        inputs.type_text(str(data.get("s", ""))[:2000])
+
+
+def ws_serve(h, st):
+    """WebSocket minimal (stdlib) : la telecommande garde UNE connexion ouverte -> souris/clavier sans latence"""
+    import base64, hashlib, struct
+    key = h.headers.get("Sec-WebSocket-Key", "")
+    acc = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+    h.send_response(101)
+    h.send_header("Upgrade", "websocket")
+    h.send_header("Connection", "Upgrade")
+    h.send_header("Sec-WebSocket-Accept", acc)
+    h.end_headers()
+    h.wfile.flush()
+    h.close_connection = True
+    try:
+        h.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        h.connection.settimeout(None)
+    except Exception:
+        pass
+    r, w = h.rfile, h.wfile
+
+    def rd(n):
+        b = r.read(n)
+        if not b or len(b) < n:
+            raise EOFError
+        return b
+    buf = b""
+    while True:
+        try:
+            b0, b1 = rd(2)
+        except Exception:
+            return
+        op, ln = b0 & 0x0F, b1 & 0x7F
+        if ln == 126:
+            ln = struct.unpack(">H", rd(2))[0]
+        elif ln == 127:
+            ln = struct.unpack(">Q", rd(8))[0]
+        if ln > 1 << 20:
+            return
+        mask = rd(4) if b1 & 0x80 else b"\0\0\0\0"
+        pl = bytes(x ^ mask[k % 4] for k, x in enumerate(rd(ln)))
+        if op == 8:
+            try:
+                w.write(b"\x88\x00"); w.flush()
+            except Exception:
+                pass
+            return
+        if op == 9:
+            try:
+                w.write(bytes([0x8A, len(pl)]) + pl); w.flush()
+            except Exception:
+                return
+            continue
+        if op in (0, 1):
+            buf += pl
+            if not b0 & 0x80:
+                continue
+            msg, buf = buf, b""
+            try:
+                d = json.loads(msg.decode("utf-8"))
+                if "a" in d:
+                    st.action(d["a"])
+                else:
+                    do_input(d)
+            except Exception:
+                pass
+
+
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def save_json(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
+class State:
+    def __init__(self, demo=False):
+        self.lock = threading.Lock()
+        self.cars = load_json(CARS, {"profiles": [], "defaults": {}})
+        self.assign = load_json(ASSIGN, {})          # "jeu|voiture" -> profil
+        self.seen = load_json(SEEN, {})              # "jeu|voiture" -> {game, car, cls, last}
+        self.frame = {"connected": False}
+        self.demo = telemetry.Demo() if demo else None
+        self.fuel_lap = {"lap": None, "fuel": None, "avg": 0.0}
+        self.ui = {"page": 0, "override": None, "lastProfile": None, "lastAuto": None}
+        self.binds = load_json(BINDS, [])            # [{dev, btn, action, devName}]
+        self.dash_rev = 0
+        self.joy = None
+        self.phone_url = ""
+        os.makedirs(DASH_DIR, exist_ok=True)
+        self.dashes = {}
+        self.load_dashes()
+        self.ring = recorder.Ring(300)                                   # 5 min de telemetrie pour les videos
+        self.ctr = load_json(CTR_FILE, {}) or {}            # compteurs ABS / TC / essuie-glace tenus par RSIM
+        self.ctr_at = {}
+        self.laps = recorder.LapRecorder(os.path.join(BASE, "telemetry"))
+        self.runs = recorder.RunRecorder(os.path.join(BASE, "telemetry"))  # speciales completes (montage sur les replays)
+        self.fps = optimize.FpsMon(BASE)
+        self.devs = devices.Devices(os.path.join(BASE, "devices.json"))
+        self.last_game = ""
+        self.tracks = analysis.TrackMaps(os.path.join(BASE, "telemetry", "circuits"))
+        self.pn = analysis.Pacenotes(os.path.join(BASE, "telemetry"))   # Mode Rally : notes de copilote par speciale
+        self.voice = analysis.Voice(BASE)                # ta voix de copilote (presets enregistres au micro)
+        self.pn.voice = self.voice
+        self.ov = dict(OV_DEFAULT, **(load_json(OV_FILE, {}) or {}))   # overlay des notes au-dessus du jeu (RSIM.exe)
+        self.ffb = ffb.FFBStore(os.path.join(BASE, "ffb_profiles.json"), steam_dirs=steam_dirs_by_game)
+        self.cap = None
+        self.hk = None
+        # dash en direct : page 1 = dash principal ("auto" = selon jeu + voiture, sinon dash choisi et bloque) + pages ajoutees
+        self.live = load_json(LIVE_PATH, None) or {"main": "auto", "pages": []}
+
+    # ---- dashboards personnalises (dossier dashboards/)
+    def load_dashes(self):
+        self.dashes = {}
+        # d'abord les modeles fournis, puis tes versions modifiees (meme id = remplace)
+        for folder in (BB_DIR, DASH_DIR):
+            if not os.path.isdir(folder):
+                continue
+            for fn in sorted(os.listdir(folder)):
+                if fn.endswith(".json"):
+                    dsh = load_json(os.path.join(folder, fn), None)
+                    if dsh and dsh.get("id") and not (folder == BB_DIR and dsh["id"] in OLD_BB):
+                        self.dashes[dsh["id"]] = dsh
+
+    def save_dash(self, dsh):
+        dsh["id"] = re.sub(r"[^a-zA-Z0-9_-]", "_", dsh.get("id") or "dash_%d" % int(time.time()))
+        save_json(os.path.join(DASH_DIR, dsh["id"] + ".json"), dsh)
+        self.dashes[dsh["id"]] = dsh
+        self.dash_rev += 1
+        return dsh["id"]
+
+    def delete_dash(self, did):
+        path = os.path.join(DASH_DIR, re.sub(r"[^a-zA-Z0-9_-]", "_", did) + ".json")
+        if os.path.isfile(path):
+            os.remove(path)
+        self.load_dashes()          # un modele fourni reapparait (= reinitialiser)
+        self.dash_rev += 1
+
+    # ---- modules MODE RALLY / MODE GT3 : chaque dash / box / jeu est range dans un module ("both" = les deux)
+    def all_profiles(self):
+        return [dict(p, mode=mode_of(p)) for p in self._profiles()]
+
+    def _profiles(self):
+        try:
+            sh = shimport.profiles(SIMHUB)            # dashs SimHub en premier : leurs voitures associees passent avant
+        except Exception as e:
+            print("  ! Dashs SimHub :", e)
+            sh = []
+        prof = sh + list(self.cars.get("profiles", []))
+        for dsh in self.dashes.values():
+            prof.append({"id": "custom:" + dsh["id"], "name": ("🎛 " if dsh.get("category") == "Button box" else "▤ " if dsh.get("type") == "multi" else "★ ") + dsh.get("name", dsh["id"]),
+                         "family": "custom", "cat": dsh.get("category", "Mes dashboards perso"),
+                         "aspect": "16:9" if dsh.get("w") == 1600 else None, "games": [], "match": dsh.get("match", [])})
+        return prof
+
+    # ---- dash en direct (pages)
+    def name_of(self, ref):
+        if ref == "auto":
+            return "Dash auto"
+        p = next((x for x in self.all_profiles() if x["id"] == ref), None)
+        return re.sub(r"^[★🎛▤] ", "", p["name"]) if p else ref
+
+    def expand(self, ref):
+        """Un ecran multi-pages ajoute toutes ses pages."""
+        if ref and ref[7:] in OLD_BB:
+            ref = "custom:" + OLD_BB[ref[7:]]
+        if ref and ref.startswith("custom:"):
+            dsh = self.dashes.get(ref[7:])
+            if dsh and dsh.get("type") == "multi":
+                return [{"ref": pg.get("ref") or "auto", "name": pg.get("name") or self.name_of(pg.get("ref") or "auto")} for pg in dsh.get("pages", [])]
+        return [{"ref": ref, "name": self.name_of(ref)}]
+
+    def live_dash(self):
+        pages = []
+        for ref in [self.live.get("main") or "auto"] + list(self.live.get("pages", [])):
+            pages += self.expand(ref)
+        return {"id": "__live", "name": "Dash en direct", "type": "multi", "w": 1600, "h": 900, "pages": pages,
+                "main": self.live.get("main") or "auto", "extra": list(self.live.get("pages", []))}
+
+    def set_live(self, main=None, pages=None):
+        if main is not None:
+            self.live["main"] = main or "auto"
+        if pages is not None:
+            self.live["pages"] = [p for p in pages if p and p != "custom:__live"][:20]
+        save_json(LIVE_PATH, self.live)
+        self.ui["page"] = min(self.ui["page"], len(self.live_dash()["pages"]) - 1)
+        self.dash_rev += 1
+
+    def pages_of(self, profile):
+        if profile == "custom:__live":
+            return max(1, len(self.live_dash()["pages"]))
+        if profile and profile.startswith("custom:"):
+            dsh = self.dashes.get(profile[7:])
+            return max(1, len(dsh.get("pages", []))) if dsh else 1
+        return 1
+
+    # ---- actions (boutons du volant / boutons du telephone)
+    def action(self, act):
+        act = (act or "").strip()
+        cur = "custom:__live"
+        ids = [x["id"] for x in self.all_profiles()]
+        if act == "page_next":
+            self.ui["page"] = (self.ui["page"] + 1) % self.pages_of(cur)
+        elif act == "page_prev":
+            self.ui["page"] = (self.ui["page"] - 1) % self.pages_of(cur)
+        elif act in ("dash_next", "dash_prev") and ids:      # change le dash principal (et le bloque)
+            m = self.live.get("main")
+            if m == "auto":
+                m = self.ui.get("lastAuto")
+            i = ids.index(m) if m in ids else 0
+            self.set_live(main=ids[(i + (1 if act == "dash_next" else -1)) % len(ids)])
+            self.ui["page"] = 0
+        elif act in ("overlay", "overlay_lock"):              # notes par-dessus le jeu : afficher / verrouiller
+            k = "on" if act == "overlay" else "locked"
+            overlay_set(self, {k: not self.ov.get(k)})
+        elif act == "pn_learn":                               # apprentissage des pacenotes (ecoute du copilote du jeu)
+            self.pn.learn = not self.pn.learn
+            if not self.pn.learn and self.pn.learner:
+                self.pn.learner.stop()
+        elif act == "dash_auto":
+            self.set_live(main="auto")
+            self.ui["page"] = 0
+        elif act.startswith("dash:"):                         # dash choisi = page 1 bloquee
+            self.set_live(main=act[5:])
+            self.ui["page"] = 0
+        elif act.startswith("live_add:"):                     # ajoute une page a la suite
+            self.set_live(pages=self.live.get("pages", []) + [act[9:]])
+            self.ui["page"] = self.pages_of(cur) - 1
+        elif act.startswith("ctr:"):                          # compteur tenu par RSIM (ABS, TC, essuie-glace... que le jeu n'envoie pas)
+            # ctr:<nom>:<+1|-1>:<min>:<max>[:<depart>]   ou   ctr:<nom>:cycle:<nb positions>   ou   ctr:<nom>:set:<valeur>
+            pr = act.split(":")
+            try:
+                name, op = pr[1], pr[2]
+                if op == "toggle":
+                    self.ctr[name] = 0 if self.ctr.get(name) else 1
+                elif op == "cycle":
+                    self.ctr[name] = (int(self.ctr.get(name, 0)) + 1) % max(1, int(pr[3]))
+                elif op == "set":
+                    self.ctr[name] = float(pr[3]) if "." in pr[3] else int(pr[3])
+                else:
+                    lo, hi = float(pr[3]), float(pr[4])
+                    start = float(pr[5]) if len(pr) > 5 else lo
+                    v = float(self.ctr.get(name, start)) + float(op)
+                    v = max(lo, min(hi, v))
+                    self.ctr[name] = int(v) if v == int(v) else round(v, 2)
+                self.ctr_at[name] = time.time()
+                save_json(CTR_FILE, self.ctr)
+            except (IndexError, ValueError):
+                pass
+        elif act.startswith("page:"):
+            self.ui["page"] = max(0, int(act[5:]) - 1) % self.pages_of(cur)
+        elif act in ("rec_toggle", "rec_start", "rec_stop", "clip", "buffer_toggle", "snap") and self.cap:
+            threading.Thread(target=getattr(self.cap, act), daemon=True).start()   # ne bloque pas le bouton
+        elif act.startswith("launch:"):
+            threading.Thread(target=launch, args=(act[7:],), daemon=True).start()
+        elif act.startswith("openpc:"):
+            open_on_pc(act[7:])
+        elif act.startswith("media:"):
+            inputs.media_key(act[6:])
+        elif act == "relaunch_admin":                   # le jeu tourne en admin : RSIM doit l'etre aussi pour envoyer les touches
+            threading.Thread(target=relaunch_admin, daemon=True).start()
+        elif act.startswith("key:"):
+            inputs.send_keys(act[4:])
+        elif act.startswith("keydown:"):
+            inputs.key_state(act[8:], False)
+        elif act.startswith("keyup:"):
+            inputs.key_state(act[6:], True)
+        else:
+            return False
+        print("  > action :", act)
+        return True
+
+    def devices(self):
+        j = getattr(self, "joy", None)
+        return list(j.devices) if j else []
+
+    def apply_hotkeys(self):
+        if self.hk and self.cap:
+            c = self.cap.cfg
+            self.hk.set({"rec_toggle": c.get("hotRec"), "clip": c.get("hotClip"), "buffer_toggle": c.get("hotBuf"), "snap": c.get("hotSnap")})
+
+    def on_button(self, dev, btn):
+        for b in self.binds:
+            if int(b.get("dev", -1)) == dev and int(b.get("btn", -1)) == btn:
+                self.action(b.get("action"))
+
+    # ---- choix du dashboard
+    def is_multi(self, pid):
+        return bool(pid and pid.startswith("custom:") and (self.dashes.get(pid[7:]) or {}).get("type") == "multi")
+
+    def resolve(self, game, car, cls, no_multi=False):
+        key = "%s|%s" % (game, car)
+        if key in self.assign and not (no_multi and self.is_multi(self.assign[key])):
+            return self.assign[key], "manuel"
+        hay = (car + " " + cls).lower()
+        for p in self.all_profiles():
+            if no_multi and self.is_multi(p["id"]):
+                continue
+            games = p.get("games") or []
+            if games and not any(g.lower() in game.lower() for g in games):
+                continue
+            if any(m.lower() in hay for m in p.get("match", [])):
+                return p["id"], "auto"
+        for k, v in self.cars.get("defaults", {}).items():
+            if k != "*" and k.lower() in game.lower():
+                return v, "défaut jeu"
+        return self.cars.get("defaults", {}).get("*", "universal"), "défaut"
+
+    def remember(self, game, car, cls):
+        if not car:
+            return
+        key = "%s|%s" % (game, car)
+        new = key not in self.seen
+        self.seen[key] = {"game": game, "car": car, "cls": cls, "last": int(time.time())}
+        if new:
+            print("  > Nouvelle voiture detectee : [%s] %s" % (game, car))
+            save_json(SEEN, self.seen)
+
+    def fuel_avg(self, d):
+        """Conso / tour calculee si le jeu ne la donne pas."""
+        fl = self.fuel_lap
+        if d["fuelPerLap"]:
+            return d["fuelPerLap"]
+        if fl["lap"] is None or d["lap"] < fl["lap"]:
+            fl.update(lap=d["lap"], fuel=d["fuel"], avg=0.0)
+        elif d["lap"] > fl["lap"]:
+            used = fl["fuel"] - d["fuel"]
+            if 0 < used < 50:
+                fl["avg"] = used if not fl["avg"] else fl["avg"] * 0.6 + used * 0.4
+            fl.update(lap=d["lap"], fuel=d["fuel"])
+        return fl["avg"]
+
+    def publish(self, d):
+        if d is None:   # pas de jeu : on garde le dernier dash affiche (le telephone le montre en attente)
+            with self.lock:
+                self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "liveMain": self.live.get("main"),
+                              "dashRev": self.dash_rev, "autoProfile": self.ui.get("lastAuto"),
+                              "keysBlocked": (inputs.BLOCKED["exe"] or "le jeu") if now_ts() - inputs.BLOCKED["at"] < 15 else None}
+                if self.cap:
+                    r = self.cap.small()
+                    self.frame.update(rec=r, recOn=int(r["on"]), bufOn=int(r["buf"]))
+            self.laps.idle()
+            self.runs.idle()
+            self.pn.idle()
+            return
+        self.last_game = d["game"]
+        auto, how_auto = self.resolve(d["game"], d["car"], d["carClass"], no_multi=True)
+        d["autoProfile"] = self.ui["lastAuto"] = auto
+        main = self.live.get("main") or "auto"
+        prof, how = "custom:__live", ("auto · " + how_auto if main == "auto" else "bloqué")
+        d["liveMain"] = main
+        d["fuelPerLap"] = self.fuel_avg(d)
+        d["fuelLaps"] = d["fuel"] / d["fuelPerLap"] if d["fuelPerLap"] > 0 else None
+        now = time.time()
+        d["fps"], d["fpsLow"] = self.fps.read()
+        d["fpsStatus"] = None if d["fps"] else (self.fps.status if self.fps.target or self.fps.status in ("PresentMon absent",) else ("jeu non reconnu" if self.fps.available() else "PresentMon absent"))
+        d["keysBlocked"] = (inputs.BLOCKED["exe"] or "le jeu") if now_ts() - inputs.BLOCKED["at"] < 15 else None
+        d.update(connected=True, profile=prof, how=how, ts=now, page=self.ui["page"], dashRev=self.dash_rev, ctr=self.ctr)
+        # niveaux reels si le jeu les donne, sinon ceux tenus par les boutons +/- de la box
+        d["absLvl"] = d.get("abs") if d.get("abs") else self.ctr.get("abs")
+        d["tcLvl"] = d.get("tc") if d.get("tc") else self.ctr.get("tc")
+        d["wiper"] = self.ctr.get("wiper", 0)
+        # clignotants : ceux du jeu s'il les envoie, sinon ceux actives par les boutons CLIGNO de la box
+        if d.get("blinkL") or d.get("blinkR"):
+            self.blink_game = True
+        if not getattr(self, "blink_game", False):
+            d["blinkL"], d["blinkR"] = self.ctr.get("blinkL", 0), self.ctr.get("blinkR", 0)
+        self.ring.feed(d, now)
+        try:
+            self.tracks.feed(d, now)                         # trace du circuit (page Circuit des button box)
+        except Exception as e:
+            print("  ! Trace circuit :", e)
+        if now - getattr(self, "_dump_at", 0) > 5:          # derniere trame en clair (diagnostic des donnees du jeu)
+            self._dump_at = now
+            try:
+                save_json(os.path.join(BASE, "telemetry", "derniere_trame.json"), {k: v for k, v in d.items() if k not in ("rec",)})
+            except Exception:
+                pass
+        try:
+            self.runs.feed(d, now)
+        except Exception as e:
+            print("  ! Enregistrement run :", e)
+        if game_mode(d.get("game")) == "rally":
+            try:
+                self.pn.feed(d, now)                         # distance dans la speciale + prochaines notes (d["pn"])
+            except Exception as e:
+                print("  ! Pacenotes :", e)
+        try:
+            self.laps.feed(d, now)
+        except Exception as e:
+            print("  ! Enregistrement tour :", e)
+        if self.cap:
+            r = self.cap.small()
+            d["rec"], d["recOn"], d["bufOn"] = r, int(r["on"]), int(r["buf"])
+        devs = self.devices()
+        fp = self.ffb.match(d["game"], d["car"], d["carClass"], self.ffb.wheel(devs)[0])
+        gk = (d["game"], d["car"])
+        if gk != getattr(self, "_ffb_gk", None) or now - self.ffb.last_scan > 300:   # reglages FFB : au changement de jeu/voiture puis toutes les 5 min
+            self._ffb_gk = gk
+            self.ffb.last_scan = now
+            threading.Thread(target=self.ffb.autocapture, args=(d["game"], devs, True), daemon=True).start()
+        d["ffbProfile"] = fp["name"] if fp else None
+        with self.lock:
+            self.frame = d
+        self.remember(d["game"], d["car"], d["carClass"])
+
+
+IDLE_DIR = os.path.join(BASE, "ecran_attente")
+IDLE_GAMES = ["AC Rally", "ACC", "Assetto Corsa", "AC EVO", "Le Mans Ultimate", "AMS2", "RaceRoom", "_tous"]
+IDLE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif")
+_IDLE_PROC = {"t": 0, "game": None}
+
+
+def now_ts():
+    return time.time()
+
+
+def relaunch_admin():
+    """Relance RSIM en administrateur (fenetre UAC sur le PC), puis ferme celui-ci."""
+    if not sys.platform.startswith("win"):
+        return
+    import ctypes
+    frozen = getattr(sys, "frozen", False)
+    args = sys.argv[1:] if frozen else [os.path.abspath(sys.argv[0])] + sys.argv[1:]
+    params = " ".join('"%s"' % a for a in args)
+    r = ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, params, BASE, 1)
+    if r > 32:
+        print("  > RSIM relance en administrateur")
+        time.sleep(0.5)
+        os._exit(0)
+    print("  ! Relance en administrateur annulee")
+
+
+def idle_init():
+    try:
+        for g in IDLE_GAMES:
+            os.makedirs(os.path.join(IDLE_DIR, g), exist_ok=True)
+        rd = os.path.join(IDLE_DIR, "LISEZMOI.txt")
+        if not os.path.isfile(rd):
+            with open(rd, "w", encoding="utf-8") as f:
+                f.write("Ecran d'attente RSIM (quand aucune voiture n'est detectee)\n"
+                        "Mets tes images (png/jpg/webp) dans le dossier du jeu : logo + photos.\n"
+                        "Elles tournent en carrousel sur le telephone / la tablette.\n"
+                        "Le dossier _tous sert quand aucun jeu n'est reconnu (ou si le dossier du jeu est vide).\n"
+                        "Astuce : nomme le logo '0_logo.png' pour qu'il passe en premier.\n")
+    except Exception as e:
+        print("  ! ecran_attente :", e)
+
+
+def idle_folder(label):
+    l = (label or "").lower()
+    if not l or "/" in l:                         # "ACC / AC Rally" = jeu pas identifie
+        return None
+    if "rally" in l: return "AC Rally"
+    if "evo" in l: return "AC EVO"
+    if "acc" in l or "competizione" in l: return "ACC"
+    if "assetto" in l: return "Assetto Corsa"
+    if "mans" in l or "lmu" in l: return "Le Mans Ultimate"
+    if "automobilista" in l or "ams" in l: return "AMS2"
+    if "raceroom" in l or "r3e" in l: return "RaceRoom"
+    return None
+
+
+def idle_proc_game():
+    """Jeu lance mais sans telemetrie (menus) : on regarde les process (cache 5 s)."""
+    if time.time() - _IDLE_PROC["t"] < 5:
+        return _IDLE_PROC["game"]
+    procs = telemetry.running_processes()
+    g = None
+    for p in procs:
+        if "rally" in p or p.startswith("acr"): g = "AC Rally"; break
+        if p.startswith("ac2-win64"): g = "ACC"; break
+        if p == "acs.exe": g = "Assetto Corsa"; break
+        if p.startswith("assettocorsaevo") or p.startswith("acevo"): g = "AC EVO"; break
+        if p.startswith("le mans ultimate") or p.startswith("lemansultimate"): g = "Le Mans Ultimate"; break
+        if p.startswith("ams2"): g = "AMS2"; break
+        if p.startswith("rrre"): g = "RaceRoom"; break
+    _IDLE_PROC.update(t=time.time(), game=g)
+    return g
+
+
+def idle_imgs(folder):
+    d = os.path.join(IDLE_DIR, folder)
+    try:
+        fs = sorted(f for f in os.listdir(d) if f.lower().endswith(IDLE_EXT) and not f.lower().startswith("_logo."))
+    except OSError:
+        return []
+    return ["/idle/%s/%s" % (folder, f) for f in fs]
+
+
+def idle_logo(folder):
+    """Logo du jeu (_logo.png dans le dossier du jeu), affiche sur le carrousel a la place du nom."""
+    d = os.path.join(IDLE_DIR, folder or "")
+    try:
+        for f in sorted(os.listdir(d)):
+            if f.lower().startswith("_logo.") and f.lower().endswith(IDLE_EXT):
+                return "/idle/%s/%s?v=%d" % (folder, f, int(os.path.getmtime(os.path.join(d, f))))
+    except OSError:
+        pass
+    return None
+
+
+def idle_path(game, name):
+    """Chemin sur d'une image d'un dossier de jeu (None si invalide)."""
+    if game not in IDLE_GAMES:
+        return None
+    name = os.path.basename((name or "").replace("\\", "/")).strip()
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)
+    if not name or not name.lower().endswith(IDLE_EXT):
+        return None
+    return os.path.join(IDLE_DIR, game, name)
+
+
+def idle_list(label):
+    imgs = idle_imgs
+    folder = idle_folder(label) or idle_proc_game()
+    out = imgs(folder) if folder else []
+    return {"game": folder or "", "images": out or imgs("_tous"), "logo": idle_logo(folder) if folder else idle_logo("_tous")}
+
+
+def source_loop(st):
+    cur = st.demo
+    adapters = [cls() for cls in telemetry.ADAPTERS]
+    last_scan = 0
+    while True:
+        try:
+            if cur is None:
+                if time.time() - last_scan > 1.5:
+                    last_scan = time.time()
+                    for a in adapters:
+                        if a.open():
+                            cur = a
+                            print("  > Jeu detecte : %s" % type(a).__name__)
+                            break
+                if cur is None:
+                    st.publish(None)
+                    time.sleep(0.5)
+                    continue
+            if not cur.alive():
+                print("  > Jeu ferme / plus de donnees")
+                cur.close()
+                cur = None
+                st.publish(None)
+                continue
+            st.publish(cur.read())
+        except Exception as e:
+            print("  ! Erreur lecture :", e)
+            if cur is not None and cur is not st.demo:
+                cur.close()
+                cur = None
+            time.sleep(1)
+        time.sleep(1 / 60)
+
+
+MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+        ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml",
+        ".woff2": "font/woff2", ".mp4": "video/mp4", ".webm": "video/webm", ".jpg": "image/jpeg", ".webp": "image/webp", ".webmanifest": "application/manifest+json",
+        ".ttf": "font/ttf", ".otf": "font/otf", ".jpeg": "image/jpeg", ".gif": "image/gif", ".wav": "audio/wav", ".zip": "application/zip"}
+
+
+def make_handler(st):
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def send(self, code, body, ctype="application/json"):
+            if isinstance(body, (dict, list)):
+                body = json.dumps(body, ensure_ascii=False).encode()
+            elif isinstance(body, str):
+                body = body.encode()
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.cors()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def cors(self):
+            # l appli Android (APK) appelle l agent depuis une autre origine : on autorise
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+
+        def do_OPTIONS(self):
+            self.send_response(204)
+            self.cors()
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Max-Age", "86400")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def static(self, rel):
+            path = os.path.normpath(os.path.join(WEB, rel))
+            if not path.startswith(WEB) or not os.path.isfile(path):
+                return self.send(404, {"error": "introuvable"})
+            with open(path, "rb") as f:
+                self.send(200, f.read(), MIME.get(os.path.splitext(path)[1], "application/octet-stream"))
+
+        def do_GET(self):
+            p = urlparse(self.path).path
+            if p in ("/", "/index.html"):
+                return self.static("index.html")
+            if p in ("/admin", "/hub"):
+                return self.static("hub.html")
+            if p == "/ws" and self.headers.get("Upgrade", "").lower() == "websocket":
+                return ws_serve(self, st)
+            if re.match(r"^/d/\w{1,12}/?$", p):         # adresse propre a chaque appareil
+                self.send_response(302)
+                self.send_header("Location", "/device.html?dev=" + p.strip("/").split("/")[1])
+                self.end_headers()
+                return
+            if p == "/device.webmanifest":                 # raccourci ecran d'accueil qui rouvre CET appareil
+                code = re.sub(r"\W", "", (parse_qs(urlparse(self.path).query).get("dev") or [""])[0])[:12]
+                dv = st.devs.get(code) or {}
+                man = {"name": "RSIM " + (dv.get("name") or code), "short_name": "RSIM " + code, "start_url": "/device.html?dev=" + code,
+                       "scope": "/", "display": "fullscreen", "orientation": "any", "background_color": "#000000", "theme_color": "#000000",
+                       "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+                return self.send(200, json.dumps(man).encode(), "application/manifest+json")
+            if p == "/api/device":                         # un appareil demande ce qu'il doit afficher
+                code = (parse_qs(urlparse(self.path).query).get("id") or [""])[0]
+                dv = st.devs.get(code)
+                if not dv:
+                    return self.send(404, {"error": "appareil inconnu"})
+                st.devs.hello(code, self.client_address[0], self.headers.get("User-Agent"))
+                with st.lock:
+                    fr = dict(st.frame)
+                return self.send(200, st.devs.resolve(dv, fr, st.last_game))
+            if p == "/api/devices":
+                if not hasattr(st, "sims"):
+                    try:
+                        st.sims = devices.installed_sims(steam_games())
+                    except Exception:
+                        st.sims = []
+                return self.send(200, {"devices": st.devs.listing(), "phoneUrl": st.phone_url, "sims": st.sims, "game": st.last_game,
+                                       "roles": devices.ROLE_NAMES})
+            if p == "/api/optimize":                       # reglages auto d'un jeu : apercu
+                if not hasattr(st, "sims"):
+                    st.sims = devices.installed_sims(steam_games())
+                gname = (parse_qs(urlparse(self.path).query).get("game") or ["Le Mans Ultimate"])[0]
+                if gname != "Le Mans Ultimate":
+                    if gname not in optimize.GAMES:
+                        return self.send(200, {"error": "Réglages auto pas encore disponibles pour ce jeu"})
+                    pc = devices.pc_scan()
+                    return self.send(200, {"tier": pc.get("tier", 2), "gpu": pc.get("gpu"), "running": optimize.game_running(gname),
+                                           "gfx": optimize.game_plan(gname, pc.get("tier", 2)), "keys": None})
+                d = optimize.lmu_dir(st.sims)
+                if not d:
+                    return self.send(200, {"error": "Le Mans Ultimate introuvable dans Steam"})
+                pc = devices.pc_scan()
+                box = st.dashes.get("bbg_lmu") or {}
+                return self.send(200, {"tier": pc.get("tier", 2), "gpu": pc.get("gpu"), "running": optimize.lmu_running(),
+                                       "gfx": optimize.lmu_plan(d, pc.get("tier", 2)), "keys": optimize.lmu_keys_plan(d, box)})
+            if p == "/api/pcscan":
+                force = "force" in urlparse(self.path).query
+                if not hasattr(st, "sims"):
+                    st.sims = devices.installed_sims(steam_games())
+                return self.send(200, {"pc": devices.pc_scan(force), "sims": st.sims})
+            if p == "/api/trackmap":                       # contour du circuit en cours
+                q0 = parse_qs(urlparse(self.path).query)
+                return self.send(200, st.tracks.get((q0.get("game") or [""])[0], (q0.get("track") or [""])[0]))
+            if p == "/api/idle":                           # carrousel d'images quand aucune voiture
+                q0 = parse_qs(urlparse(self.path).query)
+                return self.send(200, idle_list((q0.get("game") or [""])[0]))
+            if p == "/api/idle/all":                       # gestion depuis le panneau
+                idle_init()
+                return self.send(200, {"dir": IDLE_DIR, "games": [{"name": g, "images": idle_imgs(g), "logo": idle_logo(g)} for g in IDLE_GAMES]})
+            if p.startswith("/idle/"):
+                fp = os.path.normpath(os.path.join(IDLE_DIR, unquote(p[6:])))
+                if not fp.startswith(IDLE_DIR + os.sep) or not os.path.isfile(fp):
+                    return self.send(404, {"error": "introuvable"})
+                with open(fp, "rb") as f:
+                    return self.send(200, f.read(), MIME.get(os.path.splitext(fp)[1].lower(), "application/octet-stream"))
+            if p.startswith("/voices/"):                  # enregistrements des voix de copilote
+                vd = st.voice.dir
+                fp = os.path.normpath(os.path.join(vd, unquote(p[8:])))
+                if not fp.startswith(vd) or not fp.endswith(".wav") or not os.path.isfile(fp):
+                    return self.send(404, {"error": "introuvable"})
+                with open(fp, "rb") as f:
+                    return self.send(200, f.read(), "audio/wav")
+            if p.startswith("/simhub/"):                  # fichiers des dashs SimHub importes
+                fp = os.path.normpath(os.path.join(SIMHUB, unquote(p[8:])))
+                if not fp.startswith(SIMHUB) or not os.path.isfile(fp):
+                    return self.send(404, {"error": "introuvable"})
+                with open(fp, "rb") as f:
+                    return self.send(200, f.read(), MIME.get(os.path.splitext(fp)[1].lower(), "application/octet-stream"))
+            if p == "/cars.json":
+                return self.send(200, dict(st.cars, profiles=st.all_profiles()))
+            q = parse_qs(urlparse(self.path).query)
+            if p in ("/editor", "/buttons"):
+                return self.static("buttons.html")
+            if p == "/api/dashboards":
+                return self.send(200, [{"id": k, "name": v.get("name", k), "pages": len(v.get("pages", [])),
+                                        "mode": mode_of(dict(v, id=k, cat=v.get("category") or "Mes dashboards perso"))} for k, v in st.dashes.items()])
+            if p == "/api/live":
+                return self.send(200, st.live_dash())
+            if p == "/api/dashboard":
+                if (q.get("id") or [""])[0] == "__live":
+                    return self.send(200, st.live_dash())
+                dsh = st.dashes.get((q.get("id") or [""])[0])
+                return self.send(200 if dsh else 404, dsh or {"error": "introuvable"})
+            if p == "/api/joy":
+                lp = st.joy.last_press if st.joy else None
+                return self.send(200, {"devices": st.joy.devices if st.joy else [], "last": lp, "now": time.time()})
+            if p == "/api/bindings":
+                return self.send(200, {"binds": st.binds, "keys": inputs.KEY_NAMES})
+            if p == "/api/ping":
+                return self.send(200, {"app": "rsim-agent", "version": 1, "phoneUrl": st.phone_url,
+                                       "game": st.frame.get("game") if st.frame.get("connected") else None})
+            if p == "/live":
+                return self.static("live.html")
+            if p == "/api/state":
+                with st.lock:
+                    fr = dict(st.frame)
+                return self.send(200, {"frame": fr, "seen": sorted(st.seen.values(), key=lambda x: -x["last"]),
+                                       "assign": st.assign, "demo": st.demo is not None, "phoneUrl": st.phone_url,
+                                       "mode": game_mode(fr.get("game")) if fr.get("connected") else ""})
+            if p == "/api/stream":
+                return self.stream()
+            # ---- telemetrie (tours)
+            if p == "/api/offline/pack":                   # tout pour le telephone sans PC (Parametres > Hors-ligne > Synchroniser)
+                return self.send(200, build_pack(st))
+            if p == "/api/pacenotes":                      # speciales qui ont des notes
+                return self.send(200, st.pn.listing())
+            if p == "/api/pacenotes/stage":
+                k = (q.get("k") or [""])[0]
+                j = st.pn.get(k)
+                if not j and q.get("game"):
+                    k = st.pn.key(q["game"][0], (q.get("track") or [""])[0])
+                    j = st.pn.get(k) or st.pn.build(q["game"][0], (q.get("track") or [""])[0])
+                return self.send(200 if j else 404, dict(j, key=k) if j else {"error": "Pas encore de notes : roule une spéciale complète."})
+            if p == "/api/overlay":
+                return self.send(200, dict(st.ov, app=bool(APP.get("overlay"))))
+            if p == "/api/voices":                         # voix de copilote : presets + reglages + liste des mots
+                return self.send(200, {"presets": st.voice.listing(), "cfg": st.voice.cfg,
+                                       "vocab": [{"key": k, "text": t, "sec": sec} for k, t, sec in analysis.VOICE_VOCAB]})
+            if p == "/api/voices/preset":
+                j = st.voice.preset((q.get("id") or [""])[0])
+                return self.send(200 if j else 404, j or {"error": "introuvable"})
+            if p == "/api/voices/export":                  # preset -> .zip a partager
+                pid = (q.get("id") or [""])[0]
+                if not st.voice.preset(pid):
+                    return self.send(404, {"error": "introuvable"})
+                body = st.voice.export(pid)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", 'attachment; filename="voix_%s.zip"' % st.voice._id(pid))
+                self.send_header("Content-Length", str(len(body)))
+                self.cors()
+                self.end_headers()
+                return self.wfile.write(body)
+            if p == "/api/pacenotes/status":
+                ok, why = st.pn.learner.available() if st.pn.learner else (False, "indisponible")
+                lr = st.pn.learner
+                return self.send(200, {"learn": st.pn.learn, "ok": ok, "why": why, "listening": bool(lr and lr.on), "status": lr.status if lr else ""})
+            if p == "/api/stages":                         # Mode Rally : speciales -> voitures -> runs (meilleur / dernier)
+                return self.send(200, analysis.stages(os.path.join(BASE, "telemetry")))
+            if p == "/api/analysis/list":
+                return self.send(200, analysis.listing(os.path.join(BASE, "telemetry")))
+            if p == "/api/analysis":
+                a_, b_ = (q.get("a") or [""])[0], (q.get("b") or [""])[0]
+                try:
+                    return self.send(200, analysis.compare(os.path.join(BASE, "telemetry"), a_, b_, float((q.get("lock") or ["540"])[0] or 540)))
+                except Exception as e:
+                    return self.send(200, {"error": "Analyse impossible : %s" % e})
+            if p == "/api/tele/sessions":
+                return self.send(200, st.laps.sessions())
+            if p == "/api/tele/lap":
+                lap = st.laps.lap(qv(q, "s"), qv(q, "f"))
+                return self.send(200 if lap else 404, lap or {"error": "introuvable"})
+            # ---- profils FFB
+            if p == "/api/ffb":
+                return self.send(200, dict(st.ffb.meta(st.devices()), profiles=st.ffb.profiles))
+            if p == "/api/ffb/current":
+                f = st.frame
+                m = st.ffb.match(f.get("game"), f.get("car"), f.get("carClass", ""), st.ffb.wheel(st.devices())[0]) if f.get("connected") else None
+                return self.send(200, {"profile": m, "game": f.get("game"), "car": f.get("car")})
+            # ---- videos
+            if p == "/api/capture":
+                return self.send(200, st.cap.status())
+            if p == "/api/capture/audio":
+                return self.send(200, st.cap.audio_devices())
+            if p == "/api/capture/diag":
+                return self.send(200, st.cap.diag())
+            if p == "/api/capture/probe":
+                return self.send(200, st.cap.probe(force=True))
+            if p == "/api/videos":
+                return self.send(200, st.cap.list())
+            if p == "/api/video":
+                path = st.cap.safe(qv(q, "f"))
+                j = os.path.splitext(path)[0] + ".json" if path else ""
+                return self.send(200, load_json(j, {})) if j and os.path.isfile(j) else self.send(404, {"error": "?"})
+            if p.startswith("/media/"):
+                return self.media(p[7:], "dl" in q)
+            if p.startswith("/photo/"):
+                return self.media(p[7:], "dl" in q, photo=True)
+            if p == "/api/launchers":
+                return self.send(200, [{"id": x["id"], "name": x["name"], "sim": x.get("sim", True)} for x in launchers()])
+            if p == "/api/photos":
+                return self.send(200, st.cap.photo_list())
+            return self.static(p.lstrip("/"))
+
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            u = urlparse(self.path)
+            if u.path == "/api/simhub/import":         # dashboard SimHub (.simhubdash ou .zip) envoye tel quel
+                q = parse_qs(u.query)
+                match = [m.strip() for m in (q.get("match") or [""])[0].split(",") if m.strip()] or None
+                try:
+                    infos, fonts, errs = shimport.import_any(self.rfile.read(n), SIMHUB, match=match, fname=(q.get("name") or [""])[0])
+                    gm = (q.get("game") or [""])[0]
+                    if gm:                                 # jeu choisi a l'import
+                        infos = [shimport.set_game(SIMHUB, i["id"], gm) for i in infos]
+                except Exception as e:
+                    return self.send(400, {"ok": False, "error": "Import impossible : %s" % e})
+                for info in infos:
+                    print("  > Dash SimHub importe :", info["title"], info["screens"])
+                if fonts:
+                    print("  > Polices SimHub ajoutees :", ", ".join(fonts))
+                return self.send(200, {"ok": True, "dash": infos[0] if infos else None, "dashes": infos, "fonts": fonts, "errors": errs})
+            if u.path == "/api/optimize":              # reglages auto d'un jeu : appliquer / restaurer
+                b = json.loads(self.rfile.read(n) or b"{}")
+                gname = b.get("game") or "Le Mans Ultimate"
+                if gname != "Le Mans Ultimate":
+                    try:
+                        if gname not in optimize.GAMES:
+                            r = {"ok": False, "error": "jeu non pris en charge"}
+                        elif b.get("do") == "gfx":
+                            r = optimize.game_apply(gname, devices.pc_scan().get("tier", 2))
+                        elif b.get("do") == "restore":
+                            r = optimize.game_restore(gname, b.get("backup"))
+                        else:
+                            r = {"ok": False, "error": "action inconnue"}
+                    except Exception as e:
+                        r = {"ok": False, "error": str(e)}
+                    if r.get("ok"):
+                        print("  > Réglages %s :" % gname, b.get("do"), r)
+                    return self.send(200, r)
+                if not hasattr(st, "sims"):
+                    st.sims = devices.installed_sims(steam_games())
+                d = optimize.lmu_dir(st.sims)
+                if not d:
+                    return self.send(200, {"ok": False, "error": "Le Mans Ultimate introuvable"})
+                try:
+                    if b.get("do") == "gfx":
+                        r = optimize.lmu_apply_gfx(d, devices.pc_scan().get("tier", 2))
+                    elif b.get("do") == "keys":
+                        box = json.loads(json.dumps(st.dashes.get("bbg_lmu") or {}))
+                        r, box = optimize.lmu_keys_apply(d, box)
+                        if box and r.get("box"):
+                            st.save_dash(box)                  # copie perso de la box LMU (le modele d'origine ne bouge pas)
+                    elif b.get("do") == "restore":
+                        r = optimize.lmu_restore(d, b.get("backup"))
+                    else:
+                        r = {"ok": False, "error": "action inconnue"}
+                except Exception as e:
+                    r = {"ok": False, "error": str(e)}
+                if r.get("ok"):
+                    print("  > Réglages LMU :", b.get("do"), r)
+                return self.send(200, r)
+            if u.path == "/api/devices":               # gestion des appareils depuis le PC
+                b = json.loads(self.rfile.read(n) or b"{}")
+                a = b.get("action")
+                if a == "setup":
+                    st.devs.setup(b.get("count", 1))
+                elif a == "add":
+                    st.devs.add(b.get("role"))
+                elif a == "update":
+                    if not st.devs.update(str(b.get("code")), b):
+                        return self.send(404, {"ok": False})
+                elif a == "delete":
+                    st.devs.delete(str(b.get("code")))
+                return self.send(200, {"ok": True, "devices": st.devs.listing()})
+            if u.path == "/api/simhub/game":           # range un dash SimHub dans un jeu
+                b = json.loads(self.rfile.read(n) or b"{}")
+                try:
+                    shimport.set_game(SIMHUB, b.get("id", ""), b.get("game", ""))
+                except Exception as e:
+                    return self.send(400, {"ok": False, "error": str(e)})
+                return self.send(200, {"ok": True})
+            if u.path in ("/api/idle/upload", "/api/idle/delete"):   # images de l'ecran d'attente
+                q = parse_qs(u.query)
+                fp = idle_path((q.get("game") or [""])[0], (q.get("name") or [""])[0])
+                if not fp:
+                    return self.send(400, {"ok": False, "error": "fichier ou jeu invalide (png, jpg, webp, gif)"})
+                data = self.rfile.read(n)
+                if u.path.endswith("delete"):
+                    try:
+                        os.remove(fp)
+                    except OSError:
+                        pass
+                    return self.send(200, {"ok": True})
+                if n > 40 * 1024 * 1024:
+                    return self.send(400, {"ok": False, "error": "image trop lourde (40 Mo max)"})
+                if (q.get("logo") or [""])[0] == "1":       # logo du jeu : remplace l'ancien
+                    gdir = os.path.dirname(fp)
+                    for f in os.listdir(gdir) if os.path.isdir(gdir) else []:
+                        if f.lower().startswith("_logo."):
+                            try: os.remove(os.path.join(gdir, f))
+                            except OSError: pass
+                    fp = os.path.join(gdir, "_logo" + os.path.splitext(fp)[1].lower())
+                base, ext = os.path.splitext(fp); k = 2
+                while os.path.exists(fp):
+                    fp = "%s_%d%s" % (base, k, ext); k += 1
+                os.makedirs(os.path.dirname(fp), exist_ok=True)
+                with open(fp, "wb") as f:
+                    f.write(data)
+                return self.send(200, {"ok": True, "file": os.path.basename(fp)})
+            if u.path == "/api/simhub/layout":          # reperes RSIM deplaces a la main sur le dash -> rsim.json
+                did = (parse_qs(u.query).get("id") or [""])[0]
+                fp = os.path.normpath(os.path.join(SIMHUB, did, "rsim.json"))
+                if not did or not fp.startswith(SIMHUB) or not os.path.isfile(fp):
+                    return self.send(404, {"ok": False})
+                try:
+                    body = json.loads(self.rfile.read(n) or b"{}")
+                    info = load_json(fp, {})
+                    pos = {it["n"]: it for it in body.get("items", []) if it.get("n")}
+                    for its in (info.get("add") or {}).values():
+                        for it in its:
+                            if it.get("n") in pos:
+                                it["x"], it["y"] = int(pos[it["n"]]["x"]), int(pos[it["n"]]["y"])
+                                if isinstance(pos[it["n"]].get("pts"), list):     # positions du point de la molette
+                                    it["pts"] = [[int(p[0]), int(p[1])] for p in pos[it["n"]]["pts"]][:12]
+                    save_json(fp, info)
+                    return self.send(200, {"ok": True})
+                except Exception as e:
+                    return self.send(400, {"ok": False, "error": str(e)})
+            if u.path == "/api/video/upload":          # montage envoye par l'appli (donnees brutes)
+                name = (parse_qs(u.query).get("name") or ["montage.webm"])[0]
+                return self.send(200, {"ok": True, "file": st.cap.video_save(name, self.rfile.read(n))})
+            try:
+                data = json.loads(self.rfile.read(n) or b"{}")
+            except Exception:
+                return self.send(400, {"error": "json"})
+            p = urlparse(self.path).path
+            if p == "/api/voices/preset":                  # creer / renommer un preset {id?, name, game, author}
+                return self.send(200, st.voice.save_preset(data))
+            if p == "/api/voices/clip":                    # {id, key, wav: base64} ou {id, key, delete: true}
+                j = st.voice.del_clip(data.get("id"), data.get("key")) if data.get("delete") else \
+                    st.voice.save_clip(data.get("id"), data.get("key"), data.get("wav") or "")
+                return self.send(200 if j else 400, j or {"error": "Enregistrement refusé"})
+            if p == "/api/voices/delete":
+                st.voice.delete(data.get("id"))
+                return self.send(200, {"ok": True})
+            if p == "/api/voices/cfg":                     # {on, active: {jeu: preset}, lead, minlead}
+                return self.send(200, st.voice.save_cfg(data))
+            if p == "/api/voices/test":                    # fait dire une note sur le PC {id, text}
+                n = st.voice.say(data.get("id"), analysis.note_keys(data.get("text", "")))
+                return self.send(200, {"ok": n > 0, "clips": n})
+            if p == "/api/voices/import":                  # {zip: base64, name?}
+                try:
+                    return self.send(200, st.voice.import_zip(base64.b64decode((data.get("zip") or "").split(",", 1)[-1]), data.get("name")))
+                except Exception as e:
+                    return self.send(400, {"error": "Import impossible : %s" % e})
+            if p == "/api/overlay":                         # reglages de l'overlay (style, taille, opacite, position, verrou)
+                return self.send(200, overlay_set(st, data))
+            if p == "/api/pacenotes/build":                # (re)faire les notes d'une speciale depuis le meilleur run
+                j = st.pn.build(data.get("game", ""), data.get("track", ""), keep_edits=not data.get("reset"))
+                return self.send(200 if j else 404, dict(j, key=st.pn.key(data.get("game", ""), data.get("track", ""))) if j else {"error": "Aucun run complet sur cette spéciale"})
+            if p == "/api/pacenotes/edit":
+                j = st.pn.edit(data.get("k", ""), data.get("id"), data.get("text"), bool(data.get("restore")), bool(data.get("delete")), data.get("add"))
+                return self.send(200 if j else 404, dict(j, key=data.get("k")) if j else {"error": "introuvable"})
+            if p == "/api/pacenotes/learn":
+                st.pn.learn = bool(data.get("on"))
+                if not st.pn.learn and st.pn.learner:
+                    st.pn.learner.stop()
+                ok, why = st.pn.learner.available() if st.pn.learner else (False, "indisponible")
+                return self.send(200, {"learn": st.pn.learn, "ok": ok, "why": why})
+            if p == "/api/assign":
+                key = "%s|%s" % (data.get("game", ""), data.get("car", ""))
+                if data.get("profile"):
+                    st.assign[key] = data["profile"]
+                else:
+                    st.assign.pop(key, None)
+                save_json(ASSIGN, st.assign)
+                return self.send(200, {"ok": True})
+            if p == "/api/dashboard":
+                return self.send(200, {"ok": True, "id": st.save_dash(data)})
+            if p == "/api/live":
+                st.set_live(data.get("main"), data.get("pages"))
+                return self.send(200, st.live_dash())
+            if p == "/api/dashboard/delete":
+                st.delete_dash(data.get("id", ""))
+                return self.send(200, {"ok": True})
+            if p == "/api/action":
+                try:
+                    ok = st.action(data.get("action"))
+                except Exception as e:
+                    return self.send(400, {"error": str(e)})
+                return self.send(200, {"ok": ok, "page": st.ui["page"], "override": st.ui["override"]})
+            if p == "/api/tele/delete":
+                return self.send(200, {"ok": st.laps.delete(data.get("s"), data.get("f"))})
+            if p == "/api/tele/import":
+                return self.send(200, {"ok": True, "s": st.laps.import_lap(data.get("lap"), data.get("owner"))})
+            if p == "/api/ffb":
+                return self.send(200, {"ok": True, "id": st.ffb.put(data)})
+            if p == "/api/ffb/wheel":
+                st.ffb.wheel_override = data if data.get("brand") else None
+                st.ffb.save()
+                return self.send(200, {"ok": True})
+            if p == "/api/ffb/scan":
+                f = st.frame
+                r = st.ffb.autocapture(f.get("game") or data.get("game"), st.devices(), force=True)
+                return self.send(200, {"ok": True, "profile": r, "status": st.ffb.status})
+            if p == "/api/ffb/delete":
+                st.ffb.delete(data.get("id"))
+                return self.send(200, {"ok": True})
+            if p == "/api/capture/install":
+                return self.send(200, {"ok": st.cap.install_ffmpeg()})
+            if p == "/api/capture/config":
+                st.cap.save_cfg(data)
+                st.apply_hotkeys()
+                return self.send(200, st.cap.status())
+            if p == "/api/input":          # telecommande : souris / texte
+                try:
+                    do_input(data)
+                except Exception as e:
+                    return self.send(200, {"ok": False, "error": str(e)})
+                return self.send(200, {"ok": True})
+            if p == "/api/photo/upload":
+                return self.send(200, {"ok": True, "file": st.cap.photo_save(data.get("name"), data.get("data"), data.get("meta"))})
+            if p == "/api/photo/delete":
+                return self.send(200, {"ok": st.cap.photo_delete(data.get("f"))})
+            if p == "/api/video/delete":
+                return self.send(200, {"ok": st.cap.delete(data.get("f"))})
+            if p == "/api/video/offset":
+                return self.send(200, {"ok": st.cap.set_offset(data.get("f"), data.get("offset", 0))})
+            if p == "/api/bindings":
+                st.binds = data.get("binds", [])
+                save_json(BINDS, st.binds)
+                return self.send(200, {"ok": True})
+            if p == "/api/demo" and st.demo:
+                prof = next((x for x in st.all_profiles() if x["id"] == data.get("profile")), None)
+                if prof:
+                    game = "AC Rally" if "Rally" in (prof.get("games") or [""]) else "Le Mans Ultimate"
+                    st.demo.set_car(prof["name"], game, data.get("maxRpm") or 8000)
+                    st.assign["%s|%s" % (game, prof["name"])] = prof["id"]
+                return self.send(200, {"ok": True})
+            return self.send(404, {"error": "?"})
+
+        def media(self, name, download=False, photo=False):
+            from urllib.parse import unquote
+            path = (st.cap.photo_path if photo else st.cap.safe)(unquote(name))
+            if not path or not os.path.isfile(path):
+                return self.send(404, {"error": "introuvable"})
+            size = os.path.getsize(path)
+            start, end, code = 0, size - 1, 200
+            m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1):
+                    start = int(m.group(1))
+                    end = int(m.group(2)) if m.group(2) else size - 1
+                else:
+                    start = max(0, size - int(m.group(2)))
+                end = min(end, size - 1)
+                code = 206
+            self.send_response(code)
+            self.send_header("Content-Type", MIME.get(os.path.splitext(path)[1], "application/octet-stream"))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            if code == 206:
+                self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+            if download:
+                self.send_header("Content-Disposition", 'attachment; filename="%s"' % os.path.basename(path))
+            self.cors()
+            self.end_headers()
+            try:
+                with open(path, "rb") as f:
+                    f.seek(start)
+                    left = end - start + 1
+                    while left > 0:
+                        chunk = f.read(min(262144, left))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass
+
+        def stream(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "keep-alive")
+            self.cors()
+            self.end_headers()
+            try:
+                while True:
+                    with st.lock:
+                        fr = st.frame
+                    self.wfile.write(b"data: " + json.dumps(fr, separators=(",", ":")).encode() + b"\n\n")
+                    self.wfile.flush()
+                    time.sleep(1 / 30)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass
+
+    return H
+
+
+# jeux lancables depuis le stream deck : tous tes jeux Steam installes (detectes) + Content Manager
+# + tes applis dans launchers.json : [{"id":"obs","name":"OBS","path":"C:/.../obs64.exe"}]
+SIM_WORDS = ("assetto", "mans", "automobilista", "raceroom", "rally", "rfactor", "iracing", "beamng", "f1", "dirt", "wrc", "forza",
+             "gran", "project cars", "kart", "race", "racing", "drift")
+_LAUNCH_CACHE = {"t": 0, "list": []}
+
+
+def steam_games():
+    """Lit les bibliotheques Steam du PC (appmanifest_*.acf) -> [(appid, nom, dossier)]."""
+    if sys.platform != "win32":
+        return []
+    try:
+        import winreg
+        k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam")
+        steam = winreg.QueryValueEx(k, "SteamPath")[0]
+    except Exception:
+        steam = r"C:\Program Files (x86)\Steam"
+    libs = [steam]
+    try:
+        with open(os.path.join(steam, "steamapps", "libraryfolders.vdf"), encoding="utf-8", errors="ignore") as f:
+            libs += [x.replace("\\\\", "\\") for x in re.findall(r'"path"\s+"([^"]+)"', f.read())]
+    except OSError:
+        pass
+    out, seen = [], set()
+    for lib in libs:
+        for acf in glob.glob(os.path.join(lib, "steamapps", "appmanifest_*.acf")):
+            try:
+                with open(acf, encoding="utf-8", errors="ignore") as f:
+                    t = f.read()
+                aid = re.search(r'"appid"\s+"(\d+)"', t).group(1)
+                name = re.search(r'"name"\s+"([^"]+)"', t).group(1)
+                idir = re.search(r'"installdir"\s+"([^"]+)"', t)
+            except Exception:
+                continue
+            if aid in seen or aid == "228980" or re.search(r"redistributable|proton|runtime|steamworks", name, re.I):
+                continue
+            seen.add(aid)
+            out.append((aid, name, os.path.join(lib, "steamapps", "common", idir.group(1)) if idir else ""))
+    return out
+
+
+def find_content_manager(ac_dir):
+    home = os.path.expanduser("~")
+    dirs = [ac_dir, os.path.join(home, "Desktop"), os.path.join(home, "Downloads"), os.path.join(home, "Documents"),
+            os.path.join(home, "Documents", "Assetto Corsa"), os.path.join(os.environ.get("LOCALAPPDATA", ""), "AcTools Content Manager")]
+    for d in dirs:
+        if not d or not os.path.isdir(d):
+            continue
+        for pat in ("Content Manager*.exe", "*/Content Manager*.exe"):
+            hit = glob.glob(os.path.join(d, pat))
+            if hit:
+                return hit[0]
+    return None
+
+
+def launchers():
+    if time.time() - _LAUNCH_CACHE["t"] < 120:
+        return _LAUNCH_CACHE["list"]
+    out = []
+    games = steam_games()
+    games.sort(key=lambda g: (not any(w in g[1].lower() for w in SIM_WORDS), g[1].lower()))
+    ac = next((g for g in games if g[0] == "244210"), None)
+    cm = find_content_manager(ac[2] if ac else "")
+    if cm:
+        out.append({"id": "cm", "name": "Content Manager (AC)", "path": cm, "sim": True})
+    for aid, name, _ in games:
+        out.append({"id": "steam" + aid, "name": name, "path": "steam://rungameid/" + aid, "sim": any(w in name.lower() for w in SIM_WORDS)})
+    extra = load_json(os.path.join(BASE, "launchers.json"), [])
+    if isinstance(extra, list):
+        out = [x for x in extra if isinstance(x, dict) and x.get("id") and x.get("path")] + out
+    _LAUNCH_CACHE.update(t=time.time(), list=out)
+    return out
+
+
+def steam_dirs_by_game():
+    """{jeu: [dossiers d'installation Steam]} pour retrouver les fichiers de reglages (LMU, AC Rally...)."""
+    if time.time() - _STEAM_DIRS["t"] < 300:
+        return _STEAM_DIRS["d"]
+    out = {}
+    for aid, name, d in steam_games():
+        out.setdefault(ffb.game_key(name), []).append(d)
+    _STEAM_DIRS.update(t=time.time(), d=out)
+    return out
+
+
+_STEAM_DIRS = {"t": 0, "d": {}}
+
+
+def open_on_pc(what):
+    """Ouvre la galerie Videos / Photos de RSIM sur l'ecran du PC."""
+    page = {"videos": "videos.html", "photos": "photos.html", "telemetry": "telemetry.html"}.get(what)
+    if page:
+        open_app_window("http://localhost:%d/%s" % (PORT[0], page))
+        return True
+    return False
+
+
+PORT = [8888]
+
+
+def launch(lid):
+    """Lance uniquement une entree de la liste ci-dessus (jamais une commande envoyee par le telephone)."""
+    it = next((x for x in launchers() if x["id"] == lid), None)
+    if not it:
+        return False
+    print("  > Lancement :", it["name"])
+    if sys.platform == "win32":
+        os.startfile(it["path"])
+    return True
+
+
+# anciennes button box (remplacees par une box par jeu, touches simples)
+OLD_BB = {"bb_gt3": "bbg_acc", "bb_rally": "bbg_acr", "bb_proto": "bbg_lmu"}
+
+# ---- overlay des notes sur le PC (fenetre transparente au-dessus du jeu, geree par rsim_app.py)
+OV_FILE = os.path.join(BASE, "overlay.json")
+OV_DEFAULT = {"on": False, "locked": True, "style": "band", "scale": 1.0, "opacity": 0.85, "count": 3, "warn": 80, "pos": "top", "x": None, "y": None}
+OV_KEYS = {"on": bool, "locked": bool, "style": str, "scale": float, "opacity": float, "count": int, "warn": int, "pos": str, "x": int, "y": int}
+
+
+def overlay_set(st, data):
+    for k, typ in OV_KEYS.items():
+        if k in data and data[k] is not None:
+            try:
+                st.ov[k] = typ(data[k])
+            except (TypeError, ValueError):
+                pass
+    st.ov["style"] = st.ov["style"] if st.ov["style"] in ("band", "pile", "arrows") else "band"
+    st.ov["scale"] = max(0.5, min(2.5, st.ov["scale"]))
+    st.ov["opacity"] = max(0.2, min(1.0, st.ov["opacity"]))
+    st.ov["count"] = max(1, min(4, st.ov["count"]))
+    save_json(OV_FILE, st.ov)
+    if APP.get("overlay"):
+        try:
+            APP["overlay"](dict(st.ov))
+        except Exception as e:
+            print("  ! Overlay :", e)
+    return dict(st.ov, app=bool(APP.get("overlay")))
+
+
+# ---- modules : MODE RALLY / MODE GT3
+RALLY_RE = re.compile(r"rally|rallye|dirt|wrc|rbr|richard.?burns|(^|[^a-z0-9])r5([^a-z0-9]|$)")
+BOTH_IDS = {"universal", "custom:bb_stream", "custom:bb_switches", "bb_stream", "bb_switches"}
+BOTH_CATS = {"Minimaliste", "Ingénieur", "Mes dashboards perso"}
+
+
+def game_mode(game):
+    """Module d'un jeu : 'rally' (AC Rally, DiRT Rally 2.0, EA WRC, RBR) sinon 'gt3' ; '' si aucun jeu."""
+    return "" if not game else "rally" if RALLY_RE.search(str(game).lower()) else "gt3"
+
+
+def mode_of(p):
+    """Module d'un dash / d'une box : champ "mode" s'il existe (rally / gt3 / both), sinon devine (nom, categorie, jeux)."""
+    m = (p.get("mode") or "").lower()
+    if m in ("rally", "gt3", "both"):
+        return m
+    if p.get("id") in BOTH_IDS or p.get("cat") in BOTH_CATS:
+        return "both"
+    txt = " ".join(str(p.get(k) or "") for k in ("id", "name", "title", "cat", "family", "game", "gameLabel")).lower()
+    txt += " " + " ".join(str(g) for g in (p.get("games") or [])).lower()
+    return "rally" if RALLY_RE.search(txt) else "gt3"
+
+
+def qv(q, k):
+    return (q.get(k) or [""])[0]
+
+
+def lan_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
+APP = {}   # rempli quand RSIM tourne dans l'appli RSIM.exe (fenetre integree)
+
+
+def fix_shortcuts():
+    """Appli RSIM.exe : (re)fait les raccourcis RSIM du Bureau vers RSIM.exe avec l'icone RS, puis rafraichit le cache d'icones (1 fois)."""
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return
+    mark = os.path.join(BASE, ".icone_rs_v2")
+    if os.path.isfile(mark):
+        return
+    exe = sys.executable
+    ps = ("$w=New-Object -ComObject WScript.Shell; $d=[Environment]::GetFolderPath('Desktop'); $e='%s';"
+          "$l=@(Get-ChildItem $d -Filter 'RSIM*.lnk' | ForEach-Object { $_.FullName }); if ($l.Count -eq 0) { $l=@($d+'\\RSIM.lnk') };"
+          "foreach ($f in $l) { $s=$w.CreateShortcut($f); $s.TargetPath=$e; $s.Arguments=''; $s.WorkingDirectory='%s'; $s.IconLocation=$e+',0'; $s.WindowStyle=1; $s.Save() };"
+          "Start-Process ie4uinit.exe -ArgumentList '-show' -WindowStyle Hidden") % (exe, BASE)
+    try:
+        import subprocess
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                       creationflags=0x08000000, timeout=30, capture_output=True)
+        open(mark, "w").write("ok")
+    except Exception as e:
+        print(" Raccourcis :", e)
+
+
+def open_app_window(url):
+    """Ouvre RSIM dans sa propre fenetre (Edge ou Chrome en mode appli, sans barre de navigateur)."""
+    if APP.get("open"):                     # appli RSIM.exe : on affiche la page dans sa propre fenetre
+        try:
+            APP["open"](url)
+            return
+        except Exception:
+            pass
+    if sys.platform == "win32":
+        import subprocess
+        pf = [os.environ.get(k, "") for k in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
+        for exe in [os.path.join(b, r"Microsoft\Edge\Application\msedge.exe") for b in pf] + \
+                   [os.path.join(b, r"Google\Chrome\Application\chrome.exe") for b in pf]:
+            if exe and os.path.isfile(exe):
+                prof = os.path.join(BASE, ".appwindow")      # profil separe = fenetre independante, taille memorisee
+                subprocess.Popen([exe, "--app=" + url, "--user-data-dir=" + prof, "--window-size=1280,800"])
+                return
+    import webbrowser
+    webbrowser.open(url)
+
+
+# ---- mode hors-ligne : instantane des donnees pour le telephone / l'APK sans PC
+def _enc(x):
+    """= encodeURIComponent du navigateur (cles du pack identiques aux adresses demandees)."""
+    return _q(str(x), safe="!~*'()")
+
+
+def build_pack(st, laps=True, max_laps=400):
+    """Reponses GET du PC, rangees par adresse ("cars.json", "api/dashboard?id=x"...). Lu par web/offline.js."""
+    def dl(sid, fn):
+        try:
+            return st.laps.lap(sid, fn)
+        except Exception:
+            return None
+    pk = {"cars.json": dict(st.cars, profiles=st.all_profiles()),
+          "api/dashboards": [{"id": k, "name": v.get("name", k), "pages": len(v.get("pages", [])),
+                              "mode": mode_of(dict(v, id=k, cat=v.get("category") or "Mes dashboards perso"))} for k, v in st.dashes.items()],
+          "api/live": st.live_dash(), "api/bindings": {"binds": st.binds, "keys": inputs.KEY_NAMES},
+          "api/assign": st.assign, "api/ctr": st.ctr}
+    for k, v in st.dashes.items():
+        pk["api/dashboard?id=" + _enc(k)] = v
+    try:
+        ses = st.laps.sessions()
+        pk["api/tele/sessions"] = ses
+        n = 0
+        for s in ses if laps else []:
+            for lp in s.get("laps", []):
+                if n >= max_laps:
+                    break
+                d = dl(s["id"], lp.get("file"))
+                if d:
+                    pk["api/tele/lap?s=%s&f=%s" % (_enc(s["id"]), lp.get("file") or "")] = d
+                    n += 1
+    except Exception as e:
+        print("  ! Pack telemetrie :", e)
+    try:                                         # speciales + analyse "dernier contre meilleur" deja calculee
+        tdir = os.path.join(BASE, "telemetry")
+        stg = analysis.stages(tdir)
+        pk["api/stages"] = stg
+        for sg in stg:
+            for c in sg["cars"]:
+                if c["best"] and c["last"] and c["best"] != c["last"]:
+                    pk["api/analysis?a=%s&b=%s&lock=540" % (_enc(c["last"]), _enc(c["best"]))] = analysis.compare(tdir, c["last"], c["best"], 540)
+        pk["api/pacenotes"] = st.pn.listing()
+        for it in pk["api/pacenotes"]:
+            j = st.pn.get(it["key"])
+            if j:
+                pk["api/pacenotes/stage?k=" + _enc(it["key"])] = dict(j, key=it["key"])
+    except Exception as e:
+        print("  ! Pack speciales :", e)
+    try:
+        pk["api/ffb"] = dict(st.ffb.meta(st.devices()), profiles=st.ffb.profiles)
+        pk["api/ffb/current"] = {"profile": None, "game": None, "car": None}
+    except Exception as e:
+        print("  ! Pack FFB :", e)
+    try:
+        pk["api/analysis/list"] = analysis.listing(os.path.join(BASE, "telemetry"))
+    except Exception:
+        pass
+    try:
+        circ = os.path.join(BASE, "telemetry", "circuits")
+        pk["circuits"] = {fn[:-5]: load_json(os.path.join(circ, fn), {}) for fn in os.listdir(circ) if fn.endswith(".json")} if os.path.isdir(circ) else {}
+    except Exception:
+        pk["circuits"] = {}
+    pk["_info"] = {"made": int(time.time()), "version": 1}
+    return pk
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8888)
+    ap.add_argument("--demo", action="store_true", help="donnees simulees (sans jeu)")
+    ap.add_argument("--no-browser", action="store_true", help="ne pas ouvrir le panneau RSIM Dash")
+    ap.add_argument("--pack", metavar="FICHIER", help="ecrit l'instantane hors-ligne (ex web/pack.json) puis quitte")
+    a = ap.parse_args()
+    PORT[0] = a.port
+    st = State(demo=a.demo)
+    if a.pack:                                   # APK / apercu sans PC : donnees embarquees
+        save_json(a.pack, build_pack(st, laps=False))
+        print("Pack hors-ligne ecrit :", a.pack)
+        return
+    idle_init()
+    threading.Thread(target=source_loop, args=(st,), daemon=True).start()
+    st.joy = inputs.JoyWatcher(st.on_button)
+    st.joy.start()
+    st.cap = capture.Capture(BASE, st.ring, lambda: st.frame)
+    st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None))
+    st.hk = inputs.Hotkeys(st.action)
+    st.apply_hotkeys()
+    if not st.cap.ffmpeg:
+        print(" Video     : ffmpeg.exe absent (capture video desactivee, voir README)")
+    srv = ThreadingHTTPServer(("0.0.0.0", a.port), make_handler(st))
+    srv.daemon_threads = True
+    APP["st"], APP["srv"] = st, srv
+    threading.Thread(target=fix_shortcuts, daemon=True).start()
+    ip = lan_ip()
+    st.phone_url = "http://%s:%d" % (ip, a.port)
+    print("=" * 52)
+    print(" RSIM Dash %s" % ("(MODE DEMO)" if a.demo else ""))
+    print(" Telephone : http://%s:%d" % (ip, a.port))
+    print(" Panneau   : http://localhost:%d/hub" % a.port)
+    print(" En attente d'un jeu (AC/ACC/AC Rally, LMU, AMS2, RaceRoom)...")
+    print("=" * 52)
+    if not a.no_browser:
+        threading.Timer(1.0, open_app_window, args=("http://localhost:%d/index.html" % a.port,)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        st.cap.shutdown()
+
+
+if __name__ == "__main__":
+    main()

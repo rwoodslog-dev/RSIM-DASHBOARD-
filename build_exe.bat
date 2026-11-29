@@ -1,0 +1,32 @@
+@echo off
+rem Fabrique l'appli RSIM.exe (fenetre RSIM, sans CMD ni Edge) dans ce dossier
+cd /d "%~dp0"
+where python >NUL 2>&1
+if errorlevel 1 (
+  echo Python introuvable : installe Python 3 depuis python.org en cochant "Add python.exe to PATH"
+  pause
+  exit /b
+)
+echo Installation des outils (1 seule fois)...
+python -m pip install --upgrade pyinstaller pywebview
+echo Fabrication de RSIM.exe (1-2 min)...
+python -m PyInstaller --noconfirm --onefile --windowed --name RSIM --icon rsim.ico ^
+  --hidden-import webview.platforms.edgechromium --collect-all webview ^
+  --hidden-import xml.etree.ElementTree --hidden-import configparser --hidden-import uuid --hidden-import wave ^
+  --hidden-import csv --hidden-import datetime --hidden-import random --hidden-import hashlib --hidden-import base64 ^
+  --hidden-import struct --hidden-import http.client --hidden-import queue --hidden-import statistics ^
+  --hidden-import html --hidden-import mimetypes --hidden-import tempfile --hidden-import platform --hidden-import winreg ^
+  rsim_app.py
+if not exist dist\RSIM.exe (
+  echo ECHEC : regarde les messages au-dessus
+  pause
+  exit /b
+)
+copy /y dist\RSIM.exe RSIM.exe >nul
+rmdir /s /q build >nul 2>&1
+del /q RSIM.spec >nul 2>&1
+echo Raccourci sur le Bureau...
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\RSIM.lnk');$s.TargetPath='%~dp0RSIM.exe';$s.WorkingDirectory='%~dp0';$s.IconLocation='%~dp0rsim.ico';$s.Save()"
+echo.
+echo Termine : RSIM.exe est dans ce dossier + raccourci RSIM sur le Bureau.
+pause

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060606">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Boutons volant</title>
+<style>
+  :root { --bg:#0b0e12; --p:#11161d; --p2:#161c24; --b:#232c37; --t:#e6edf3; --m:#8fa3b5; --a:#3fd0ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--t); font:15px/1.45 "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 20px; background:var(--p); border-bottom:1px solid var(--b); }
+  header a { color:var(--a); text-decoration:none; font-weight:600; } header h1 { margin:0; font-size:19px; }
+  main { padding:18px 20px; max-width:1100px; }
+  .hint { color:var(--m); font-size:13px; }
+  input, select, button { font:inherit; color:var(--t); background:var(--p2); border:1px solid var(--b); border-radius:8px; padding:8px 10px; }
+  button { cursor:pointer; } .pri { background:#1d6fe0; border-color:#1d6fe0; }
+  .card { background:var(--p); border:1px solid var(--b); border-radius:12px; padding:12px; margin:10px 0; display:grid; grid-template-columns: 1.4fr 1fr 1.3fr 1fr auto; gap:8px; align-items:center; }
+  .card .dev { font-weight:600; } .card .dev small { display:block; color:var(--m); font-weight:400; }
+  @media (max-width:760px) { .card { grid-template-columns: 1fr 1fr; } }
+  .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#1d6fe0; padding:8px 16px; border-radius:8px; display:none; }
+</style>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<header><a href="index.html?home">⌂ Menu</a><h1>Boutons du volant</h1></header>
+<main>
+  <p class="hint">Les boutons du G29 (ou de la Moza / button box) peuvent changer de page, de dashboard, ou envoyer une touche au jeu.
+    « Capturer » puis appuie sur le bouton du volant. La croix directionnelle = boutons 33 à 36.</p>
+  <p class="hint" id="devs">…</p>
+  <div id="rows"></div>
+  <p><button id="bAdd">+ Ajouter un bouton</button> <button class="pri" id="bSave">Enregistrer</button></p>
+</main>
+<datalist id="keylist"></datalist>
+<div class="toast" id="toast"></div>
+<script src="api.js"></script>
+<script>
+"use strict";
+if (RSIMAPI.needsSetup) location.href = "settings.html?first=1";
+const $ = id => document.getElementById(id);
+const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 1800); };
+const ACTIONS = [["page_next", "Page suivante"], ["page_prev", "Page précédente"], ["dash_next", "Dashboard suivant"], ["dash_prev", "Dashboard précédent"],
+  ["dash_auto", "Dashboard auto (voiture)"], ["rec_toggle", "🎥 Vidéo : démarrer / arrêter"], ["clip", "🎥 Sauver le replay (clip)"],
+  ["buffer_toggle", "🎥 Replay : activer / couper"], ["snap", "📷 Photo de l'écran"], ["key", "Touche clavier → jeu"]];
+let BINDS = [], DEVICES = [];
+async function joy() { const j = await (await fetch("api/joy")).json(); DEVICES = j.devices || [];
+  $("devs").textContent = DEVICES.length ? "Détectés : " + DEVICES.map(d => `#${d[0]} ${d[1]} (${d[2]} boutons)`).join(" · ") : "Aucun volant détecté (le PC doit être sous Windows avec le volant branché)."; return j; }
+function render() {
+  const R = $("rows"); R.innerHTML = "";
+  BINDS.forEach((b, i) => {
+    const el = document.createElement("div"); el.className = "card";
+    const dev = document.createElement("div"); dev.className = "dev";
+    dev.innerHTML = b.btn ? `Bouton ${b.btn}${b.btn > 32 ? " (croix)" : ""}<small>#${b.dev} ${b.devName || ""}</small>` : `Pas encore capturé<small>clique sur Capturer</small>`;
+    const cap = document.createElement("button"); cap.textContent = "Capturer";
+    cap.onclick = async () => { cap.textContent = "Appuie sur un bouton…"; const t0 = (await joy()).now;
+      for (let n = 0; n < 100; n++) { await new Promise(r => setTimeout(r, 100)); const j = await (await fetch("api/joy")).json();
+        if (j.last && j.last[2] > t0) { b.dev = j.last[0]; b.btn = j.last[1]; const dv = (j.devices || []).find(d => d[0] === b.dev); b.devName = dv ? dv[1] : ""; break; } }
+      render(); };
+    const kind = (b.action || "").startsWith("key:") ? "key" : (b.action || "page_next");
+    const sel = document.createElement("select"); ACTIONS.forEach(([v, l]) => { const o = document.createElement("option"); o.value = v; o.textContent = l; sel.appendChild(o); });
+    sel.value = kind; sel.onchange = () => { b.action = sel.value === "key" ? "key:S" : sel.value; render(); };
+    const key = document.createElement("input"); key.setAttribute("list", "keylist"); key.placeholder = "touche (ex: S, LCTRL+F1)";
+    key.value = kind === "key" ? b.action.slice(4) : ""; key.disabled = kind !== "key"; key.onchange = () => b.action = "key:" + key.value.toUpperCase();
+    const del = document.createElement("button"); del.textContent = "✕"; del.onclick = () => { BINDS.splice(i, 1); render(); };
+    el.append(dev, cap, sel, key, del); R.appendChild(el);
+  });
+}
+$("bAdd").onclick = () => { BINDS.push({ action: "page_next" }); render(); };
+$("bSave").onclick = async () => { await fetch("api/bindings", { method: "POST", body: JSON.stringify({ binds: BINDS.filter(b => b.btn) }) }); toast("Boutons enregistrés ✔"); };
+fetch("api/bindings").then(r => r.json()).then(j => { BINDS = j.binds || []; const dl = $("keylist");
+  (j.keys || []).forEach(k => { const o = document.createElement("option"); o.value = k; dl.appendChild(o); }); render(); });
+joy().catch(() => $("devs").textContent = "PC injoignable.");
+</script>
+</body>
+</html>

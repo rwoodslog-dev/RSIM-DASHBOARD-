@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060606">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Télémétrie</title>
+<style>
+  :root { --bg:#0b0e12; --p:#11161d; --p2:#161c24; --b:#232c37; --t:#e6edf3; --m:#8fa3b5; --a:#3fd0ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--t); font:14px/1.4 "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:12px 18px; background:var(--p); border-bottom:1px solid var(--b); flex-wrap:wrap; }
+  header a { color:var(--a); text-decoration:none; font-weight:600; } header h1 { margin:0; font-size:18px; }
+  input, select, button { font:inherit; color:var(--t); background:var(--p2); border:1px solid var(--b); border-radius:8px; padding:6px 9px; }
+  button { cursor:pointer; } .pri { background:#1d6fe0; border-color:#1d6fe0; } .dan { color:#ff8a80; }
+  main { display:grid; grid-template-columns: 360px minmax(0, 1fr); gap:14px; padding:14px 18px; }
+  @media (max-width:1000px) { main { grid-template-columns: 1fr; } }
+  .side { display:grid; gap:10px; align-content:start; max-height:calc(100vh - 90px); overflow:auto; }
+  .sess { background:var(--p); border:1px solid var(--b); border-radius:10px; padding:9px 11px; cursor:pointer; }
+  .sess.on { border-color:var(--a); }
+  .sess b { display:block; } .sess small { color:var(--m); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td { padding:4px 5px; border-top:1px solid var(--b); } td.tm { font-variant-numeric:tabular-nums; font-weight:600; }
+  tr.best td.tm { color:#c58bff; } tr.inv td { color:#6d7c8a; }
+  .chip { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:middle; }
+  .legend { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  .legend span { background:var(--p); border:1px solid var(--b); border-radius:8px; padding:5px 9px; font-size:13px; }
+  #charts { position:relative; background:var(--p); border:1px solid var(--b); border-radius:10px; padding:6px; }
+  #charts canvas { width:100%; display:block; }
+  #tip { position:absolute; pointer-events:none; background:rgba(5,8,12,.92); border:1px solid var(--b); border-radius:8px; padding:6px 9px; font-size:12px; display:none; white-space:nowrap; }
+  .hint { color:var(--m); font-size:13px; }
+  .empty { color:var(--m); padding:40px; text-align:center; }
+  .sm { padding:3px 7px; font-size:12px; }
+  .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#1d6fe0; padding:8px 16px; border-radius:8px; display:none; }
+</style>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<header>
+  <a href="index.html?home">⌂ Menu</a><h1>Télémétrie</h1>
+  <a href="analyse.html" style="background:#e10600;color:#fff;padding:6px 12px;border-radius:8px">🔍 Analyse de pilotage</a>
+  <select id="fCar"><option value="">Toutes les voitures</option></select>
+  <label><button id="bImp">⬆ Importer un tour</button><input type="file" id="fImp" accept=".json" multiple hidden></label>
+  <span class="hint" id="info"></span>
+</header>
+<main>
+  <div class="side">
+    <div id="sessions"></div>
+    <div id="laps"></div>
+  </div>
+  <div>
+    <div class="legend" id="legend"></div>
+    <div id="charts"><canvas id="cv"></canvas><div id="tip"></div></div>
+    <p class="hint">Les tours sont enregistrés tout seuls pendant que tu roules (tours complets uniquement). Coche jusqu'à 4 tours pour les superposer :
+      le premier coché sert de <b>référence</b> pour le delta. Molette = zoom, glisser = déplacer, double-clic = tout voir.
+      ⬇ exporte un tour en fichier pour le partager (un pote l'importe avec « Importer un tour »).</p>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<script src="api.js"></script>
+<script>
+"use strict";
+if (RSIMAPI.needsSetup) location.href = "settings.html?first=1";
+const $ = id => document.getElementById(id);
+const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2200); };
+const post = (u, b) => fetch(u, { method: "POST", body: JSON.stringify(b || {}) }).then(r => r.json());
+const COLORS = ["#ffffff", "#e10600", "#ffd400", "#2fb7ff"];
+const fmt = t => t == null ? "—" : Math.floor(t / 60) + ":" + (t % 60).toFixed(3).padStart(6, "0");
+let SESS = [], cur = null, sel = [], cache = {}, view = [0, 1];
+
+async function loadSessions() {
+  SESS = (await (await fetch("api/tele/sessions")).json()).filter(s => !RSIMAPI.mode || RSIMAPI.modeOfGame(s.game) === RSIMAPI.mode);
+  const cars = [...new Set(SESS.map(s => s.car))];
+  const fc = $("fCar"), v = fc.value;
+  fc.innerHTML = '<option value="">Toutes les voitures</option>' + cars.map(c => `<option>${c}</option>`).join(""); fc.value = v;
+  if (cur) { const n = SESS.find(s => s.id === cur.id); const changed = !n || n.laps.length !== cur.laps.length; cur = n || null; renderSessions(); if (changed) renderLaps(); }
+  else renderSessions();
+}
+function renderSessions() {
+  const box = $("sessions"), f = $("fCar").value; box.innerHTML = "";
+  const list = SESS.filter(s => !f || s.car === f);
+  if (!list.length) box.innerHTML = '<div class="empty">Aucun tour enregistré pour l\'instant.<br>Lance le jeu et fais quelques tours complets.</div>';
+  list.forEach(s => {
+    const el = document.createElement("div"); el.className = "sess" + (cur && cur.id === s.id ? " on" : "");
+    const d = new Date(s.start * 1000);
+    el.innerHTML = `<b>${s.car || "?"}</b><small>${s.owner ? "👤 " + s.owner + " · " : ""}${s.track || s.game} · ${d.toLocaleDateString()} ${d.toLocaleTimeString().slice(0, 5)}
+      · ${s.laps.length} tour(s) · meilleur ${fmt(s.best)}</small>`;
+    el.onclick = () => { cur = s; renderSessions(); renderLaps(); };
+    box.appendChild(el);
+  });
+  if (!cur && list[0]) { cur = list[0]; renderSessions(); renderLaps(); }
+}
+function renderLaps() {
+  const box = $("laps"); if (!cur) { box.innerHTML = ""; return; }
+  const best = cur.best;
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0 6px"><b>${cur.car}</b>
+    <button class="sm dan" id="delS">Supprimer la session</button></div><table>${cur.laps.map(l => {
+      const key = cur.id + "/" + l.file, i = sel.indexOf(key);
+      return `<tr class="${l.time === best ? "best" : ""} ${l.valid ? "" : "inv"}"><td><input type="checkbox" data-k="${key}" ${i >= 0 ? "checked" : ""}>
+        ${i >= 0 ? `<span class="chip" style="background:${COLORS[i]}"></span>` : ""}</td><td>Tour ${l.n}${l.pit ? " (stand)" : ""}</td>
+        <td class="tm">${fmt(l.time)}</td><td>${best && l.time !== best ? "+" + (l.time - best).toFixed(3) : ""}</td>
+        <td><button class="sm" data-x="${l.file}" title="Exporter / partager">⬇</button> <button class="sm dan" data-d="${l.file}" title="Supprimer">✕</button></td></tr>`;
+    }).join("")}</table>`;
+  box.querySelectorAll("input[data-k]").forEach(cb => cb.onchange = () => toggle(cb.dataset.k, cb.checked));
+  box.querySelectorAll("[data-x]").forEach(b => b.onclick = () => exportLap(cur.id, b.dataset.x));
+  box.querySelectorAll("[data-d]").forEach(b => b.onclick = async () => { await post("api/tele/delete", { s: cur.id, f: b.dataset.d });
+    sel = sel.filter(k => k !== cur.id + "/" + b.dataset.d); await loadSessions(); cur = SESS.find(s => s.id === cur.id) || null; renderLaps(); draw(); });
+  $("delS").onclick = async () => { if (!confirm("Supprimer toute la session ?")) return; await post("api/tele/delete", { s: cur.id });
+    sel = sel.filter(k => !k.startsWith(cur.id + "/")); cur = null; await loadSessions(); renderLaps(); draw(); };
+}
+async function getLap(key) {
+  if (!cache[key]) { const [s, f] = key.split("/"); const j = await (await fetch("api/tele/lap?s=" + encodeURIComponent(s) + "&f=" + f)).json(); cache[key] = prep(j); }
+  return cache[key];
+}
+async function toggle(key, on) {
+  if (on) { if (sel.length >= 4) { toast("4 tours maximum"); renderLaps(); return; } sel.push(key); } else sel = sel.filter(k => k !== key);
+  await Promise.all(sel.map(getLap)); renderLaps(); draw();
+}
+async function exportLap(s, f) {
+  const j = await (await fetch("api/tele/lap?s=" + encodeURIComponent(s) + "&f=" + f)).json();
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(j)], { type: "application/json" }));
+  a.download = ("RSIM_" + j.car + "_" + (j.track || "") + "_" + fmt(j.time).replace(/[:.]/g, "-")).replace(/[^\w-]+/g, "_") + ".json"; a.click();
+}
+$("bImp").onclick = () => $("fImp").click();
+$("fImp").onchange = async e => {
+  const owner = prompt("De qui viennent ces tours ? (nom affiché)", "Pote") || "Pote";
+  for (const file of e.target.files) { try { await post("api/tele/import", { lap: JSON.parse(await file.text()), owner }); } catch (er) { toast("Fichier invalide : " + file.name); } }
+  e.target.value = ""; await loadSessions(); toast("Import terminé");
+};
+$("fCar").onchange = () => { cur = null; renderSessions(); };
+
+/* ---------- preparation : re-echantillonnage sur 1000 points de 0 a 100 % du tour ---------- */
+const N = 1000;
+function prep(j) {
+  const c = j.ch, n = c.t.length; let xs = c.x.map((v, i) => v == null ? (c.d[i] / (c.d[n - 1] || 1)) : v);
+  for (let i = 1; i < n; i++) if (xs[i] < xs[i - 1]) xs[i] = xs[i - 1];       // monotone
+  const t0 = c.t[0] || 0, out = { meta: j, len: j.len || c.d[n - 1] || 1000 };
+  const chans = { t: c.t.map(v => (v || 0) - t0), spd: c.spd, thr: c.thr, brk: c.brk, gear: c.gear, rpm: c.rpm, str: c.str };
+  for (const k in chans) {
+    const src = chans[k], dst = new Float32Array(N); let j2 = 0;
+    for (let i = 0; i < N; i++) {
+      const x = i / (N - 1); while (j2 < n - 2 && xs[j2 + 1] < x) j2++;
+      const xa = xs[j2], xb = xs[j2 + 1] ?? xa, a = src[j2] ?? 0, b = src[j2 + 1] ?? a, f = xb > xa ? Math.min(1, Math.max(0, (x - xa) / (xb - xa))) : 0;
+      dst[i] = k === "gear" ? (f < 0.5 ? a : b) : a + (b - a) * f;
+    }
+    out[k] = dst;
+  }
+  out.t[N - 1] = j.time;
+  return out;
+}
+
+/* ---------- graphes ---------- */
+const PLOTS = [
+  { k: "delta", name: "Delta (s)", h: 110, fmt: v => (v > 0 ? "+" : "") + v.toFixed(3) },
+  { k: "spd", name: "Vitesse (km/h)", h: 170, fmt: v => v.toFixed(0) },
+  { k: "thr", name: "Gaz", h: 80, fmt: v => (v * 100).toFixed(0) + " %", min: 0, max: 1 },
+  { k: "brk", name: "Frein", h: 80, fmt: v => (v * 100).toFixed(0) + " %", min: 0, max: 1 },
+  { k: "gear", name: "Rapport", h: 80, fmt: v => v.toFixed(0) },
+  { k: "rpm", name: "Régime", h: 90, fmt: v => v.toFixed(0) },
+  { k: "str", name: "Volant", h: 90, fmt: v => v.toFixed(2) },
+];
+const cv = $("cv"), ctx = cv.getContext("2d"); let hoverX = null, laps = [];
+function size() { const w = cv.clientWidth, h = PLOTS.reduce((a, p) => a + p.h + 18, 0) + 26, dpr = devicePixelRatio || 1;
+  cv.width = w * dpr; cv.height = h * dpr; cv.style.height = h + "px"; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return [w, h]; }
+function draw() {
+  laps = sel.map(k => cache[k]).filter(Boolean);
+  const lg = $("legend");
+  lg.innerHTML = laps.map((l, i) => `<span><span class="chip" style="background:${COLORS[i]}"></span> ${i === 0 ? "<b>Réf.</b> " : ""}${l.meta.car} · ${fmt(l.meta.time)}
+    ${i > 0 ? `<b style="color:${l.meta.time > laps[0].meta.time ? "#ff6b6b" : "#21e05d"}">${(l.meta.time - laps[0].meta.time > 0 ? "+" : "") + (l.meta.time - laps[0].meta.time).toFixed(3)}</b>` : ""}</span>`).join("");
+  const [W, H] = size(); ctx.clearRect(0, 0, W, H);
+  if (!laps.length) { ctx.fillStyle = "#a0a0a0"; ctx.font = "italic 700 16px Titillium Web, sans-serif"; ctx.textAlign = "center"; ctx.fillText("Coche un ou plusieurs tours à gauche", W / 2, 60); return; }
+  const L = 54, R = 10, pw = W - L - R, ref = laps[0], [v0, v1] = view;
+  const X = i => L + ((i / (N - 1)) - v0) / (v1 - v0) * pw;
+  const i0 = Math.max(0, Math.floor(v0 * (N - 1)) - 1), i1 = Math.min(N - 1, Math.ceil(v1 * (N - 1)) + 1);
+  let y = 6;
+  for (const p of PLOTS) {
+    const series = laps.map(l => p.k === "delta" ? l.t.map((v, i) => v - ref.t[i]) : l[p.k]);
+    let mn = p.min ?? Infinity, mx = p.max ?? -Infinity;
+    if (p.min == null) series.forEach(s => { for (let i = i0; i <= i1; i++) { mn = Math.min(mn, s[i]); mx = Math.max(mx, s[i]); } });
+    if (p.k === "delta") { const m = Math.max(0.05, Math.abs(mn), Math.abs(mx)); mn = -m; mx = m; }
+    if (mx - mn < 1e-6) { mx += 1; mn -= 1; }
+    const pad = (mx - mn) * 0.06, Y = v => y + p.h - ((v - (mn - pad)) / ((mx + pad) - (mn - pad))) * p.h;
+    ctx.fillStyle = "#0a0a0a"; ctx.fillRect(L, y, pw, p.h);
+    ctx.strokeStyle = "#1d1d1d"; ctx.lineWidth = 1; ctx.beginPath();
+    for (let g = 0; g <= 4; g++) { const yy = y + p.h * g / 4; ctx.moveTo(L, yy); ctx.lineTo(L + pw, yy); } ctx.stroke();
+    if (p.k === "delta") { ctx.strokeStyle = "#555"; ctx.beginPath(); ctx.moveTo(L, Y(0)); ctx.lineTo(L + pw, Y(0)); ctx.stroke(); }
+    ctx.fillStyle = "#a0a0a0"; ctx.font = "italic 700 13px Titillium Web, Rajdhani, sans-serif"; ctx.textAlign = "left"; ctx.fillText(p.name, L + 6, y + 13);
+    ctx.textAlign = "right"; ctx.fillText(p.fmt(mx), L - 5, y + 10); ctx.fillText(p.fmt(mn), L - 5, y + p.h - 2);
+    ctx.save(); ctx.beginPath(); ctx.rect(L, y, pw, p.h); ctx.clip();
+    series.forEach((s, li) => { if (p.k === "delta" && li === 0) return;
+      ctx.strokeStyle = COLORS[li]; ctx.lineWidth = li === 0 ? 1.8 : 1.4; ctx.beginPath();
+      for (let i = i0; i <= i1; i++) { const xx = X(i), yy = Y(s[i]); i === i0 ? ctx.moveTo(xx, yy) : ctx.lineTo(xx, yy); } ctx.stroke(); });
+    ctx.restore();
+    p._y = y; p._Y = Y; p._s = series; y += p.h + 18;
+  }
+  // axe distance
+  ctx.fillStyle = "#a0a0a0"; ctx.textAlign = "center"; ctx.font = "italic 700 13px Titillium Web, Rajdhani, sans-serif";
+  for (let g = 0; g <= 8; g++) { const f = v0 + (v1 - v0) * g / 8; ctx.fillText(Math.round(f * ref.len) + " m", L + pw * g / 8, y + 4); }
+  // curseur
+  const tip = $("tip");
+  if (hoverX != null && hoverX >= L && hoverX <= L + pw) {
+    const f = v0 + (hoverX - L) / pw * (v1 - v0), i = Math.round(f * (N - 1));
+    ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.moveTo(hoverX, 4); ctx.lineTo(hoverX, y - 14); ctx.stroke();
+    tip.style.display = "block"; tip.style.left = Math.min(hoverX + 14, W - 220) + "px"; tip.style.top = "8px";
+    tip.innerHTML = `<b>${Math.round(f * ref.len)} m</b><br>` + laps.map((l, li) => `<span class="chip" style="background:${COLORS[li]}"></span>
+      ${l.spd[i].toFixed(0)} km/h · G ${(l.thr[i] * 100).toFixed(0)}% · F ${(l.brk[i] * 100).toFixed(0)}% · R${l.gear[i].toFixed(0)}
+      ${li ? " · " + ((l.t[i] - ref.t[i]) > 0 ? "+" : "") + (l.t[i] - ref.t[i]).toFixed(3) + " s" : " · " + fmt(l.t[i])}`).join("<br>");
+  } else tip.style.display = "none";
+}
+let drag = null;
+cv.addEventListener("mousemove", e => { const r = cv.getBoundingClientRect(); hoverX = e.clientX - r.left;
+  if (drag) { const pw = r.width - 64, dv = -(e.clientX - drag.x) / pw * (drag.v[1] - drag.v[0]); let a = drag.v[0] + dv, b = drag.v[1] + dv;
+    if (a < 0) { b -= a; a = 0; } if (b > 1) { a -= b - 1; b = 1; } view = [Math.max(0, a), Math.min(1, b)]; }
+  draw(); });
+cv.addEventListener("mouseleave", () => { hoverX = null; drag = null; draw(); });
+cv.addEventListener("mousedown", e => drag = { x: e.clientX, v: [...view] });
+addEventListener("mouseup", () => drag = null);
+cv.addEventListener("dblclick", () => { view = [0, 1]; draw(); });
+cv.addEventListener("wheel", e => { e.preventDefault(); const r = cv.getBoundingClientRect(), pw = r.width - 64;
+  const f = view[0] + Math.max(0, Math.min(1, (e.clientX - r.left - 54) / pw)) * (view[1] - view[0]), k = e.deltaY > 0 ? 1.25 : 0.8;
+  let a = f - (f - view[0]) * k, b = f + (view[1] - f) * k; if (b - a < 0.01) return; view = [Math.max(0, a), Math.min(1, b)]; draw(); }, { passive: false });
+addEventListener("resize", draw);
+
+async function live() {
+  try { const s = await (await fetch("api/state")).json(), f = s.frame;
+    $("info").textContent = f.connected ? "● enregistrement auto : " + f.game + " · " + f.car + (f.track ? " · " + f.track : "") : "Aucun jeu en cours";
+  } catch (e) {}
+}
+loadSessions().then(draw); live(); setInterval(live, 3000); setInterval(loadSessions, 20000);
+</script>
+</body>
+</html>

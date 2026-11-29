@@ -1,0 +1,274 @@
+/* RSIM - mode hors-ligne : remplace le PC quand il n'est pas joignable (appli sans PC, apercu web).
+   - donnees : derniere synchro avec le PC (IndexedDB rsim/kv "pack") sinon pack embarque (pack.json)
+   - trames : simulation (comme "start.bat demo") a 30 Hz sur api/stream, voiture de demo au choix
+   - actions de la box (pages, compteurs, dash choisi) traitees ici ; les touches ne partent nulle part
+   Charge par api.js (avant les scripts de la page) uniquement en hors-ligne. */
+"use strict";
+(function () {
+  /* ---------- stockage ---------- */
+  const IDB = {
+    db: null,
+    open() { return this.db || (this.db = new Promise(res => { setTimeout(() => res(null), 2500);      /* IndexedDB muet : on continue sans */
+      try { const r = indexedDB.open("rsim", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } })); },
+    async get(k) { const db = await this.open(); if (!db) return null;
+      return new Promise(res => { setTimeout(() => res(null), 4000); try { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } }); },
+    async set(k, v) { const db = await this.open(); if (!db) return false;
+      return new Promise(res => { setTimeout(() => res(false), 4000); try { const tx = db.transaction("kv", "readwrite"); tx.objectStore("kv").put(v, k); tx.oncomplete = () => res(true); tx.onerror = () => res(false); } catch (e) { res(false); } }); },
+  };
+  const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+               set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+  /* ---------- voitures de demo (une liste par module) ---------- */
+  const CARS = {
+    rally: [["AC Rally", "Hyundai i20 N Rally2", 7600], ["AC Rally", "Peugeot 208 Rally4", 7200], ["AC Rally", "Škoda Fabia RS Rally2", 7400],
+            ["AC Rally", "VW Polo GTI R5", 7600], ["AC Rally", "Lancia Delta Integrale Evo", 7000], ["AC Rally", "Citroën Xsara WRC", 7800],
+            ["AC Rally", "Lancia Delta S4", 8200], ["AC Rally", "Audi Quattro Gr4", 7400], ["AC Rally", "Subaru Impreza S3", 7600]],
+    gt3: [["Le Mans Ultimate", "Ferrari 296 LMGT3", 7800], ["Le Mans Ultimate", "Porsche 911 GT3 R LMGT3", 9400], ["Le Mans Ultimate", "BMW M4 LMGT3", 7400],
+          ["Le Mans Ultimate", "Mercedes-AMG LMGT3", 7600], ["Le Mans Ultimate", "McLaren 720S LMGT3 Evo", 8000], ["Le Mans Ultimate", "Aston Martin Vantage AMR LMGT3", 7200],
+          ["Le Mans Ultimate", "Lamborghini Huracan LMGT3 Evo2", 8500], ["Le Mans Ultimate", "Ford Mustang LMGT3", 7600], ["Le Mans Ultimate", "Corvette Z06 LMGT3.R", 8800],
+          ["Le Mans Ultimate", "Lexus RC F LMGT3", 7500], ["ACC", "Ferrari 296 GT3", 7800]],
+  };
+  const modeNow = () => (window.RSIMAPI && RSIMAPI.mode) || "gt3";
+  function demoCar() {
+    const m = modeNow(), l = CARS[m], i = LS.get("rsimDemoCar:" + m, 0);
+    return l[Math.max(0, Math.min(l.length - 1, i | 0))];
+  }
+
+  /* ---------- etat local (remplace celui du PC) ---------- */
+  const S = Object.assign({ live: null, ctr: {}, assign: {}, dashes: {}, page: 0, lastAuto: null }, LS.get("rsimOffState", {}));
+  const save = () => LS.set("rsimOffState", { live: S.live, ctr: S.ctr, assign: S.assign, dashes: S.dashes, page: S.page, pn: S.pn });
+  let P = {}, rev = 1;
+  const OFF = window.RSIMOFF = { IDB, CARS, demoCar, ready: null, info: null,
+    setCar(i) { LS.set("rsimDemoCar:" + modeNow(), i); S.page = 0; rev++; },
+    reset() { localStorage.removeItem("rsimOffState"); location.reload(); } };
+  OFF.ready = (async () => {
+    let pk = await IDB.get("pack");
+    if (!pk) { try { pk = await (await window.__rsimFetch("pack.json", { cache: "no-store" })).json(); OFF.source = "embarqué"; } catch (e) { pk = {}; OFF.source = "aucune donnée"; } }
+    else OFF.source = "synchro PC";
+    P = pk || {}; OFF.info = P._info || null;
+    if (!S.live) S.live = (P["api/live"] && { main: P["api/live"].main || "auto", pages: P["api/live"].extra || [] }) || { main: "auto", pages: [] };
+    if (!Object.keys(S.assign).length && P["api/assign"]) S.assign = P["api/assign"];
+    if (!Object.keys(S.ctr).length && P["api/ctr"]) S.ctr = P["api/ctr"];
+  })();
+
+  /* ---------- profils / dashs ---------- */
+  const carsJson = () => P["cars.json"] || { profiles: [], defaults: {} };
+  const dashById = id => S.dashes[id] || P["api/dashboard?id=" + encodeURIComponent(id)] || null;
+  function dashList() {
+    const l = (P["api/dashboards"] || []).map(x => Object.assign({}, x));
+    Object.values(S.dashes).forEach(d => { const e = l.find(x => x.id === d.id), v = { id: d.id, name: d.name || d.id, pages: (d.pages || []).length, mode: d.mode || "both" };
+      if (e) Object.assign(e, v); else l.push(v); });
+    return l;
+  }
+  function profiles() {
+    const pr = (carsJson().profiles || []).filter(p => !(p.family === "custom" && S.dashes[p.id.slice(7)]));
+    Object.values(S.dashes).forEach(d => pr.push({ id: "custom:" + d.id, name: (d.category === "Button box" ? "🎛 " : d.type === "multi" ? "▤ " : "★ ") + (d.name || d.id),
+      family: "custom", cat: d.category || "Mes dashboards perso", aspect: d.w === 1600 ? "16:9" : null, games: [], match: d.match || [], mode: d.mode || "both" }));
+    return pr;
+  }
+  const isMulti = id => !!(id && id.startsWith("custom:") && (dashById(id.slice(7)) || {}).type === "multi");
+  function resolve(game, car, cls) {
+    const key = game + "|" + car;
+    if (S.assign[key] && !isMulti(S.assign[key])) return S.assign[key];
+    const hay = (car + " " + (cls || "")).toLowerCase();
+    for (const p of profiles()) {
+      if (isMulti(p.id)) continue;
+      const g = p.games || [];
+      if (g.length && !g.some(x => game.toLowerCase().includes(x.toLowerCase()))) continue;
+      if ((p.match || []).some(m => hay.includes(m.toLowerCase()))) return p.id;
+    }
+    const df = carsJson().defaults || {};
+    for (const k in df) if (k !== "*" && game.toLowerCase().includes(k.toLowerCase())) return df[k];
+    return df["*"] || "universal";
+  }
+  const nameOf = ref => ref === "auto" ? "Dash auto" : ((profiles().find(p => p.id === ref) || {}).name || ref).replace(/^[★🎛▤] /, "");
+  const OLD_BB = { bb_gt3: "bbg_acc", bb_rally: "bbg_acr", bb_proto: "bbg_lmu" };
+  const fits = ref => { if (!ref || ref === "auto" || !window.RSIMAPI || !RSIMAPI.mode) return true;     /* dash de l'autre module -> ignore ici */
+    const p = profiles().find(x => x.id === ref); return !p || RSIMAPI.inMode(p); };
+  function expand(ref) {
+    if (ref && OLD_BB[ref.slice(7)]) ref = "custom:" + OLD_BB[ref.slice(7)];
+    if (ref && ref.startsWith("custom:")) { const d = dashById(ref.slice(7));
+      if (d && d.type === "multi") return (d.pages || []).map(pg => ({ ref: pg.ref || "auto", name: pg.name || nameOf(pg.ref || "auto") })); }
+    return [{ ref, name: nameOf(ref) }];
+  }
+  function liveDash() {
+    let pages = []; const main = fits(S.live.main) ? S.live.main || "auto" : "auto";
+    [main, ...(S.live.pages || []).filter(fits)].forEach(r => pages = pages.concat(expand(r)));
+    return { id: "__live", name: "Dash en direct", type: "multi", w: 1600, h: 900, pages, main, extra: (S.live.pages || []).slice() };
+  }
+  const nPages = () => Math.max(1, liveDash().pages.length);
+  function setLive(main, pages) {
+    if (main != null) S.live.main = main || "auto";
+    if (pages != null) S.live.pages = pages.filter(p => p && p !== "custom:__live").slice(0, 20);
+    rev++; save();
+  }
+  function action(a) {
+    a = (a || "").trim(); const ids = profiles().map(p => p.id);
+    if (a.includes("|")) { a.split("|").forEach(action); return true; }
+    if (a === "page_next") S.page = (S.page + 1) % nPages();
+    else if (a === "page_prev") S.page = (S.page - 1 + nPages()) % nPages();
+    else if ((a === "dash_next" || a === "dash_prev") && ids.length) { let m = S.live.main; if (m === "auto") m = S.lastAuto;
+      const i = Math.max(0, ids.indexOf(m)); setLive(ids[(i + (a === "dash_next" ? 1 : -1) + ids.length) % ids.length]); S.page = 0; }
+    else if (a === "dash_auto") { setLive("auto"); S.page = 0; }
+    else if (a.startsWith("dash:")) { setLive(a.slice(5)); S.page = 0; }
+    else if (a.startsWith("live_add:")) { setLive(null, (S.live.pages || []).concat([a.slice(9)])); S.page = nPages() - 1; }
+    else if (a.startsWith("page:")) S.page = Math.max(0, (parseInt(a.slice(5)) || 1) - 1) % nPages();
+    else if (a.startsWith("ctr:")) {
+      const pr = a.split(":"), name = pr[1], op = pr[2];
+      if (op === "toggle") S.ctr[name] = S.ctr[name] ? 0 : 1;
+      else if (op === "cycle") S.ctr[name] = ((S.ctr[name] | 0) + 1) % Math.max(1, parseInt(pr[3]) || 1);
+      else if (op === "set") S.ctr[name] = parseFloat(pr[3]) || 0;
+      else { const lo = +pr[3], hi = +pr[4], st = pr.length > 5 ? +pr[5] : lo; let v = (S.ctr[name] != null ? +S.ctr[name] : st) + (+op);
+        v = Math.max(lo, Math.min(hi, v)); S.ctr[name] = Math.round(v * 100) / 100; }
+    } else return false;
+    save(); return true;
+  }
+
+  /* ---------- simulation (= telemetry.Demo + State.publish) ---------- */
+  const t0 = performance.now() / 1000;
+  const NAMES = ["M. Rossi", "L. Hamilton", "K. Estre", "TOI", "A. Fuoco", "S. Bourdais", "N. Lapierre", "E. Bamber", "R. Rast", "T. Vautier", "J. Gounon", "M. Martin",
+    "D. Vanthoor", "C. Ledogar", "F. Habsburg", "P. Pilet"];
+  const CLS = ["Hypercar", "Hypercar", "Hypercar", "LMGT3", "LMGT3", "LMP2", "LMP2", "LMGT3", "LMGT3", "LMGT3", "LMP2", "LMGT3", "LMGT3", "LMGT3", "LMGT3", "LMGT3"];
+  const xy = f => { const a = f * 2 * Math.PI; return [900 * Math.cos(a) + 220 * Math.cos(3 * a), 520 * Math.sin(a) + 160 * Math.sin(2 * a)]; };
+  function frame() {
+    const [game, car, maxRpm] = demoCar(), rally = /rally|dirt|wrc|rbr/i.test(game);
+    const t = performance.now() / 1000 - t0, lapT = t % 90, m24 = t % 24, cyc = (t % 6) / 6, gear = 1 + Math.floor(m24 / 4), frac = Math.min(1, cyc * 1.15);
+    const lap = Math.floor(t / 90) + 1, ctr = S.ctr;
+    const d = { game, car, carClass: rally ? "Rally2" : "LMGT3", track: rally ? "Spéciale démo" : "Circuit démo", lapPct: lapT / 90,
+      steer: 0.6 * Math.sin(lapT / 4) * (1 - Math.min(1, m24 / 20) * 0.5), gear: m24 < 22 ? gear : 2, maxRpm, shiftRpm: maxRpm * 0.96,
+      rpm: maxRpm * (0.55 + 0.45 * frac), speed: (60 + gear * 30 * (0.6 + 0.4 * frac)) * (1 + 0.03 * Math.sin(Math.floor(t / 90) * 1.7 + lapT / 13)),
+      throttle: m24 < 20 ? 1 : 0, brake: m24 < 20 ? 0 : 0.9, clutch: 0, fuel: Math.max(5, 80 - t * 0.04), fuelCap: 100, fuelPerLap: 3.1,
+      tc: rally ? null : 3, abs: rally ? null : 2, map: 1, bb: 52.4, water: 88 + 4 * Math.sin(t / 9), oil: 105, turbo: 1.4,
+      tyreT: [0, 1, 2, 3].map(i => 82 + 6 * Math.sin(t / 5 + i)), tyreP: [0, 1, 2, 3].map(i => 1.72 + 0.05 * Math.sin(t / 7 + i)),
+      brakeT: [0, 1, 2, 3].map(i => 420 + 150 * Math.sin(t / 3 + i)), tyreWear: [0, 1, 2, 3].map(i => 0.95 - i * 0.01),
+      lap, pos: rally ? 1 : 4, cur: lapT, last: 89.412, best: 88.903, delta: 0.6 * Math.sin(t / 11), sessionLeft: Math.max(0, 3600 - t),
+      limiter: false, absActive: false, tcActive: frac > 0.9 && gear < 3, lights: !!(ctr.lights ?? 1), inPit: false, paused: false,
+      trackLen: rally ? 8000 : 5000, exhaustT: null, lightsStage: ctr.lights ? 1 : 0, engineOn: true, heading: null,
+      numCars: rally ? 1 : NAMES.length, lapsDone: lap - 1, session: rally ? "Stage" : "Race", airT: 21, roadT: 29 };
+    [d.posX, d.posZ] = xy(d.lapPct);
+    d.board = rally ? [] : NAMES.map((n, k) => { const f = (d.lapPct + 0.045 * (3 - k) + 1) % 1, p = xy(f);
+      return { p: k + 1, n, c: CLS[k], l: lap - (k > 12 ? 1 : 0), g: k <= 12 ? Math.round((k * 3.7 + (t % 3)) * 10) / 10 : null, gl: k > 12 ? 1 : 0, i: 3.7, il: 0,
+        last: 88.9 + k * 0.31, pit: k === 9, me: n === "TOI", ld: Math.round(f * 50000) / 10, x: Math.round(p[0] * 10) / 10, z: Math.round(p[1] * 10) / 10 }; });
+    if (rally) { const st = pnStage(); if (st && st.len) {                 /* hors-ligne : la voiture "roule" la speciale synchronisee */
+      d.track = st.track; const dist = d.lapPct * st.len;
+      d.pn = { d: Math.round(dist), len: st.len, learn: false, next: st.notes.filter(n => n.at >= dist - 5).slice(0, 3).map(n => ({ t: n.text, in: Math.round(n.at - dist), id: n.id })) };
+      if (st.trk && st.trk.length) { const q = st.trk[Math.min(st.trk.length - 1, Math.round(dist / 5))]; d.posX = q[0]; d.posZ = q[1]; } } }
+    const auto = S.lastAuto = resolve(game, car, d.carClass);
+    S.page = S.page % nPages();
+    Object.assign(d, { connected: true, profile: "custom:__live", how: liveDash().main === "auto" ? "auto · démo" : "bloqué", autoProfile: auto,
+      liveMain: liveDash().main, fuelLaps: d.fuel / 3.1, fps: 144, fpsLow: 121, fpsStatus: null, keysBlocked: null, ts: Date.now() / 1000,
+      page: S.page, dashRev: rev, ctr: Object.assign({}, ctr), absLvl: d.abs || ctr.abs, tcLvl: d.tc || ctr.tc, wiper: ctr.wiper || 0,
+      blinkL: ctr.blinkL || 0, blinkR: ctr.blinkR || 0, offline: true });
+    return d;
+  }
+  /* pacenotes : copie du PC (pack) + tes modifications faites hors-ligne */
+  const pnKey = (g, t) => ((g || "") + "_" + (t || "")).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 80);
+  const pnGet = k => (S.pn && S.pn[k]) || P["api/pacenotes/stage?k=" + encodeURIComponent(k)] || null;
+  const pnStage = () => { const l = P["api/pacenotes"] || []; return l.length ? pnGet(l[0].key) : null; };
+  function pnEdit(b) {
+    const j0 = pnGet(b.k); if (!j0) return null;
+    const j = JSON.parse(JSON.stringify(j0)), ns = j.notes;
+    if (b.add) ns.push({ at: Math.round(+b.add.at || 0), text: b.add.text || "", orig: "", src: "toi", edited: true, added: true });
+    const n = ns.find(x => x.id === b.id);
+    if (n && b.delete) ns.splice(ns.indexOf(n), 1);
+    else if (n && b.restore) { n.text = n.orig || n.text; n.edited = false; }
+    else if (n && b.text != null) { n.text = String(b.text).trim(); n.edited = n.text !== n.orig; }
+    ns.sort((a, c) => a.at - c.at); ns.forEach((x, i) => x.id = i + 1);
+    S.pn = S.pn || {}; S.pn[b.k] = j; save(); return j;
+  }
+  /* voix de copilote enregistrees sur le telephone (IndexedDB, sons en data: URL) */
+  let VOX = null;
+  const voxLoad = async () => VOX || (VOX = (await IDB.get("voices")) || { presets: {}, cfg: { on: false, active: {}, lead: 3.5 } });
+  const voxSave = () => IDB.set("voices", VOX);
+  const voxMeta = p => ({ id: p.id, name: p.name, game: p.game || "", author: p.author || "", n: Object.keys(p.clips || {}).length, total: 43, updated: p.updated });
+  async function voxRoute(path, method, q, body) {
+    await voxLoad();
+    if (method === "GET" && path === "api/voices") return { presets: Object.values(VOX.presets).map(voxMeta), cfg: VOX.cfg, offline: true };
+    if (method === "GET" && path === "api/voices/preset") { const p = VOX.presets[q.get("id")]; return p ? Object.assign({}, p) : null; }
+    if (path === "api/voices/preset") { const id = String(body.id || "voix_" + Date.now()).replace(/[^a-z0-9_-]/gi, "").toLowerCase().slice(0, 40);
+      const p = VOX.presets[id] = Object.assign(VOX.presets[id] || { id, clips: {}, created: Date.now() }, { updated: Date.now() });
+      ["name", "game", "author"].forEach(k => { if (k in body) p[k] = String(body[k]).slice(0, 80); }); await voxSave(); return p; }
+    if (path === "api/voices/clip") { const p = VOX.presets[body.id]; if (!p) return null;
+      if (body.delete) delete p.clips[body.key]; else if (body.wav) p.clips[body.key] = body.wav; p.updated = Date.now(); await voxSave(); return p; }
+    if (path === "api/voices/delete") { delete VOX.presets[body.id]; await voxSave(); return { ok: true }; }
+    if (path === "api/voices/cfg") { Object.assign(VOX.cfg, body.active ? {} : body); if (body.active) Object.assign(VOX.cfg.active, body.active); await voxSave(); return VOX.cfg; }
+    return undefined;
+  }
+  const DEMO_TRACK = { pts: Array.from({ length: 600 }, (_, i) => xy(i / 600).map(v => Math.round(v * 10) / 10)), done: 1 };
+
+  /* ---------- routes ---------- */
+  const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } });
+  const NEED_PC = { ok: false, offline: true, error: "Hors-ligne : cette action a besoin du PC." };
+  const DEFAULTS = { "api/videos": [], "api/photos": [], "api/launchers": [], "api/tele/sessions": [], "api/analysis/list": [], "api/stages": [], "api/pacenotes": [], "api/overlay": { on: false, locked: true, style: "band", scale: 1, opacity: 0.85, count: 3, pos: "top", app: false, offline: true },
+    "api/idle/all": { dir: "", games: [] }, "api/joy": { devices: [], last: null }, "api/capture": { offline: true, ffmpeg: false },
+    "api/devices": { devices: [], phoneUrl: "", sims: [], game: "" }, "api/ffb": { profiles: [], offline: true } };
+  async function route(url, opt) {
+    await OFF.ready;
+    const u = new URL(url, "http://x/"), path = u.pathname.replace(/^\//, ""), q = u.searchParams, key = path + u.search;
+    const method = ((opt && opt.method) || "GET").toUpperCase();
+    let body = {}; try { body = opt && typeof opt.body === "string" ? JSON.parse(opt.body) : {}; } catch (e) {}
+    if (/^api\/voices/.test(path)) { const r = await voxRoute(path, method, q, body); if (r !== undefined) return r ? J(r) : J({ error: "introuvable" }, 404); }
+    if (method === "POST") {
+      if (path === "api/action") { const ok = action(body.action); return J({ ok, page: S.page, override: null, offline: true }); }
+      if (path === "api/live") { setLive(body.main, body.pages); return J(liveDash()); }
+      if (path === "api/assign") { const k = (body.game || "") + "|" + (body.car || ""); if (body.profile) S.assign[k] = body.profile; else delete S.assign[k]; save(); return J({ ok: true }); }
+      if (path === "api/dashboard") { const d = Object.assign({}, body); d.id = String(d.id || "dash_" + Date.now()).replace(/[^a-zA-Z0-9_-]/g, "_");
+        S.dashes[d.id] = d; rev++; save(); return J({ ok: true, id: d.id }); }
+      if (path === "api/pacenotes/edit") { const j = pnEdit(body); return j ? J(j) : J({ error: "introuvable" }, 404); }
+      if (path === "api/dashboard/delete") { delete S.dashes[body.id]; rev++; save(); return J({ ok: true }); }
+      return J(NEED_PC);
+    }
+    if (path === "cars.json") return J(Object.assign({}, carsJson(), { profiles: profiles() }));
+    if (path === "api/live" || (path === "api/dashboard" && q.get("id") === "__live")) return J(liveDash());
+    if (path === "api/dashboard") { const d = dashById(q.get("id") || ""); return d ? J(d) : J({ error: "introuvable" }, 404); }
+    if (path === "api/dashboards") return J(dashList());
+    if (path === "api/state") { const f = frame(); return J({ frame: f, seen: CARS[modeNow()].map(c => ({ game: c[0], car: c[1], cls: "", last: 0 })),
+      assign: S.assign, demo: true, offline: true, phoneUrl: "", mode: RSIMAPI.modeOfGame(f.game) }); }
+    if (path === "api/trackmap") { const k = ((q.get("game") || "") + "_" + (q.get("track") || "")).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+      const c = (P.circuits || {})[k]; return J(c && c.pts ? { pts: c.pts, done: c.pts.filter(Boolean).length / c.pts.length } : /d.mo/.test(q.get("track") || "") ? DEMO_TRACK : { pts: [], done: 0 }); }
+    if (path === "api/device") return J({ error: "hors-ligne" }, 404);
+    if (path === "api/pacenotes/status") return J({ offline: true, learn: false, ok: false, why: "PC nécessaire pour écouter le copilote" });
+    if (path === "api/pacenotes/stage") { const k = q.get("k") || pnKey(q.get("game"), q.get("track")), j = pnGet(k);
+      return j ? J(Object.assign({}, j, { key: k })) : J({ error: "Hors-ligne : pas de notes synchronisées pour cette spéciale. Reconnecte le PC puis Paramètres › Synchroniser." }); }
+    if (path === "api/idle") return J({ game: q.get("game") || "", images: [], logo: null });
+    if (key in P) return J(P[key]);
+    if (path === "api/analysis") {             /* analyse deja calculee par le PC (synchro), quel que soit le reglage du volant */
+      const pre = "api/analysis?a=" + encodeURIComponent(q.get("a") || "") + "&b=" + encodeURIComponent(q.get("b") || "") + "&";
+      const k = Object.keys(P).find(x => x.startsWith(pre));
+      return J(k ? P[k] : { error: "Hors-ligne : cette comparaison n'a pas été synchronisée. Reconnecte le PC puis Paramètres › Synchroniser." }); }
+    if (path in P) return J(P[path]);
+    if (path in DEFAULTS) return J(DEFAULTS[path]);
+    return J(Object.assign({ offline: true }, NEED_PC), 503);
+  }
+  OFF.route = route;
+  /* dashs SimHub en un fichier par dash (apercu web : pack._shb) -> { "dash.json": {...}, "img_0.png": "data:..." } */
+  const SHB = {};
+  OFF.simhub = id => OFF.ready.then(() => !P._shb ? null : SHB[id] || (SHB[id] = of("shb/" + encodeURIComponent(id) + ".json").then(r => r.ok ? r.json() : null).catch(() => null)));
+
+  /* ---------- branchement : fetch + EventSource ---------- */
+  const isApi = u => typeof u === "string" && /^\/?(api\/|cars\.json)/.test(u);
+  const of = window.__rsimFetch = window.fetch.bind(window);
+  window.fetch = (u, o) => isApi(u) ? route(u, o) : of(u, o);
+  const OE = window.EventSource;
+  function FakeES(url) {
+    if (!isApi(url)) return new OE(url);
+    this.url = url; this.readyState = 0; this.onmessage = this.onerror = this.onopen = null; this._l = [];
+    OFF.ready.then(() => { if (this.readyState === 2) return; this.readyState = 1; if (this.onopen) this.onopen({});
+      this._t = setInterval(() => { const ev = { data: JSON.stringify(frame()) }; if (this.onmessage) this.onmessage(ev); this._l.forEach(f => f(ev)); }, 1000 / 30); });
+  }
+  FakeES.prototype.addEventListener = function (n, f) { if (n === "message") this._l.push(f); else if (n === "open" && this.readyState === 1) f({}); };
+  FakeES.prototype.removeEventListener = function (n, f) { this._l = this._l.filter(x => x !== f); };
+  FakeES.prototype.close = function () { this.readyState = 2; clearInterval(this._t); };
+  window.EventSource = FakeES;
+
+  /* ---------- bandeau discret (sauf afficheur plein ecran) ---------- */
+  addEventListener("DOMContentLoaded", () => {
+    if (/live\.html|remote\.html/.test(location.pathname)) return;
+    const b = document.createElement("div");
+    b.style.cssText = "position:fixed;right:8px;bottom:8px;z-index:999;font:700 11px/1.2 system-ui,sans-serif;letter-spacing:.5px;text-transform:uppercase;" +
+      "padding:5px 10px;background:rgba(0,0,0,.75);color:#ffd58a;border:1px solid #6a4a10;pointer-events:none";
+    b.textContent = "● Hors-ligne · démo";
+    document.body.appendChild(b);
+  });
+})();

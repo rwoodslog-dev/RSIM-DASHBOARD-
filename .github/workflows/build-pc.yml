@@ -1,0 +1,28 @@
+# Construit l'appli PC RSIM.exe (onglet Actions > "Build RSIM PC" > dernier build > Artifacts > RSIM-exe).
+name: Build RSIM PC
+on:
+  push:
+    paths: ["rsim_app.py", "*.py", "rsim.ico", ".github/workflows/build-pc.yml"]
+  workflow_dispatch:
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Dependances
+        run: python -m pip install pyinstaller pywebview
+      - name: Compiler RSIM.exe
+        run: >
+          python -m PyInstaller --noconfirm --onefile --windowed --name RSIM --icon rsim.ico
+          --hidden-import webview.platforms.edgechromium --collect-all webview
+          --hidden-import xml.etree.ElementTree --hidden-import configparser --hidden-import uuid --hidden-import wave
+          --hidden-import csv --hidden-import datetime --hidden-import random --hidden-import hashlib --hidden-import base64
+          --hidden-import struct --hidden-import http.client --hidden-import queue --hidden-import statistics
+          --hidden-import html --hidden-import mimetypes --hidden-import tempfile --hidden-import platform --hidden-import winreg
+          rsim_app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RSIM-exe
+          path: dist/RSIM.exe

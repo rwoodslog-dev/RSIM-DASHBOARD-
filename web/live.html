@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>RSIM Dash</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; }
+  #tap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #9ab; font: 600 18px sans-serif; background: rgba(0,0,0,.55); }
+  #menu { position: fixed; top: 8px; right: 8px; display: none; background: #111c; border: 1px solid #333; border-radius: 12px; padding: 12px; color: #eee; font: 14px sans-serif; max-width: 70vw; }
+  #menu select, #menu button { font-size: 15px; margin-top: 8px; width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #444; background: #1b1b1b; color: #fff; }
+  #menu small { color: #8a9; display: block; margin-top: 10px; }
+  #menu { max-height: 92vh; overflow: auto; width: 340px; }
+  #plist .pr { display: flex; align-items: center; gap: 6px; margin-top: 6px; background: #1b1b1b; border: 1px solid #333; border-radius: 8px; padding: 4px 4px 4px 10px; }
+  #plist .pr span { flex: 1; } #plist .pr button { width: auto; margin: 0; padding: 4px 10px; }
+  #homeBtn { position: fixed; top: 8px; left: max(8px, env(safe-area-inset-left)); width: 42px; height: 42px; border-radius: 12px; z-index: 5;
+    display: flex; align-items: center; justify-content: center; text-decoration: none; color: #fff; font: 24px sans-serif;
+    background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.15); opacity: .55; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tap">Touchez pour passer en plein écran</div>
+<a id="homeBtn" href="index.html?home" title="Menu">⌂</a>
+<div id="menu">
+  <div id="carname">—</div><small id="how"></small>
+  <small>📱 Cet appareil affiche</small>
+  <select id="dev"></select>
+  <small id="devTxt"></small>
+  <div id="shared">
+  <small>Page 1 — dash principal</small>
+  <select id="main"></select>
+  <small id="lockTxt"></small>
+  <small>Pages suivantes (glisse ← → sur l'écran)</small>
+  <div id="plist"></div>
+  <select id="addp"></select>
+  </div>
+  <small>Orientation verrouillée (téléphone sur le volant)</small>
+  <select id="orient">
+    <option value="landscape-primary">Paysage (boutons à droite)</option>
+    <option value="landscape-secondary">Paysage inversé (boutons à gauche)</option>
+    <option value="off">Libre (rotation auto)</option>
+  </select>
+  <small id="lockinfo"></small>
+  <small>Affichage</small>
+  <select id="fit"><option value="fill">Plein écran (tout l'écran)</option><option value="fit">Proportions d'origine (bandes noires)</option></select>
+  <button id="place">✥ Placer les repères (halo, molette…)</button>
+  <button id="home">⌂ Retour au menu</button>
+  <button id="close">Fermer</button>
+</div>
+
+<script src="api.js"></script>
+<script src="rsim.js"></script>
+<script>
+"use strict";
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+var LW = 1000, LH = 450;   // taille logique du dash affiche (1000x450 ou 1600x900 pour les 16:9)
+function setLogical(w, h) { if (w !== LW || h !== LH) { LW = w; LH = h; resize(); } }
+let cars = { profiles: [] }, frame = { connected: false }, view = null, lastMsg = 0;
+RSIMC.loadFonts();
+/* dashboards perso : charges a la demande, recharges quand on enregistre dans l'editeur */
+const customCache = {}; let customRev = -1;
+function getCustom(id) {
+  if (frame.dashRev !== customRev) { for (const k in customCache) delete customCache[k]; customRev = frame.dashRev;
+    try { const c = localStorage.getItem("carsCache"); if (c) fillProfiles(JSON.parse(c)); } catch (e) {}
+fetch("cars.json").then(r => r.json()).then(fillProfiles).catch(() => {}); }
+  if (!(id in customCache)) { customCache[id] = null;
+    try { const k = localStorage.getItem("dash:" + id); if (k) customCache[id] = JSON.parse(k); } catch (e) {}   // copie locale (PC eteint)
+    fetch("api/dashboard?id=" + encodeURIComponent(id)).then(r => r.json()).then(j => { if (j && j.pages) { customCache[id] = j;
+      try { localStorage.setItem("dash:" + id, JSON.stringify(j)); } catch (e) {} } }).catch(() => {}); }
+  return customCache[id];
+}
+
+/* ---- verrou d'orientation : le dash reste fixe par rapport au telephone ----
+   1) verrou natif (plein ecran Android) ; 2) sinon compensation : on tourne le dessin
+   a l'inverse de la rotation de l'ecran. */
+let fitPref = localStorage.getItem("fit") || "fill";
+let orientPref = localStorage.getItem("orient") || "landscape-primary", nativeLock = false, comp = 0;
+const ANG = { "portrait-primary": 0, "landscape-primary": 90, "portrait-secondary": 180, "landscape-secondary": 270 };
+async function lockOrient() {
+  nativeLock = false;
+  if (window.RSIMNative) { try { RSIMNative.orient(orientPref); nativeLock = orientPref !== "off"; updateComp(); return; } catch (e) {} }
+  const P = window.Capacitor && window.Capacitor.Plugins;   // appli Android (APK)
+  if (P && P.ScreenOrientation && orientPref !== "off") {
+    try { await P.ScreenOrientation.lock({ orientation: orientPref }); nativeLock = true; updateComp(); return; } catch (e) {}
+  }
+  try {
+    if (orientPref === "off") screen.orientation.unlock();
+    else { await screen.orientation.lock(orientPref); nativeLock = true; }
+  } catch (e) {}
+  updateComp();
+}
+function updateComp() {
+  comp = 0;
+  if (orientPref !== "off" && !nativeLock && screen.orientation) {
+    comp = (((ANG[screen.orientation.type] ?? 90) - ANG[orientPref]) % 360 + 360) % 360;
+  }
+  cv.style.transform = `translate(-50%, -50%) rotate(${comp}deg)`;
+  const li = document.getElementById("lockinfo");
+  if (li) li.textContent = orientPref === "off" ? "rotation libre" : nativeLock ? "verrou natif actif ✔" : "verrou par compensation (bloque aussi la rotation auto Android)";
+  resize();
+}
+if (screen.orientation) screen.orientation.addEventListener("change", updateComp);
+
+/* Ecran d'un autre format que la box (iPad 4:3 pour une box 16:9) : au lieu d'etirer (boutons ronds ovales, textes deformes),
+   on garde l'echelle et on repartit les elements sur la hauteur ; les elements carres/ronds gardent leur forme. */
+const ADAPT = new WeakMap();
+const KEEP_SHAPE = w => ["knob", "lamp", "stick", "leds", "gear7", "image", "arcbar"].includes(w.type)
+  || (w.type === "button" && ["start", "push", "shift", "round"].includes(w.style)) || w.type === "switch" || Math.abs(w.w / (w.h || 1) - 1) < 0.18;
+function adaptDash(dsh) {
+  let sw = innerWidth, sh = innerHeight;
+  if (comp === 90 || comp === 270) [sw, sh] = [sh, sw];
+  const W = dsh.w || 1600, H = dsh.h || 900, TH = Math.round(W * sh / sw), k = TH / H;
+  if (Math.abs(k - 1) < 0.06) return dsh;
+  const c = ADAPT.get(dsh); if (c && c.h === TH) return c;
+  const a = JSON.parse(JSON.stringify(dsh)); a.h = TH; a._src = dsh.id;
+  (a.pages || []).forEach(p => (p.widgets || []).forEach(w => {
+    if (w.y === undefined || w.h === undefined) return;
+    if (w.type === "panel" && w.y <= 2 && w.h >= H - 4) { w.h = TH; return; }        // fond plein ecran
+    const cy = (w.y + w.h / 2) * k;
+    if (!KEEP_SHAPE(w)) w.h = w.h * k;
+    if (w.type === "board" && w.rowH && k > 1) w.rowH = Math.round(w.rowH * Math.min(k, 1.25));   // lignes du classement plus grandes au doigt
+    w.y = cy - w.h / 2;
+  }));
+  ADAPT.set(dsh, a);
+  return a;
+}
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  let sw = innerWidth, sh = innerHeight;
+  if (comp === 90 || comp === 270) [sw, sh] = [sh, sw];
+  // "fill" = tout l'ecran (le dash est etire), "fit" = proportions d'origine (bandes noires)
+  let cw = sw, ch = sh;
+  if (fitPref === "fit") { const s = Math.min(sw / LW, sh / LH); cw = LW * s; ch = LH * s; }
+  cv.style.width = cw + "px"; cv.style.height = ch + "px";
+  cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+  ctx.setTransform(cv.width / LW, 0, 0, cv.height / LH, 0, 0);
+}
+addEventListener("resize", resize); resize();
+
+function fillProfiles(j) {
+  cars = j; try { localStorage.setItem("carsCache", JSON.stringify(j)); } catch (e) {}
+  fillSelects();
+}
+try { const c = localStorage.getItem("carsCache"); if (c) fillProfiles(JSON.parse(c)); } catch (e) {}
+fetch("cars.json").then(r => r.json()).then(fillProfiles).catch(() => {});
+
+if (RSIMAPI.needsSetup) location.href = "settings.html?from=live";
+function connect() {
+  const es = new EventSource("api/stream");
+  es.onmessage = e => { frame = JSON.parse(e.data); lastMsg = performance.now(); if (frame.ctr && window.RSIMC && RSIMC.ctr) RSIMC.ctr.sync(frame.ctr); };
+  es.onerror = () => { es.close(); frame = { connected: false }; setTimeout(connect, 1500); };
+}
+connect();
+lockOrient();
+
+/* lissage du regime et de la vitesse pour une aiguille fluide */
+function smooth(target) {
+  if (!view || view.profile !== target.profile) { view = JSON.parse(JSON.stringify(target)); return view; }
+  const k = 0.45;
+  Object.assign(view, target, {
+    rpm: view.rpm + (target.rpm - view.rpm) * k,
+    speed: view.speed + (target.speed - view.speed) * k,
+  });
+  return view;
+}
+
+function loop(ts) {
+  const t = ts / 1000;
+  ctx.clearRect(0, 0, LW, LH);
+  const pcLost = performance.now() - lastMsg > 3000, waiting = pcLost || !frame.connected;
+  {
+    let d;
+    if (waiting) {   // pas de jeu (ou PC injoignable) : on garde le dernier dash, valeurs au repos + petit rond de chargement
+      d = Object.assign({}, IDLE, { profile: (!pcLost && frame.profile) || localStorage.getItem("lastProf") || "universal",
+        page: !pcLost && frame.profile ? frame.page || 0 : 0, autoProfile: (!pcLost && frame.autoProfile) || localStorage.getItem("lastAuto") || "universal",
+        dashRev: frame.dashRev, rec: frame.rec, recOn: frame.recOn, bufOn: frame.bufOn });
+      view = null;
+    } else {
+      d = smooth(frame);
+      if (d.profile !== savedProf) { savedProf = d.profile; localStorage.setItem("lastProf", d.profile); if (d.autoProfile) localStorage.setItem("lastAuto", d.autoProfile); }
+    }
+    if (devLock) d = Object.assign({}, d, { profile: devLock, page: devPage });   // appareil reserve a un dash / une box
+    const v = curView = RSIMM.resolve(d, getCustom, cars.profiles);
+    if (v.kind === "custom" && SUBPG[v.dsh.id]) { const n = (v.dsh.pages || []).length || 1; v.page = ((v.page || 0) + SUBPG[v.dsh.id]) % n; }
+    if (v.kind === "custom" && fitPref === "fill") v.dsh = adaptDash(v.dsh);     // box / dash perso : mise en page refaite au format de l'ecran
+    const sig = d.profile + "|" + (v.multi ? v.multi.index : "");
+    if (sig !== pageSig) { if (pageSig && v.multi) pageChangedAt = t; pageSig = sig; }
+    const [vw, vh] = v.kind === "loading" ? [RSIM.W, RSIM.H] : RSIMM.size(v);
+    setLogical(vw, vh);
+    if (v.kind === "custom") pressMark(v.dsh, v.page);
+    try { if (v.kind !== "loading" && !RSIMM.draw(ctx, v, d, t)) RSIM.drawWaiting(ctx, t, "profil inconnu : " + d.profile); }
+    catch (e) { if (!loop.warned) { console.warn("dash:", e); loop.warned = 1; } ctx.setTransform(cv.width / LW, 0, 0, cv.height / LH, 0, 0); RSIM.drawWaiting(ctx, t, ""); }
+    if (!waiting) changePopup(ctx, v, d, vw, vh, t);
+    window.RSIM_PLACE = PLACE;
+    if (PLACE && v.kind === "fam" && v.p && v.p.family === "simhub" && RSIM.SIMHUB) {
+      const n = RSIM.SIMHUB.editOverlay(ctx, v.p.theme);
+      ctx.save(); ctx.fillStyle = "rgba(0,0,0,.75)"; ctx.fillRect(0, 0, vw, vh * 0.07); ctx.fillStyle = "#ffd21a"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "700 " + Math.round(vh * 0.035) + "px Rajdhani, Roboto, sans-serif";
+      ctx.fillText(n ? "PLACEMENT : glisse les repères encadrés · relâche = position enregistrée · appui long pour finir" : "Aucun repère à placer sur ce dash", vw / 2, vh * 0.035); ctx.restore();
+    }
+    RSIMM.overlay(ctx, v, vw, vh, t, pageChangedAt);
+    recBadge(ctx, d.rec, vw, vh, t);
+    const isBox = v.kind === "custom" && v.dsh && (/box/i.test(v.dsh.category || "") || /^bb/i.test(v.dsh.id || "") || v.dsh.idle === false);
+    // "en jeu" = voiture chargee ET moteur tourne / voiture qui roule ; on garde 4 s de marge pour ne pas clignoter
+    if (!waiting && frame.car && ((frame.rpm || 0) > 50 || (frame.speed || 0) > 1)) IDL.liveAt = t;
+    const inGame = !waiting && !!frame.car && t - (IDL.liveAt || -99) < 4;
+    if (!inGame && !isBox && !PLACE) idleShow(ctx, vw, vh, t, pcLost ? "" : (frame.connected && frame.car ? frame.game : ""));
+    if (waiting) spinner(ctx, vw, vh, t, pcLost);
+    keysBanner(!pcLost && frame.keysBlocked);
+    if (!waiting && (frame.fps || frame.fpsStatus) && v.kind === "custom" && (/box/i.test(v.dsh.category || "") || /^bb/i.test(v.dsh.id || ""))) fpsBadge(ctx, vw, frame.fps, frame.fpsLow, frame.fpsStatus);
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* plein ecran + paysage + ecran allume */
+let wake = null;
+async function keepAwake() {
+  const P = window.Capacitor && window.Capacitor.Plugins;
+  if (P && P.KeepAwake) { try { await P.KeepAwake.keepAwake(); if (P.StatusBar) P.StatusBar.hide(); return; } catch (e) {} }
+  try { if ("wakeLock" in navigator) { wake = await navigator.wakeLock.request("screen"); return; } } catch (e) {}
+  try { // repli : petite video muette en boucle (garde l'ecran allume sur la plupart des Android)
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.loop = true;
+    v.style.cssText = "position:fixed;width:1px;height:1px;opacity:0.01;left:0;top:0";
+    v.srcObject = cv.captureStream(1); document.body.appendChild(v); await v.play();
+  } catch (e) {}
+}
+document.getElementById("tap").addEventListener("click", async () => {
+  try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) {}
+  await lockOrient();
+  keepAwake();
+  document.getElementById("tap").style.display = "none";
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden && wake) keepAwake(); });
+
+/* appui court sur un bouton tactile = action ; appui long = menu */
+let pressT = null, longDone = false, lastPress = null;
+function toCanvas(e) {
+  const r = cv.getBoundingClientRect();
+  let nx = (e.clientX - (r.left + r.width / 2)), ny = (e.clientY - (r.top + r.height / 2));
+  const a = -comp * Math.PI / 180, rx = nx * Math.cos(a) - ny * Math.sin(a), ry = nx * Math.sin(a) + ny * Math.cos(a);
+  const sw = (comp === 90 || comp === 270) ? r.height : r.width, sh = (comp === 90 || comp === 270) ? r.width : r.height;
+  return [(rx / sw + 0.5) * LW, (ry / sh + 0.5) * LH];
+}
+let savedProf = null;
+/* plusieurs appareils : chacun peut afficher son propre dash / sa box (memorise sur l'appareil).
+   live.html?show=custom:bbg_acr  -> reserve directement cet appareil a cette box */
+const qShow = new URLSearchParams(location.search).get("show");
+const EMBED = new URLSearchParams(location.search).has("embed");   // affiche dans une autre page (telecommande) : ne touche a rien
+if (EMBED) { document.getElementById("tap").remove(); document.getElementById("homeBtn").remove(); }
+if (qShow !== null && !EMBED) localStorage.setItem("devLock", qShow === "live" ? "" : qShow);
+let devLock = EMBED ? (qShow || "") : (localStorage.getItem("devLock") || ""), devPage = 0;
+if (devLock === "remote") { if (qShow === null) location.replace("remote.html"); devLock = ""; }
+/* appareil gere depuis le PC (adresse /d/<code>) : le PC decide du role et de ce qui s'affiche */
+const DEVC = EMBED ? "" : (new URLSearchParams(location.search).get("dev") || "").replace(/\W/g, "");
+if (DEVC) { localStorage.setItem("rsimDev", DEVC); devLock = ""; }
+let devRev = -1;
+async function devPoll() {
+  try {
+    const r = await fetch("api/device?id=" + DEVC, { cache: "no-store" });
+    if (r.status === 404) { location.replace("device.html?dev=" + DEVC); return; }
+    const j = await r.json();
+    if (!j.role) { location.replace("device.html?dev=" + DEVC + "&setup"); return; }
+    if (j.role === "remote") { location.replace("remote.html?dev=" + DEVC); return; }
+    const want = j.show || "";
+    if (want !== devLock) { devLock = want; devPage = 0; }
+    devRev = j.rev;
+  } catch (e) { }
+}
+if (DEVC) { devPoll(); setInterval(devPoll, 2000); }
+/* valeurs "au repos" quand aucun jeu ne tourne */
+const IDLE = { connected: false, game: "", car: "", gear: 0, rpm: 0, maxRpm: 8000, shiftRpm: 0, speed: 0, throttle: 0, brake: 0, clutch: 0, fuel: 0, fuelCap: 0,
+  fuelPerLap: 0, fuelLaps: null, tc: null, abs: null, map: null, bb: null, limiter: false, lights: false, absActive: false, tcActive: false, water: null, oil: null,
+  turbo: null, tyreT: [null, null, null, null], tyreP: [null, null, null, null], brakeT: [null, null, null, null], tyreWear: [null, null, null, null],
+  lap: 0, pos: 0, cur: null, last: null, best: null, delta: null, sessionLeft: null, inPit: false, paused: true, steer: 0 };
+/* petit rond de chargement dans le coin (vert = PC ok / jeu pas lance ; orange = PC injoignable) */
+function fpsBadge(c, W, fps, low, st) {      // FPS du jeu (PresentMon) en haut a droite des button box
+  if (!fps) {                                 // pas de mesure : on dit pourquoi
+    const msg = st === "admin" ? "FPS : lance RSIM en admin" : "FPS : " + st;
+    c.save(); c.font = "600 18px Rajdhani, Roboto, sans-serif"; const tw = c.measureText(msg).width + 24;
+    c.globalAlpha = 0.85; c.fillStyle = "#000"; c.fillRect(W - tw - 8, 8, tw, 34); c.globalAlpha = 1;
+    c.fillStyle = "#9aa3ad"; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(msg, W - tw + 4, 26); c.restore(); return;
+  }
+  const w = 170, h = 44, x = W - w - 8, y = 8, col = fps >= 100 ? "#22c55e" : fps >= 60 ? "#ffd400" : "#ff3b30";
+  c.save(); c.globalAlpha = 0.85; c.fillStyle = "#000"; c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, 10) : c.rect(x, y, w, h); c.fill();
+  c.globalAlpha = 1; c.textBaseline = "middle"; c.font = "700 30px Rajdhani, Roboto, sans-serif"; c.fillStyle = col; c.textAlign = "left";
+  c.fillText(fps + " FPS", x + 12, y + h / 2 + 1);
+  if (low) { c.font = "600 16px Rajdhani, Roboto, sans-serif"; c.fillStyle = "#9aa3ad"; c.textAlign = "right"; c.fillText("1% " + low, x + w - 10, y + h / 2 + 1); }
+  c.restore();
+}
+let KB = null;
+function keysBanner(exe) {      // le jeu tourne en administrateur : Windows bloque les touches de RSIM
+  if (!KB) {
+    KB = document.createElement("div");
+    KB.style.cssText = "position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:50;background:#b3261a;color:#fff;font:600 15px Rajdhani,Roboto,sans-serif;padding:10px 14px;border-radius:12px;display:none;align-items:center;gap:12px;box-shadow:0 4px 20px #0008;max-width:92vw";
+    KB.innerHTML = '<span id="kbT"></span><button style="font:700 15px Rajdhani,Roboto,sans-serif;padding:8px 12px;border-radius:9px;border:0;background:#fff;color:#b3261a">RELANCER RSIM EN ADMIN</button>';
+    KB.querySelector("button").onclick = e => { e.stopPropagation(); sendAct("relaunch_admin"); KB.querySelector("#kbT").textContent = "Accepte la fenêtre Windows sur le PC…"; };
+    KB.addEventListener("pointerdown", e => e.stopPropagation());
+    document.body.appendChild(KB);
+  }
+  if (exe) { if (KB.style.display !== "flex") KB.querySelector("#kbT").textContent = "⚠ Touches bloquées : " + exe + " tourne en administrateur."; KB.style.display = "flex"; }
+  else KB.style.display = "none";
+}
+function spinner(c, W, H, t, lost) {
+  const r = H * 0.022, x = W - r * 2.2, y = H - r * 2.2;
+  c.save(); c.lineWidth = r * 0.35; c.lineCap = "round";
+  c.strokeStyle = "rgba(0,0,0,0.55)"; c.beginPath(); c.arc(x, y, r * 1.35, 0, Math.PI * 2); c.fillStyle = "rgba(0,0,0,0.55)"; c.fill();
+  c.strokeStyle = "rgba(255,255,255,0.18)"; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = lost ? "#ff9f1c" : "#3fd0ff"; c.beginPath(); c.arc(x, y, r, t * 5, t * 5 + Math.PI * 1.2); c.stroke();
+  c.restore();
+}
+/* ecran d'attente : carrousel d'images du jeu (dossier ecran_attente\<jeu> sur le PC) */
+const IDL = { key: null, at: 0, imgs: [], game: "", since: 0, busy: false };
+function idleFetch(g) {
+  if (IDL.busy) return; IDL.busy = true;
+  fetch("api/idle?game=" + encodeURIComponent(g || "")).then(r => r.json()).then(j => {
+    const same = IDL.imgs.length === j.images.length && IDL.imgs.every((im, i) => im.src0 === j.images[i]);
+    if (!same) IDL.imgs = j.images.map(u => { const im = new Image(); im.src0 = u; im.src = u; return im; });
+    IDL.game = j.game || "";
+    if ((j.logo || "") !== IDL.logoU) { IDL.logoU = j.logo || ""; IDL.logo = null;
+      if (j.logo) { const im = new Image(); im.src = j.logo; IDL.logo = im; } }
+  }).catch(() => {}).finally(() => { IDL.busy = false; });
+}
+function idleShow(c, W, H, t, g) {
+  if (g !== IDL.key || t - IDL.at > 30) { IDL.key = g; IDL.at = t; idleFetch(g); }
+  const ok = IDL.imgs.filter(im => im.complete && im.naturalWidth);
+  if (!ok.length) { if (IDL.imgs.length) { c.save(); c.fillStyle = "#000"; c.fillRect(0, 0, W, H); c.restore(); } return; }   // photos en chargement : ecran noir, pas le dash
+  if (!IDL.since || t - IDL.last > 1) IDL.since = t;   // repart du debut a chaque retour en attente
+  IDL.last = t;
+  const per = 6, fade = 1, e = t - IDL.since, i = Math.floor(e / per), ph = e - i * per;
+  const draw = (im, a, z) => {
+    const s = Math.max(W / im.naturalWidth, H / im.naturalHeight) * z, w = im.naturalWidth * s, h = im.naturalHeight * s;
+    c.globalAlpha = a; c.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+  };
+  c.save(); c.fillStyle = "#000"; c.fillRect(0, 0, W, H);
+  const cur = ok[i % ok.length];
+  if (ok.length > 1 && ph < fade && i > 0) {
+    draw(ok[(i - 1) % ok.length], 1, 1.04 + 0.04 * (ph / per));
+    draw(cur, ph / fade, 1 + 0.04 * (ph / per));
+  } else draw(cur, 1, 1 + 0.04 * (ph / per));
+  c.globalAlpha = 1;
+  const lg = IDL.logo;
+  if (lg && lg.complete && lg.naturalWidth) {      // logo du jeu en bas a gauche (a la place du nom)
+    const sc = Math.min(W * 0.28 / lg.naturalWidth, H * 0.16 / lg.naturalHeight), w = lg.naturalWidth * sc, h = lg.naturalHeight * sc;
+    c.shadowColor = "rgba(0,0,0,.8)"; c.shadowBlur = H * 0.02;
+    c.drawImage(lg, H * 0.04, H - H * 0.04 - h, w, h); c.shadowBlur = 0;
+  } else if (IDL.game && !lg) {
+    c.font = "700 " + Math.round(H * 0.035) + "px Rajdhani, Roboto, sans-serif"; c.textAlign = "left"; c.textBaseline = "middle";
+    const tw = c.measureText(IDL.game).width, x = H * 0.03, y = H - H * 0.05;
+    c.fillStyle = "rgba(0,0,0,.55)"; c.fillRect(x - H * 0.015, y - H * 0.03, tw + H * 0.03, H * 0.06);
+    c.fillStyle = "#fff"; c.fillText(IDL.game, x, y);
+  }
+  c.restore();
+}
+let curView = null, pageSig = "", pageChangedAt = -9, clipSeen = null, clipShowT = -9;
+/* changement d'ABS / TC / repartition de freinage : affichage en grand 1,5 s (dans le style du dash si c'est un dash SimHub) */
+let POP = null; const PREV = {};
+function changePopup(c, v, d, W, H, t) {
+  if (!v || v.kind !== "fam") return;                         // pas sur les button box
+  const watch = [["abs", "ABS", d.absLvl, 0], ["tc", "SCT", d.tcLvl, 0], ["bb", "BIAS", d.bb, 1]];
+  for (const [k, label, val, dec] of watch) {
+    if (val === null || val === undefined) continue;
+    const s = Number(val).toFixed(dec);
+    if (PREV[k] !== undefined && PREV[k] !== s) POP = { kind: k, label, value: s, t };
+    PREV[k] = s;
+  }
+  if (!POP || t - POP.t > 1.5) return;
+  if (v.p && v.p.family === "simhub" && RSIM.SIMHUB && RSIM.SIMHUB.popup(c, v.p.theme, POP, W, H)) return;
+  const st = (v.p && RSIM.POPSTYLE && RSIM.POPSTYLE[v.p.family]) || null;     // style propre au dash (police / couleurs)
+  const font = st ? st.font : "'Titillium Web', Rajdhani, sans-serif", wgt = st ? st.weight || 700 : 800;
+  c.save(); c.fillStyle = st ? st.bg : "#000"; c.fillRect(0, H * 0.12, W, H * 0.76);
+  c.strokeStyle = st ? st.accent : "#e10600"; c.lineWidth = H * 0.008; c.strokeRect(W * 0.02, H * 0.14, W * 0.96, H * 0.72);
+  c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = st ? st.accent : "#e10600";
+  c.font = (st ? "" : "italic ") + wgt + " " + Math.round(H * 0.1) + "px " + font; c.fillText(POP.label, W / 2, H * 0.27);
+  c.fillStyle = st ? st.color : "#fff"; c.font = wgt + " " + Math.round(H * 0.42) + "px " + font; c.fillText(POP.value, W / 2, H * 0.58);
+  c.restore();
+}
+/* video : pastille REC + message "clip enregistre" */
+function recBadge(c, r, W, H, t) {
+  if (!r) return;
+  if (clipSeen === null) clipSeen = r.clipAt;
+  if (r.clipAt !== clipSeen) { clipSeen = r.clipAt; clipShowT = t; if (navigator.vibrate) navigator.vibrate([40, 60, 40]); }
+  c.save(); c.textBaseline = "middle"; const s = H * 0.035;
+  if (r.on) {
+    const x = W - s * 6.2, y = s * 1.2; c.fillStyle = "rgba(0,0,0,0.6)"; c.beginPath(); c.roundRect(x - s * 0.8, y - s * 0.75, s * 6.4, s * 1.5, s * 0.75); c.fill();
+    if (Math.floor(t * 2) % 2 === 0) { c.fillStyle = "#ff2a2a"; c.beginPath(); c.arc(x, y, s * 0.4, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = "#fff"; c.font = "700 " + Math.round(s) + "px Rajdhani, Roboto, sans-serif"; c.textAlign = "left";
+    c.fillText("REC " + Math.floor(r.t / 60) + ":" + String(r.t % 60).padStart(2, "0"), x + s * 0.7, y + 1);
+  } else if (r.buf) { c.fillStyle = "rgba(33,224,93,0.8)"; c.beginPath(); c.arc(W - s, s, s * 0.25, 0, Math.PI * 2); c.fill(); }
+  if (t - clipShowT < 2) {
+    const tw = s * 9, x = W / 2 - tw / 2, y = H * 0.12; c.globalAlpha = Math.min(1, (2 - (t - clipShowT)) * 2);
+    c.fillStyle = "rgba(20,130,60,0.92)"; c.beginPath(); c.roundRect(x, y, tw, s * 1.8, s * 0.9); c.fill();
+    c.fillStyle = "#fff"; c.textAlign = "center"; c.font = "700 " + Math.round(s * 1.1) + "px Rajdhani, Roboto, sans-serif"; c.fillText("✓ Clip enregistré", W / 2, y + s * 0.9);
+  }
+  c.restore();
+}
+function pressMark(dsh, page) { if (lastPress && lastPress.dash === dsh) { const w = RSIMC.hit(dsh, page, lastPress.x, lastPress.y); if (w) w._pressed = lastPress.t; } }
+const sendAct = a => fetch("api/action", { method: "POST", body: JSON.stringify({ action: a }) });
+const SUBPG = {};   // page de la button box affichee sur CET appareil (bouton "page suivante" de la box)
+function localOr(a, v) {
+  if (a.startsWith("subpage:") && v && v.dsh) { const n = (v.dsh.pages || []).length || 1;     // page precise de la box
+    SUBPG[v.dsh.id] = Math.max(0, Math.min(n - 1, parseInt(a.slice(8)) || 0)); return; }
+  if ((a === "subpage" || a === "subpage_prev") && v && v.dsh) { const n = (v.dsh.pages || []).length || 1;
+    SUBPG[v.dsh.id] = (((SUBPG[v.dsh.id] || 0) + (a === "subpage" ? 1 : -1)) % n + n) % n; return; }
+  sendAct(a);
+}
+const held = {};   // pointerId -> widget (boutons "maintenu")
+const padG = {};   // gestes sur le pave tactile (fleches / Entree)
+let PLACE = false, placing = null;   // mode "placer les reperes" des dashs SimHub
+const stickG = {}; // joysticks (un par pouce)
+function stickMove(w, x, y) {
+  const cx = w.x + w.w / 2, cy = w.y + w.h / 2, R0 = (Math.min(w.w, w.h) / 2 - 6) * 0.62;
+  let nx = (x - cx) / R0, ny = (y - cy) / R0; const m = Math.hypot(nx, ny); if (m > 1) { nx /= m; ny /= m; }
+  w._kx = nx; w._ky = ny;
+  const dead = w.dead || 0.3, want = {};
+  if (m > dead) { const a = Math.atan2(ny, nx), sx = Math.cos(a), sy = Math.sin(a);   // 8 directions
+    if (sx > 0.38) want.RIGHT = 1; if (sx < -0.38) want.LEFT = 1; if (sy > 0.38) want.DOWN = 1; if (sy < -0.38) want.UP = 1; }
+  const keys = w.keys || { UP: "UP", DOWN: "DOWN", LEFT: "LEFT", RIGHT: "RIGHT" }, cur = w._dirs || {};
+  for (const k in cur) if (!want[k]) sendAct("keyup:" + keys[k]);
+  let added = false; for (const k in want) if (!cur[k]) { sendAct("keydown:" + keys[k]); added = true; }
+  if (added && navigator.vibrate) navigator.vibrate(10);
+  w._dirs = want;
+}
+let swipe = null;
+cv.addEventListener("pointerdown", e => {
+  longDone = false; if (!EMBED) pressT = setTimeout(() => { longDone = true; openMenu(); }, 700);
+  const [x, y] = toCanvas(e); swipe = { id: e.pointerId, x, y, t: performance.now() };
+  const v = curView;
+  if (PLACE && v && v.kind === "fam" && v.p && v.p.family === "simhub") {          // mode placement : on deplace le repere touche
+    clearTimeout(pressT); if (RSIM.SIMHUB.editStart(v.p.theme, x, y)) { placing = e.pointerId; swipe = null; if (navigator.vibrate) navigator.vibrate(15); } return;
+  }
+  if (v && v.kind === "fam" && v.p && v.p.family === "simhub" && RSIM.SIMHUB) {   // dash SimHub : zones tactiles
+    const acts = RSIM.SIMHUB.tap(v.p.theme, x, y);
+    if (acts) { clearTimeout(pressT); swipe = null; if (navigator.vibrate) navigator.vibrate(25); acts.forEach(sendAct); }
+  }
+  if (v && v.kind === "custom") {
+    const w = RSIMC.hit(v.dsh, v.page, x, y);
+    if (w) {
+      clearTimeout(pressT); swipe = null; lastPress = { dash: v.dsh, x, y, t: performance.now() / 1000 };
+      if (w.vibrate !== false && navigator.vibrate) navigator.vibrate(25);
+      if (w.type === "pad") { padG[e.pointerId] = { w, x, y, x0: x, y0: y, t0: performance.now(), moved: false }; return; }
+      if (w.type === "stick") { stickG[e.pointerId] = w; stickMove(w, x, y); return; }
+      w._down = true; held[e.pointerId] = w;
+      RSIMC.pressActions(w, "down", frame).forEach(a => localOr(a, v));
+    }
+  }
+});
+cv.addEventListener("pointermove", e => {   // glisser = changer de page (ecrans multi-pages)
+  if (placing === e.pointerId) { const [x, y] = toCanvas(e); RSIM.SIMHUB.editMove(x, y); return; }
+  if (stickG[e.pointerId]) { const [x, y] = toCanvas(e); stickMove(stickG[e.pointerId], x, y); return; }
+  const pg = padG[e.pointerId];
+  if (pg) { const [x, y] = toCanvas(e), dx = x - pg.x, dy = y - pg.y, st = pg.w.stepPx || 80;
+    if (Math.abs(dx) > st || Math.abs(dy) > st) {
+      const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "RIGHT" : "LEFT") : (dy > 0 ? "DOWN" : "UP");
+      sendAct("key:" + ((pg.w.keys || {})[dir] || dir)); pg.w._flash = { dir, t: performance.now() / 1000 };
+      if (navigator.vibrate) navigator.vibrate(12); pg.x = x; pg.y = y; pg.moved = true; }
+    return; }
+  if (!swipe || swipe.id !== e.pointerId) return;
+  const [x, y] = toCanvas(e), dx = x - swipe.x, dy = y - swipe.y;
+  if (Math.abs(dx) > 15 || Math.abs(dy) > 15) clearTimeout(pressT);
+  if (Math.abs(dx) > LW * 0.12 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    swipe = null;
+    if (curView && curView.multi) { if (navigator.vibrate) navigator.vibrate(15);
+      if (devLock) devPage += dx < 0 ? 1 : -1; else sendAct(dx < 0 ? "page_next" : "page_prev"); }
+  }
+});
+function release(e) {
+  clearTimeout(pressT); if (swipe && swipe.id === e.pointerId) swipe = null;
+  if (placing === e.pointerId) { placing = null; RSIM.SIMHUB.editEnd(); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); return; }
+  const sw = stickG[e.pointerId];
+  if (sw) { delete stickG[e.pointerId]; stickMove(sw, sw.x + sw.w / 2, sw.y + sw.h / 2); return; }   // pouce leve : retour au centre, touches relachees
+  const pg = padG[e.pointerId];
+  if (pg) { delete padG[e.pointerId];
+    if (!pg.moved && performance.now() - pg.t0 < 450) { sendAct("key:" + (pg.w.tapKey || "ENTER")); pg.w._flash = { dir: "TAP", t: performance.now() / 1000 }; if (navigator.vibrate) navigator.vibrate(20); }
+    return; }
+  const w = held[e.pointerId]; if (!w) return;
+  delete held[e.pointerId]; w._down = false;
+  RSIMC.pressActions(w, "up", frame).forEach(sendAct);
+}
+cv.addEventListener("pointerup", release);
+cv.addEventListener("pointercancel", release);
+cv.addEventListener("pointerleave", release);
+/* interrupteurs : retour a OFF quand le jeu est ferme (option "Remettre a OFF") */
+setInterval(() => { if (!frame.connected) for (const k in customCache) { const d = customCache[k];
+  (d && d.pages || []).forEach(p => (p.widgets || []).forEach(w => { if (w.type === "switch" && w.autoReset !== false) w._on = false; })); } }, 2000);
+/* ---- menu (appui long) : dash principal + pages ---- */
+function profOptions() {
+  const groups = {}, CATS = cars.categories || [];
+  (cars.profiles || []).forEach(p => { if (!RSIMAPI.inMode(p) || p.id === "custom:__live" || p.cat === "Multi-pages" || /^▤/.test(p.name || "")) return; (groups[p.cat || "Génériques"] = groups[p.cat || "Génériques"] || []).push(p); });
+  const order = [...CATS.filter(c => groups[c]), ...Object.keys(groups).filter(c => !CATS.includes(c))];
+  return order.map(c => `<optgroup label="${c}">` + groups[c].map(p => `<option value="${p.id}">${p.name}</option>`).join("") + "</optgroup>").join("");
+}
+function fillSelects() {
+  const o = profOptions();
+  document.getElementById("dev").innerHTML = '<option value="">🏁 Le dash en direct (pages communes, suit la voiture)</option><option value="remote">🖱 Télécommande PC (souris, manette, stream deck)</option>' + o;
+  document.getElementById("dev").value = devLock;
+  document.getElementById("main").innerHTML = '<option value="auto">🚗 Automatique (selon le jeu et la voiture)</option>' + o;
+  document.getElementById("addp").innerHTML = '<option value="">＋ Ajouter une page…</option><option value="auto">🚗 Dash auto</option>' + o;
+}
+const $m = id => document.getElementById(id);
+async function openMenu() {
+  if (PLACE) { PLACE = false; return; }                         // appui long en mode placement = fin
+  $m("place").style.display = curView && curView.kind === "fam" && curView.p && curView.p.family === "simhub" ? "" : "none";
+  $m("carname").textContent = frame.connected ? "[" + frame.game + "] " + (frame.car || "?") : "Aucun jeu connecté";
+  $m("how").textContent = frame.connected ? "page 1 : " + frame.how : "";
+  $m("orient").value = orientPref; $m("fit").value = fitPref; $m("dev").value = devLock; devUI();
+  $m("menu").style.display = "block";
+  try { renderLive(await (await fetch("api/live")).json()); } catch (e) {}
+}
+function renderLive(L) {
+  $m("main").value = L.main; $m("lockTxt").textContent = L.main === "auto" ? "Le dash change tout seul selon la voiture." : "🔒 Dash bloqué (choisis « Automatique » pour débloquer)";
+  const box = $m("plist"); box.innerHTML = "";
+  (L.extra || []).forEach((ref, i) => {
+    const el = document.createElement("div"); el.className = "pr";
+    const nm = ref === "auto" ? "🚗 Dash auto" : ((cars.profiles || []).find(p => p.id === ref) || {}).name || ref;
+    el.innerHTML = `<span>${i + 2}. ${nm}</span><button>↑</button><button>✕</button>`;
+    const [, up, del] = el.children;
+    up.onclick = () => { if (!i) return; const a = [...L.extra]; a.splice(i - 1, 0, a.splice(i, 1)[0]); saveLive({ pages: a }); };
+    del.onclick = () => { const a = [...L.extra]; a.splice(i, 1); saveLive({ pages: a }); };
+    box.appendChild(el);
+  });
+  if (!(L.extra || []).length) box.innerHTML = '<small style="margin-top:4px">Aucune page ajoutée.</small>';
+}
+async function saveLive(b) { try { renderLive(await (await fetch("api/live", { method: "POST", body: JSON.stringify(b) })).json()); } catch (e) {} }
+$m("main").onchange = async e => { await sendAct(e.target.value === "auto" ? "dash_auto" : "dash:" + e.target.value); setTimeout(openMenu, 250); };
+$m("addp").onchange = async e => { if (!e.target.value) return; await sendAct("live_add:" + e.target.value); e.target.value = ""; setTimeout(openMenu, 250); };
+function devUI() {
+  $m("shared").style.display = devLock ? "none" : "block";
+  $m("devTxt").textContent = devLock ? "Réservé à cet appareil : les autres écrans ne changent pas. Les boutons envoient quand même leurs touches au PC."
+    : "Mêmes pages que les autres appareils en mode « dash en direct ».";
+}
+$m("dev").onchange = e => { if (e.target.value === "remote") { localStorage.setItem("devLock", "remote"); location.href = "remote.html"; return; }
+  devLock = e.target.value; devPage = 0; localStorage.setItem("devLock", devLock); devUI(); };
+$m("fit").onchange = e => { fitPref = e.target.value; localStorage.setItem("fit", fitPref); resize(); };
+$m("orient").onchange = e => { orientPref = e.target.value; localStorage.setItem("orient", orientPref); lockOrient(); };
+$m("home").onclick = () => location.href = RSIMAPI.mode ? "mode.html?m=" + RSIMAPI.mode : "index.html?home";
+$m("close").onclick = () => $m("menu").style.display = "none";
+$m("place").onclick = () => { PLACE = true; $m("menu").style.display = "none"; };
+</script>
+</body>
+</html>

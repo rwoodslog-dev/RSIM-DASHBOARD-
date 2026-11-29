@@ -1,0 +1,1116 @@
+# RSIM - analyse de pilotage (facon RaceData) : compare ton tour / ta speciale a une reference, virage par virage,
+# montre ou le temps se perd et dit quoi changer. Tout est calcule sur le PC, sans internet.
+import math
+import os
+import re
+
+import recorder
+
+STEP = 5.0          # metres entre deux points de comparaison
+
+
+# ------------------------------------------------------------------ chargement en un format commun
+def _geo(p, px, pz, hd):
+    """Position (x, z) et cap (en sinus / cosinus pour pouvoir interpoler) ; None si le jeu ne les donne pas."""
+    p["px"], p["pz"] = px, pz
+    p["hs"], p["hc"] = (math.sin(hd), math.cos(hd)) if hd is not None else (None, None)
+    return p
+
+
+def _from_lap(j):
+    ch = j.get("ch") or {}
+    n = len(ch.get("t") or [])
+    g = lambda k, i: (ch.get(k) or [None] * n)[i] if len(ch.get(k) or []) == n else None
+    pts = []
+    for i in range(n):
+        pts.append(_geo({"t": ch["t"][i], "d": ch["d"][i], "spd": ch["spd"][i] or 0, "thr": ch["thr"][i] or 0, "brk": ch["brk"][i] or 0,
+                         "str": ch["str"][i] or 0, "gear": ch["gear"][i] or 0}, g("px", i), g("pz", i), g("hd", i)))
+    return pts
+
+
+def _from_run(j):
+    tele = j.get("tele") or []
+    pts, dist, prev = [], 0.0, None
+    started = False
+    for t, f in tele:
+        spd = f.get("speed") or 0
+        if not started:
+            if spd < 2:
+                continue
+            started, t0 = True, t
+        if prev is not None:
+            dist += max(0.0, (spd + prev[1]) / 2 / 3.6) * max(0.0, t - prev[0])
+        prev = (t, spd)
+        pts.append(_geo({"t": t - t0, "d": dist, "spd": spd, "thr": f.get("throttle") or 0, "brk": f.get("brake") or 0,
+                         "str": f.get("steer") or 0, "gear": f.get("gear") or 0}, f.get("posX"), f.get("posZ"), f.get("heading")))
+    while pts and pts[-1]["spd"] < 2:          # arret apres l'arrivee
+        pts.pop()
+    return pts
+
+
+def load(folder, ref):
+    """ref = "lap:<session>/<fichier>" ou "run:<fichier>". Renvoie (infos, points)."""
+    if ref.startswith("lap:"):
+        sid, fn = ref[4:].split("/", 1)
+        if ".." in sid or "/" in sid or "\\" in sid or not re.match(r"^lap_\d+\.json$", fn):
+            return None, None
+        j = recorder.load_json(os.path.join(folder, sid, fn))
+        if not j:
+            return None, None
+        info = {"id": ref, "kind": "Tour", "car": j.get("car", ""), "track": j.get("track", ""), "game": j.get("game", ""), "time": j.get("time"), "label": "Tour %s" % j.get("n", "")}
+        return info, _from_lap(j)
+    if ref.startswith("run:"):
+        fn = ref[4:]
+        if not re.match(r"^[\w\-. ]+\.json$", fn) or ".." in fn:
+            return None, None
+        j = recorder.load_json(os.path.join(folder, "runs", fn))
+        if not j:
+            return None, None
+        pts = _from_run(j)
+        info = {"id": ref, "kind": "Spéciale", "car": j.get("car", ""), "track": j.get("track", ""), "game": j.get("game", ""),
+                "time": round(pts[-1]["t"], 3) if pts else None, "label": fn[:16].replace("_", " ")}
+        return info, pts
+    return None, None
+
+
+def listing(folder):
+    out = []
+    for sid in sorted(os.listdir(folder), reverse=True) if os.path.isdir(folder) else []:
+        s = recorder.load_json(os.path.join(folder, sid, "session.json"))
+        if not s:
+            continue
+        for l in s.get("laps", []):
+            out.append({"id": "lap:%s/%s" % (sid, l["file"]), "kind": "Tour", "car": s.get("car", ""), "track": s.get("track", ""),
+                        "time": l.get("time"), "valid": l.get("valid", True), "at": l.get("at"), "owner": s.get("owner")})
+    rdir = os.path.join(folder, "runs")
+    if os.path.isdir(rdir):
+        for fn in sorted(os.listdir(rdir), reverse=True):
+            if not fn.endswith(".json"):
+                continue
+            inf = run_info(folder, fn) or {}                  # chrono depart lance -> arrivee (pas le temps a l'arret)
+            out.append({"id": "run:" + fn, "kind": "Spéciale", "car": inf.get("car", ""), "track": inf.get("track", ""), "game": inf.get("game", ""),
+                        "time": inf.get("time"), "valid": True, "at": inf.get("at", 0)})
+    return out
+
+
+_RUN_CACHE = {}
+
+
+def run_info(folder, fn):
+    """Temps (depart lance -> arrivee) et distance d'un run ; garde en memoire tant que le fichier ne change pas."""
+    p = os.path.join(folder, "runs", fn)
+    try:
+        mt = os.path.getmtime(p)
+    except OSError:
+        return None
+    c = _RUN_CACHE.get(fn)
+    if c and c[0] == mt:
+        return c[1]
+    j = recorder.load_json(p) or {}
+    if j.get("dist") is not None and j.get("time") is not None:
+        inf = {"time": j["time"], "dist": j["dist"]}
+    else:
+        pts = _from_run(j)
+        inf = {"time": round(pts[-1]["t"], 3) if pts else None, "dist": round(pts[-1]["d"]) if pts else 0}
+    inf.update(game=j.get("game", ""), car=j.get("car", ""), track=j.get("track", ""), at=int(j.get("start") or 0))
+    _RUN_CACHE[fn] = (mt, inf)
+    return inf
+
+
+def stages(folder):
+    """Mode Rally : speciales -> voitures -> runs (complet = >= 97 % de la plus longue distance faite sur cette speciale)."""
+    rdir = os.path.join(folder, "runs")
+    runs = []
+    for fn in sorted(os.listdir(rdir)) if os.path.isdir(rdir) else []:
+        if fn.endswith(".json"):
+            inf = run_info(folder, fn)
+            if inf and inf["time"]:
+                runs.append(dict(inf, id="run:" + fn))
+    out = {}
+    for r_ in runs:
+        out.setdefault((r_["game"], r_["track"]), []).append(r_)
+    res = []
+    for (game, track), lst in out.items():
+        full = max(x["dist"] for x in lst) or 1
+        cars = {}
+        for x in lst:
+            x["complete"] = x["dist"] >= full * 0.97
+            cars.setdefault(x["car"], []).append(x)
+        cl = []
+        for car, rs in cars.items():
+            rs.sort(key=lambda x: x["at"])
+            ok = [x for x in rs if x["complete"]]
+            best = min(ok, key=lambda x: x["time"]) if ok else None
+            last = ok[-1] if ok else None
+            cl.append({"car": car, "runs": rs[::-1], "best": best["id"] if best else None, "last": last["id"] if last else None,
+                       "bestTime": best["time"] if best else None, "lastTime": last["time"] if last else None, "n": len(ok)})
+        cl.sort(key=lambda c: -max(x["at"] for x in c["runs"]))
+        res.append({"game": game, "track": track or "Spéciale", "dist": round(full), "cars": cl, "at": max(x["at"] for x in lst)})
+    res.sort(key=lambda s_: -s_["at"])
+    return res
+
+
+# ------------------------------------------------------------------ outils
+def _resample(pts, total, step=STEP):
+    """Points tous les `step` metres sur une distance ramenee a `total` (corrige les petites differences de longueur)."""
+    if len(pts) < 5:
+        return []
+    L = pts[-1]["d"] or 1
+    k = total / L
+    out, j = [], 0
+    n = int(total // step)
+    for i in range(n + 1):
+        x = i * step
+        while j < len(pts) - 2 and pts[j + 1]["d"] * k < x:
+            j += 1
+        a, b = pts[j], pts[j + 1]
+        da, db = a["d"] * k, b["d"] * k
+        f = 0.0 if db <= da else min(1.0, max(0.0, (x - da) / (db - da)))
+        q = {key: a[key] + (b[key] - a[key]) * f for key in ("t", "spd", "thr", "brk", "str")}
+        for key in ("px", "pz", "hs", "hc"):
+            va, vb = a.get(key), b.get(key)
+            q[key] = None if va is None or vb is None else va + (vb - va) * f
+        q.update(gear=b["gear"] if f > 0.5 else a["gear"], x=x)
+        out.append(q)
+    return out
+
+
+def _track(P, step=STEP):
+    """Trace de la piste : vraies coordonnees du jeu si dispo, sinon reconstruite avec le cap et la distance (5 m par point)."""
+    ok = [p for p in P if p.get("px") is not None and p.get("pz") is not None]
+    if len(ok) > len(P) * 0.8:
+        xs, zs = [p["px"] for p in ok], [p["pz"] for p in ok]
+        if max(xs) - min(xs) > 50 or max(zs) - min(zs) > 50:
+            last, out = (ok[0]["px"], ok[0]["pz"]), []
+            for p in P:
+                if p.get("px") is not None:
+                    last = (p["px"], p["pz"])
+                out.append(last)
+            return out, "jeu"
+    hs = [p for p in P if p.get("hs") is not None]
+    if len(hs) > len(P) * 0.8 and any(abs(p["hs"]) > 0.05 for p in hs):
+        x = z = 0.0
+        out, s_, c_ = [], 0.0, 1.0
+        for p in P:
+            if p.get("hs") is not None:
+                s_, c_ = p["hs"], p["hc"]
+                nrm = math.hypot(s_, c_) or 1
+                s_, c_ = s_ / nrm, c_ / nrm
+            x += step * s_
+            z += step * c_
+            out.append((x, z))
+        return out, "reconstruite"
+    return None, None
+
+
+def _smooth(v, w=3):
+    out = []
+    for i in range(len(v)):
+        s = v[max(0, i - w):i + w + 1]
+        out.append(sum(s) / len(s))
+    return out
+
+
+def _corners(ref):
+    """Virages = creux de vitesse marques sur la reference : entree (fin de la ligne droite), corde (vitesse mini), sortie."""
+    spd = _smooth([p["spd"] for p in ref], 5)
+    n, W, R = len(spd), 10, 60                     # creux sur +-50 m ; entree/sortie cherchees sur 300 m
+    raw = [i for i in range(1, n - 1) if spd[i] == min(spd[max(0, i - W):i + W + 1]) and spd[i] < spd[i - 1] + 0.01]
+    mins = []                                       # virage a rayon constant = plateau de vitesse : un seul creux par plateau
+    for i in raw:
+        if mins and i - mins[-1] <= 2 * W and max(spd[mins[-1]:i + 1]) - max(spd[mins[-1]], spd[i]) < 5:
+            continue
+        mins.append(i)
+    res = []
+    for k, ap in enumerate(mins):
+        lo = mins[k - 1] if k > 0 else 0
+        hi = mins[k + 1] if k + 1 < len(mins) else n - 1
+        a0 = max(lo, ap - R)
+        e = max(range(a0, ap + 1), key=lambda i: spd[i])
+        b1 = min(hi, ap + R)
+        x = max(range(ap, b1 + 1), key=lambda i: spd[i])
+        if min(spd[e], spd[x]) - spd[ap] >= 10:
+            res.append({"entry": e, "apex": ap, "exit": x})
+    merged = []
+    for c in res:
+        if merged and c["entry"] < merged[-1]["exit"]:          # creux qui se chevauchent : un seul virage
+            m = merged[-1]
+            if spd[c["apex"]] < spd[m["apex"]]:
+                m["apex"] = c["apex"]
+            m["exit"] = max(m["exit"], c["exit"])
+        else:
+            merged.append(dict(c))
+    return merged
+
+
+def _first(arr, i0, i1, cond):
+    for i in range(max(0, i0), min(len(arr), i1)):
+        if cond(arr[i]):
+            return i
+    return None
+
+
+def _dir(ref, c):
+    s = sum(p["str"] for p in ref[c["entry"]:c["exit"] + 1])
+    return "gauche" if s < 0 else "droite"
+
+
+# ------------------------------------------------------------------ analyse
+def _circ(p, q, r):
+    """Rayon du cercle passant par 3 points (m) ; None si alignes."""
+    a, b, c = math.dist(p, q), math.dist(q, r), math.dist(p, r)
+    cr = abs((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]))
+    return None if cr < 1e-6 else a * b * c / (2 * cr)
+
+
+def _radius(trk, i, half=3):
+    if not trk or i - half < 0 or i + half >= len(trk):
+        return None
+    return _circ(trk[i - half], trk[i], trk[i + half])
+
+
+NOTE_R = ((150, "6"), (100, "5"), (65, "4"), (40, "3"), (22, "2"), (12, "1"))      # rayon mini (m) -> note de copilote
+NOTE_V = ((120, "6"), (95, "5"), (75, "4"), (58, "3"), (42, "2"), (28, "1"))       # sans trace : vitesse de corde (km/h)
+
+
+def pacenote(direction, radius=None, v_apex=None, r_in=None, r_out=None, length=0, turn=None):
+    """Note estimee du virage, facon copilote : 'gauche 4 serre', 'droite épingle'..."""
+    if radius and turn is not None and turn >= 140 and radius < 25:
+        lvl = "épingle"
+    elif radius:
+        lvl = next((n for lim, n in NOTE_R if radius >= lim), "épingle")
+    elif v_apex is not None:
+        lvl = next((n for lim, n in NOTE_V if v_apex >= lim), "épingle")
+    else:
+        return None
+    mods = []
+    if r_in and r_out:
+        if r_out < r_in * 0.7:
+            mods.append("serre")
+        elif r_out > r_in * 1.45:
+            mods.append("s'ouvre")
+    if length >= 60 and lvl not in ("épingle",):
+        mods.append("long")
+    return " ".join([direction, lvl] + mods)
+
+
+def compare(folder, a_id, b_id, lock=540):
+    """a = ton passage, b = la reference (plus rapide). lock = rotation du volant en degres (angle affiche)."""
+    half_lock = max(90, min(1440, float(lock or 540))) / 2
+    ia, pa = load(folder, a_id)
+    ib, pb = load(folder, b_id)
+    if not pa or not pb:
+        return {"error": "Passage introuvable ou vide"}
+    total = (pa[-1]["d"] + pb[-1]["d"]) / 2
+    A, B = _resample(pa, total), _resample(pb, total)
+    n = min(len(A), len(B))
+    A, B = A[:n], B[:n]
+    if n < 20:
+        return {"error": "Pas assez de donnees pour comparer"}
+    t0a, t0b = A[0]["t"], B[0]["t"]
+    delta = [round((A[i]["t"] - t0a) - (B[i]["t"] - t0b), 3) for i in range(n)]
+    corners = _corners(B)
+    trk, src = _track(B)
+    if not trk:
+        trk, src = _track(A)
+    out_c = []
+    for k, c in enumerate(corners, 1):
+        e, ap, x = c["entry"], c["apex"], c["exit"]
+        z0, z1 = max(0, e - 6), min(n - 1, x + 20)                      # zone : 30 m avant le freinage -> 100 m apres la sortie
+        lost = round(delta[z1] - delta[z0], 3)
+        prev_ap = corners[k - 2]["apex"] if k > 1 else 0
+        win = (max(prev_ap, e - 40), ap + 1)
+        bA = _first(A, *win, cond=lambda p: p["brk"] > 0.15)
+        bB = _first(B, *win, cond=lambda p: p["brk"] > 0.15)
+        apA = min(range(max(0, ap - 10), min(n, ap + 11)), key=lambda i: A[i]["spd"])
+        thA = _first(A, apA, min(n, x + 40), lambda p: p["thr"] > 0.6)
+        thB = _first(B, ap, min(n, x + 40), lambda p: p["thr"] > 0.6)
+        vA, vB = A[apA]["spd"], B[ap]["spd"]
+        exA, exB = A[min(n - 1, x + 20)]["spd"], B[min(n - 1, x + 20)]["spd"]
+        coastA = sum(1 for p in A[e:x + 1] if p["brk"] < 0.05 and p["thr"] < 0.1) * STEP
+        coastB = sum(1 for p in B[e:x + 1] if p["brk"] < 0.05 and p["thr"] < 0.1) * STEP
+        gA, gB = A[apA]["gear"], B[ap]["gear"]
+        sA = round(max((abs(p["str"]) for p in A[e:x + 1]), default=0) * half_lock)      # braquage maxi (degres volant)
+        sB = round(max((abs(p["str"]) for p in B[e:x + 1]), default=0) * half_lock)
+        dirc = _dir(B, c)
+        rad = _radius(trk, ap)
+        turn = None                                                    # angle total du virage (cap), pour reperer les epingles
+        if trk and x + 1 < len(trk) and e >= 1:
+            a1 = math.atan2(trk[e][0] - trk[e - 1][0], trk[e][1] - trk[e - 1][1])
+            a2 = math.atan2(trk[x + 1][0] - trk[x][0], trk[x + 1][1] - trk[x][1])
+            turn = abs(math.degrees((a2 - a1 + math.pi) % (2 * math.pi) - math.pi))
+        a0 = a1_ = ap                                                  # arc du virage = vitesse proche de celle de la corde
+        while a0 > e and B[a0 - 1]["spd"] < vB + 8:
+            a0 -= 1
+        while a1_ < x and B[a1_ + 1]["spd"] < vB + 8:
+            a1_ += 1
+        arc = a1_ - a0
+        r_in = _radius(trk, a0 + arc // 4) if arc >= 6 else None
+        r_out = _radius(trk, a1_ - arc // 4) if arc >= 6 else None
+        note = pacenote(dirc, rad, vB, r_in, r_out, arc * STEP, turn)
+        hints = []
+        if vA < vB - 3 and gB > gA:
+            hints.append(("rapport", "La référence passe en %de à %d km/h (volant %d°), toi en %de à %d km/h (volant %d°) : garde le rapport "
+                                     "supérieur et porte plus de vitesse au point de corde." % (gB, vB, sB, gA, vA, sA)))
+        elif gA > gB and exA < exB - 3:
+            hints.append(("rapport", "Tu sors en %de, la référence en %de : rétrograde d'un rapport pour mieux relancer." % (gA, gB)))
+        if sA > sB + 10 and vA < vB - 2:
+            hints.append(("volant", "Tu braques %d° contre %d° pour la référence : trop de volant, la voiture frotte et ralentit. "
+                                    "Ouvre la trajectoire et braque moins." % (sA, sB)))
+        if bA is not None and bB is not None:
+            db = (bB - bA) * STEP                                     # > 0 : tu freines plus tot
+            if db > 12 and vA <= vB + 2:
+                hints.append(("frein", "Tu freines %d m plus tôt que la référence : retarde ton freinage, tu as de la marge." % db))
+            elif db < -12 and vA < vB - 3:
+                hints.append(("frein", "Tu freines %d m trop tard : tu arrives trop vite et tu sacrifies la vitesse au point de corde. Freine plus tôt, relâche plus progressivement." % -db))
+        elif bA is not None and bB is None:
+            hints.append(("frein", "La référence passe ce virage sans freiner (juste un lever de pied) : essaie moins de frein ici."))
+        if vA < vB - 3:
+            hints.append(("corde", "Vitesse au point de corde plus basse de %d km/h (%d contre %d) : garde plus d'élan, relâche le frein plus tôt." % (vB - vA, vA, vB)))
+        elif vA > vB + 4 and lost > 0.05:
+            hints.append(("corde", "Tu entres plus vite (+%d km/h) mais tu perds en sortie : vise une entrée plus calme pour mieux sortir." % (vA - vB)))
+        if thA is not None and thB is not None and (thA - thB) * STEP > 12:
+            hints.append(("gaz", "Tu remets les gaz %d m plus tard : accélère plus tôt dès que la voiture est placée." % ((thA - thB) * STEP)))
+        if exA < exB - 3:
+            hints.append(("sortie", "Sortie plus lente de %d km/h : c'est elle qui coûte du temps dans la ligne droite suivante." % (exB - exA)))
+        if coastA - coastB > 20:
+            hints.append(("roue", "%d m en roue libre de plus que la référence : enchaîne frein et accélération sans temps mort." % (coastA - coastB)))
+        if not hints and lost > 0.05:
+            hints.append(("ligne", "Même freinage et mêmes vitesses mais du temps perdu : regarde ta trajectoire (corde, largeur en sortie)."))
+        out_c.append({"n": k, "dir": dirc, "note": note, "radius": round(rad) if rad else None, "gearA": gA, "gearB": gB, "steerA": sA, "steerB": sB,
+                      "i": ap, "x0": round(A[z0]["x"]), "x1": round(A[z1]["x"]), "apex": round(B[ap]["x"]),
+                      "lost": lost, "vA": round(vA), "vB": round(vB), "exA": round(exA), "exB": round(exB),
+                      "brakeA": round(A[bA]["x"]) if bA is not None else None, "brakeB": round(B[bB]["x"]) if bB is not None else None,
+                      "thrA": round(A[thA]["x"]) if thA is not None else None, "thrB": round(B[thB]["x"]) if thB is not None else None,
+                      "hints": [h[1] for h in hints], "tags": [h[0] for h in hints]})
+    # lignes droites : vitesse de pointe et levers de pied
+    straights = []
+    for i in range(len(corners) + 1):
+        s0 = corners[i - 1]["exit"] if i > 0 else 0
+        s1 = corners[i]["entry"] if i < len(corners) else n - 1
+        if s1 - s0 < 30:
+            continue
+        lost = round(delta[s1] - delta[s0], 3)
+        mA, mB = max(p["spd"] for p in A[s0:s1 + 1]), max(p["spd"] for p in B[s0:s1 + 1])
+        liftA = sum(1 for p in A[s0:s1 + 1] if p["thr"] < 0.7) * STEP
+        liftB = sum(1 for p in B[s0:s1 + 1] if p["thr"] < 0.7) * STEP
+        h = []
+        if liftA - liftB > 25:
+            h.append("Tu lèves le pied sur %d m de plus dans cette ligne droite : reste à fond." % (liftA - liftB))
+        if mA < mB - 4 and not h:
+            h.append("Vitesse de pointe plus basse de %d km/h : ça vient de ta sortie du virage précédent." % (mB - mA))
+        if lost > 0.08 or h:
+            straights.append({"x0": round(A[s0]["x"]), "x1": round(A[s1]["x"]), "lost": lost, "vmaxA": round(mA), "vmaxB": round(mB), "hints": h})
+    tot = round(delta[-1], 3)
+    worst = sorted([c for c in out_c if c["lost"] > 0.02], key=lambda c: -c["lost"])[:3]
+    summary = []
+    if tot > 0:
+        summary.append("Tu es %.3f s plus lent que la référence." % tot)
+    else:
+        summary.append("Tu es %.3f s plus rapide que la référence !" % -tot)
+    if worst:
+        summary.append("Le plus de temps se perd au virage %s." % ", ".join("%d (%+.2f s)" % (c["n"], c["lost"]) for c in worst))
+    tags = {}
+    for c in out_c:
+        if c["lost"] > 0.03:
+            for tg in c["tags"]:
+                tags[tg] = tags.get(tg, 0) + c["lost"]
+    if tags:
+        top = max(tags, key=tags.get)
+        summary.append({"frein": "Ton point faible : le freinage (trop tôt ou trop tard).", "corde": "Ton point faible : la vitesse au point de corde.",
+                        "gaz": "Ton point faible : tu réaccélères trop tard.", "sortie": "Ton point faible : les sorties de virage.",
+                        "roue": "Ton point faible : les temps morts entre frein et gaz.", "ligne": "Ton point faible : la trajectoire.",
+                        "rapport": "Ton point faible : le choix du rapport en virage.", "volant": "Ton point faible : trop de volant (tu frottes)."}[top])
+    step = max(1, n // 900)
+    tmap = None
+    if trk:
+        tmap = {"x": [round(trk[i][0], 1) for i in range(0, n, step)], "z": [round(trk[i][1], 1) for i in range(0, n, step)], "src": src}
+        if src == "jeu":                           # contour du circuit enregistre (page Circuit des button box)
+            try:
+                inf = ib if ib.get("track") else ia
+                sv = TrackMaps(os.path.join(folder, "circuits")).get(inf.get("game", ""), inf.get("track", ""))
+                if sv["done"] > 0.3:
+                    tmap["outline"] = sv["pts"]
+            except Exception:
+                pass
+    return {"map": tmap, "a": ia, "b": ib, "len": round(total), "gap": tot, "summary": summary, "corners": out_c, "straights": straights,
+            "x": [round(A[i]["x"]) for i in range(0, n, step)], "delta": delta[::step],
+            "spdA": [round(A[i]["spd"], 1) for i in range(0, n, step)], "spdB": [round(B[i]["spd"], 1) for i in range(0, n, step)],
+            "thrA": [round(A[i]["thr"], 2) for i in range(0, n, step)], "thrB": [round(B[i]["thr"], 2) for i in range(0, n, step)],
+            "brkA": [round(A[i]["brk"], 2) for i in range(0, n, step)], "brkB": [round(B[i]["brk"], 2) for i in range(0, n, step)],
+            "gearA": [A[i]["gear"] for i in range(0, n, step)], "gearB": [B[i]["gear"] for i in range(0, n, step)],
+            "strA": [round(A[i]["str"] * half_lock) for i in range(0, n, step)], "strB": [round(B[i]["str"] * half_lock) for i in range(0, n, step)],
+            "lock": round(half_lock * 2), "step": step}
+
+
+# ======================================================================
+# TRACE DES CIRCUITS (ex trackmap.py)
+# ======================================================================
+# RSIM - trace du circuit en direct : construit a partir des positions des voitures (joueur + adversaires)
+# rangees par distance parcourue dans le tour -> un contour ordonne, garde dans telemetry/circuits/.
+import json
+import time
+
+N = 600          # points par tour
+
+
+def _slug(s):
+    return re.sub(r"[^a-z0-9]+", "_", (s or "").lower()).strip("_")[:80] or "inconnu"
+
+
+class TrackMaps:
+    def __init__(self, folder):
+        self.dir = folder
+        self.cur_key, self.pts, self.dirty, self.saved_at, self.complete = None, None, False, 0, False
+
+    def _path(self, key):
+        return os.path.join(self.dir, key + ".json")
+
+    def _load(self, key):
+        try:
+            p = json.load(open(self._path(key), encoding="utf-8"))
+            pts = p.get("pts") or []
+            return pts if len(pts) == N else [None] * N
+        except Exception:
+            return [None] * N
+
+    def _put(self, frac, x, z):
+        if frac is None or x is None or z is None or not (0 <= frac < 1):
+            return
+        i = int(frac * N) % N
+        if self.pts[i] is None:
+            self.pts[i] = [round(x, 1), round(z, 1)]
+            self.dirty = True
+        elif not self.complete:                 # moyenne glissante (lisse les trajectoires) ; figee une fois le circuit complet
+            px, pz = self.pts[i]
+            if abs(px - x) < 30 and abs(pz - z) < 30:
+                self.pts[i] = [round(px * 0.9 + x * 0.1, 1), round(pz * 0.9 + z * 0.1, 1)]
+
+    def feed(self, d, now):
+        if not d.get("track"):
+            return
+        key = _slug(d.get("game", "") + "_" + d["track"])
+        if key != self.cur_key:
+            self.save()
+            self.cur_key, self.pts = key, self._load(key)
+            self.complete = sum(1 for p in self.pts if p) >= N * 0.97
+        tl = d.get("trackLen") or 0
+        self._put(d.get("lapPct"), d.get("posX"), d.get("posZ"))
+        if tl > 100:
+            for r in d.get("board") or []:
+                if r.get("ld") is not None:
+                    self._put(r["ld"] / tl, r.get("x"), r.get("z"))
+        if not self.complete and sum(1 for p in self.pts if p) >= N * 0.97:
+            self.complete, self.dirty = True, True          # circuit termine : enregistre tout de suite
+            self.saved_at = 0
+        if self.dirty and now - self.saved_at > 20:
+            self.save()
+
+    def save(self):
+        if not (self.cur_key and self.dirty):
+            return
+        try:
+            os.makedirs(self.dir, exist_ok=True)
+            with open(self._path(self.cur_key), "w", encoding="utf-8") as f:
+                json.dump({"pts": self.pts, "at": int(time.time()), "complete": self.complete}, f, separators=(",", ":"))
+            self.dirty, self.saved_at = False, time.time()
+        except OSError:
+            pass
+
+    def get(self, game, track):
+        key = _slug((game or "") + "_" + (track or ""))
+        pts = self.pts if key == self.cur_key else self._load(key)
+        done = sum(1 for p in pts if p)
+        return {"pts": pts, "done": round(done / N, 3)}
+
+
+# ======================================================================
+# PACENOTES (Mode Rally) : notes de copilote par speciale
+#   - apprises en roulant : son du jeu (Loopback) -> Vosk (vocabulaire du copilote) -> notes calees a la distance
+#   - estimees depuis le trace (rayon des virages) quand le jeu ne les donne pas
+#   - modifiables virage par virage, note d'origine toujours restaurable
+#   - en course : distance dans la speciale (calage sur le trace) + prochaines notes dans la trame (d["pn"])
+# Fichiers : telemetry/pacenotes/<jeu_speciale>.json
+# ======================================================================
+import queue
+import threading
+
+PN_NUM = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6}
+PN_DIST = {"trente": 30, "quarante": 40, "cinquante": 50, "soixante": 60, "quatre-vingts": 80, "cent": 100, "cents": 100, "mille": 1000}
+PN_MOD = {"serre": "serre", "serré": "serre", "serrée": "serre", "ouvre": "s'ouvre", "s'ouvre": "s'ouvre", "long": "long", "longue": "long",
+          "très": "très", "épingle": "épingle", "courte": "court", "court": "court"}
+PN_HAZ = {"attention": "attention", "prudence": "prudence", "danger": "danger", "bosse": "bosse", "saut": "saut", "crête": "crête",
+          "compression": "compression", "coupe": "coupe", "gravier": "gravier", "pont": "pont", "arrivée": "arrivée", "jonction": "jonction"}
+PN_WORDS = sorted(set(list(PN_NUM) + list(PN_DIST) + list(PN_MOD) + list(PN_HAZ) +
+                      ["gauche", "droite", "ne", "pas", "et", "puis", "dans", "jusqu'à", "virage", "pied", "à", "fond", "tient", "garde"]))
+
+
+def parse_calls(words, gap=0.9):
+    """Mots reconnus [(t, mot)] -> annonces [(t, "gauche 4 serre")]. Une annonce = direction + chiffre + precisions."""
+    out, cur, t0, last_t = [], [], None, None
+
+    def flush():
+        if cur:
+            out.append((t0, " ".join(cur)))
+    for t, w in words:
+        w = w.lower().strip()
+        isdist = lambda x: x.isdigit() and len(x) > 1          # "100", "50" = distance jusqu'a la note suivante
+        new = cur and (t - last_t > gap or (w in ("gauche", "droite") and any(x in ("gauche", "droite") for x in cur))
+                       or w in PN_DIST or isdist(cur[-1]))
+        if new:
+            flush()
+            cur, t0 = [], None
+        tok = ("%s" % PN_NUM[w]) if w in PN_NUM else w if w in ("gauche", "droite") else PN_MOD.get(w) or PN_HAZ.get(w) or \
+              (("%d" % PN_DIST[w]) if w in PN_DIST else None)
+        if w == "pas" and cur and cur[-1] == "coupe":
+            cur[-1] = "ne coupe pas"
+            tok = None
+        if tok:
+            if t0 is None:
+                t0 = t
+            cur.append(tok)
+        last_t = t
+    flush()
+    res = []
+    for t, txt in out:                                  # "4 gauche" -> "gauche 4" (forme RSIM) ; "100" seul = colle a la note d'avant
+        if txt.isdigit() and len(txt) > 1:
+            if res:
+                res[-1] = (res[-1][0], res[-1][1] + " · " + txt)
+            continue
+        p = txt.split()
+        dirs = [x for x in p if x in ("gauche", "droite")]
+        if dirs and p[0] != dirs[0] and p[0].isdigit() and len(p[0]) == 1:
+            p.remove(dirs[0])
+            p.insert(0, dirs[0])
+        res.append((t, " ".join(p)))
+    return res
+
+
+class Learner:
+    """Ecoute le copilote du jeu (son du PC) et le transcrit avec Vosk, vocabulaire limite = beaucoup plus fiable.
+    Optionnel : pip install vosk + modele francais dans tools/ (ex tools/vosk-model-small-fr-0.22)."""
+
+    def __init__(self, base, loopback=None):
+        self.base, self.lb = base, loopback
+        self.on, self.status, self.words = False, "", []
+        self.q = queue.Queue(maxsize=400)
+        self.rec = None
+        self.fed = 0.0                                   # secondes d'audio donnees a Vosk
+        self.t_audio0 = None                             # heure (PC) du 1er echantillon donne a Vosk
+
+    def model_dir(self):
+        tools = os.path.join(self.base, "tools")
+        if os.path.isdir(tools):
+            for fn in sorted(os.listdir(tools)):
+                if fn.lower().startswith("vosk-model") and os.path.isdir(os.path.join(tools, fn)):
+                    return os.path.join(tools, fn)
+        return None
+
+    def available(self):
+        try:
+            import vosk  # noqa: F401
+        except Exception:
+            return False, "Vosk absent : python -m pip install vosk"
+        if not self.model_dir():
+            return False, "Modèle Vosk absent : dézippe vosk-model-small-fr-0.22 dans tools/"
+        if not self.lb:
+            return False, "Son du PC indisponible"
+        return True, "prêt"
+
+    def start(self):
+        ok, why = self.available()
+        self.status = why
+        if not ok or self.on:
+            return ok
+        import json as _j
+        import vosk
+        vosk.SetLogLevel(-1)
+        self.rec = vosk.KaldiRecognizer(vosk.Model(self.model_dir()), 16000, _j.dumps(PN_WORDS + ["[unk]"], ensure_ascii=False))
+        self.rec.SetWords(True)
+        self.words, self.fed, self.t_audio0 = [], 0.0, None
+        self.on = True
+        self.lb.listeners.append(self._audio)
+        self.lb.acquire()
+        threading.Thread(target=self._work, daemon=True).start()
+        self.status = "écoute le copilote"
+        return True
+
+    def stop(self):
+        if not self.on:
+            return
+        self.on = False
+        try:
+            self.lb.listeners.remove(self._audio)
+        except ValueError:
+            pass
+        self.lb.release()
+
+    def _audio(self, t, buf, fmt):                       # appele par la capture : on ne fait que deposer
+        try:
+            self.q.put_nowait((t, buf, fmt))
+        except queue.Full:
+            pass
+
+    @staticmethod
+    def to16k(buf, fmt):
+        """PCM du PC (float32 ou int16, n canaux, 48/44,1 kHz) -> mono 16 kHz int16."""
+        import array
+        tag, ch, rate, bits, ba = fmt
+        a = array.array("f" if tag == 3 else "h")
+        a.frombytes(buf[:len(buf) - len(buf) % (4 if tag == 3 else 2)])
+        step = max(1, round(rate / 16000)) * ch
+        sc = 32767.0 if tag == 3 else 1.0
+        out = array.array("h", (max(-32768, min(32767, int(sum(a[i:i + ch]) / ch * sc))) for i in range(0, len(a) - ch + 1, step)))
+        return out.tobytes()
+
+    def _work(self):
+        import json as _j
+        while self.on or not self.q.empty():
+            try:
+                t, buf, fmt = self.q.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            if self.t_audio0 is None:
+                self.t_audio0 = t - self.fed
+            pcm = self.to16k(buf, fmt)
+            self.fed += len(pcm) / 32000.0
+            try:
+                if self.rec.AcceptWaveform(pcm):
+                    self._take(_j.loads(self.rec.Result()))
+            except Exception as e:
+                self.status = "erreur Vosk : %s" % e
+        try:
+            self._take(_j.loads(self.rec.FinalResult()))
+        except Exception:
+            pass
+
+    def _take(self, res):
+        for w in res.get("result") or []:
+            if w.get("conf", 1) >= 0.5 and w.get("word") != "[unk]":
+                self.words.append((self.t_audio0 + w["start"], w["word"]))
+
+    def pop_calls(self):
+        """Annonces reconnues depuis le dernier appel, en heure du PC."""
+        ws, self.words = self.words, []
+        return parse_calls(ws)
+
+
+class Pacenotes:
+    def __init__(self, tele_dir, learner=None):
+        self.tele = tele_dir
+        self.dir = os.path.join(tele_dir, "pacenotes")
+        os.makedirs(self.dir, exist_ok=True)
+        self.learner = learner
+        self.voice = None                               # Voice (voix perso), branche par server.py
+        self.learn = False                              # mode apprentissage demande (Parametres / bouton)
+        self.cache = {}                                 # cle -> (mtime, donnees)
+        self.live = {"key": None, "i": 0, "dist": 0.0, "t": None, "timeline": [], "calls": []}
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def key(game, track):
+        return _slug((game or "") + "_" + (track or ""))
+
+    def path(self, k):
+        return os.path.join(self.dir, re.sub(r"[^a-z0-9_]", "", k) + ".json")
+
+    def get(self, k):
+        p = self.path(k)
+        try:
+            mt = os.path.getmtime(p)
+        except OSError:
+            return None
+        c = self.cache.get(k)
+        if c and c[0] == mt:
+            return c[1]
+        j = recorder.load_json(p)
+        self.cache[k] = (mt, j)
+        return j
+
+    def save(self, k, j):
+        j["updated"] = int(time.time())
+        recorder.save_json(self.path(k), j)
+        self.cache.pop(k, None)
+
+    def listing(self):
+        out = []
+        for fn in sorted(os.listdir(self.dir)):
+            if fn.endswith(".json"):
+                j = recorder.load_json(os.path.join(self.dir, fn)) or {}
+                ns = j.get("notes") or []
+                out.append({"key": fn[:-5], "game": j.get("game"), "track": j.get("track"), "n": len(ns),
+                            "jeu": sum(1 for x in ns if x.get("src") == "jeu"), "edited": sum(1 for x in ns if x.get("edited")), "updated": j.get("updated")})
+        return out
+
+    # ---------------------------------------------------------------- construction depuis le meilleur run complet
+    def reference(self, game, track):
+        st = next((s_ for s_ in stages(self.tele) if s_["game"] == game and s_["track"] == (track or "Spéciale")), None)
+        if not st:
+            return None
+        best = min((c for c in st["cars"] if c["best"]), key=lambda c: c["bestTime"], default=None)
+        if not best:
+            return None
+        _, pts = load(self.tele, best["best"])
+        if not pts:
+            return None
+        B = _resample(pts, pts[-1]["d"])
+        trk, src = _track(B)
+        cmp_ = compare(self.tele, best["best"], best["best"])
+        return {"run": best["best"], "len": round(pts[-1]["d"]), "trk": [[round(p[0], 1), round(p[1], 1)] for p in trk] if trk else None,
+                "src": src, "corners": [{"n": c["n"], "dir": c["dir"], "apex": c["apex"], "x0": c["x0"], "x1": c["x1"], "note": c["note"]}
+                                       for c in cmp_.get("corners", [])]}
+
+    def build(self, game, track, calls=None, keep_edits=True):
+        """(Re)fait les notes d'une speciale : annonces du jeu calees sur les virages, sinon notes estimees."""
+        k = self.key(game, track)
+        ref = self.reference(game, track)
+        if not ref:
+            return None
+        old = self.get(k) or {}
+        calls = calls if calls is not None else old.get("calls", [])
+        notes, used = [], set()
+        for cd in sorted(calls, key=lambda c: c["d"]):              # annonce du jeu -> 1er virage de meme sens dans les 450 m
+            txt = cd["text"]
+            dr = next((w for w in txt.split() if w in ("gauche", "droite")), None)
+            cand = [c for c in ref["corners"] if dr and c["n"] not in used and cd["d"] - 20 <= c["apex"] <= cd["d"] + 450 and c["dir"] == dr]
+            c = min(cand, key=lambda c: c["apex"], default=None)        # sans direction (attention, bosse...) : pas de virage
+            if c:
+                used.add(c["n"])
+            notes.append({"at": c["apex"] if c else round(cd["d"] + (80 if dr else 60)), "x0": c["x0"] if c else None, "x1": c["x1"] if c else None,
+                          "corner": c["n"] if c else None, "text": txt, "orig": txt, "src": "jeu", "call": round(cd["d"])})
+        for c in ref["corners"]:
+            if c["n"] not in used and c["note"]:
+                notes.append({"at": c["apex"], "x0": c["x0"], "x1": c["x1"], "corner": c["n"], "text": c["note"], "orig": c["note"], "src": "auto"})
+        notes.sort(key=lambda n: n["at"])
+        if keep_edits:                                              # garde tes corrections (meme virage ou meme endroit)
+            for o in old.get("notes", []):
+                if o.get("edited"):
+                    m = next((n for n in notes if (o.get("corner") and n.get("corner") == o["corner"]) or abs(n["at"] - o["at"]) < 25), None)
+                    if m:
+                        m.update(text=o["text"], edited=True)
+                    elif o.get("added"):
+                        notes.append(o)
+            notes.sort(key=lambda n: n["at"])
+        for i, n in enumerate(notes):
+            n["id"] = i + 1
+        j = {"game": game, "track": track, "len": ref["len"], "run": ref["run"], "trk": ref["trk"], "src": ref["src"], "calls": calls, "notes": notes}
+        self.save(k, j)
+        return j
+
+    def edit(self, k, nid, text=None, restore=False, delete=False, add=None):
+        j = self.get(k)
+        if not j:
+            return None
+        ns = j["notes"]
+        if add:                                                      # note ajoutee a la main (ex : "attention bosse")
+            ns.append({"at": round(float(add.get("at", 0))), "text": add.get("text", ""), "orig": "", "src": "toi", "edited": True, "added": True})
+        n = next((x for x in ns if x.get("id") == nid), None)
+        if n and delete:
+            ns.remove(n)
+        elif n and restore:
+            n["text"], n["edited"] = n.get("orig") or n["text"], False
+        elif n and text is not None:
+            n["text"], n["edited"] = text.strip(), text.strip() != n.get("orig")
+        ns.sort(key=lambda x: x["at"])
+        for i, x in enumerate(ns):
+            x["id"] = i + 1
+        self.save(k, j)
+        return j
+
+    # ---------------------------------------------------------------- en course
+    def feed(self, d, now):
+        """Distance dans la speciale (calage sur le trace de reference, sinon vitesse integree) + 3 prochaines notes."""
+        k = self.key(d.get("game"), d.get("track"))
+        L = self.live
+        with self.lock:
+            if L["key"] != k:
+                self._finish()
+                L.update(key=k, i=0, dist=0.0, t=None, timeline=[], game=d.get("game"), track=d.get("track"))
+            j = self.get(k)
+            spd = d.get("speed") or 0
+            if L["t"] is not None and not d.get("paused"):
+                L["dist"] += max(0.0, spd / 3.6) * max(0.0, min(0.5, now - L["t"]))
+            L["t"] = now
+            trk = j and j.get("trk")
+            if trk and d.get("posX") is not None and d.get("posZ") is not None:
+                px, pz = d["posX"], d["posZ"]
+                i0 = L["i"]
+                win = range(max(0, i0 - 10), min(len(trk), i0 + 40))
+                bi = min(win, key=lambda i: (trk[i][0] - px) ** 2 + (trk[i][1] - pz) ** 2, default=0)
+                if (trk[bi][0] - px) ** 2 + (trk[bi][1] - pz) ** 2 > 40 ** 2:      # perdu (restart, reprise) : recherche sur tout le trace
+                    bi = min(range(len(trk)), key=lambda i: (trk[i][0] - px) ** 2 + (trk[i][1] - pz) ** 2)
+                L["i"], L["dist"] = bi, bi * STEP
+            if spd < 1 and L["dist"] < 30:
+                L["dist"] = 0.0
+            if self.learn and spd > 2 and len(L["timeline"]) < 20000 and (not L["timeline"] or now - L["timeline"][-1][0] > 0.1):
+                L["timeline"].append((now, L["dist"]))
+            if self.learn and self.learner and not self.learner.on:
+                self.learner.start()
+            if not j:
+                d["pn"] = {"d": round(L["dist"]), "next": [], "learn": self.learn}
+                return
+            if self.voice:                                   # ta voix de copilote (voix.html), synchro avec la distance
+                self.voice.tick(d.get("game"), k, L["dist"], spd, j["notes"])
+            nx = [n for n in j["notes"] if n["at"] >= L["dist"] - 5][:3]
+            d["pn"] = {"d": round(L["dist"]), "len": j.get("len"), "learn": self.learn,
+                       "next": [{"t": n["text"], "in": round(n["at"] - L["dist"]), "id": n["id"]} for n in nx]}
+
+    def _finish(self):
+        """Fin d'une speciale en apprentissage : annonces du jeu -> distance -> notes de la speciale."""
+        L = self.live
+        if not (self.learner and L.get("key") and L["timeline"]):
+            return
+        calls = []
+        tl = L["timeline"]
+        for t, txt in self.learner.pop_calls():
+            j_ = next((k_ for k_ in range(len(tl)) if tl[k_][0] >= t), None)
+            if j_ is not None:
+                calls.append({"d": round(tl[j_][1]), "text": txt})
+        if len(calls) >= 3:
+            try:
+                self.build(L["game"], L["track"], calls)
+                print("  > Pacenotes apprises : %s (%d annonces)" % (L["track"], len(calls)))
+            except Exception as e:
+                print("  ! Pacenotes :", e)
+
+    def idle(self):
+        with self.lock:
+            self._finish()
+            self.live.update(key=None, timeline=[])
+
+
+# ======================================================================
+# VOIX DE COPILOTE PERSO (Mode Rally) : presets enregistres au micro, lus en synchro avec les pacenotes
+#   voices/<preset>/preset.json + <cle>.wav (mono 16 bits, decoupe/normalise par web/voix.html)
+#   voices.json : {on, active: {jeu: preset}, lead (s d'avance), minlead (m)}
+# ======================================================================
+import base64
+import io
+import shutil
+import tempfile
+import wave
+import zipfile
+
+# (cle, texte a dire, rubrique) : liste unique utilisee par le prompteur, l'export et la lecture
+VOICE_VOCAB = [
+    ("gauche", "gauche", "Sens"), ("droite", "droite", "Sens"),
+    ("n1", "un", "Chiffres"), ("n2", "deux", "Chiffres"), ("n3", "trois", "Chiffres"), ("n4", "quatre", "Chiffres"),
+    ("n5", "cinq", "Chiffres"), ("n6", "six", "Chiffres"), ("epingle", "épingle", "Chiffres"),
+    ("serre", "serre", "Précisions"), ("ouvre", "s'ouvre", "Précisions"), ("long", "long", "Précisions"),
+    ("court", "court", "Précisions"), ("tres", "très", "Précisions"),
+    ("attention", "attention", "Dangers"), ("prudence", "prudence", "Dangers"), ("danger", "danger", "Dangers"),
+    ("bosse", "bosse", "Dangers"), ("saut", "saut", "Dangers"), ("crete", "crête", "Dangers"), ("compression", "compression", "Dangers"),
+    ("ncp", "ne coupe pas", "Dangers"), ("coupe", "coupe", "Dangers"), ("gravier", "gravier", "Dangers"), ("pont", "pont", "Dangers"),
+    ("jonction", "jonction", "Dangers"),
+    ("d30", "trente", "Distances"), ("d40", "quarante", "Distances"), ("d50", "cinquante", "Distances"), ("d60", "soixante", "Distances"),
+    ("d80", "quatre-vingts", "Distances"), ("d100", "cent", "Distances"), ("d150", "cent cinquante", "Distances"),
+    ("d200", "deux cents", "Distances"), ("d300", "trois cents", "Distances"),
+    ("et", "et", "Liaisons"), ("puis", "puis", "Liaisons"), ("dans", "dans", "Liaisons"),
+    ("depart", "Départ dans cinq secondes", "Spéciale"), ("compte", "Trois, deux, un, partez !", "Spéciale"),
+    ("arrivee", "Arrivée !", "Spéciale"), ("bravo", "Bien joué, belle spéciale !", "Spéciale"), ("restart", "On recommence.", "Spéciale"),
+]
+VOICE_KEYS = {k for k, _, _ in VOICE_VOCAB}
+_TOK = {"gauche": "gauche", "droite": "droite", "épingle": "epingle", "serre": "serre", "s'ouvre": "ouvre", "long": "long", "court": "court",
+        "très": "tres", "attention": "attention", "prudence": "prudence", "danger": "danger", "bosse": "bosse", "saut": "saut", "crête": "crete",
+        "compression": "compression", "coupe": "coupe", "gravier": "gravier", "pont": "pont", "jonction": "jonction", "et": "et", "puis": "puis",
+        "dans": "dans", "arrivée": "arrivee"}
+
+
+def note_keys(text):
+    """Texte d'une note ('droite 3 serre · 100') -> cles des enregistrements a enchainer."""
+    t = (text or "").lower().replace("ne coupe pas", " __ncp__ ")
+    out = []
+    for w in t.replace("·", " ").split():
+        k = "ncp" if w == "__ncp__" else ("n" + w) if w in "123456" and len(w) == 1 else ("d" + w) if w.isdigit() else _TOK.get(w)
+        if k in VOICE_KEYS:
+            out.append(k)
+    return out
+
+
+class Voice:
+    def __init__(self, base):
+        self.dir = os.path.join(base, "voices")
+        self.cfg_path = os.path.join(base, "voices.json")
+        os.makedirs(self.dir, exist_ok=True)
+        self.cfg = dict({"on": False, "active": {}, "lead": 3.5, "minlead": 45}, **(recorder.load_json(self.cfg_path, {}) or {}))
+        self.q = queue.Queue(maxsize=8)
+        self.said, self.last = set(), (None, 0.0)
+        self.playing = False
+        threading.Thread(target=self._work, daemon=True).start()
+
+    # ---------------------------------------------------------------- presets
+    @staticmethod
+    def _id(s):
+        return re.sub(r"[^a-z0-9_-]", "", (s or "").lower())[:40]
+
+    def pdir(self, pid):
+        return os.path.join(self.dir, self._id(pid))
+
+    def preset(self, pid):
+        j = recorder.load_json(os.path.join(self.pdir(pid), "preset.json"))
+        if not j:
+            return None
+        d = self.pdir(pid)
+        j["clips"] = {k: "voices/%s/%s.wav?v=%d" % (self._id(pid), k, int(os.path.getmtime(os.path.join(d, k + ".wav"))))
+                      for k in VOICE_KEYS if os.path.isfile(os.path.join(d, k + ".wav"))}
+        return j
+
+    def listing(self):
+        out = []
+        for pid in sorted(os.listdir(self.dir)):
+            j = self.preset(pid)
+            if j:
+                out.append({"id": pid, "name": j.get("name", pid), "game": j.get("game", ""), "author": j.get("author", ""),
+                            "n": len(j["clips"]), "total": len(VOICE_VOCAB), "updated": j.get("updated")})
+        return out
+
+    def save_preset(self, data):
+        pid = self._id(data.get("id")) or self._id("voix_%d" % time.time())
+        d = self.pdir(pid)
+        os.makedirs(d, exist_ok=True)
+        j = recorder.load_json(os.path.join(d, "preset.json"), {}) or {}
+        for k in ("name", "game", "author", "lang"):
+            if k in data:
+                j[k] = str(data[k])[:80]
+        j.update(id=pid, updated=int(time.time()), version=1)
+        j.setdefault("created", int(time.time()))
+        recorder.save_json(os.path.join(d, "preset.json"), j)
+        return self.preset(pid)
+
+    def save_clip(self, pid, key, b64):
+        if key not in VOICE_KEYS or not self.preset(pid):
+            return None
+        raw = base64.b64decode(b64.split(",", 1)[-1])
+        with wave.open(io.BytesIO(raw)) as w:           # verifie que c'est bien un WAV lisible
+            if w.getnframes() <= 0:
+                return None
+        with open(os.path.join(self.pdir(pid), key + ".wav"), "wb") as f:
+            f.write(raw)
+        return self.save_preset({"id": pid})
+
+    def del_clip(self, pid, key):
+        p = os.path.join(self.pdir(pid), (key if key in VOICE_KEYS else "_") + ".wav")
+        if os.path.isfile(p):
+            os.remove(p)
+        return self.preset(pid)
+
+    def delete(self, pid):
+        d = self.pdir(pid)
+        if os.path.isdir(d) and self._id(pid):
+            shutil.rmtree(d)
+        for g, v in list(self.cfg["active"].items()):
+            if v == self._id(pid):
+                del self.cfg["active"][g]
+        self.save_cfg({})
+
+    def export(self, pid):
+        """Preset -> .zip a partager (preset.json + les .wav)."""
+        d = self.pdir(pid)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for fn in sorted(os.listdir(d)):
+                if fn == "preset.json" or (fn.endswith(".wav") and fn[:-4] in VOICE_KEYS):
+                    z.write(os.path.join(d, fn), fn)
+        return buf.getvalue()
+
+    def import_zip(self, raw, name=None):
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            names = z.namelist()
+            info = json.loads(z.read("preset.json")) if "preset.json" in names else {}
+            pid = self._id(info.get("id") or "voix")
+            base, k = pid, 2
+            while os.path.isdir(self.pdir(pid)):         # deja un preset de ce nom : on ne l'ecrase pas
+                pid, k = "%s_%d" % (base, k), k + 1
+            os.makedirs(self.pdir(pid))
+            for fn in names:
+                b = os.path.basename(fn)
+                if b.endswith(".wav") and b[:-4] in VOICE_KEYS:
+                    with open(os.path.join(self.pdir(pid), b), "wb") as f:
+                        f.write(z.read(fn))
+        return self.save_preset({"id": pid, "name": name or info.get("name") or pid, "game": info.get("game", ""), "author": info.get("author", "")})
+
+    def save_cfg(self, data):
+        for k in ("on", "lead", "minlead"):
+            if k in data:
+                self.cfg[k] = bool(data[k]) if k == "on" else max(1.0, min(8.0, float(data[k]))) if k == "lead" else max(10, min(200, int(data[k])))
+        if isinstance(data.get("active"), dict):
+            for g, v in data["active"].items():
+                if v:
+                    self.cfg["active"][str(g)] = self._id(v)
+                else:
+                    self.cfg["active"].pop(str(g), None)
+        recorder.save_json(self.cfg_path, self.cfg)
+        return self.cfg
+
+    # ---------------------------------------------------------------- lecture
+    def clips(self, pid, keys):
+        d = self.pdir(pid)
+        return [p for p in (os.path.join(d, k + ".wav") for k in keys) if os.path.isfile(p)]
+
+    def say(self, pid, keys):
+        files = self.clips(pid, keys)
+        if files:
+            try:
+                self.q.put_nowait(files)
+            except queue.Full:
+                pass
+        return len(files)
+
+    @staticmethod
+    def join(files, gap=0.06):
+        """Enchaine des WAV (meme format) avec un petit blanc -> octets d'un WAV."""
+        out, params, frames = io.BytesIO(), None, []
+        for p in files:
+            with wave.open(p) as w:
+                pr = (w.getnchannels(), w.getsampwidth(), w.getframerate())
+                if params is None:
+                    params = pr
+                if pr != params:
+                    continue
+                frames.append(w.readframes(w.getnframes()))
+        if not params:
+            return None
+        sil = b"\x00" * int(params[2] * gap) * params[0] * params[1]
+        with wave.open(out, "wb") as w:
+            w.setnchannels(params[0])
+            w.setsampwidth(params[1])
+            w.setframerate(params[2])
+            w.writeframes(sil.join(frames))
+        return out.getvalue()
+
+    def _work(self):
+        tmp = os.path.join(tempfile.gettempdir(), "rsim_voix.wav")
+        while True:
+            files = self.q.get()
+            data = self.join(files)
+            if not data:
+                continue
+            self.playing = True
+            try:
+                import winsound
+                with open(tmp, "wb") as f:
+                    f.write(data)
+                winsound.PlaySound(tmp, winsound.SND_FILENAME | winsound.SND_NODEFAULT)   # bloquant : les notes s'enchainent
+            except Exception:
+                time.sleep(0.2)                         # pas sous Windows (tests) : on ne joue rien
+            self.playing = False
+
+    def tick(self, game, stage_key, dist, speed, notes):
+        """Appele a chaque trame (speciale en cours) : annonce chaque note une fois, avec 'lead' secondes d'avance."""
+        if not self.cfg.get("on"):
+            return
+        pid = self.cfg["active"].get(game) or self.cfg["active"].get("*")
+        if not pid:
+            return
+        k, d0 = self.last
+        if k != stage_key or dist < d0 - 60:            # autre speciale ou restart : on reprend depuis le debut
+            self.said = set()
+        self.last = (stage_key, dist)
+        ahead = max(float(self.cfg.get("minlead", 45)), (speed or 0) / 3.6 * float(self.cfg.get("lead", 3.5)))
+        for n in notes:
+            if n["at"] < dist - 5 or n["at"] - dist > ahead:
+                continue
+            if n["id"] in self.said:
+                continue
+            self.said.add(n["id"])
+            self.say(pid, note_keys(n["text"]))

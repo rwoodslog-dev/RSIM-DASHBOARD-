@@ -1,0 +1,765 @@
+{
+ "_info": "Profils de dashboards. 'match' = mots cherches dans le nom de voiture envoye par le jeu (minuscules). 'games' = mots cherches dans le nom du jeu. Les attributions faites dans la page Admin (assignments.json) passent avant.",
+ "defaults": {
+  "Le Mans Ultimate": "gt3_generic",
+  "Rally": "rally_generic",
+  "ACC": "gt3_generic",
+  "Assetto Corsa": "universal",
+  "Automobilista": "universal",
+  "RaceRoom": "universal",
+  "*": "universal"
+ },
+ "profiles": [
+  {
+   "id": "universal",
+   "name": "Universel",
+   "family": "gt3",
+   "games": [],
+   "match": [],
+   "theme": {
+    "accent": "#3fd0ff",
+    "bg": "#05070a",
+    "panel": "#0f141b",
+    "text": "#e9f1f7",
+    "gear": "#ffffff",
+    "leds": "center",
+    "font": "mono",
+    "layout": "A"
+   },
+   "cat": "Génériques"
+  },
+  {
+   "id": "gt3_generic",
+   "name": "GT3 générique",
+   "family": "gt3",
+   "games": [
+    "Le Mans",
+    "ACC"
+   ],
+   "match": [],
+   "theme": {
+    "accent": "#ffb000",
+    "bg": "#000000",
+    "panel": "#111111",
+    "text": "#f2f2f2",
+    "gear": "#ffffff",
+    "leds": "lr",
+    "font": "mono",
+    "layout": "A"
+   },
+   "cat": "Génériques"
+  },
+  {
+   "id": "lmu_ferrari_296",
+   "name": "Ferrari 296 LMGT3",
+   "family": "gt3",
+   "games": [
+    "Le Mans"
+   ],
+   "match": [
+    "ferrari",
+    "296",
+    "af corse"
+   ],
+   "theme": {
+    "accent": "#ff2a1a",
+    "bg": "#000000",
+    "panel": "#161010",
+    "text": "#ffffff",
+    "gear": "#ffde00",
+    "leds": "center",
+    "font": "sans",
+    "layout": "A",
+    "ledShape": "dot"
+   },
+   "cat": "Par voiture · LMU GT3"
+  },
+  {
+   "id": "lmu_porsche_911",
+   "name": "Porsche 911 GT3 R LMGT3",
+   "family": "gt3",
+   "games": [
+    "Le Mans"
+   ],
+   "match": [
+    "porsche",
+    "911",
+    "manthey"
+   ],
+   "theme": {
+    "accent": "#e6e6e6",
+    "bg": "#050505",
+    "panel": "#141414",
+    "text": "#ffffff",
+    "gear": "#ffffff",
+    "leds": "lr",
+    "font": "sans",
+    "layout": "B",
+    "ledShape": "bar",
+    "warn": "#ff3b30"
+   },
+   "cat": "Par voiture · LMU GT3"
+  },
+  {
+   "id": "lmu_bmw_m4",
+   "name": "BMW M4 LMGT3",
+   "family": "grid",
+   "games": [
+    "Le Mans"
+   ],
+   "match": [
+    "bmw",
+    "m4 ",
+    "wrt"
+   ],
+   "theme": {
+    "bg": "#2a2a2a",
+    "border": "#9a9a9a",
+    "text": "#e8e8e8",
+    "gear": "#22e022",
+    "tyre": "#c9c900",
+    "shiftCol": "#ffffff"
+   },
+   "cat": "Par voiture · LMU GT3"
+  },
+  {
+   "id": "lmu_aston_vantage",
+   "name": "Aston Martin Vantage AMR LMGT3",
+   "family": "gt3",
+   "games": [
+    "Le Mans"
+   ],
+   "match": [
+    "aston",
+    "vantage",
+    "heart of racing"
+   ],
+   "theme": {
+    "accent": "#00a86b",
+    "bg": "#020604",
+    "panel": "#0b1711",
+    "text": "#eafff4",
+    "gear": "#c8ff3d",
+    "leds": "center",
+    "font": "sans",
+    "layout": "A",
+    "ledShape": "dot"
+   },
+   "cat": "Par voiture · LMU GT3"
+  },
+  {
+   "id": "lmu_corvette_z06",
+   "name": "Corvette Z06 LMGT3.R",
+   "family": "gt3",
+   "games": [
+    "Le Mans"
+   ],
+   "match": [
+    "corvette",
+    "z06"
+   ],
+   "theme": {
+    "accent": "#ffd500",
+    "bg": "#000000",
+    "panel": "#15140a",
+    "text": "#ffffff",
+    "gear": "#ffd500",
+    "leds": "lr",
+    "font": "mono",
+    "layout": "B",
+    "ledShape": "bar"
+   },
+   "cat": "Par voiture · LMU GT3"
+  },
+  {
+   "id": "lmu_ford_mustang",
+   "name": "Ford Mustang LMGT3",
+   "family": "gt3",
+   "games": [
+    "Le Mans"
+   ],
+   "match": [
+    "ford",
+    "mustang"
+   ],
+   "theme": {
+    "accent": "#2f7bff",
+    "bg": "#02040a",
+    "panel": "#0c1222",
+    "text": "#ffffff",
+    "gear": "#ffffff",
+    "leds": "center",
+    "font": "mono",
+    "layout": "B",
+    "ledShape": "dot"
+   },
+   "cat": "Par voiture · LMU GT3"
+  },
+  {
+   "id": "lmu_lambo_huracan",
+   "name": "Lamborghini Huracán LMGT3 Evo2",
+   "family": "gt3",
+   "games": [
+    "Le Mans"
+   ],
+   "match": [
+    "lamborghini",
+    "huracan",
+    "huracán"
+   ],
+   "theme": {
+    "accent": "#9bff00",
+    "bg": "#000000",
+    "panel": "#101508",
+    "text": "#ffffff",
+    "gear": "#ff9d00",
+    "leds": "lr",
+    "font": "sans",
+    "layout": "A",
+    "ledShape": "chevron"
+   },
+   "cat": "Par voiture · LMU GT3"
+  },
+  {
+   "id": "lmu_lexus_rcf",
+   "name": "Lexus RC F LMGT3",
+   "family": "gt3",
+   "games": [
+    "Le Mans"
+   ],
+   "match": [
+    "lexus",
+    "rc f",
+    "rcf",
+    "akkodis"
+   ],
+   "theme": {
+    "accent": "#ff6a13",
+    "bg": "#000000",
+    "panel": "#17100a",
+    "text": "#ffffff",
+    "gear": "#ffffff",
+    "leds": "center",
+    "font": "mono",
+    "layout": "A",
+    "ledShape": "bar"
+   },
+   "cat": "Par voiture · LMU GT3"
+  },
+  {
+   "id": "lmu_mclaren_720s",
+   "name": "McLaren 720S LMGT3 Evo",
+   "family": "gt3",
+   "games": [
+    "Le Mans"
+   ],
+   "match": [
+    "mclaren",
+    "720s",
+    "united autosports"
+   ],
+   "theme": {
+    "accent": "#ff8000",
+    "bg": "#000000",
+    "panel": "#160d04",
+    "text": "#ffffff",
+    "gear": "#ff8000",
+    "leds": "lr",
+    "font": "sans",
+    "layout": "B",
+    "ledShape": "dot"
+   },
+   "cat": "Par voiture · LMU GT3"
+  },
+  {
+   "id": "lmu_mercedes_amg",
+   "name": "Mercedes-AMG LMGT3",
+   "family": "gt3",
+   "games": [
+    "Le Mans"
+   ],
+   "match": [
+    "mercedes",
+    "amg"
+   ],
+   "theme": {
+    "accent": "#00d2be",
+    "bg": "#000000",
+    "panel": "#071413",
+    "text": "#ffffff",
+    "gear": "#ffffff",
+    "leds": "center",
+    "font": "mono",
+    "layout": "A",
+    "ledShape": "bar"
+   },
+   "cat": "Par voiture · LMU GT3"
+  },
+  {
+   "id": "rally_generic",
+   "name": "Rallye générique",
+   "family": "rally",
+   "games": [
+    "Rally"
+   ],
+   "match": [],
+   "theme": {
+    "accent": "#ffcc00",
+    "bg": "#000000",
+    "panel": "#121212",
+    "text": "#ffffff",
+    "gear": "#ffffff",
+    "leds": "lr",
+    "font": "mono"
+   },
+   "cat": "Génériques"
+  },
+  {
+   "id": "acr_i20_rally2",
+   "name": "Hyundai i20 N Rally2",
+   "family": "carI20",
+   "games": [
+    "Rally"
+   ],
+   "match": [
+    "i20",
+    "hyundai"
+   ],
+   "theme": {},
+   "cat": "★ Dashs réels · AC Rally",
+   "aspect": "16:9"
+  },
+  {
+   "id": "acr_208_rally4",
+   "name": "Peugeot 208 Rally4",
+   "family": "car208",
+   "games": [
+    "Rally"
+   ],
+   "match": [
+    "208"
+   ],
+   "theme": {},
+   "cat": "★ Dashs réels · AC Rally",
+   "aspect": "16:9"
+  },
+  {
+   "id": "acr_fabia_rally2",
+   "name": "Škoda Fabia RS Rally2",
+   "family": "carFabia",
+   "games": [
+    "Rally"
+   ],
+   "match": [
+    "fabia",
+    "skoda",
+    "škoda"
+   ],
+   "theme": {},
+   "cat": "★ Dashs réels · AC Rally",
+   "aspect": "16:9"
+  },
+  {
+   "id": "acr_xsara_wrc",
+   "name": "Citroën Xsara WRC",
+   "family": "carXsara",
+   "games": [
+    "Rally"
+   ],
+   "match": [
+    "xsara",
+    "citroen",
+    "citroën"
+   ],
+   "theme": {},
+   "cat": "★ Dashs réels · AC Rally",
+   "aspect": "16:9"
+  },
+  {
+   "id": "acr_306_maxi",
+   "name": "Peugeot 306 Maxi Kit Car",
+   "family": "car306",
+   "games": [
+    "Rally"
+   ],
+   "match": [
+    "306"
+   ],
+   "theme": {},
+   "cat": "★ Dashs réels · AC Rally",
+   "aspect": "16:9"
+  },
+  {
+   "id": "acr_impreza_93",
+   "name": "Subaru Impreza S3",
+   "family": "carImpreza",
+   "games": [
+    "Rally"
+   ],
+   "match": [
+    "impreza",
+    "subaru"
+   ],
+   "theme": {},
+   "cat": "★ Dashs réels · AC Rally",
+   "aspect": "16:9"
+  },
+  {
+   "id": "acr_polo_r5",
+   "name": "VW Polo GTI R5",
+   "family": "carPolo",
+   "games": [
+    "Rally"
+   ],
+   "match": [
+    "polo"
+   ],
+   "theme": {},
+   "cat": "★ Dashs réels · AC Rally",
+   "aspect": "16:9"
+  },
+  {
+   "id": "acr_delta_s4",
+   "name": "Lancia Delta S4",
+   "family": "carS4",
+   "games": [
+    "Rally"
+   ],
+   "match": [
+    "delta s4",
+    "s4"
+   ],
+   "theme": {},
+   "cat": "★ Dashs réels · AC Rally",
+   "aspect": "16:9"
+  },
+  {
+   "id": "acr_quattro_gr4",
+   "name": "Audi Quattro Gr4",
+   "family": "carQuattro",
+   "games": [
+    "Rally"
+   ],
+   "match": [
+    "quattro"
+   ],
+   "theme": {},
+   "cat": "★ Dashs réels · AC Rally",
+   "aspect": "16:9"
+  },
+  {
+   "id": "acr_delta_integrale",
+   "name": "Lancia Delta Integrale Evo",
+   "family": "carIntegrale",
+   "games": [
+    "Rally"
+   ],
+   "match": [
+    "integrale"
+   ],
+   "theme": {},
+   "cat": "★ Dashs réels · AC Rally",
+   "aspect": "16:9"
+  },
+  {
+   "id": "acr_131_abarth",
+   "name": "Fiat 131 Abarth 1976",
+   "family": "analog",
+   "games": [
+    "Rally"
+   ],
+   "match": [
+    "131",
+    "fiat"
+   ],
+   "theme": {
+    "face": "#101010",
+    "ink": "#ececec",
+    "needle": "#ffffff",
+    "red": "#d7261e",
+    "bezel": "#9a9a9a",
+    "accent": "#e8e8e8",
+    "tachMax": 10000,
+    "speedMax": 220,
+    "font": "serif"
+   },
+   "cat": "Par voiture · AC Rally"
+  },
+  {
+   "id": "acr_alfa_gta",
+   "name": "Alfa Romeo GTA 1300 Junior 1972",
+   "family": "analog",
+   "games": [
+    "Rally"
+   ],
+   "match": [
+    "gta",
+    "alfa",
+    "giulia"
+   ],
+   "theme": {
+    "face": "#f2ead8",
+    "ink": "#151515",
+    "needle": "#c81e1e",
+    "red": "#c81e1e",
+    "bezel": "#c9c9c9",
+    "accent": "#e9dfc6",
+    "tachMax": 8000,
+    "speedMax": 220,
+    "font": "serif"
+   },
+   "cat": "Par voiture · AC Rally"
+  },
+  {
+   "id": "d169_gt3oem",
+   "name": "GT3 d'origine (écran OEM)",
+   "family": "gt3oem",
+   "aspect": "16:9",
+   "games": [],
+   "match": [],
+   "theme": {
+    "label": "#9aa3ad",
+    "gear": "#ffffff"
+   },
+   "cat": "GT / Tourisme"
+  },
+  {
+   "id": "d169_logger",
+   "name": "Logger arc (AiM style)",
+   "family": "loggerArc",
+   "aspect": "16:9",
+   "games": [],
+   "match": [],
+   "theme": {
+    "accent": "#3fa9ff",
+    "label": "#ffd400"
+   },
+   "cat": "Club / Karting"
+  },
+  {
+   "id": "d169_proto",
+   "name": "Volant proto / LMP",
+   "family": "protoWheel",
+   "aspect": "16:9",
+   "games": [],
+   "match": [],
+   "theme": {},
+   "cat": "Endurance / Proto"
+  },
+  {
+   "id": "d169_wide",
+   "name": "Écran large (voies + chronos)",
+   "family": "wideLogger",
+   "aspect": "16:9",
+   "games": [],
+   "match": [],
+   "theme": {
+    "accent": "#ffb000"
+   },
+   "cat": "GT / Tourisme"
+  },
+  {
+   "id": "d169_rally",
+   "name": "Rallye moderne Rally1/Rally2",
+   "family": "rallyModern",
+   "aspect": "16:9",
+   "games": [],
+   "match": [],
+   "theme": {
+    "accent": "#ff7a00"
+   },
+   "cat": "Rallye"
+  },
+  {
+   "id": "d169_formula",
+   "name": "Monoplace (volant formule)",
+   "family": "formula",
+   "aspect": "16:9",
+   "games": [],
+   "match": [],
+   "theme": {},
+   "cat": "Formule"
+  },
+  {
+   "id": "d169_night",
+   "name": "Endurance nuit (faible lumière)",
+   "family": "enduranceNight",
+   "aspect": "16:9",
+   "games": [],
+   "match": [],
+   "theme": {
+    "accent": "#ff5a1f"
+   },
+   "cat": "Endurance / Proto"
+  },
+  {
+   "id": "d169_road",
+   "name": "Combiné numérique (route)",
+   "family": "roadCluster",
+   "aspect": "16:9",
+   "games": [],
+   "match": [],
+   "theme": {
+    "accent": "#35c8ff"
+   },
+   "cat": "Route"
+  },
+  {
+   "id": "d169_vfd",
+   "name": "Rétro fluorescent (années 80-90)",
+   "family": "retroVFD",
+   "aspect": "16:9",
+   "games": [],
+   "match": [],
+   "theme": {
+    "accent": "#38ffd0"
+   },
+   "cat": "Rétro"
+  },
+  {
+   "id": "d169_minimal",
+   "name": "Minimal (rapport géant)",
+   "family": "minimal",
+   "aspect": "16:9",
+   "cat": "Minimaliste",
+   "games": [],
+   "match": [],
+   "theme": {}
+  },
+  {
+   "id": "d169_coach",
+   "name": "Coach delta",
+   "family": "coachDelta",
+   "aspect": "16:9",
+   "cat": "Minimaliste",
+   "games": [],
+   "match": [],
+   "theme": {}
+  },
+  {
+   "id": "d169_drift",
+   "name": "Drift néon",
+   "family": "driftNeon",
+   "aspect": "16:9",
+   "cat": "Drift / Fun",
+   "games": [],
+   "match": [],
+   "theme": {
+    "accent": "#ff2bd6"
+   }
+  },
+  {
+   "id": "d169_kart",
+   "name": "Karting / club (chrono)",
+   "family": "kart",
+   "aspect": "16:9",
+   "cat": "Club / Karting",
+   "games": [],
+   "match": [],
+   "theme": {}
+  },
+  {
+   "id": "d169_cup",
+   "name": "Cup car",
+   "family": "cupCar",
+   "aspect": "16:9",
+   "cat": "GT / Tourisme",
+   "games": [],
+   "match": [],
+   "theme": {}
+  },
+  {
+   "id": "d169_hyper",
+   "name": "Hypercar (énergie)",
+   "family": "hypercar",
+   "aspect": "16:9",
+   "cat": "Endurance / Proto",
+   "games": [],
+   "match": [],
+   "theme": {
+    "accent": "#00e1ff"
+   }
+  },
+  {
+   "id": "d169_touring",
+   "name": "Tourisme plein jour (fond clair)",
+   "family": "touringDay",
+   "aspect": "16:9",
+   "cat": "GT / Tourisme",
+   "games": [],
+   "match": [],
+   "theme": {
+    "gear": "#ffd400"
+   }
+  },
+  {
+   "id": "d169_stock",
+   "name": "Stock car",
+   "family": "stockCar",
+   "aspect": "16:9",
+   "cat": "Club / Karting",
+   "games": [],
+   "match": [],
+   "theme": {}
+  },
+  {
+   "id": "d169_fuel",
+   "name": "Stratégie carburant",
+   "family": "fuelStrategy",
+   "aspect": "16:9",
+   "cat": "Ingénieur",
+   "games": [],
+   "match": [],
+   "theme": {}
+  },
+  {
+   "id": "d169_tyres",
+   "name": "Pneus & freins",
+   "family": "tyreMonitor",
+   "aspect": "16:9",
+   "cat": "Ingénieur",
+   "games": [],
+   "match": [],
+   "theme": {}
+  },
+  {
+   "id": "d169_pedals",
+   "name": "Pédales (coaching)",
+   "family": "pedals",
+   "aspect": "16:9",
+   "cat": "Ingénieur",
+   "games": [],
+   "match": [],
+   "theme": {}
+  },
+  {
+   "id": "d169_synth",
+   "name": "Synthwave",
+   "family": "synthwave",
+   "aspect": "16:9",
+   "cat": "Drift / Fun",
+   "games": [],
+   "match": [],
+   "theme": {}
+  }
+ ],
+ "categories": [
+  "★ Dashs réels · AC Rally",
+  "Multi-pages",
+  "GT / Tourisme",
+  "Endurance / Proto",
+  "Formule",
+  "Rallye",
+  "Club / Karting",
+  "Route",
+  "Minimaliste",
+  "Ingénieur",
+  "Rétro",
+  "Drift / Fun",
+  "Button box",
+  "Par voiture · LMU GT3",
+  "Par voiture · AC Rally",
+  "Génériques",
+  "Mes dashboards perso"
+ ]
+}
