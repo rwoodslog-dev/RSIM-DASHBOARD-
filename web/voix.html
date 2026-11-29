@@ -67,16 +67,55 @@ let VOCAB = [["gauche", "gauche", "Sens"], ["droite", "droite", "Sens"], ["n1", 
   ["coupe", "coupe", "Dangers"], ["gravier", "gravier", "Dangers"], ["pont", "pont", "Dangers"], ["jonction", "jonction", "Dangers"],
   ["d30", "trente", "Distances"], ["d40", "quarante", "Distances"], ["d50", "cinquante", "Distances"], ["d60", "soixante", "Distances"],
   ["d80", "quatre-vingts", "Distances"], ["d100", "cent", "Distances"], ["d150", "cent cinquante", "Distances"], ["d200", "deux cents", "Distances"],
-  ["d300", "trois cents", "Distances"], ["et", "et", "Liaisons"], ["puis", "puis", "Liaisons"], ["dans", "dans", "Liaisons"],
+  ["d300", "trois cents", "Distances"], ["d400", "quatre cents", "Distances"], ["d500", "cinq cents", "Distances"],
+  ["metres", "mètres", "Liaisons"], ["et", "et", "Liaisons"], ["puis", "puis", "Liaisons"], ["dans", "dans", "Liaisons"],
   ["depart", "Départ dans cinq secondes", "Spéciale"], ["compte", "Trois, deux, un, partez !", "Spéciale"], ["arrivee", "Arrivée !", "Spéciale"],
   ["bravo", "Bien joué, belle spéciale !", "Spéciale"], ["restart", "On recommence.", "Spéciale"]].map(([key, text, sec]) => ({ key, text, sec }));
 const TOK = { gauche: "gauche", droite: "droite", "épingle": "epingle", serre: "serre", "s'ouvre": "ouvre", long: "long", court: "court", "très": "tres",
   attention: "attention", prudence: "prudence", danger: "danger", bosse: "bosse", saut: "saut", "crête": "crete", compression: "compression", coupe: "coupe",
-  gravier: "gravier", pont: "pont", jonction: "jonction", et: "et", puis: "puis", dans: "dans", "arrivée": "arrivee" };
+  gravier: "gravier", pont: "pont", jonction: "jonction", et: "et", puis: "puis", dans: "dans", "arrivée": "arrivee", "mètres": "metres", metres: "metres", "mètre": "metres" };
 const noteKeys = t => (t || "").toLowerCase().replace("ne coupe pas", " __ncp__ ").replace(/·/g, " ").split(/\s+/).filter(Boolean)
   .map(w => w === "__ncp__" ? "ncp" : /^[1-6]$/.test(w) ? "n" + w : /^\d{2,}$/.test(w) ? "d" + w : TOK[w]).filter(k => VOCAB.some(v => v.key === k));
 
-let DATA = null, P = null, VIEW = "prompt", PEND = null;   // PEND = decoupage du texte complet pas encore enregistre
+let DATA = null, P = null, VIEW = "prompt", PEND = null;
+/* ---------- textes a enregistrer : mots seuls, ou phrases entieres (voix naturelle) ---------- */
+const say = k => (VOCAB.find(v => v.key === k) || {}).text || k;
+const pkey = ks => "p_" + ks.join("_");
+function phraseSay(keys) {                         // ['droite','n3','serre','d100'] -> "droite trois serre, cent" ; epingle -> "épingle droite"
+  const ks = keys.slice(); if (ks.length >= 2 && /^(gauche|droite)$/.test(ks[0]) && ks[1] === "epingle") [ks[0], ks[1]] = [ks[1], ks[0]];
+  return ks.map((k, i) => (/^d\d+$/.test(k) && i && ks[i - 1] !== "dans" ? ", " : "") + say(k)).join(" ").replace(/ ,/g, ",");
+}
+const ph = (ks, sec) => ({ key: pkey(ks), text: phraseSay(ks), sec, keys: ks });
+function basePhrases() {                           // 2 sens x 7 niveaux x 4 precisions + dangers + "dans X metres"
+  const out = [];
+  ["", "serre", "ouvre", "long"].forEach(m => ["gauche", "droite"].forEach(d => ["n1", "n2", "n3", "n4", "n5", "n6", "epingle"].forEach(l => {
+    if (m === "long" && l === "epingle") return; out.push(ph([d, l].concat(m ? [m] : []), "Notes" + (m ? " · " + say(m) : ""))); })));
+  [["attention", "danger"], ["attention", "bosse"], ["attention", "saut"], ["attention", "crete"], ["attention", "compression"], ["ncp"], ["attention", "gravier"],
+   ["attention", "pont"], ["jonction"], ["attention", "danger", "dans", "d100", "metres"], ["attention", "danger", "dans", "d200", "metres"],
+   ["attention", "danger", "dans", "d400", "metres"]].forEach(k => out.push(ph(k, "Dangers")));
+  ["d100", "d200", "d300", "d400", "d500"].forEach(d => out.push(ph(["dans", d, "metres"], "Distances")));
+  return out;
+}
+let STAGE_PH = [], SC = "mots", IT = VOCAB;
+async function loadStagePhrases() {                // toutes les notes de tes speciales, telles quelles (avec la distance)
+  const seen = new Set(), out = [];
+  try { const L = await (await fetch("api/pacenotes")).json();
+    for (const it of Array.isArray(L) ? L : []) { const j = await (await fetch("api/pacenotes/stage?k=" + encodeURIComponent(it.key))).json();
+      (j.notes || []).forEach(n => { const ks = noteKeys(n.text); if (ks.length >= 2 && !seen.has(pkey(ks))) { seen.add(pkey(ks)); out.push(ph(ks, it.track)); } }); } } catch (e) {}
+  STAGE_PH = out;
+}
+function scripts() {
+  const mine = (P.phrases || []).map(k => k.slice(2).split("_")).map(ks => ph(ks, "Mes phrases"));
+  return { mots: ["Mots seuls", VOCAB], phrases: ["Phrases (voix naturelle)", basePhrases()], spec: ["Notes de mes spéciales", STAGE_PH], miennes: ["Mes phrases", mine] };
+}
+/* lecture : la plus longue phrase enregistree d'abord, sinon mot par mot (comme le PC) */
+function resolve(keys) {
+  const out = []; let i = 0;
+  while (i < keys.length) { let hit = false;
+    for (let j = keys.length; j > i + 1; j--) { const u = clipUrl(pkey(keys.slice(i, j))); if (u) { out.push([u, phraseSay(keys.slice(i, j))]); i = j; hit = true; break; } }
+    if (!hit) { const u = clipUrl(keys[i]); out.push([u, say(keys[i])]); i++; } }
+  return out;
+}   // PEND = decoupage du texte complet pas encore enregistre
 
 /* =================================== audio =================================== */
 const OUT_SR = 24000;
@@ -103,14 +142,16 @@ const AUD = {
 };
 const db = x => { let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i]; return 10 * Math.log10(s / Math.max(1, x.length) + 1e-10); };
 /* detecteur de voix en direct (prompteur, mot par mot) : seuil = bruit de fond + 12 dB, fin de mot = 0,35 s de silence */
+const SIL = () => SC === "mots" ? 0.35 : 0.8;     // phrases : on attend un vrai silence (les virgules ne coupent pas)
 function vad(onSeg, onLevel) {
+  const gap = SIL();
   let floor = null, cal = [], voiced = 0, sil = 0, inSeg = false, t = 0, start = 0;
   return (x, sr) => {
     const d = db(x), dt = x.length / sr; t += dt;
     if (cal.length < 8) { cal.push(d); if (cal.length === 8) floor = cal.slice().sort((a, b) => a - b)[3]; onLevel && onLevel(d, -100); return; }
     const thr = Math.max(floor + 12, -55); onLevel && onLevel(d, thr);
     if (d > thr) { voiced += dt; sil = 0; if (!inSeg && voiced > 0.08) { inSeg = true; start = t - voiced; } }
-    else { sil += dt; if (!inSeg) { voiced = 0; floor = floor * 0.97 + Math.min(d, floor + 6) * 0.03; } else if (sil > 0.35) { inSeg = false; voiced = 0; onSeg(start, t - sil); } }
+    else { sil += dt; if (!inSeg) { voiced = 0; floor = floor * 0.97 + Math.min(d, floor + 6) * 0.03; } else if (sil > gap) { inSeg = false; voiced = 0; onSeg(start, t - sil); } }
   };
 }
 /* decoupage d'un enregistrement entier en mots/phrases (trames de 10 ms) */
@@ -153,13 +194,37 @@ async function play(urls) {                   // enchaine des enregistrements co
 const clipUrl = k => P && P.clips && P.clips[k];
 const BUF = {};                                   // sons deja decodes (lecture sans trou pendant la simulation)
 let QCTX = null, QT = 0;
-async function enqueue(urls) {                    // comme le PC : une note apres l'autre, jamais par-dessus
+/* enchainement (comme le PC) : silences coupes, ecart reglable (negatif = les mots se chevauchent en fondu), vitesse reglable */
+const CFGV = () => (DATA && DATA.cfg) || {};
+const GAP = () => (CFGV().gap != null ? +CFGV().gap : 20) / 1000, RATE = () => +CFGV().rate || 1;
+function bounds(b) {                               // debut / fin utiles d'un son (4 % du max, 12 ms gardes)
+  if (b._bd) return b._bd; const x = b.getChannelData(0); let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
+  const lim = pk * 0.04, k = Math.round(b.sampleRate * 0.012); let i0 = 0, i1 = x.length - 1;
+  while (i0 < x.length && Math.abs(x[i0]) <= lim) i0++; while (i1 > i0 && Math.abs(x[i1]) <= lim) i1--;
+  return (b._bd = [Math.max(0, i0 - k) / b.sampleRate, Math.min(x.length, i1 + k) / b.sampleRate]);
+}
+async function enqueue(urls) {                    // une note apres l'autre, jamais par-dessus la note d'avant
   if (!QCTX) { QCTX = new (window.AudioContext || window.webkitAudioContext)(); QT = 0; }
   if (QCTX.state === "suspended") await QCTX.resume();
-  let t = Math.max(QCTX.currentTime + 0.03, QT);
+  const gap = GAP(), rate = RATE(); let t = Math.max(QCTX.currentTime + 0.03, QT);
   for (const u of urls) { try { const b = BUF[u] || (BUF[u] = await QCTX.decodeAudioData(await (await fetch(u)).arrayBuffer()));
-    const s = QCTX.createBufferSource(); s.buffer = b; s.connect(QCTX.destination); s.start(t); t += b.duration + 0.06; } catch (e) {} }
-  QT = t + 0.12;
+    const [a, z] = bounds(b), d = (z - a) / rate, s = QCTX.createBufferSource(), g = QCTX.createGain(), f = Math.min(0.015, d / 4);
+    s.buffer = b; s.playbackRate.value = rate; s.connect(g); g.connect(QCTX.destination);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + f); g.gain.setValueAtTime(1, t + d - f); g.gain.linearRampToValueAtTime(0, t + d);
+    s.start(t, a, z - a); t += d + gap; } catch (e) {} }
+  QT = t + 0.15;
+}
+function flowCtl(id) {                             // reglages d'enchainement (sauves dans la config des voix)
+  const c = CFGV(), gp = c.gap != null ? c.gap : 20, rt = Math.round((+c.rate || 1) * 100);
+  return `<label class="rng"><span>Enchaînement</span><input type="range" id="${id}G" min="-80" max="150" step="10" value="${gp}"><b id="${id}GV">${gp} ms</b></label>
+    <div class="muted" style="margin:-4px 0 4px">négatif = les mots se collent (plus rapide) · positif = plus de blanc entre les mots</div>
+    <label class="rng"><span>Vitesse</span><input type="range" id="${id}R" min="80" max="140" step="5" value="${rt}"><b id="${id}RV">${rt} %</b></label>`;
+}
+function flowBind(id) {
+  const G = $(id + "G"), R = $(id + "R"); if (!G) return;
+  G.oninput = () => { $(id + "GV").textContent = G.value + " ms"; DATA.cfg.gap = +G.value; };
+  R.oninput = () => { $(id + "RV").textContent = R.value + " %"; DATA.cfg.rate = R.value / 100; };
+  G.onchange = R.onchange = () => post("api/voices/cfg", { gap: +G.value, rate: R.value / 100 });
 }
 
 /* =================================== ecrans =================================== */
@@ -178,7 +243,7 @@ async function home() {
       <div id="newF" style="display:none;margin-top:10px" class="row"><input type="text" id="nName" placeholder="Nom (ex : Rémi FR)" maxlength="40">
         <select id="nGame"><option value="">Tous les jeux</option>${GAMES.map(g => `<option>${g}</option>`).join("")}</select><button class="pri" id="nOk">Créer</button></div>
       ${DATA.presets.length ? DATA.presets.map(p => `<div class="pr"><div><b>${esc(p.name)}</b> <span class="muted">${esc(p.game || "tous les jeux")}${p.author ? " · " + esc(p.author) : ""}</span>
-          <div class="muted">${p.n} / ${p.total} enregistrés</div><div class="bar"><i style="width:${Math.round(p.n / p.total * 100)}%"></i></div></div>
+          <div class="muted">${p.n} / ${p.total} mots · ${p.phrases || 0} phrases</div><div class="bar"><i style="width:${Math.round(p.n / p.total * 100)}%"></i></div></div>
           <div class="row"><button class="pri" data-open="${esc(p.id)}">Ouvrir</button>${DATA.offline ? "" : `<a href="api/voices/export?id=${encodeURIComponent(p.id)}"><button>Exporter</button></a>`}
           <button data-del="${esc(p.id)}">Supprimer</button></div></div>`).join("") : '<div class="muted" style="padding:14px 0">Pas encore de voix. Crée-en une, puis enregistre-toi avec le prompteur.</div>'}</div>
     <div class="card"><h2 style="margin:0 0 6px">En course (PC)</h2>
@@ -186,7 +251,8 @@ async function home() {
       <button id="bOn" class="${c.on ? "on" : ""}">${c.on ? "● Ta voix est active" : "Activer ta voix en course"}</button></div>
       <div style="display:grid;gap:8px;margin-top:10px">${GAMES.map(g => `<label class="rng" style="grid-template-columns:120px minmax(0,1fr)"><span>${g}</span><select data-g="${g}"><option value="">— voix du jeu —</option>
         ${DATA.presets.map(p => `<option value="${esc(p.id)}"${c.active[g] === p.id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>`).join("")}
-      <label class="rng"><span>Avance</span><input type="range" id="lead" min="1.5" max="6" step="0.5" value="${c.lead || 3.5}"><b id="leadV">${c.lead || 3.5} s</b></label></div>
+      <label class="rng"><span>Avance</span><input type="range" id="lead" min="1.5" max="6" step="0.5" value="${c.lead || 3.5}"><b id="leadV">${c.lead || 3.5} s</b></label>
+      ${flowCtl("h")}</div>
       ${DATA.offline ? '<div class="warn" style="margin-top:10px">Hors-ligne : tu peux enregistrer ta voix ici ; la lecture en course se règle quand le PC est connecté.</div>' : ""}</div>`;
   $("bNew").onclick = () => { $("newF").style.display = "flex"; $("nName").focus(); };
   $("nOk").onclick = async () => { const name = $("nName").value.trim() || "Ma voix"; const r = await post("api/voices/preset", { name, game: $("nGame").value });
@@ -198,6 +264,7 @@ async function home() {
   document.querySelectorAll("[data-g]").forEach(s => s.onchange = () => post("api/voices/cfg", { active: { [s.dataset.g]: s.value } }));
   $("lead").oninput = e => { $("leadV").textContent = e.target.value + " s"; };
   $("lead").onchange = e => post("api/voices/cfg", { lead: +e.target.value });
+  flowBind("h");
 }
 const ask = m => { try { return confirm(m); } catch (e) { return true; } };
 $("fZip").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
@@ -208,17 +275,29 @@ function msg(t, ok) { const m = $("msg"); if (m) { m.className = ok ? "ok" : "wa
 async function openPreset(id) {
   P = await (await fetch("api/voices/preset?id=" + encodeURIComponent(id))).json();
   if (!P || P.error) return home();
-  P.clips = P.clips || {}; render();
+  P.clips = P.clips || {}; P.phrases = P.phrases || []; await loadStagePhrases(); render();
 }
 function render() {
   stopRec(); if (SIM) { clearInterval(SIM.t); SIM = null; }
-  const n = VOCAB.filter(v => clipUrl(v.key)).length;
+  const S = scripts(); IT = (S[SC] || S.mots)[1];
+  const n = VOCAB.filter(v => clipUrl(v.key)).length, np = Object.keys(P.clips).filter(k => k.startsWith("p_")).length;
   $("sub").textContent = P.name;
-  $("main").innerHTML = `<div class="row"><button id="bBack">← Mes voix</button><b>${esc(P.name)}</b><span class="muted">${esc(P.game || "tous les jeux")} · ${n} / ${VOCAB.length} enregistrés</span></div>
+  $("main").innerHTML = `<div class="row"><button id="bBack">← Mes voix</button><b>${esc(P.name)}</b><span class="muted">${esc(P.game || "tous les jeux")} · ${n} / ${VOCAB.length} mots · ${np} phrases</span></div>
+    <div class="card"><div class="muted" style="margin-bottom:6px">Quoi enregistrer ? Les <b>phrases entières</b> donnent ta vraie voix (intonation naturelle) ;
+      les <b>mots seuls</b> servent de secours pour tout ce qui n'a pas de phrase.</div>
+      <div class="tabs">${Object.entries(S).map(([k, [l, arr]]) => `<button data-sc="${k}" class="${SC === k ? "on" : ""}">${l} · ${arr.filter(v => clipUrl(v.key)).length}/${arr.length}</button>`).join("")}</div>
+      ${SC === "miennes" ? `<div class="row" style="margin-top:8px"><input type="text" id="phTxt" placeholder="ex : attention danger dans 400 mètres" style="flex:1">
+        <button class="pri" id="phAdd">+ Ajouter</button></div><div class="muted">Écris la note comme dans Pacenotes (gauche / droite, 1 à 6, épingle, serre, long, attention, 100, mètres…).</div>` : ""}
+      ${SC === "spec" && !STAGE_PH.length ? '<div class="muted" style="margin-top:8px">Aucune note de spéciale pour l\'instant (Pacenotes).</div>' : ""}</div>
     <div class="tabs">${[["prompt", "📜 Prompteur (texte complet)"], ["word", "🎙 Mot par mot"], ["list", "✔ Vérifier / corriger"], ["test", "▶ Tester une note"]]
       .map(([v, l]) => `<button data-v="${v}" class="${VIEW === v ? "on" : ""}">${l}</button>`).join("")}</div>
     <div id="msg" class="warn" style="display:none"></div><div id="view"></div>`;
   $("bBack").onclick = home;
+  document.querySelectorAll("[data-sc]").forEach(b => b.onclick = () => { SC = b.dataset.sc; PEND = null; WI = 0; render(); });
+  if ($("phAdd")) $("phAdd").onclick = async () => { const ks = noteKeys($("phTxt").value);
+    if (ks.length < 2) return msg("Phrase non reconnue : utilise les mots du copilote (au moins 2).");
+    const k = pkey(ks); if (!P.phrases.includes(k)) P.phrases.push(k);
+    const r = await post("api/voices/preset", { id: P.id, phrases: P.phrases }); if (r && r.phrases) P.phrases = r.phrases; render(); msg("Ajoutée : « " + phraseSay(ks) + " »", true); };
   document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { VIEW = b.dataset.v; render(); });
   ({ prompt: viewPrompt, word: viewWord, list: viewList, test: viewTest })[VIEW]();
 }
@@ -226,11 +305,11 @@ function render() {
 /* ---------- 1) prompteur : on lit tout le texte d'une traite, une pause entre chaque ligne ---------- */
 function viewPrompt() {
   let sec = "";
-  $("view").innerHTML = `<div class="card"><div class="muted">Lis chaque ligne à voix haute, <b>une seconde de pause</b> entre deux lignes. La ligne en cours avance toute seule
+  $("view").innerHTML = `<div class="card"><div class="muted">Lis chaque ligne à voix haute, <b>${SC === "mots" ? "une seconde" : "deux secondes"} de pause</b> entre deux lignes${SC === "mots" ? "" : " : dis chaque phrase d'une traite avec les liaisons, comme en spéciale (« droite-eu trois », « épingle-eu droite »)"}. La ligne en cours avance toute seule
       quand tu marques la pause. Parle comme en spéciale : net, rythmé. Après l'arrêt, RSIM découpe chaque mot ; tu vérifies dans « Vérifier / corriger ».</div>
     <div class="row" style="margin:10px 0"><button class="rec" id="bRec">● Enregistrer tout le texte</button><button id="bFile">Importer un enregistrement</button>
       <span class="muted" id="st"></span></div><div class="lvl"><i id="lv"></i></div>
-    <div class="tp" id="tp" style="margin-top:10px">${VOCAB.map((v, i) => { const h = v.sec !== sec ? (sec = v.sec, `<h4>${esc(v.sec)}</h4>`) : "";
+    <div class="tp" id="tp" style="margin-top:10px">${IT.map((v, i) => { const h = v.sec !== sec ? (sec = v.sec, `<h4>${esc(v.sec)}</h4>`) : "";
       return h + `<div class="it ${clipUrl(v.key) ? "has" : ""}" id="it${i}"><small>${i + 1}</small><span>${esc(v.text)}</span></div>`; }).join("")}</div></div>`;
   let cur = 0;
   const mark = i => { document.querySelectorAll(".tp .it").forEach((el, k) => { el.classList.toggle("cur", k === i); el.classList.toggle("done", k < i); });
@@ -240,7 +319,7 @@ function viewPrompt() {
     if (AUD.on) { $("bRec").disabled = true; $("st").textContent = "Découpage…"; const r = AUD.stop(); await afterFull(r.x, r.sr); return; }
     try { cur = 0; mark(0);
       let said = 0;
-      await AUD.start(vad(() => { said++; cur = Math.min(VOCAB.length - 1, cur + 1); mark(cur); $("st").textContent = Math.min(said, VOCAB.length) + " / " + VOCAB.length + " lues"; },
+      await AUD.start(vad(() => { said++; cur = Math.min(IT.length - 1, cur + 1); mark(cur); $("st").textContent = Math.min(said, IT.length) + " / " + IT.length + " lues"; },
         (d, thr) => { $("lv").style.width = Math.max(0, Math.min(100, (d + 70) * 1.6)) + "%"; $("lv").style.background = d > thr ? "#2fd06b" : "#555"; }));
       $("bRec").textContent = "■ Terminer"; $("st").textContent = "Parle… (calibrage du silence au début)";
     } catch (e) { msg(e.message); }
@@ -249,33 +328,33 @@ function viewPrompt() {
     $("st").textContent = "Lecture du fichier…"; try { const r = await decodeFile(f); await afterFull(r.x, r.sr); } catch (x) { msg("Fichier audio illisible : " + x.message); } }; $("fAudio").click(); };
 }
 async function afterFull(x, sr) {
-  let segs = split(x, sr);
+  let segs = split(x, sr, SIL() - 0.05);
   const head = segs.length && (segs[0][0] === 0 || (segs[0][0] < sr * 0.35 && segs[0][1] - segs[0][0] < sr * 0.3));   // mot coupe / clic du bouton au debut
-  if (head && segs.length > VOCAB.length) segs = segs.slice(1);
-  while (segs.length > VOCAB.length) {             // morceaux en trop : on enleve les plus courts s'ils ressemblent a des bruits
+  if (head && segs.length > IT.length) segs = segs.slice(1);
+  while (segs.length > IT.length) {             // morceaux en trop : on enleve les plus courts s'ils ressemblent a des bruits
     let k = 0; segs.forEach((g, i) => { if (g[1] - g[0] < segs[k][1] - segs[k][0]) k = i; });
     if (segs[k][1] - segs[k][0] > sr * 0.22) break; segs.splice(k, 1); }
   if (!segs.length) { msg("Aucune voix détectée : parle plus fort ou rapproche le micro."); render(); return; }
-  PEND = { x, sr, segs, map: VOCAB.map((v, i) => i < segs.length ? i : -1) };
+  PEND = { x, sr, segs, map: IT.map((v, i) => i < segs.length ? i : -1) };
   VIEW = "list"; render();
-  msg(segs.length === VOCAB.length ? `${segs.length} morceaux trouvés pour ${VOCAB.length} lignes : écoute-les puis « Enregistrer tout ».`
-    : `${segs.length} morceaux trouvés pour ${VOCAB.length} lignes : décale (← →) là où ça se décale, refais les lignes en trop ou manquantes, puis « Enregistrer tout ».`, segs.length === VOCAB.length);
+  msg(segs.length === IT.length ? `${segs.length} morceaux trouvés pour ${IT.length} lignes : écoute-les puis « Enregistrer tout ».`
+    : `${segs.length} morceaux trouvés pour ${IT.length} lignes : décale (← →) là où ça se décale, refais les lignes en trop ou manquantes, puis « Enregistrer tout ».`, segs.length === IT.length);
 }
 
 /* ---------- 2) mot par mot : un mot affiche en grand, il s'enregistre tout seul et on passe au suivant ---------- */
 let WI = 0;
 function viewWord() {
-  const first = VOCAB.findIndex(v => !clipUrl(v.key)); if (WI === 0 && first > 0) WI = first;
+  const first = IT.findIndex(v => !clipUrl(v.key)); if (WI === 0 && first > 0) WI = first;
   $("view").innerHTML = `<div class="card"><div class="muted" id="wpos"></div><div class="big" id="word"></div><div class="lvl"><i id="lv"></i></div>
     <div class="row" style="margin-top:10px;justify-content:center"><button id="wPrev">◀</button><button class="rec" id="wRec">● Démarrer</button>
       <button id="wPlay">▶ Écouter</button><button id="wNext">▶▶</button></div>
     <div class="muted" style="text-align:center;margin-top:8px" id="wst">Appuie sur Démarrer puis dis le mot : RSIM l'enregistre au silence et passe au suivant.</div></div>`;
-  const show = () => { const v = VOCAB[WI]; $("word").textContent = v.text; $("wpos").textContent = `${WI + 1} / ${VOCAB.length} · ${v.sec}${clipUrl(v.key) ? " · ✔ déjà enregistré" : ""}`;
+  const show = () => { const v = IT[WI]; $("word").textContent = v.text; $("wpos").textContent = `${WI + 1} / ${IT.length} · ${v.sec}${clipUrl(v.key) ? " · ✔ déjà enregistré" : ""}`;
     $("wPlay").disabled = !clipUrl(v.key); };
   show();
   $("wPrev").onclick = () => { WI = Math.max(0, WI - 1); show(); };
-  $("wNext").onclick = () => { WI = Math.min(VOCAB.length - 1, WI + 1); show(); };
-  $("wPlay").onclick = () => clipUrl(VOCAB[WI].key) && play([clipUrl(VOCAB[WI].key)]);
+  $("wNext").onclick = () => { WI = Math.min(IT.length - 1, WI + 1); show(); };
+  $("wPlay").onclick = () => clipUrl(IT[WI].key) && play([clipUrl(IT[WI].key)]);
   $("wRec").onclick = async () => {
     if (AUD.on) { stopRec(); $("wRec").textContent = "● Démarrer"; $("wst").textContent = "En pause."; return; }
     let base = 0;
@@ -283,9 +362,9 @@ function viewWord() {
         const all = AUD.chunks, sr = AUD.sr, n = all.reduce((s, c) => s + c.length, 0), x = new Float32Array(n); let o = 0; all.forEach(c => { x.set(c, o); o += c.length; });
         const s0 = Math.max(0, Math.round(a * sr - sr * 0.08) - base), s1 = Math.min(x.length, Math.round(b * sr + sr * 0.1) - base);
         if (s1 - s0 < sr * 0.1) return;
-        const key = VOCAB[WI].key, wav = await toClip(x.subarray(s0, s1), sr);
+        const key = IT[WI].key, wav = await toClip(x.subarray(s0, s1), sr);
         const r = await post("api/voices/clip", { id: P.id, key, wav }); if (r && r.clips) P.clips = r.clips;
-        $("wst").textContent = "✔ « " + VOCAB[WI].text + " » enregistré"; if (WI < VOCAB.length - 1) { WI++; show(); } else { stopRec(); $("wRec").textContent = "● Démarrer"; $("wst").textContent = "Terminé ✔"; }
+        $("wst").textContent = "✔ « " + IT[WI].text + " » enregistré"; if (WI < IT.length - 1) { WI++; show(); } else { stopRec(); $("wRec").textContent = "● Démarrer"; $("wst").textContent = "Terminé ✔"; }
       }, (d, thr) => { const l = $("lv"); if (l) { l.style.width = Math.max(0, Math.min(100, (d + 70) * 1.6)) + "%"; l.style.background = d > thr ? "#2fd06b" : "#555"; } }));
       $("wRec").textContent = "■ Pause"; $("wst").textContent = "À toi : dis le mot affiché.";
     } catch (e) { msg(e.message); }
@@ -299,22 +378,22 @@ function viewList() {
   const seg = i => pend && pend.map[i] >= 0 ? pend.segs[pend.map[i]] : null;
   $("view").innerHTML = `<div class="card">${pend ? `<div class="row" style="margin-bottom:10px"><button class="pri" id="bSaveAll">💾 Enregistrer tout (${pend.map.filter(m => m >= 0).length})</button>
       <button id="bDrop">Annuler le découpage</button><span class="muted">Orange = pas encore enregistré. ← → décale cette ligne et les suivantes.</span></div>` : ""}
-    <div class="list">${VOCAB.map((v, i) => { const sg = seg(i), has = !!clipUrl(v.key);
+    <div class="list">${IT.map((v, i) => { const sg = seg(i), has = !!clipUrl(v.key);
       return `<div class="li ${sg ? "pend" : has ? "has" : ""}"><span class="k">${i + 1}</span><div><b>${esc(v.text)}</b> <span class="muted">${sg ? "nouveau (" + ((sg[1] - sg[0]) / pend.sr).toFixed(1) + " s)" : has ? "enregistré" : "manquant"}</span></div>
         <div class="act">${sg ? `<button data-l="${i}" title="Décaler vers le morceau précédent">←</button><button data-r="${i}" title="Décaler vers le morceau suivant">→</button>` : ""}
         <button data-p="${i}" ${sg || has ? "" : "disabled"}>▶</button><button data-rec="${i}" title="Refaire cette ligne">🎙</button>${has && !sg ? `<button data-x="${i}" title="Effacer">✕</button>` : ""}</div></div>`; }).join("")}</div></div>`;
   document.querySelectorAll("[data-p]").forEach(b => b.onclick = async () => { const i = +b.dataset.p, sg = seg(i);
-    if (sg) play([await toClip(pend.x.subarray(sg[0], sg[1]), pend.sr)]); else play([clipUrl(VOCAB[i].key)]); });
+    if (sg) play([await toClip(pend.x.subarray(sg[0], sg[1]), pend.sr)]); else play([clipUrl(IT[i].key)]); });
   document.querySelectorAll("[data-l],[data-r]").forEach(b => b.onclick = () => { const i = +(b.dataset.l || b.dataset.r), d = b.dataset.l ? -1 : 1;
-    for (let k = i; k < VOCAB.length; k++) if (pend.map[k] >= 0 || k === i) { const v = pend.map[k] + d; pend.map[k] = v >= 0 && v < pend.segs.length ? v : -1; }
+    for (let k = i; k < IT.length; k++) if (pend.map[k] >= 0 || k === i) { const v = pend.map[k] + d; pend.map[k] = v >= 0 && v < pend.segs.length ? v : -1; }
     viewList(); });
-  document.querySelectorAll("[data-x]").forEach(b => b.onclick = async () => { const r = await post("api/voices/clip", { id: P.id, key: VOCAB[+b.dataset.x].key, delete: true }); if (r && r.clips) P.clips = r.clips; viewList(); });
+  document.querySelectorAll("[data-x]").forEach(b => b.onclick = async () => { const r = await post("api/voices/clip", { id: P.id, key: IT[+b.dataset.x].key, delete: true }); if (r && r.clips) P.clips = r.clips; viewList(); });
   document.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => { WI = +b.dataset.rec; if (PEND) PEND.map[WI] = -1; VIEW = "word"; render(); });
   if (pend) {
     $("bDrop").onclick = () => { PEND = null; viewList(); msg(""); };
     $("bSaveAll").onclick = async () => { $("bSaveAll").disabled = true; let k = 0;
-      for (let i = 0; i < VOCAB.length; i++) { const sg = seg(i); if (!sg) continue; $("bSaveAll").textContent = "Enregistrement… " + (++k);
-        const r = await post("api/voices/clip", { id: P.id, key: VOCAB[i].key, wav: await toClip(pend.x.subarray(sg[0], sg[1]), pend.sr) }); if (r && r.clips) P.clips = r.clips; }
+      for (let i = 0; i < IT.length; i++) { const sg = seg(i); if (!sg) continue; $("bSaveAll").textContent = "Enregistrement… " + (++k);
+        const r = await post("api/voices/clip", { id: P.id, key: IT[i].key, wav: await toClip(pend.x.subarray(sg[0], sg[1]), pend.sr) }); if (r && r.clips) P.clips = r.clips; }
       PEND = null; render(); msg(k + " enregistrements gardés ✔", true); };
   }
 }
@@ -331,14 +410,14 @@ async function simBind() {
   $("sGo").onclick = async () => {
     if (SIM) { clearInterval(SIM.t); SIM = null; $("sGo").textContent = "▶ Rouler"; return; }
     const j = await (await fetch("api/pacenotes/stage?k=" + encodeURIComponent(sel.value))).json(); if (!j.notes) return msg(j.error || "Notes introuvables");
-    const miss = new Set(); j.notes.forEach(n => noteKeys(n.text).forEach(k => { if (!clipUrl(k)) miss.add(k); }));
-    if (miss.size) msg("Pas encore enregistré : " + [...miss].map(k => (VOCAB.find(v => v.key === k) || {}).text).join(", ") + " (ces mots seront sautés)");
+    const miss = new Set(); j.notes.forEach(n => resolve(noteKeys(n.text)).forEach(([u, t]) => { if (!u) miss.add(t); }));
+    if (miss.size) msg("Pas encore enregistré : " + [...miss].join(", ") + " (sautés)");
     QT = 0; await enqueue([]);                     // debloque le son (clic) avant de rouler
     SIM = { d: 0, said: new Set(), last: performance.now(), j };
     $("sGo").textContent = "■ Stop";
     SIM.t = setInterval(() => { const now = performance.now(), v = +$("sSpd").value / 3.6, dt = (now - SIM.last) / 1000; SIM.last = now; SIM.d += v * dt;
       const ahead = Math.max(45, v * +$("sLead").value), ns = SIM.j.notes;
-      ns.forEach(n => { if (!SIM.said.has(n.id) && n.at >= SIM.d - 5 && n.at - SIM.d <= ahead) { SIM.said.add(n.id); enqueue(noteKeys(n.text).filter(clipUrl).map(clipUrl));
+      ns.forEach(n => { if (!SIM.said.has(n.id) && n.at >= SIM.d - 5 && n.at - SIM.d <= ahead) { SIM.said.add(n.id); enqueue(resolve(noteKeys(n.text)).map(r => r[0]).filter(Boolean));
         $("sNote").textContent = n.text; } });
       const nx = ns.filter(n => n.at > SIM.d).slice(0, 2);
       $("sPos").textContent = Math.round(SIM.d) + " / " + (SIM.j.len || "?") + " m";
@@ -350,11 +429,12 @@ async function simBind() {
 
 /* ---------- 4) tester : composer une note comme en spéciale ---------- */
 function viewTest() {
-  const ex = ["droite 3 serre", "gauche 4 long · 100", "attention bosse ne coupe pas", "droite épingle", "gauche 6 et droite 5"];
+  const ex = ["droite 3 serre", "gauche 4 long · 100", "attention danger dans 400 mètres", "droite épingle", "gauche 6 et droite 5"];
   $("view").innerHTML = `<div class="card"><div class="row"><input type="text" id="tTxt" value="droite 3 serre · 100" style="flex:1" aria-label="Note à dire">
       <button class="pri" id="tPlay">▶ Écouter ici</button>${DATA && !DATA.offline ? '<button id="tPC">🔊 Sur le PC</button>' : ""}</div>
     <div class="row" style="margin-top:8px">${ex.map(t => `<button data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>
-    <div class="muted" id="tInfo" style="margin-top:8px"></div></div>
+    <div class="muted" id="tInfo" style="margin-top:8px"></div>
+    <div style="margin-top:10px">${flowCtl("t")}</div></div>
     <div class="card"><b>Rouler une spéciale avec ta voix</b><div class="muted">RSIM fait défiler la spéciale à la vitesse choisie et te lit chaque note
       avec l'avance réglée, comme en course.</div>
       <div class="row" style="margin-top:8px"><select id="sStage" style="flex:1"></select></div>
@@ -362,10 +442,11 @@ function viewTest() {
       <label class="rng"><span>Avance</span><input type="range" id="sLead" min="1.5" max="6" step="0.5" value="${(DATA && DATA.cfg && DATA.cfg.lead) || 3.5}"><b id="sLeadV">${(DATA && DATA.cfg && DATA.cfg.lead) || 3.5} s</b></label>
       <div class="row" style="margin-top:8px"><button class="pri" id="sGo">▶ Rouler</button><span class="muted" id="sPos"></span></div>
       <div class="big" id="sNote" style="font-size:clamp(28px,8vw,52px)">—</div><div class="muted" id="sNext" style="text-align:center"></div></div>`;
-  simBind();
-  const go = async where => { const keys = noteKeys($("tTxt").value), miss = keys.filter(k => !clipUrl(k));
-    $("tInfo").textContent = keys.length ? "Enchaînement : " + keys.map(k => (VOCAB.find(v => v.key === k) || {}).text).join(" + ") + (miss.length ? " · manquant : " + miss.map(k => (VOCAB.find(v => v.key === k) || {}).text).join(", ") : "") : "Aucun mot reconnu.";
-    if (where === "pc") post("api/voices/test", { id: P.id, text: $("tTxt").value }); else enqueue(keys.filter(clipUrl).map(clipUrl)); };
+  simBind(); flowBind("t");
+  const go = async where => { const keys = noteKeys($("tTxt").value), rs = resolve(keys);
+    $("tInfo").innerHTML = keys.length ? "Enchaînement : " + rs.map(([u, t]) => u ? (t.includes(" ") ? "<b>« " + esc(t) + " »</b>" : esc(t)) : "<s>" + esc(t) + "</s>").join(" + ")
+      + " <span class='muted'>(en gras : phrase entière, barré : pas enregistré)</span>" : "Aucun mot reconnu.";
+    if (where === "pc") post("api/voices/test", { id: P.id, text: $("tTxt").value }); else enqueue(rs.map(r => r[0]).filter(Boolean)); };
   $("tPlay").onclick = () => go("ici"); if ($("tPC")) $("tPC").onclick = () => go("pc");
   document.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { $("tTxt").value = b.dataset.ex; go("ici"); });
 }

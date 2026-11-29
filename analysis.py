@@ -904,7 +904,8 @@ VOICE_VOCAB = [
     ("jonction", "jonction", "Dangers"),
     ("d30", "trente", "Distances"), ("d40", "quarante", "Distances"), ("d50", "cinquante", "Distances"), ("d60", "soixante", "Distances"),
     ("d80", "quatre-vingts", "Distances"), ("d100", "cent", "Distances"), ("d150", "cent cinquante", "Distances"),
-    ("d200", "deux cents", "Distances"), ("d300", "trois cents", "Distances"),
+    ("d200", "deux cents", "Distances"), ("d300", "trois cents", "Distances"), ("d400", "quatre cents", "Distances"),
+    ("d500", "cinq cents", "Distances"), ("metres", "mètres", "Liaisons"),
     ("et", "et", "Liaisons"), ("puis", "puis", "Liaisons"), ("dans", "dans", "Liaisons"),
     ("depart", "Départ dans cinq secondes", "Spéciale"), ("compte", "Trois, deux, un, partez !", "Spéciale"),
     ("arrivee", "Arrivée !", "Spéciale"), ("bravo", "Bien joué, belle spéciale !", "Spéciale"), ("restart", "On recommence.", "Spéciale"),
@@ -913,7 +914,37 @@ VOICE_KEYS = {k for k, _, _ in VOICE_VOCAB}
 _TOK = {"gauche": "gauche", "droite": "droite", "épingle": "epingle", "serre": "serre", "s'ouvre": "ouvre", "long": "long", "court": "court",
         "très": "tres", "attention": "attention", "prudence": "prudence", "danger": "danger", "bosse": "bosse", "saut": "saut", "crête": "crete",
         "compression": "compression", "coupe": "coupe", "gravier": "gravier", "pont": "pont", "jonction": "jonction", "et": "et", "puis": "puis",
-        "dans": "dans", "arrivée": "arrivee"}
+        "dans": "dans", "arrivée": "arrivee", "mètres": "metres", "metres": "metres", "mètre": "metres"}
+
+
+_SAY = {k: t for k, t, _ in VOICE_VOCAB}
+PHRASE_RE = re.compile(r"^p_[a-z0-9_]{1,120}$")
+
+
+def phrase_key(keys):
+    """['droite', 'n3', 'serre', 'd100'] -> 'p_droite_n3_serre_d100' (une phrase enregistree d'une traite)."""
+    return "p_" + "_".join(keys)
+
+
+def phrase_say(keys):
+    """Texte a lire pour une phrase : 'droite trois serre, cent' ; 'épingle droite'."""
+    ks = list(keys)
+    if len(ks) >= 2 and ks[0] in ("gauche", "droite") and ks[1] == "epingle":
+        ks[0], ks[1] = ks[1], ks[0]
+    out = []
+    for k in ks:
+        w = _SAY.get(k, k)
+        out.append((", " + w) if k.startswith("d") and k[1:].isdigit() and out and ks[len(out) - 1] != "dans" else w)
+    return " ".join(out).replace(" ,", ",")
+
+
+def valid_clip_key(k):
+    return k in VOICE_KEYS or bool(PHRASE_RE.match(k or "") and all(x in VOICE_KEYS for x in _split_phrase(k)))
+
+
+def _split_phrase(k):
+    """'p_droite_n3_serre' -> ['droite', 'n3', 'serre'] (les cles de mots n'ont pas de '_')."""
+    return [x for x in k[2:].split("_") if x]
 
 
 def note_keys(text):
@@ -932,7 +963,8 @@ class Voice:
         self.dir = os.path.join(base, "voices")
         self.cfg_path = os.path.join(base, "voices.json")
         os.makedirs(self.dir, exist_ok=True)
-        self.cfg = dict({"on": False, "active": {}, "lead": 3.5, "minlead": 45}, **(recorder.load_json(self.cfg_path, {}) or {}))
+        self.cfg = dict({"on": False, "active": {}, "lead": 3.5, "minlead": 45, "gap": 20, "rate": 1.0},
+                        **(recorder.load_json(self.cfg_path, {}) or {}))
         self.q = queue.Queue(maxsize=8)
         self.said, self.last = set(), (None, 0.0)
         self.playing = False
@@ -951,8 +983,9 @@ class Voice:
         if not j:
             return None
         d = self.pdir(pid)
-        j["clips"] = {k: "voices/%s/%s.wav?v=%d" % (self._id(pid), k, int(os.path.getmtime(os.path.join(d, k + ".wav"))))
-                      for k in VOICE_KEYS if os.path.isfile(os.path.join(d, k + ".wav"))}
+        j["clips"] = {fn[:-4]: "voices/%s/%s?v=%d" % (self._id(pid), fn, int(os.path.getmtime(os.path.join(d, fn))))
+                      for fn in sorted(os.listdir(d)) if fn.endswith(".wav") and valid_clip_key(fn[:-4])}
+        j.setdefault("phrases", [])
         return j
 
     def listing(self):
@@ -960,8 +993,9 @@ class Voice:
         for pid in sorted(os.listdir(self.dir)):
             j = self.preset(pid)
             if j:
+                nw = sum(1 for k in j["clips"] if k in VOICE_KEYS)
                 out.append({"id": pid, "name": j.get("name", pid), "game": j.get("game", ""), "author": j.get("author", ""),
-                            "n": len(j["clips"]), "total": len(VOICE_VOCAB), "updated": j.get("updated")})
+                            "n": nw, "total": len(VOICE_VOCAB), "phrases": len(j["clips"]) - nw, "updated": j.get("updated")})
         return out
 
     def save_preset(self, data):
@@ -972,13 +1006,15 @@ class Voice:
         for k in ("name", "game", "author", "lang"):
             if k in data:
                 j[k] = str(data[k])[:80]
+        if isinstance(data.get("phrases"), list):         # mes phrases en plus (cles p_...)
+            j["phrases"] = [p for p in data["phrases"] if isinstance(p, str) and valid_clip_key(p) and p.startswith("p_")][:500]
         j.update(id=pid, updated=int(time.time()), version=1)
         j.setdefault("created", int(time.time()))
         recorder.save_json(os.path.join(d, "preset.json"), j)
         return self.preset(pid)
 
     def save_clip(self, pid, key, b64):
-        if key not in VOICE_KEYS or not self.preset(pid):
+        if not valid_clip_key(key) or not self.preset(pid):
             return None
         raw = base64.b64decode(b64.split(",", 1)[-1])
         with wave.open(io.BytesIO(raw)) as w:           # verifie que c'est bien un WAV lisible
@@ -989,7 +1025,7 @@ class Voice:
         return self.save_preset({"id": pid})
 
     def del_clip(self, pid, key):
-        p = os.path.join(self.pdir(pid), (key if key in VOICE_KEYS else "_") + ".wav")
+        p = os.path.join(self.pdir(pid), (key if valid_clip_key(key) else "_") + ".wav")
         if os.path.isfile(p):
             os.remove(p)
         return self.preset(pid)
@@ -1009,7 +1045,7 @@ class Voice:
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             for fn in sorted(os.listdir(d)):
-                if fn == "preset.json" or (fn.endswith(".wav") and fn[:-4] in VOICE_KEYS):
+                if fn == "preset.json" or (fn.endswith(".wav") and valid_clip_key(fn[:-4])):
                     z.write(os.path.join(d, fn), fn)
         return buf.getvalue()
 
@@ -1024,15 +1060,18 @@ class Voice:
             os.makedirs(self.pdir(pid))
             for fn in names:
                 b = os.path.basename(fn)
-                if b.endswith(".wav") and b[:-4] in VOICE_KEYS:
+                if b.endswith(".wav") and valid_clip_key(b[:-4]):
                     with open(os.path.join(self.pdir(pid), b), "wb") as f:
                         f.write(z.read(fn))
-        return self.save_preset({"id": pid, "name": name or info.get("name") or pid, "game": info.get("game", ""), "author": info.get("author", "")})
+        return self.save_preset({"id": pid, "name": name or info.get("name") or pid, "game": info.get("game", ""), "author": info.get("author", ""),
+                                 "phrases": info.get("phrases", [])})
 
     def save_cfg(self, data):
-        for k in ("on", "lead", "minlead"):
+        for k in ("on", "lead", "minlead", "gap", "rate"):
             if k in data:
-                self.cfg[k] = bool(data[k]) if k == "on" else max(1.0, min(8.0, float(data[k]))) if k == "lead" else max(10, min(200, int(data[k])))
+                v = data[k]
+                self.cfg[k] = bool(v) if k == "on" else max(1.0, min(8.0, float(v))) if k == "lead" else \
+                    max(-80, min(200, int(v))) if k == "gap" else max(0.8, min(1.4, float(v))) if k == "rate" else max(10, min(200, int(v)))
         if isinstance(data.get("active"), dict):
             for g, v in data["active"].items():
                 if v:
@@ -1044,45 +1083,88 @@ class Voice:
 
     # ---------------------------------------------------------------- lecture
     def clips(self, pid, keys):
-        d = self.pdir(pid)
-        return [p for p in (os.path.join(d, k + ".wav") for k in keys) if os.path.isfile(p)]
+        """Cles d'une note -> fichiers a enchainer : la plus longue phrase enregistree d'abord (voix naturelle), sinon les mots."""
+        d, out, i, n = self.pdir(pid), [], 0, len(keys)
+        while i < n:
+            for j in range(n, i + 1, -1):
+                p = os.path.join(d, phrase_key(keys[i:j]) + ".wav")
+                if os.path.isfile(p):
+                    out.append(p)
+                    i = j
+                    break
+            else:
+                p = os.path.join(d, keys[i] + ".wav")
+                if os.path.isfile(p):
+                    out.append(p)
+                i += 1
+        return out
 
     def say(self, pid, keys):
         files = self.clips(pid, keys)
         if files:
             try:
-                self.q.put_nowait(files)
+                self.q.put_nowait((files, int(self.cfg.get("gap", 20)), float(self.cfg.get("rate", 1.0))))
             except queue.Full:
                 pass
         return len(files)
 
     @staticmethod
-    def join(files, gap=0.06):
-        """Enchaine des WAV (meme format) avec un petit blanc -> octets d'un WAV."""
-        out, params, frames = io.BytesIO(), None, []
+    def trim(a, thr=0.04, keep=0.012, sr=24000):
+        """Coupe le silence avant / apres un enregistrement (mono 16 bits) en gardant 12 ms."""
+        pk = max((abs(v) for v in a), default=0)
+        if not pk:
+            return a
+        lim = pk * thr
+        i0 = next((i for i, v in enumerate(a) if abs(v) > lim), 0)
+        i1 = len(a) - next((i for i, v in enumerate(reversed(a)) if abs(v) > lim), 0)
+        k = int(sr * keep)
+        return a[max(0, i0 - k):min(len(a), i1 + k)]
+
+    @classmethod
+    def join(cls, files, gap=20, rate=1.0):
+        """Enchaine des WAV mono 16 bits : silences coupes, 'gap' ms entre deux (negatif = ils se chevauchent en fondu),
+        'rate' = vitesse de lecture (1.1 = 10 % plus rapide). -> octets d'un WAV."""
+        import array
+        sr, parts = None, []
         for p in files:
             with wave.open(p) as w:
-                pr = (w.getnchannels(), w.getsampwidth(), w.getframerate())
-                if params is None:
-                    params = pr
-                if pr != params:
+                if w.getsampwidth() != 2:
                     continue
-                frames.append(w.readframes(w.getnframes()))
-        if not params:
+                r_, ch = w.getframerate(), w.getnchannels()
+                a = array.array("h", w.readframes(w.getnframes()))
+                if ch > 1:
+                    a = array.array("h", a[::ch])
+                sr = sr or r_
+                if r_ == sr:
+                    parts.append(cls.trim(a, sr=sr))
+        if not parts:
             return None
-        sil = b"\x00" * int(params[2] * gap) * params[0] * params[1]
-        with wave.open(out, "wb") as w:
-            w.setnchannels(params[0])
-            w.setsampwidth(params[1])
-            w.setframerate(params[2])
-            w.writeframes(sil.join(frames))
-        return out.getvalue()
+        g = int(sr * gap / 1000.0)
+        out = array.array("h", parts[0])
+        for a in parts[1:]:
+            if g >= 0:
+                out.extend(array.array("h", bytes(2 * g)))
+                out.extend(a)
+            else:                                        # chevauchement : fondu croise sur -gap ms
+                n = min(-g, len(out), len(a))
+                st = len(out) - n
+                for i in range(n):
+                    k = i / max(1, n)
+                    out[st + i] = max(-32768, min(32767, int(out[st + i] * (1 - k) + a[i] * k)))
+                out.extend(a[n:])
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(int(sr * max(0.8, min(1.4, rate))))     # vitesse : on joue plus vite
+            w.writeframes(out.tobytes())
+        return buf.getvalue()
 
     def _work(self):
         tmp = os.path.join(tempfile.gettempdir(), "rsim_voix.wav")
         while True:
-            files = self.q.get()
-            data = self.join(files)
+            files, gap, rate = self.q.get()
+            data = self.join(files, gap, rate)
             if not data:
                 continue
             self.playing = True
