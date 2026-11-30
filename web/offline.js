@@ -215,6 +215,62 @@
   }
   const DEMO_TRACK = { pts: Array.from({ length: 600 }, (_, i) => xy(i / 600).map(v => Math.round(v * 10) / 10)), done: 1 };
 
+  /* ---------- telemetrie demo : 2 tours sur un circuit fictif (trajectoires differentes) ---------- */
+  function teleDemo() {
+    if (teleDemo.c) return teleDemo.c;
+    const V = [[1000, 0, 60], [1060, 340, 32], [820, 430, 90], [720, 720, 24], [420, 640, 130], [320, 820, 34], [0, 830, 75], [-160, 610, 55],
+      [-40, 470, 38], [-190, 330, 38], [-120, 0, 85]], raw = [], K = V.length;
+    for (let k = 0; k < K; k++) {                     /* lignes droites + arcs (rayon donne a chaque sommet) */
+      const A = V[(k - 1 + K) % K], B = V[k], C = V[(k + 1) % K], u1 = [B[0] - A[0], B[1] - A[1]], u2 = [C[0] - B[0], C[1] - B[1]];
+      const l1 = Math.hypot(...u1), l2 = Math.hypot(...u2); u1[0] /= l1; u1[1] /= l1; u2[0] /= l2; u2[1] /= l2;
+      const cr = u1[0] * u2[1] - u1[1] * u2[0], phi = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1]))), r = B[2], t = r * Math.tan(phi / 2);
+      const P1 = [B[0] - u1[0] * t, B[1] - u1[1] * t], s = Math.sign(cr), cen = [P1[0] - u1[1] * r * s, P1[1] + u1[0] * r * s];
+      const a0 = Math.atan2(P1[1] - cen[1], P1[0] - cen[0]), na = Math.max(4, Math.round(phi * r / 2));
+      for (let j = 0; j <= na; j++) { const a = a0 + s * phi * j / na; raw.push([cen[0] + r * Math.cos(a), cen[1] + r * Math.sin(a)]); }
+    }
+    const M = 1800, src = raw.concat([raw[0]]), cum = [0];        /* re-echantillonnage regulier */
+    for (let i = 1; i < src.length; i++) cum.push(cum[i - 1] + Math.hypot(src[i][0] - src[i - 1][0], src[i][1] - src[i - 1][1]));
+    const tot = cum[cum.length - 1], ctr = []; let j = 0;
+    for (let i = 0; i < M; i++) { const d = i / M * tot; while (cum[j + 1] < d) j++; const f = (d - cum[j]) / ((cum[j + 1] - cum[j]) || 1);
+      ctr.push([src[j][0] + (src[j + 1][0] - src[j][0]) * f, src[j][1] + (src[j + 1][1] - src[j][1]) * f]); }
+    raw.length = 0; raw.push(...ctr);
+    const lap = (w, grip, brake, n, t0, k) => {
+      const nr = raw.map((_, i) => { const a = raw[(i - 1 + M) % M], b = raw[(i + 1) % M], dx = b[0] - a[0], dz = b[1] - a[1], m = Math.hypot(dx, dz) || 1; return [-dz / m, dx / m]; });
+      const at = i => [raw[i][0] + nr[i][0] * o[i], raw[i][1] + nr[i][1] * o[i]], sm = (f, r) => Array.from({ length: M }, (_, i) => { let x = 0; for (let j = -r; j <= r; j++) x += f((i + j + M) % M); return x / (2 * r + 1); });
+      const gx = sm(i => raw[i][0], w), gz = sm(i => raw[i][1], w);       /* trajectoire : ligne lissee (coupe les virages), bornee a la largeur de piste */
+      let o = raw.map((c, i) => Math.max(-5.2, Math.min(5.2, (gx[i] - c[0]) * nr[i][0] + (gz[i] - c[1]) * nr[i][1])));
+      for (let r = 0; r < 3; r++) o = sm(i => o[i], 8);
+      if (k) for (let i = 0; i < M; i++) o[i] *= k;    /* tour moins bien place : reste plus au milieu de la piste */
+      const P = raw.map((_, i) => at(i));
+      const seg = P.map((p, i) => Math.hypot(P[(i + 1) % M][0] - p[0], P[(i + 1) % M][1] - p[1]));
+      const R = P.map((_, i) => { const a = P[(i - 6 + M) % M], b = P[i], c = P[(i + 6) % M];
+        const ab = Math.hypot(b[0] - a[0], b[1] - a[1]), bc = Math.hypot(c[0] - b[0], c[1] - b[1]), ca = Math.hypot(a[0] - c[0], a[1] - c[1]);
+        const cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); return Math.abs(cr) < 1e-6 ? 1e5 : ab * bc * ca / (2 * Math.abs(cr)) * Math.sign(cr); });
+      const v = R.map(r => Math.min(76, Math.sqrt(21 * grip * Math.abs(r))));
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 0; i < M; i++) { const j = (i + 1) % M; v[j] = Math.min(v[j], Math.sqrt(v[i] * v[i] + 2 * 6.5 * seg[i])); }
+        for (let i = M - 1; i >= 0; i--) { const j = (i + 1) % M; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * brake * seg[i])); }
+      }
+      const ch = { t: [], x: [], d: [], spd: [], thr: [], brk: [], clu: [], str: [], gear: [], rpm: [], px: [], pz: [], hd: [] };
+      let t = 0, d = 0;
+      for (let i = 0; i < M; i++) {
+        const j = (i + 1) % M, acc = (v[j] * v[j] - v[i] * v[i]) / (2 * seg[i] || 1), kmh = v[i] * 3.6, g = Math.max(1, Math.min(6, Math.ceil(kmh / 48)));
+        if (i % 2 === 0) {
+          ch.t.push(+t.toFixed(3)); ch.x.push(+(i / M).toFixed(5)); ch.d.push(+d.toFixed(1)); ch.spd.push(+kmh.toFixed(1));
+          ch.thr.push(acc > 0.3 || v[i] > 75.5 ? 1 : acc < -1 ? 0 : 0.35); ch.brk.push(acc < -1 ? +Math.min(1, -acc / brake + 0.1).toFixed(2) : 0); ch.clu.push(0);
+          ch.str.push(+Math.max(-1, Math.min(1, 25 / R[i])).toFixed(3)); ch.gear.push(g); ch.rpm.push(Math.round(4200 + (kmh - (g - 1) * 48) / 48 * 4300));
+          ch.px.push(+P[i][0].toFixed(2)); ch.pz.push(+P[i][1].toFixed(2)); ch.hd.push(+Math.atan2(P[j][0] - P[i][0], P[j][1] - P[i][1]).toFixed(3));
+        }
+        t += seg[i] / Math.max(1, (v[i] + v[j]) / 2); d += seg[i];
+      }
+      return { n, gameLap: n, time: +t.toFixed(3), pit: false, valid: true, len: Math.round(d), file: "lap_00" + n + ".json", at: t0, game: "Assetto Corsa Competizione",
+        car: "Porsche 911 GT3 R (démo)", track: "Circuit démo", ch };
+    };
+    const now = Math.floor(Date.now() / 1000), a = lap(45, 1, 15, 2, now - 3600), b = lap(45, 0.98, 13, 1, now - 90000, 0.4);
+    const ses = (id, l, st, own) => ({ id, game: l.game, car: l.car, track: l.track, start: st, owner: own, best: l.time, laps: [{ n: l.n, file: l.file, time: l.time, valid: true, pit: false }] });
+    return teleDemo.c = { sessions: [ses("demo-aujourdhui", a, now - 3600, "Démo"), ses("demo-hier", b, now - 90000, "Démo")], laps: { ["demo-aujourdhui/" + a.file]: a, ["demo-hier/" + b.file]: b } };
+  }
+
   /* ---------- routes ---------- */
   const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } });
   const NEED_PC = { ok: false, offline: true, error: "Hors-ligne : cette action a besoin du PC." };
@@ -256,6 +312,8 @@
     if (path === "api/pacenotes/stage") { const k = q.get("k") || pnKey(q.get("game"), q.get("track")), j = pnGet(k);
       return j ? J(Object.assign({}, j, { key: k })) : J({ error: "Hors-ligne : pas de notes synchronisées pour cette spéciale. Reconnecte le PC puis Paramètres › Synchroniser." }); }
     if (path === "api/idle") return J({ game: q.get("game") || "", images: [], logo: null });
+    if (path === "api/tele/sessions" && !(P[key] && P[key].length)) return J(teleDemo().sessions);      /* rien de synchronise : 2 tours de demo */
+    if (path === "api/tele/lap" && /^demo-/.test(q.get("s") || "")) { const l = teleDemo().laps[q.get("s") + "/" + q.get("f")]; return l ? J(l) : J({ error: "introuvable" }, 404); }
     if (key in P) return J(P[key]);
     if (path === "api/analysis") {             /* analyse deja calculee par le PC (synchro), quel que soit le reglage du volant */
       const pre = "api/analysis?a=" + encodeURIComponent(q.get("a") || "") + "&b=" + encodeURIComponent(q.get("b") || "") + "&";

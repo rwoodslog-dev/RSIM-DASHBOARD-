@@ -32,6 +32,21 @@
   .hint { color:var(--m); font-size:13px; }
   .empty { color:var(--m); padding:40px; text-align:center; }
   .sm { padding:3px 7px; font-size:12px; }
+  #trk { background:var(--p); border:1px solid var(--b); border-radius:10px; padding:8px; margin-bottom:10px; }
+  #trk .th { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+  #trk .th b { font-style:italic; letter-spacing:.5px; }
+  #cchips { display:flex; gap:5px; flex-wrap:wrap; }
+  #cchips button { padding:4px 9px; font-size:12px; font-weight:700; border-radius:14px; }
+  #cchips button.on { background:#7b5cff; border-color:#7b5cff; color:#fff; }
+  #mv { width:100%; display:block; border-radius:8px; background:#07090c; touch-action:manipulation; }
+  .tctl { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:6px; font-size:13px; }
+  .tctl #bPlay { width:44px; font-size:16px; background:#fff; color:#000; font-weight:900; }
+  .tctl #tclk { font:700 20px/1 "Titillium Web", sans-serif; font-variant-numeric:tabular-nums; }
+  .pk { display:inline-flex; align-items:center; gap:4px; color:var(--m); font-size:12px; } .pk i { width:14px; height:4px; border-radius:2px; display:inline-block; }
+  #ctips { display:grid; gap:8px; margin-top:8px; }
+  .ctip { background:var(--p2); border:1px solid var(--b); border-left:4px solid #7b5cff; border-radius:8px; padding:8px 10px; font-size:13px; }
+  .ctip h4 { margin:0 0 4px; font-size:13px; } .ctip ul { margin:0; padding-left:18px; } .ctip li { margin:2px 0; }
+  .ctip .lose { color:#ff6b6b; font-weight:700; } .ctip .win { color:#21e05d; font-weight:700; }
   .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#1d6fe0; padding:8px 16px; border-radius:8px; display:none; }
 </style>
 <link rel="stylesheet" href="theme.css">
@@ -51,9 +66,17 @@
   </div>
   <div>
     <div class="legend" id="legend"></div>
+    <div id="trk" style="display:none">
+      <div class="th"><b>TRAJECTOIRES</b><div id="cchips"></div></div>
+      <canvas id="mv"></canvas>
+      <div class="tctl"><button id="bPlay" title="Rejouer">▶</button><span id="tclk"></span>
+        <label class="pk"><input type="checkbox" id="pedC" checked> couleurs pédales</label>
+        <span class="pk"><i style="background:#ff3b30"></i>frein</span><span class="pk"><i style="background:#21e05d"></i>plein gaz</span><span class="pk"><i style="background:#d8d8d8"></i>entre deux</span></div>
+      <div id="ctips"></div>
+    </div>
     <div id="charts"><canvas id="cv"></canvas><div id="tip"></div></div>
     <p class="hint">Les tours sont enregistrés tout seuls pendant que tu roules (tours complets uniquement). Coche jusqu'à 4 tours pour les superposer :
-      le premier coché sert de <b>référence</b> pour le delta. Molette = zoom, glisser = déplacer, double-clic = tout voir.
+      le premier coché sert de <b>référence</b> pour le delta. Tu peux cocher des tours de <b>sessions différentes</b> (même circuit) pour comparer tes trajectoires virage par virage. Molette = zoom, glisser = déplacer, double-clic = tout voir.
       ⬇ exporte un tour en fichier pour le partager (un pote l'importe avec « Importer un tour »).</p>
   </div>
 </main>
@@ -137,6 +160,10 @@ function prep(j) {
   for (let i = 1; i < n; i++) if (xs[i] < xs[i - 1]) xs[i] = xs[i - 1];       // monotone
   const t0 = c.t[0] || 0, out = { meta: j, len: j.len || c.d[n - 1] || 1000 };
   const chans = { t: c.t.map(v => (v || 0) - t0), spd: c.spd, thr: c.thr, brk: c.brk, gear: c.gear, rpm: c.rpm, str: c.str };
+  if (c.px && c.pz && c.px.filter(v => v != null).length > n * 0.8) {          // position dans le monde du jeu : vue circuit
+    const fill = a => { let last = a.find(v => v != null) ?? 0; return a.map(v => v == null ? last : (last = v)); };
+    chans.px = fill(c.px); chans.pz = fill(c.pz);
+  }
   for (const k in chans) {
     const src = chans[k], dst = new Float32Array(N); let j2 = 0;
     for (let i = 0; i < N; i++) {
@@ -165,10 +192,12 @@ function size() { const w = cv.clientWidth, h = PLOTS.reduce((a, p) => a + p.h +
   cv.width = w * dpr; cv.height = h * dpr; cv.style.height = h + "px"; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return [w, h]; }
 function draw() {
   laps = sel.map(k => cache[k]).filter(Boolean);
+  corners = laps.length ? findCorners(laps[0]) : []; if (cSel >= corners.length) cSel = -1;
   const lg = $("legend");
   lg.innerHTML = laps.map((l, i) => `<span><span class="chip" style="background:${COLORS[i]}"></span> ${i === 0 ? "<b>Réf.</b> " : ""}${l.meta.car} · ${fmt(l.meta.time)}
     ${i > 0 ? `<b style="color:${l.meta.time > laps[0].meta.time ? "#ff6b6b" : "#21e05d"}">${(l.meta.time - laps[0].meta.time > 0 ? "+" : "") + (l.meta.time - laps[0].meta.time).toFixed(3)}</b>` : ""}</span>`).join("");
   const [W, H] = size(); ctx.clearRect(0, 0, W, H);
+  drawMap(); hoverI = null;
   if (!laps.length) { ctx.fillStyle = "#a0a0a0"; ctx.font = "italic 700 16px Titillium Web, sans-serif"; ctx.textAlign = "center"; ctx.fillText("Coche un ou plusieurs tours à gauche", W / 2, 60); return; }
   const L = 54, R = 10, pw = W - L - R, ref = laps[0], [v0, v1] = view;
   const X = i => L + ((i / (N - 1)) - v0) / (v1 - v0) * pw;
@@ -200,7 +229,7 @@ function draw() {
   // curseur
   const tip = $("tip");
   if (hoverX != null && hoverX >= L && hoverX <= L + pw) {
-    const f = v0 + (hoverX - L) / pw * (v1 - v0), i = Math.round(f * (N - 1));
+    const f = v0 + (hoverX - L) / pw * (v1 - v0), i = Math.round(f * (N - 1)); hoverI = i; drawMap();
     ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.moveTo(hoverX, 4); ctx.lineTo(hoverX, y - 14); ctx.stroke();
     tip.style.display = "block"; tip.style.left = Math.min(hoverX + 14, W - 220) + "px"; tip.style.top = "8px";
     tip.innerHTML = `<b>${Math.round(f * ref.len)} m</b><br>` + laps.map((l, li) => `<span class="chip" style="background:${COLORS[li]}"></span>
@@ -222,12 +251,167 @@ cv.addEventListener("wheel", e => { e.preventDefault(); const r = cv.getBounding
   let a = f - (f - view[0]) * k, b = f + (view[1] - f) * k; if (b - a < 0.01) return; view = [Math.max(0, a), Math.min(1, b)]; draw(); }, { passive: false });
 addEventListener("resize", draw);
 
+
+/* ---------- trajectoires : vue du circuit, virage par virage, lignes exactes de chaque tour ---------- */
+const TW = 12, PURP = "#7b5cff", mv = $("mv"), mx = mv.getContext("2d");
+let corners = [], cSel = -1, hoverI = null, play = null, MAPT = null, autoSel = false;
+const hasXY = l => l && l.px;
+const lbl = (l, li) => li === 0 ? "Réf." : "T" + (l.meta.n || li);
+function findCorners(r) {
+  const s = new Float32Array(N), out = [];
+  for (let i = 0; i < N; i++) { let a = 0, c = 0; for (let k = -3; k <= 3; k++) { const j = i + k; if (j >= 0 && j < N) { a += r.spd[j]; c++; } } s[i] = a / c; }
+  for (let i = 6; i < N - 6; i++) {
+    let mn = true; for (let k = Math.max(0, i - 25); k <= Math.min(N - 1, i + 25); k++) if (s[k] < s[i]) { mn = false; break; }
+    if (!mn) continue;
+    let pk = 0; for (let k = Math.max(0, i - 70); k < i; k++) pk = Math.max(pk, s[k]);
+    if (pk - s[i] < 12 || (out.length && i - out[out.length - 1].ap < 30)) continue;
+    let a = i; while (a > 0 && i - a < 90 && s[a - 1] >= s[a] - 0.2) a--;
+    let b = i; while (b < N - 1 && b - i < 90 && s[b + 1] >= s[b] - 0.2 && r.thr[b] < 0.97) b++;
+    out.push({ a: Math.max(0, a - 4), b: Math.min(N - 1, b + 12), ap: i });
+  }
+  return out;
+}
+function rng() { const c = corners[cSel]; if (!c) return [0, N - 1];          // virage : du freinage de la ref. jusqu'un peu apres le retour plein gaz
+  const k = laps[0] ? info(laps[0], c) : {}; return [Math.max(0, c.a, (k.bp ?? c.a) - 8), Math.min(N - 1, c.b, (k.tp ?? c.b) + 18)]; }
+function offAt(l, ref, i, c) {          // ecart lateral (m) de la ligne du tour l par rapport a la reference ; > 0 = interieur du virage
+  let bj = i, bd = 1e9; for (let j = Math.max(1, i - 20); j <= Math.min(N - 2, i + 20); j++) { const d = Math.hypot(l.px[i] - ref.px[j], l.pz[i] - ref.pz[j]); if (d < bd) { bd = d; bj = j; } }
+  const tx = ref.px[bj + 1] - ref.px[bj - 1], tz = ref.pz[bj + 1] - ref.pz[bj - 1], cr = tx * (l.pz[i] - ref.pz[bj]) - tz * (l.px[i] - ref.px[bj]);
+  let turn = 0; for (let j = c.a + 1; j < c.b - 1; j++) turn += (ref.px[j] - ref.px[j - 1]) * (ref.pz[j + 1] - ref.pz[j]) - (ref.pz[j] - ref.pz[j - 1]) * (ref.px[j + 1] - ref.px[j]);
+  return bd * (Math.sign(cr) === Math.sign(turn) ? 1 : -1);
+}
+function pedCol(l, i) { const b = l.brk[i], t = l.thr[i];
+  return b > 0.05 ? `rgb(255,${Math.round(110 - 80 * b)},${Math.round(90 - 60 * b)})` : t > 0.95 ? "#21e05d" : t > 0.5 ? "#a6e05d" : "#d8d8d8"; }
+function idxAtTime(l, tt, from) { let i = from; while (i < N - 1 && l.t[i] - l.t[from] < tt) i++; return i; }
+function drawMap() {
+  const box = $("trk");
+  if (!laps.length) { box.style.display = "none"; return; }
+  box.style.display = "";
+  const ls = laps.filter(hasXY), W = mv.clientWidth || 300, H = Math.round(Math.min(560, Math.max(240, W * (cSel < 0 ? 0.68 : 0.8)))), dpr = devicePixelRatio || 1;
+  if (mv.width !== Math.round(W * dpr) || mv.height !== Math.round(H * dpr)) { mv.width = W * dpr; mv.height = H * dpr; mv.style.height = H + "px"; }
+  mx.setTransform(dpr, 0, 0, dpr, 0, 0); mx.clearRect(0, 0, W, H);
+  const ch = $("cchips"), key = corners.map(c => c.ap).join() + "|" + cSel;
+  if (ch.dataset.k !== key) { ch.dataset.k = key;
+    ch.innerHTML = `<button data-c="-1" class="${cSel < 0 ? "on" : ""}">CIRCUIT</button>` + corners.map((c, k) => `<button data-c="${k}" class="${cSel === k ? "on" : ""}">V${k + 1}</button>`).join("");
+    ch.querySelectorAll("button").forEach(b => b.onclick = () => pickCorner(+b.dataset.c)); }
+  if (!hasXY(laps[0])) { mx.fillStyle = "#8fa3b5"; mx.font = "14px sans-serif"; mx.textAlign = "center";
+    mx.fillText("Ce jeu ne donne pas la position de la voiture :", W / 2, H / 2 - 10); mx.fillText("pas de vue circuit pour ce tour.", W / 2, H / 2 + 10); $("ctips").innerHTML = ""; return; }
+  const ref = laps[0], [a, b] = rng(), zoom = cSel >= 0;
+  const ang = zoom ? Math.atan2(ref.pz[b] - ref.pz[a], ref.px[b] - ref.px[a]) : 0, ca = Math.cos(-ang), sa = Math.sin(-ang);   // virage : entree a gauche, sortie a droite
+  const rot = (x, z) => [x * ca - z * sa, x * sa + z * ca];
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const l of ls) for (let i = a; i <= b; i++) { const [x, z] = rot(l.px[i], l.pz[i]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const pad = zoom ? 40 : 22, sc = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, z1 - z0), zoom ? 14 : 1e9), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const P = (x, z) => { const [u, v] = rot(x, z); return [W / 2 + (u - cx) * sc, H / 2 - (v - cz) * sc]; };
+  MAPT = { P, sc };
+  const path = (l, i0, i1) => { mx.beginPath(); for (let i = i0; i <= i1; i++) { const [X, Y] = P(l.px[i], l.pz[i]); i === i0 ? mx.moveTo(X, Y) : mx.lineTo(X, Y); } };
+  const e0 = zoom ? Math.max(0, a - 60) : 0, e1 = zoom ? Math.min(N - 1, b + 60) : N - 1, tw = Math.max(zoom ? 10 : 5, TW * sc);
+  mx.lineJoin = mx.lineCap = "round";                       // piste (ruban autour de la reference)
+  path(ref, e0, e1); mx.strokeStyle = "#3b424c"; mx.lineWidth = tw + 4; mx.stroke(); mx.strokeStyle = "#1c2026"; mx.lineWidth = tw; mx.stroke();
+  const ped = $("pedC").checked && zoom;
+  laps.forEach((l, li) => { if (!hasXY(l)) return;
+    if (ped) { path(l, a, b); mx.strokeStyle = COLORS[li]; mx.lineWidth = 4.5; mx.globalAlpha = 0.9; mx.stroke(); mx.globalAlpha = 1;
+      mx.lineWidth = 2; for (let i = a; i < b; i++) { const [X1, Y1] = P(l.px[i], l.pz[i]), [X2, Y2] = P(l.px[i + 1], l.pz[i + 1]);
+        mx.strokeStyle = pedCol(l, i); mx.beginPath(); mx.moveTo(X1, Y1); mx.lineTo(X2, Y2); mx.stroke(); } }
+    else { path(l, a, b); mx.strokeStyle = COLORS[li]; mx.lineWidth = zoom ? 2.5 : 1.6; mx.stroke(); }
+  });
+  const tag = (X, Y, t, bg, fg) => { mx.font = "700 11px sans-serif"; const w = mx.measureText(t).width + 10; mx.fillStyle = bg; mx.beginPath(); mx.roundRect(X - w / 2, Y - 9, w, 18, 9); mx.fill();
+    mx.fillStyle = fg || "#fff"; mx.textAlign = "center"; mx.textBaseline = "middle"; mx.fillText(t, X, Y + 0.5); mx.textBaseline = "alphabetic"; };
+  if (!zoom) {                                               // numeros des virages
+    corners.forEach((c, k) => { const [X, Y] = P(ref.px[c.ap], ref.pz[c.ap]); mx.fillStyle = PURP; mx.beginPath(); mx.arc(X, Y, 10, 0, 7); mx.fill();
+      mx.fillStyle = "#fff"; mx.font = "700 11px sans-serif"; mx.textAlign = "center"; mx.textBaseline = "middle"; mx.fillText(k + 1, X, Y + 0.5); mx.textBaseline = "alphabetic"; });
+    const [sx, sy] = P(ref.px[0], ref.pz[0]); mx.fillStyle = "#fff"; mx.fillRect(sx - 6, sy - 2, 12, 4);
+  } else {                                                   // reperes : freinage, corde, gaz
+    const c = corners[cSel];
+    laps.forEach((l, li) => { if (!hasXY(l)) return; const k = info(l, c);
+      if (k.bp != null) { const [X, Y] = P(l.px[k.bp], l.pz[k.bp]); mx.fillStyle = "#ff3b30"; mx.strokeStyle = COLORS[li]; mx.lineWidth = 2; mx.fillRect(X - 5, Y - 5, 10, 10); mx.strokeRect(X - 5, Y - 5, 10, 10); }
+      if (k.tp != null) { const [X, Y] = P(l.px[k.tp], l.pz[k.tp]); mx.fillStyle = "#21e05d"; mx.strokeStyle = COLORS[li]; mx.lineWidth = 2;
+        mx.beginPath(); mx.moveTo(X, Y - 7); mx.lineTo(X + 6, Y + 5); mx.lineTo(X - 6, Y + 5); mx.closePath(); mx.fill(); mx.stroke(); }
+      const [X, Y] = P(l.px[k.ap], l.pz[k.ap]); mx.fillStyle = COLORS[li]; mx.strokeStyle = "#000"; mx.lineWidth = 1.5; mx.beginPath(); mx.arc(X, Y, 5, 0, 7); mx.fill(); mx.stroke();
+      mx.font = "700 12px sans-serif"; mx.textAlign = "left"; mx.fillStyle = COLORS[li];                 // legende en haut a gauche
+      mx.fillText("● " + lbl(l, li) + "  corde " + Math.round(k.vmin) + " km/h", 10, 18 + li * 17);
+    });
+    if (laps.length > 1 && hasXY(laps[1])) { const o = offAt(laps[1], ref, c.ap, c), [X, Y] = P(ref.px[c.ap], ref.pz[c.ap]);
+      const [Xa, Ya] = P(ref.px[c.ap - 3], ref.pz[c.ap - 3]), [Xb, Yb] = P(ref.px[c.ap + 3], ref.pz[c.ap + 3]), [Xm, Ym] = P(ref.px[c.a], ref.pz[c.a]), [Xe, Ye] = P(ref.px[c.b], ref.pz[c.b]);
+      let nx = -(Yb - Ya), ny = Xb - Xa; const nm = Math.hypot(nx, ny) || 1; nx /= nm; ny /= nm;
+      if (nx * ((Xm + Xe) / 2 - X) + ny * ((Ym + Ye) / 2 - Y) < 0) { nx = -nx; ny = -ny; }          // vers l'interieur du virage
+      mx.strokeStyle = PURP; mx.setLineDash([3, 3]); mx.lineWidth = 1.5; mx.beginPath(); mx.moveTo(X, Y); mx.lineTo(X + nx * 30, Y + ny * 30); mx.stroke(); mx.setLineDash([]);
+      tag(X + nx * 42, Y + ny * 42, "écart " + Math.abs(o).toFixed(1).replace(".", ",") + " m", PURP); }
+    laps.forEach((l, li) => { if (!hasXY(l)) return; const [X, Y] = P(l.px[a], l.pz[a]); tag(X, Y + (li - (laps.length - 1) / 2) * 20 - 18, lbl(l, li), COLORS[li], li === 0 || li === 2 ? "#000" : "#fff"); });
+  }
+  // voitures : rejeu ou curseur des graphes
+  let pos = null;
+  if (play) pos = laps.map(l => idxAtTime(l, play.tt, play.from));
+  else if (hoverI != null && hoverI >= a && hoverI <= b) pos = laps.map(() => hoverI);
+  if (pos) laps.forEach((l, li) => { if (!hasXY(l)) return; const [X, Y] = P(l.px[pos[li]], l.pz[pos[li]]);
+    mx.fillStyle = COLORS[li]; mx.strokeStyle = "#000"; mx.lineWidth = 2; mx.beginPath(); mx.arc(X, Y, 7, 0, 7); mx.fill(); mx.stroke(); });
+  $("tclk").textContent = play ? fmt(play.tt) + "  " + (play.from ? "" : "×4") : "";
+  tips();
+}
+function info(l, c) {
+  const first = (i0, i1, f) => { for (let i = i0; i <= i1; i++) if (f(i)) return i; return null; };
+  let ap = c.a; for (let i = c.a; i <= c.b; i++) if (l.spd[i] < l.spd[ap]) ap = i;
+  const bp = first(Math.max(0, c.a - 25), ap, i => l.brk[i] > 0.1), tp = first(ap, c.b, i => l.thr[i] > 0.9);
+  return { ap, bp, tp, vmin: l.spd[ap], vin: l.spd[c.a], vout: l.spd[c.b], dt: l.t[c.b] - l.t[c.a] };
+}
+function tips() {
+  const box = $("ctips"), c = corners[cSel];
+  if (!c) { box.innerHTML = corners.length ? `<div class="hint">Touche un numéro (ou V1, V2…) pour zoomer sur un virage et comparer les trajectoires.</div>`
+    : `<div class="hint">Aucun virage détecté sur ce tour.</div>`; return; }
+  const ref = laps[0], M = ref.len / (N - 1), R = info(ref, c), n2 = v => v.toFixed(2).replace(".", ","), n1 = v => v.toFixed(1).replace(".", ",");
+  let h = `<div class="ctip"><h4>Virage ${cSel + 1} · Réf. ${Math.round(R.vin)} → <b>${Math.round(R.vmin)}</b> → ${Math.round(R.vout)} km/h · ${n2(R.dt)} s</h4>
+    <span class="hint">■ début du freinage · ● corde (vitesse mini) · ▲ retour plein gaz</span></div>`;
+  laps.slice(1).forEach((l, k) => { const li = k + 1, I = info(l, c), d = I.dt - R.dt, out = [];
+    out.push(`<span class="${d > 0 ? "lose" : "win"}">${d > 0 ? "Tu perds" : "Tu gagnes"} ${n2(Math.abs(d))} s</span> dans ce virage (${Math.round(I.vin)} → ${Math.round(I.vmin)} → ${Math.round(I.vout)} km/h).`);
+    if (I.bp != null && R.bp != null) { const db = (I.bp - R.bp) * M; if (Math.abs(db) >= 4) out.push(`Tu freines <b>${Math.round(Math.abs(db))} m plus ${db < 0 ? "tôt" : "tard"}</b> que la réf.`); }
+    else if (I.bp != null && R.bp == null) out.push("Tu freines alors que la réf. passe sans freiner.");
+    else if (I.bp == null && R.bp != null) out.push("Tu ne freines pas, la réf. freine.");
+    const dv = I.vmin - R.vmin; if (Math.abs(dv) >= 2) out.push(`À la corde : <b>${dv > 0 ? "+" : "−"}${Math.round(Math.abs(dv))} km/h</b>.`);
+    if (I.tp != null && R.tp != null) { const dg = (l.t[I.tp] - l.t[c.a]) - (ref.t[R.tp] - ref.t[c.a]); if (Math.abs(dg) >= 0.1) out.push(`Plein gaz <b>${n2(Math.abs(dg))} s plus ${dg > 0 ? "tard" : "tôt"}</b>.`); }
+    if (hasXY(l) && hasXY(ref)) { const o = offAt(l, ref, R.ap, c); if (Math.abs(o) >= 0.6) out.push(`Trajectoire : à la corde tu passes <b>${n1(Math.abs(o))} m plus à l'${o > 0 ? "intérieur" : "extérieur"}</b>.`);
+      const oe = offAt(l, ref, Math.min(N - 1, c.b), c); if (Math.abs(oe) >= 1) out.push(`En sortie : ${n1(Math.abs(oe))} m plus à l'${oe > 0 ? "intérieur (tu n'utilises pas toute la largeur)" : "extérieur"}.`); }
+    if (d > 0.05 && I.vout < R.vout - 3) out.push("👉 Sortie plus lente : c'est elle qui coûte le plus dans la ligne droite suivante.");
+    h += `<div class="ctip" style="border-left-color:${COLORS[li]}"><h4><span class="chip" style="background:${COLORS[li]}"></span> ${lbl(l, li)} · ${fmt(l.meta.time)} vs Réf.</h4><ul>${out.map(x => "<li>" + x + "</li>").join("")}</ul></div>`;
+  });
+  if (laps.length < 2) h += `<div class="hint">Coche un deuxième tour (même d'une autre session) pour comparer.</div>`;
+  box.innerHTML = h;
+}
+function pickCorner(k) {
+  stopPlay(); cSel = k; const [a, b] = rng();
+  view = k < 0 ? [0, 1] : [a / (N - 1), b / (N - 1)]; draw();
+}
+function stopPlay() { if (play) { cancelAnimationFrame(play.raf); play = null; $("bPlay").textContent = "▶"; } }
+$("bPlay").onclick = () => {
+  if (play) { stopPlay(); drawMap(); return; }
+  if (!laps.length) return;
+  const [a, b] = rng(), zoom = cSel >= 0, from = zoom ? a : 0, end = Math.max(...laps.map(l => l.t[b] - l.t[from])), k = zoom ? 1 : 4, t0 = performance.now();
+  play = { tt: 0, from }; $("bPlay").textContent = "■";
+  const step = () => { if (!play) return; play.tt = Math.min(end, (performance.now() - t0) / 1000 * k); drawMap();
+    if (play.tt >= end) { play.raf = 0; setTimeout(() => { stopPlay(); drawMap(); }, 900); return; } play.raf = requestAnimationFrame(step); };
+  step();
+};
+$("pedC").onchange = drawMap;
+mv.addEventListener("click", e => {
+  if (cSel >= 0 || !MAPT || !laps.length || !hasXY(laps[0])) return;
+  const r = mv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, ref = laps[0];
+  let best = -1, bd = 30; corners.forEach((c, k) => { const [X, Y] = MAPT.P(ref.px[c.ap], ref.pz[c.ap]), d = Math.hypot(X - x, Y - y); if (d < bd) { bd = d; best = k; } });
+  if (best >= 0) pickCorner(best);
+});
+async function autoPick() {                    // a l'ouverture : meilleur tour + meilleur tour d'une autre session sur le meme circuit
+  if (autoSel || sel.length || !SESS.length) return; autoSel = true;
+  const bestOf = s => s.laps.filter(l => l.valid !== false && !l.pit).sort((x, y) => x.time - y.time)[0];
+  const s1 = SESS.find(s => bestOf(s)); if (!s1) return;
+  sel.push(s1.id + "/" + bestOf(s1).file);
+  const s2 = SESS.find(s => s !== s1 && s.track === s1.track && s.car === s1.car && bestOf(s));
+  if (s2) sel.push(s2.id + "/" + bestOf(s2).file);
+  await Promise.all(sel.map(getLap)); renderLaps(); draw();
+}
+
 async function live() {
   try { const s = await (await fetch("api/state")).json(), f = s.frame;
     $("info").textContent = f.connected ? "● enregistrement auto : " + f.game + " · " + f.car + (f.track ? " · " + f.track : "") : "Aucun jeu en cours";
   } catch (e) {}
 }
-loadSessions().then(draw); live(); setInterval(live, 3000); setInterval(loadSessions, 20000);
+loadSessions().then(draw).then(autoPick); live(); setInterval(live, 3000); setInterval(loadSessions, 20000);
 </script>
 </body>
 </html>
