@@ -596,7 +596,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       const cy = hasLabel ? w.y + (w.h + (w.labelSize || 14)) / 2 + 2 : w.y + w.h / 2;
       let sz = w.size || 40;
       if (w.fit) { c.font = fontCss(w.font, sz, w.bold !== false); while (sz > 10 && c.measureText(s).width > w.w * 0.92) { sz -= 2; c.font = fontCss(w.font, sz, w.bold !== false); } }   // police large : on reduit
-      txt(c, s, alignX(w), cy, w.font, sz, (r && r.color) || w.color || "#fff", w.align, w.bold !== false, w.glow);
+      txt(c, s, alignX(w), cy + (w.dyf || 0) * sz, w.font, sz, (r && r.color) || w.color || "#fff", w.align, w.bold !== false, w.glow);
     },
 
     pacenotes(c, w, d, t) {       // Mode Rally : prochaines notes du copilote (frame.pn) avec la distance qui reste
@@ -716,7 +716,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     gear(c, w, d, t) {
       const r = rule(w, d, val(d, "rpmPct"), t); frame(c, w, r && r.bg ? r.bg : w.bg);
       if (r && r.blinkOff) return;
-      txt(c, fmt(d.gear, { format: "gear" }), w.x + w.w / 2, w.y + w.h / 2 + (w.size || w.h * 0.8) * 0.04, w.font || "Roboto Condensed",
+      txt(c, fmt(d.gear, { format: "gear" }), w.x + w.w / 2, w.y + w.h / 2 + (w.size || w.h * 0.8) * (0.04 + (w.dyf || 0)), w.font || "Roboto Condensed",
         w.size || w.h * 0.85, (r && r.color) || w.color || "#fff", "center", w.bold !== false, w.glow);
     },
 
@@ -2971,6 +2971,10 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     } catch (err) { }
     return E.pal;
   }
+  const OVR = {                                              // retouches a la main (choisies par Remi)
+    acr_i20_rally2: { bg: "#000000", panel: "#101317" },
+    "sh:ac_rally_lancia_integrale": { lcd: true, dyf: 0.26, bg: "#1a1b16", panel: "#a9ad80", text: "#121510", acc: "#c9cd9e", lab: "#3b4128", pos: "#1f4d12", neg: "#7a1408" },
+  };
   function themeOf(p, d) {
     const th = (p && p.theme) || {}, rally = !!(p && (p.mode === "rally" || /rally|^car|^pn/i.test(p.family || "") || /rall/i.test(p.cat || "")));
     const P = paletteOf(p, d) || {}, S = (p && p.family === "simhub" && RSIM.SIMHUB && RSIM.SIMHUB.style(th)) || {};
@@ -2978,15 +2982,15 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     return { acc: th.accent || th.shiftCol || P.acc || (p && FAMCOL[p.family]) || (rally ? "#1d6fe0" : "#7b5cff"),
       bg: ok(th.bg) ? th.bg : S.bg || P.bg || "#05070a", panel: th.panel || P.panel || "#10141a", text: th.text || S.text || P.text || "#ffffff",
       font: S.font || ({ sans: "Roboto", serif: "Georgia", mono: "Roboto Mono", cond: "Roboto Condensed" })[th.font] || th.font || "Roboto Condensed", rally, base: p ? p.id : "",
-      led: Array.isArray(th.leds) ? th.leds.slice(0, 3) : [] };
+      led: Array.isArray(th.leds) ? th.leds.slice(0, 3) : [], ...((p && OVR[p.id]) || {}) };
   }
   const AUTOC = {};
   function autoPage(ref, p, d) {
     const T = themeOf(p, d), key = ref + "|" + JSON.stringify(T);
     if (AUTOC[key]) return AUTOC[key];
-    const F = T.font, F2 = "Roboto Condensed", L = [], box = (x, y, w, h) => L.push({ type: "rect", x, y, w, h, bg: T.panel, radius: 14 });
+    const F = T.font, F2 = "Roboto Condensed", GD = T.pos || "#21e05d", BD = T.neg || "#ff3b30", L = [], box = (x, y, w, h) => L.push({ type: "rect", x, y, w, h, bg: T.panel, radius: 14 });
     const cell = (x, y, w, h, lab, field, o) => { box(x, y, w, h);
-      L.push(Object.assign({ type: "value", fit: true, x, y, w, h, field, label: lab, labelSize: 30, labelFont: F2, labelColor: T.acc, labelAlign: "center", align: "center", font: F, size: Math.round(h * 0.5), color: T.text }, o || {})); };
+      L.push(Object.assign({ type: "value", fit: true, x, y, w, h, field, label: lab, labelSize: 30, labelFont: F2, labelColor: T.lab || T.acc, labelAlign: "center", align: "center", font: F, size: Math.round(h * 0.5), color: T.text, dyf: T.dyf || 0 }, o || {})); };
     L.push({ type: "rect", x: 0, y: 0, w: 1600, h: 900, bg: T.bg }, { type: "rect", x: 0, y: 0, w: 1600, h: 10, bg: T.acc });
     const keys = Object.keys(AUTOC); if (keys.length > 60) keys.slice(0, 30).forEach(k => delete AUTOC[k]);
     const head = txt => L.push({ type: "label", x: 0, y: 18, w: 1600, h: 64, text: txt, font: F2, size: 44, color: T.acc, bold: true });
@@ -2994,25 +2998,26 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       head("DELTA vs MEILLEUR TOUR");
       L.push({ type: "leds", x: 1130, y: 30, w: 440, h: 40, count: 12, mode: "lr", shape: "dot", offColor: T.panel, c1: T.led[0] || "#00e13c", c2: T.led[1] || "#ffd000", c3: T.led[2] || "#ff1a0d" },
         { type: "leds", x: 30, y: 30, w: 440, h: 40, count: 12, mode: "rl", shape: "dot", offColor: T.panel, c1: T.led[0] || "#00e13c", c2: T.led[1] || "#ffd000", c3: T.led[2] || "#ff1a0d" });
-      L.push({ type: "value", fit: true, x: 100, y: 90, w: 1400, h: 400, field: "delta", format: "delta", decimals: 2, font: F, size: 330, color: T.text, align: "center", empty: "--.--",
-        rules: [{ op: ">", v: 0, color: "#ff3b30" }, { op: "<=", v: 0, color: "#21e05d" }] });
+      if (T.lcd) box(30, 90, 1540, 400);                    // ecran LCD vintage : le delta sur la dalle
+      L.push({ type: "value", fit: true, x: 100, y: 90, w: 1400, h: 400, field: "delta", format: "delta", decimals: 2, font: F, size: 330, dyf: T.dyf || 0, color: T.text, align: "center", empty: "--.--",
+        rules: [{ op: ">", v: 0, color: BD }, { op: "<=", v: 0, color: GD }] });
       cell(30, 510, 500, 190, "TOUR EN COURS", "cur", { format: "time" }); cell(550, 510, 500, 190, "DERNIER", "last", { format: "time" });
-      cell(1070, 510, 500, 190, "MEILLEUR", "best", { format: "time", color: "#c77dff" });
-      box(30, 720, 260, 160); L.push({ type: "gear", x: 30, y: 720, w: 260, h: 160, font: F, size: 150, color: T.acc });
+      cell(1070, 510, 500, 190, "MEILLEUR", "best", { format: "time", color: T.lcd ? T.text : "#c77dff" });
+      box(30, 720, 260, 160); L.push({ type: "gear", x: 30, y: 720, w: 260, h: 160, font: F, size: 150, color: T.lcd ? T.text : T.acc, dyf: T.dyf || 0 });
       cell(310, 720, 400, 160, "KM/H", "speed"); cell(730, 720, 400, 160, "TOUR", "lap");
       cell(1150, 720, 420, 160, T.rally ? "SPÉCIALE" : "POSITION", T.rally ? "lap" : "pos", T.rally ? {} : { prefix: "P" });
     } else if (ref === "auto:board") {
       head("CLASSEMENT EN COURSE");
       L.push({ type: "board", x: 30, y: 90, w: 1540, h: 610, rowH: 60, font: F2, bg: T.panel, radius: 14, meBg: T.acc });
       cell(30, 720, 360, 160, "POSITION", "pos", { prefix: "P" }); cell(410, 720, 380, 160, "DELTA", "delta", { format: "delta",
-        rules: [{ op: ">", v: 0, color: "#ff3b30" }, { op: "<=", v: 0, color: "#21e05d" }] });
+        rules: [{ op: ">", v: 0, color: BD }, { op: "<=", v: 0, color: GD }] });
       cell(810, 720, 380, 160, "DERNIER", "last", { format: "time" }); cell(1210, 720, 360, 160, "TOUR", "lap");
     } else {
       head("VOITURE");
       box(30, 90, 520, 790);
-      L.push({ type: "label", x: 30, y: 100, w: 520, h: 44, text: "PNEUS °C", font: F2, size: 30, color: T.acc, bold: true });
+      L.push({ type: "label", x: 30, y: 100, w: 520, h: 44, text: "PNEUS °C", font: F2, size: 30, color: T.lab || T.acc, bold: true });
       L.push({ type: "tyres", x: 60, y: 150, w: 460, h: 330, font: F2, radius: 12 });
-      L.push({ type: "label", x: 30, y: 492, w: 520, h: 44, text: "PRESSIONS", font: F2, size: 30, color: T.acc, bold: true });
+      L.push({ type: "label", x: 30, y: 492, w: 520, h: 44, text: "PRESSIONS", font: F2, size: 30, color: T.lab || T.acc, bold: true });
       L.push({ type: "tyres", x: 60, y: 540, w: 460, h: 320, show: "pressure", font: F2, radius: 12 });
       const C = [["CARBURANT L", "fuel", { decimals: 1 }], ["TOURS RESTANTS", "fuelLaps", { decimals: 1 }], ["CONSO / TOUR", "fuelPerLap", { decimals: 2 }],
         ["EAU °C", "water", { rules: [{ op: ">", v: 105, color: "#ff3b30" }] }], ["HUILE °C", "oil", { rules: [{ op: ">", v: 120, color: "#ff3b30" }] }], ["FREIN AV %", "bb", { decimals: 1 }],
