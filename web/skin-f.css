@@ -1,0 +1,38 @@
+/* RSIM · style F sur les pages interieures (charge par api.js apres theme.css) :
+   anthracite plat, formes droites, titres sobres, accent du module (bleu Rally / violet GT3 / rouge sinon). */
+html body { background:#17191d !important; font-family:"Segoe UI", Roboto, Arial, sans-serif !important; letter-spacing:0; }
+html body::before { display:none !important; }
+html[data-mode] body { background:#17191d !important; }
+
+/* barre du haut RSIM (inseree par api.js) + sous-menu du module */
+.ui-top { background:#17191d; }
+.ui-sub2 { display:flex; gap:2px; padding:0 12px 8px; overflow-x:auto; white-space:nowrap; scrollbar-width:none; }
+.ui-sub2::-webkit-scrollbar { display:none; }
+.ui-sub2 a { font:800 12px "Segoe UI", Roboto, sans-serif; letter-spacing:.6px; color:#8b9099; padding:7px 9px; text-decoration:none; flex:none; }
+.ui-sub2 a.on { color:#fff; background:#2a2d33; }
+
+/* en-tete de la page : titre + outils (le lien Menu est dans la barre du haut) */
+html body header { background:#1c1f23 !important; border-bottom:1px solid #2a2d33 !important; padding:12px 14px !important; }
+html body header::after { display:none !important; }
+html body header > a[href^="index.html"]:not(:has(h1)), html body header > a[href^="mode.html"]:not(:has(h1)), html body header > a.homeb, html body header > img { display:none !important; }
+html body h1 { font-family:inherit; font-style:normal; font-weight:900; font-size:22px; letter-spacing:.5px; }
+html body h1::before { width:5px; transform:none; background:var(--r, #e10600); }
+html body h2, html body h3, html body .side h3 { font-family:inherit; font-style:normal; font-weight:900; letter-spacing:.8px; }
+html body h2::before, html body .side h3::before { transform:none; width:16px; }
+html body header a, html body a.homeb { clip-path:none !important; font-style:normal; border-radius:0; }
+
+/* boutons, champs */
+html body button, html body .btn { font-family:inherit; clip-path:none !important; border-radius:0 !important; font-weight:800; letter-spacing:.5px; background:#2a2d33; border:1px solid #33373e; }
+html body button:hover { background:#33373e; border-color:var(--r, #e10600); }
+html body .pri, html body button.pri { background:#fff !important; color:#111 !important; border-color:#fff !important; }
+html body .pri:hover, html body button.pri:hover { background:#e6e6e6 !important; }
+html body .cats button.on, html body nav button.on, html body #bMove.on { background:var(--r, #e10600) !important; border-color:var(--r, #e10600) !important; color:#fff !important; }
+html body input, html body select, html body textarea { font-family:inherit; background:#111316; border-color:#33373e; border-radius:0; }
+
+/* cartes */
+html body .tile, html body .card, html body .panel, html body .vc, html body .pf, html body .sess, html body .pg, html body .live {
+  background:#202328 !important; border:1px solid #2a2d33 !important; border-radius:0 !important; }
+html body .tile::after, html body .card::after, html body .vc::after { width:3px; }
+html body .tile b, html body .card .name, html body .vc b, html body .sess b, html body .pf b { font-style:normal; }
+html body .toast { clip-path:none !important; border-radius:0; }
+html body .gnav a { clip-path:none; font-style:normal; font-family:inherit; font-size:13px; background:#202328; border-color:#2a2d33; }

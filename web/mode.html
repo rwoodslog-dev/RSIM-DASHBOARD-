@@ -13,116 +13,144 @@
 (function () { const m = new URLSearchParams(location.search).get("m");
   if (m === "rally" || m === "gt3") try { localStorage.setItem("rsimMode", m); } catch (e) {} })();
 </script>
+<link rel="stylesheet" href="rsim-ui.css">
 <style>
-  :root { --bg:#0b0e12; --p:#11161d; --b:#232c37; --t:#e6edf3; --m:#8fa3b5; --g:#21e05d; }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  body { margin:0; min-height:100vh; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, sans-serif; }
-  header { display:flex; align-items:center; gap:14px; padding:18px 22px 10px; flex-wrap:wrap; }
-  header h1 { margin:0; font-size:26px; }
-  .status { margin-left:auto; text-align:right; font-size:13px; color:var(--m); }
-  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#555; margin-right:6px; vertical-align:middle; }
-  .dot.on { background:var(--g); box-shadow:0 0 8px var(--g); }
-  .games { display:flex; flex-wrap:wrap; gap:6px; padding:10px 22px 0; }
-  .games span { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; padding:4px 10px; border:1px solid #333; background:#111; color:#bbb; }
-  .games span.on { border-color:var(--r2); color:#fff; box-shadow:inset 0 -3px 0 var(--r2); }
-  .note { margin:12px 22px 0; padding:10px 14px; background:#1a1405; border:1px solid #5a4410; color:#ffd58a; display:none; }
-  .note a { color:#fff; font-weight:700; }
-  .demo { display:none; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:12px 22px 0; padding:10px 14px; background:#111; border:1px solid #333; border-left:4px solid var(--r2, #888); }
-  .demo span { font-weight:700; } .demo select { padding:6px 8px; font-size:14px; max-width:100%; } .demo small { flex-basis:100%; color:var(--m); } .demo a { color:#fff; }
-  main { padding:14px 22px 30px; display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:14px; }
-  .tile { position:relative; display:flex; flex-direction:column; gap:6px; padding:20px; color:inherit; text-decoration:none; min-height:140px; }
-  .tile .ico { font-size:34px; } .tile b { font-size:19px; } .tile span { color:var(--m); font-size:13px; }
-  .tile.big { grid-column:span 2; cursor:pointer; }
-  .tile.soon { opacity:.5; pointer-events:none; }
-  .tile .badge { position:absolute; top:14px; right:14px; font-size:11px; padding:2px 8px; background:#222; color:var(--m); text-transform:uppercase; font-weight:700; }
-  .tile .sub { margin-top:auto; align-self:flex-start; color:#fff; background:rgba(0,0,0,.45); border:1px solid #444; padding:6px 12px; text-decoration:none; font-weight:700; font-size:13px; position:relative; z-index:2; }
-  @media (max-width:560px) { .tile.big { grid-column:span 1; } }
-  .wxbar { display:none; margin:0 16px 12px; padding:10px 12px; background:#101318; border:1px solid #232a35; align-items:center; gap:8px; flex-wrap:wrap; }
-  .wxbar b { margin-right:6px; } .wxbar button { font:inherit; font-weight:700; color:#fff; background:#171b22; border:1px solid #2a3240; padding:8px 12px; cursor:pointer; }
-  .wxbar button.on { background:var(--r, #1f5bff); border-color:var(--r, #1f5bff); } .wxbar small { color:#8b93a0; width:100%; }
+  .ui-sub { display:flex; gap:2px; padding:0 12px 10px; overflow-x:auto; white-space:nowrap; scrollbar-width:none; } .ui-sub::-webkit-scrollbar { display:none; }
+  .ui-sub a { font-size:12px; font-weight:800; letter-spacing:.6px; color:var(--ui-m); padding:7px 9px; flex:none; } .ui-sub a.on { color:#fff; background:#2a2d33; }
+  .card { background:var(--ui-p); }
+  .card .hd { position:relative; height:190px; overflow:hidden; background:#000; }
+  .card .hd img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .card .hd::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(0,0,0,.9)); }
+  .card .hd h3 { position:absolute; left:14px; right:14px; bottom:28px; margin:0; z-index:1; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:.3px; text-shadow:0 2px 10px #000; line-height:1.05; }
+  .card .hd small { position:absolute; left:14px; bottom:9px; z-index:1; font-size:12px; font-weight:700; color:#e6e8ec; text-shadow:0 1px 6px #000; text-transform:uppercase; }
+  .card .bd { padding:12px 14px 14px; } .card .bd b { font-size:15.5px; } .card .m { font-size:12px; color:var(--ui-m); margin:3px 0 12px; }
+  .state { display:inline-block; font-size:11px; font-weight:900; letter-spacing:1px; padding:4px 8px; margin-left:8px; vertical-align:2px; background:#3a3d44; color:#fff; }
+  .wx { display:flex; gap:6px; margin:0 0 12px; } .wx button { flex:1; font:inherit; font-size:11px; font-weight:900; letter-spacing:.5px; padding:9px 0; background:#2a2d33; color:#aeb2ba; border:0; cursor:pointer; }
+  .wx button.on { background:var(--ui-acc); color:#fff; } .wx button.auto { flex:1.3; }
+  .lnk { font-size:12.5px; font-weight:800; letter-spacing:.5px; color:#cfd2d8; padding:10px 10px; } .lnk:hover { color:#fff; }
+  .acts { display:flex; flex-wrap:wrap; align-items:center; gap:4px; } .acts .ui-btn { margin-right:6px; }
+  .demo { display:none; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:0 12px 10px; padding:10px 12px; background:var(--ui-p); font-size:13px; }
+  .demo select { font:inherit; background:#111; color:#fff; border:1px solid #333; padding:6px 8px; max-width:100%; } .demo small { flex-basis:100%; color:var(--ui-m); } .demo a { color:#7fb2ff; }
+  @media (min-width:900px) { .two { display:grid; grid-template-columns:1.15fr 1fr; gap:10px; align-items:start; } .card .hd { height:260px; } }
 </style>
-<link rel="stylesheet" href="theme.css">
 </head>
-<body>
-<header>
-  <a href="index.html?home" data-main>⌂ Menu</a>
-  <h1 id="title">Mode</h1>
-  <div class="status" id="status"><span class="dot"></span>…</div>
-</header>
-<div class="games" id="games"></div>
-<div class="note" id="note"></div>
+<body class="ui">
+<nav class="ui-top" id="top"></nav>
+<div class="ui-user"><span id="games"></span><span id="status"><span class="ui-dot"></span>…</span></div>
+<nav class="ui-sub" id="sub"></nav>
+<div class="ui-band" id="note" style="display:none"></div>
 <div class="demo" id="demo"></div>
-<div class="wxbar" id="wxbar"></div>
-<main id="tiles"></main>
+<div class="ui-wrap">
+  <div class="two">
+    <div class="card" id="card"></div>
+    <div><div class="ui-h"><span id="tH"></span><span id="tN"></span></div><div class="ui-times" id="times"></div></div>
+  </div>
+  <div class="ui-g2" id="tiles"></div>
+</div>
 <script src="api.js"></script>
 <script>
 "use strict";
-const $ = id => document.getElementById(id);
-const M = RSIMAPI.mode === "gt3" ? "gt3" : "rally";
-const MOD = {
-  rally: { title: "Mode Rally", games: ["AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR"],
-    tiles: [
-      { big: 1, ico: "🏔", t: "Dash", d: "Dash rallye de ta voiture en plein écran (dashs universels rallye + SimHub).", href: "live.html", sub: ["Choisir mes dashs ›", "hub.html"] },
-      { ico: "🎛", t: "Button box", d: "Box rallye : touches, compteurs, essuie-glace, photo.", href: "buttonbox.html" },
-      { ico: "📈", t: "Télémétrie", d: "Tes spéciales par voiture : dernier contre meilleur, conseils virage par virage, tracé et notes.", href: "analyse.html" },
-      { ico: "🗺", t: "Pacenotes", d: "Notes de chaque spéciale : apprises du copilote du jeu ou estimées, à modifier virage par virage sur le tracé.", href: "pacenotes.html" },
-      { ico: "🎙", t: "Voix copilote", d: "Enregistre ta voix avec le prompteur : RSIM dit les notes à la place du copilote du jeu.", href: "voix.html" },
-      { ico: "🪟", t: "Overlay notes", d: "Notes affichées par-dessus le jeu sur le PC : bandeau, pile ou flèches, taille et position au choix.", href: "pacenotes.html#overlay" },
-    ] },
-  gt3: { title: "Mode GT3", games: ["Le Mans Ultimate", "ACC", "Assetto Corsa", "AMS2", "RaceRoom", "AC EVO"],
-    tiles: [
-      { big: 1, ico: "🏁", t: "Dash", d: "Dash GT3 de ta voiture en plein écran : il suit le jeu et la voiture.", href: "live.html", sub: ["Choisir mes dashs ›", "hub.html"] },
-      { ico: "🎛", t: "Button box", d: "Box GT3 : ABS, TC, BB, moteur, stands, classement, circuit.", href: "buttonbox.html" },
-      { ico: "📈", t: "Télémétrie", d: "Tes tours : compare, delta, zones de freinage.", href: "telemetry.html" },
-      { ico: "🧭", t: "Circuits & trajectoires", d: "Apex, freinages optimaux et conseils de trajectoire.", soon: 1 },
-      { ico: "🎧", t: "Ingénieur vocal", d: "Enregistre ta voix d'ingénieur : drapeaux, spotter, position, écarts, essence, et réponses à « Ingénieur… ».", href: "voix.html" },
-      { ico: "🗣", t: "« Eh ingénieur… »", d: "Questions et commandes de la box à la voix, sans lâcher le volant.", soon: 1 },
-    ] },
-}[M];
-document.title = "RSIM · " + MOD.title; $("title").textContent = MOD.title;
-$("tiles").innerHTML = MOD.tiles.map(x => {
-  const inner = `<div class="ico">${x.ico}</div><b>${x.t}</b><span>${x.d}</span>${x.soon ? '<i class="badge">bientôt</i>' : ""}${x.sub ? `<a class="sub" href="${x.sub[1]}" onclick="event.stopPropagation()">${x.sub[0]}</a>` : ""}`;
-  return x.sub ? `<div class="tile${x.big ? " big" : ""}" onclick="location.href='${x.href}'">${inner}</div>`
-    : `<a class="tile${x.big ? " big" : ""}${x.soon ? " soon" : ""}" ${x.href ? `href="${x.href}"` : ""}>${inner}</a>`;
-}).join("");
+const $ = id => document.getElementById(id), esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const M = RSIMAPI.mode === "gt3" ? "gt3" : "rally", R = M === "rally";
+document.documentElement.style.setProperty("--ui-acc", R ? "#1f6bff" : "#8b3dff");
+document.body.style.setProperty("--ui-acc", R ? "#1f6bff" : "#8b3dff");
+const GAMES = R ? ["AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR"] : ["Le Mans Ultimate", "ACC", "Assetto Corsa", "AMS2", "RaceRoom", "AC EVO"];
+document.title = "RSIM · Mode " + (R ? "Rally" : "GT3");
+$("top").innerHTML = `<span class="ui-logo">RSIM</span>` + [["ACCUEIL", "index.html?home"], ["RALLY", "mode.html?m=rally"], ["GT3", "mode.html?m=gt3"], ["DASHS", "hub.html"],
+  ["TÉLÉCOMMANDE", "remote.html"], ["GALERIE", "videos.html"], ["RÉGLAGES", "settings.html"]].map(([t, h]) => `<a class="t ${t === (R ? "RALLY" : "GT3") ? "on" : ""}" data-main href="${h}">${t}</a>`).join("");
+$("sub").innerHTML = (R ? [["SPÉCIALE", "mode.html?m=rally"], ["NOTES", "pacenotes.html"], ["VOIX", "voix.html"], ["TEMPS", "analyse.html"], ["DASH", "live.html"], ["BOX", "buttonbox.html"], ["OVERLAY", "pacenotes.html#overlay"]]
+  : [["SESSION", "mode.html?m=gt3"], ["INGÉNIEUR", "voix.html"], ["TÉLÉMÉTRIE", "telemetry.html"], ["DASH", "live.html"], ["BOX", "buttonbox.html"]]).map(([t, h], i) => `<a class="${i ? "" : "on"}" data-main href="${h}">${t}</a>`).join("");
+const TILES = R ? [
+    ["notes.jpg", "Mes notes", "Voir et corriger les notes", "pacenotes.html", "45% 50%", "tNotes"], ["voix.jpg", "Ma voix", "Ta voix de copilote", "voix.html", "70% 30%", "tVoix"],
+    ["rally-dash.jpg", "Mon dash", "Choisir mes dashs", "hub.html", "50% 50%", ""], ["temps.jpg", "Mes temps", "Télémétrie par spéciale", "analyse.html", "70% 50%", ""],
+    ["dashs.jpg", "Button box", "Touches, compteurs, photo", "buttonbox.html", "70% 40%", ""], ["notes.jpg", "Overlay", "Notes par-dessus le jeu", "pacenotes.html#overlay", "85% 30%", ""]]
+  : [["ingenieur.jpg", "Ingénieur", "Ta voix · « Ingénieur… »", "voix.html", "75% 40%", "tVoix"], ["telemetrie.jpg", "Télémétrie", "Tes tours, delta, freinages", "telemetry.html", "60% 40%", ""],
+    ["box.jpg", "Box", "ABS, TC, BB, stands", "buttonbox.html", "65% 50%", ""], ["gt3-dash.jpg", "Mon dash", "Choisir mes dashs", "hub.html", "40% 40%", ""]];
+$("tiles").innerHTML = TILES.map(([img, t, d, h, pos, id]) => `<a class="ui-tile sm" href="${h}"><img src="img/${img}" alt="" style="object-position:${pos}">${id ? `<span class="ui-tag" id="${id}" style="display:none"></span>` : ""}<div class="tx"><h2>${t}</h2><p>${d}</p></div></a>`).join("");
+
 const norm = s => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const fmt = s => { if (!(s > 0)) return "—"; const m = Math.floor(s / 60), r = s - m * 60; return m ? m + ":" + r.toFixed(3).padStart(6, "0") : r.toFixed(3); };
+const day = t => { if (!(t > 1e9)) return "run"; try { return new Date(t * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }); } catch (e) { return ""; } };
+let F = {}, J = {}, WX = { sel: "auto", wx: "dry" }, STG = [], PN = [], VOX = null;
+const WXL = [["auto", "AUTO"], ["dry", "SEC"], ["damp", "HUMIDE"], ["wet", "PLUIE"], ["snow", "NEIGE"]];
+function photo() {
+  if (!R) return (F.rain || 0) > 0.1 ? ["circuit-pluie.jpg", "50% 60%"] : (F.night ? ["circuit-nuit.jpg", "60% 50%"] : ["gt3.jpg", "50% 62%"]);
+  const w = WX.wx, t = (F.track || (STG[0] || {}).track || "");
+  if (w === "snow") return ["ss-neige.jpg", "50% 50%"]; if (w === "wet" || w === "damp") return ["ss-pluie.jpg", "50% 45%"];
+  if (/gravel|terre|kenya|safari|finland|sardegna|sardaigne|portugal|wales|acropol|greece|mexico|chile/i.test(t)) return ["ss-terre.jpg", "45% 60%"];
+  return ["rally.jpg", "40% 35%"];
+}
+function card() {
+  const conn = F.connected && !J.offline, mine = conn && (J.mode || RSIMAPI.modeOfGame(F.game)) === M;
+  const st = R ? (STG.find(s => mine && norm(s.track) === norm(F.track)) || STG[0]) : null;
+  const track = mine || (J.offline && !R) ? F.track : R ? (st ? st.track : "Prochaine spéciale") : "Prochaine session";
+  const pn = R ? PN.find(p => norm(p.track) === norm(track)) : null;
+  const state = J.offline ? ["DÉMO", "#3a3d44"] : !conn ? ["EN ATTENTE", "#3a3d44"] : !mine ? ["AUTRE JEU", "#b8860b"]
+    : (F.speed || 0) > 5 ? [R ? "EN COURS" : "EN PISTE", "#e10600"] : ["PRÊT", "#1fa95a"];
+  const [img, pos] = photo(), km = st && st.dist ? (st.dist / 1000).toFixed(1).replace(".", ",") + " km" : "";
+  const meta = R ? [pn ? pn.n + " notes" : "notes à apprendre en roulant", VOX ? "voix « " + VOX.name + " »" : "pas de voix enregistrée"]
+    : [VOX ? "ingénieur « " + VOX.name + " »" : "pas de voix d'ingénieur", "dis « Ingénieur… » ou bouton volant"];
+  $("card").innerHTML = `<div class="hd"><img src="img/${img}" alt="" style="object-position:${pos}"><span class="ui-tag${R ? "" : " violet"}">${R ? "SPÉCIALE" : "SESSION"}${mine || J.offline ? " · " + esc(F.game || "") : ""}</span>
+      <h3>${esc(track)}</h3><small>${[km, mine ? "" : (st ? st.game : GAMES[0])].filter(Boolean).join(" · ")}</small></div>
+    <div class="bd"><b>${esc(mine || J.offline ? F.car || "" : (st && st.cars[0] ? st.cars[0].car : "Choisis ta voiture en jeu"))}</b><span class="state" style="background:${state[1]}">${state[0]}</span>
+      <div class="m">${meta.map(esc).join(" · ")}</div>
+      ${R ? `<div class="wx">${WXL.map(([k, l]) => `<button data-wx="${k}" class="${k === "auto" ? "auto " : ""}${WX.sel === k ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
+      <div class="acts">${R ? `<a class="ui-btn" href="live.html">ROULER ›</a><a class="lnk" href="pacenotes.html">NOTES ›</a><a class="lnk" href="overlay.html?phone&mode=rally">ÉCOUTER ›</a>`
+        : `<a class="ui-btn" href="live.html">DASH ›</a><a class="lnk" href="voix.html">INGÉNIEUR ›</a><a class="lnk" href="buttonbox.html">BOX ›</a>`}</div></div>`;
+  document.querySelectorAll("[data-wx]").forEach(b => b.onclick = () => wxSet(b.dataset.wx));
+  times(st, mine);
+}
+function gapTo(r, me) {                             /* ecart avec toi (temps au leader de chacun) */
+  if (r.me || !me) return r.me ? "—" : ""; if (r.g == null || me.g == null) return "";
+  const d = (r.g || 0) - (me.g || 0); return (d < 0 ? "−" : "+") + Math.abs(d).toFixed(1);
+}
+function times(st, mine) {
+  if (R) {
+    const c = st && (st.cars.find(x => mine && norm(x.car) === norm(F.car)) || st.cars[0]);
+    const rs = c ? c.runs.filter(r => r.complete).slice().sort((a, b) => a.time - b.time) : [];
+    $("tH").textContent = st ? "Tes temps · " + st.track : "Tes temps"; $("tN").textContent = rs.length ? rs.length + " run" + (rs.length > 1 ? "s" : "") : "";
+    $("times").innerHTML = rs.length ? rs.slice(0, 6).map((r, i) => `<div class="r ${i ? "" : "me"}"><i>${i + 1}</i><span>${day(r.at)}${c ? " · " + esc(c.car) : ""}</span><span class="tm">${fmt(r.time)}</span><span class="g">${i ? "+" + (r.time - rs[0].time).toFixed(1) : "—"}</span></div>`).join("")
+      : `<div class="r"><i>—</i><span style="color:var(--ui-m)">Roule une spéciale complète : tes temps s'afficheront ici.</span><span></span><span></span></div>`;
+    return;
+  }
+  const b = F.board || [], i = b.findIndex(r => r.me);
+  $("tH").textContent = "Classement" + (F.lap ? " · tour " + F.lap + (F.lapsTotal ? " / " + F.lapsTotal : "") : ""); $("tN").textContent = b.length ? b.length + " pilotes" : "";
+  const rows = i < 0 ? b.slice(0, 5) : b.slice(Math.max(0, i - 2), i + 3);
+  $("times").innerHTML = rows.length ? rows.map(r => `<div class="r ${r.me ? "me" : ""}"><i>${esc(r.p || "")}</i><span>${r.me ? "TOI" : esc(r.n || r.car || "")}</span><span class="tm">${fmt(r.b || r.last)}</span><span class="g">${gapTo(r, b[i])}</span></div>`).join("")
+    : `<div class="r"><i>—</i><span style="color:var(--ui-m)">Le classement s'affiche ici pendant une session.</span><span></span><span></span></div>`;
+}
+async function wxSet(sel) { try { const r = await (await fetch("api/pacenotes/wx", { method: "POST", body: JSON.stringify({ sel }) })).json(); if (r && r.wx) WX = r; } catch (e) {} card(); }
+async function load() {
+  const get = async (u, d) => { try { const r = await fetch(u, { cache: "no-store" }); return r.ok ? await r.json() : d; } catch (e) { return d; } };
+  if (R) { [WX, STG, PN] = await Promise.all([get("api/pacenotes/wx", WX), get("api/stages", []), get("api/pacenotes", [])]); STG = (STG || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0)); }
+  const v = await get("api/voices", {}), ps = ((v && v.presets) || []).filter(p => R ? p.kind !== "ing" : p.kind === "ing");
+  const act = ((v && v.cfg) || {}).active || {}; VOX = ps.find(p => Object.values(act).includes(p.id)) || ps[0] || null;
+  const t = $("tVoix"); if (t && VOX && VOX.total) { const pc = Math.round(100 * VOX.n / VOX.total); t.textContent = pc >= 100 ? "COMPLÈTE" : pc + " %"; t.className = "ui-tag " + (pc >= 100 ? "green" : ""); t.style.display = ""; }
+  const n = $("tNotes"); if (n && PN.length) { n.textContent = PN.length + " spéciale" + (PN.length > 1 ? "s" : ""); n.className = "ui-tag blue"; n.style.display = ""; }
+  card();
+}
 async function poll() {
-  const st = $("status"), note = $("note");
+  const st = $("status");
   try {
     const ctl = new AbortController(); setTimeout(() => ctl.abort(), 2500);
-    const j = await (await fetch("api/state", { signal: ctl.signal, cache: "no-store" })).json();
-    const f = j.frame || {}, gm = f.connected ? (j.mode || RSIMAPI.modeOfGame(f.game)) : "";
-    st.innerHTML = j.offline ? `<span class="dot"></span>Hors-ligne · démo<br><b>${f.car}</b>`
-      : f.connected ? `<span class="dot on"></span><b>${f.game}</b><br>${f.car || ""}` : `<span class="dot"></span>PC connecté<br>en attente d'un jeu`;
-    demoBar(j.offline);
-    $("games").innerHTML = MOD.games.map(g => `<span class="${f.connected && (norm(f.game).includes(norm(g)) || norm(g).includes(norm(f.game))) ? "on" : ""}">${g}</span>`).join("");
-    note.style.display = gm && gm !== M ? "block" : "none";
-    if (gm && gm !== M) note.innerHTML = `${f.game} est un jeu du MODE ${gm === "rally" ? "RALLY" : "GT3"} → <a href="mode.html?m=${gm}">changer de mode ›</a>`;
-  } catch (e) {
-    st.innerHTML = `<span class="dot"></span>PC injoignable<br><a href="settings.html">vérifier la connexion</a>`;
-    $("games").innerHTML = MOD.games.map(g => `<span>${g}</span>`).join("");
-  }
+    J = await (await fetch("api/state", { signal: ctl.signal, cache: "no-store" })).json(); F = J.frame || {};
+    const gm = F.connected ? (J.mode || RSIMAPI.modeOfGame(F.game)) : "";
+    st.innerHTML = J.offline ? `<span class="ui-dot"></span>Démo` : F.connected ? `<span class="ui-dot on"></span>PC · ${esc(F.game)}` : `<span class="ui-dot warn"></span>PC · en attente d'un jeu`;
+    $("games").innerHTML = `<b>MODE ${R ? "RALLY" : "GT3"}</b> · ` + GAMES.map(g => F.connected && !J.offline && (norm(F.game).includes(norm(g)) || norm(g).includes(norm(F.game))) ? `<b style="color:#fff">${g}</b>` : g).join(" · ");
+    const note = $("note"); note.style.display = gm && gm !== M && !J.offline ? "flex" : "none";
+    if (gm && gm !== M) note.innerHTML = `<span>${esc(F.game)} est un jeu du MODE ${gm === "rally" ? "RALLY" : "GT3"}</span><a href="mode.html?m=${gm}">CHANGER ›</a>`;
+    demoBar(J.offline); card();
+  } catch (e) { st.innerHTML = `<span class="ui-dot"></span>PC injoignable · <a href="settings.html" style="color:#7fb2ff">vérifier</a>`; card(); }
 }
 /* hors-ligne : voiture simulee pour tester les dashs (le dash auto suit la voiture) */
 function demoBar(on) {
   const el = $("demo"); el.style.display = on ? "flex" : "none"; if (!on || el.dataset.ok) return; el.dataset.ok = 1;
   const l = RSIMOFF.CARS[M], cur = l.findIndex(c => c[1] === RSIMOFF.demoCar()[1]);
-  el.innerHTML = `<span>🚗 Voiture de démo</span><select id="dCar">${l.map((c, i) => `<option value="${i}"${i === cur ? " selected" : ""}>${c[1]} · ${c[0]}</option>`).join("")}</select>
-    <small>Hors-ligne : RSIM simule un ${M === "rally" ? "run en spéciale" : "tour de circuit"} pour tester dashs et box. <a href="settings.html">Synchro PC ›</a></small>`;
+  el.innerHTML = `<b>Voiture de démo</b><select id="dCar">${l.map((c, i) => `<option value="${i}"${i === cur ? " selected" : ""}>${c[1]} · ${c[0]}</option>`).join("")}</select>
+    <small>Hors-ligne : RSIM simule ${R ? "un run en spéciale" : "un tour de circuit"} pour tester dashs et box. <a href="settings.html">Synchro PC ›</a></small>`;
   $("dCar").onchange = e => { RSIMOFF.setCar(+e.target.value); poll(); };
 }
-/* Mode Rally : meteo de la prochaine speciale (les notes, la voix et la barre du dash s'adaptent) */
-async function wxBar(sel) {
-  if (M !== "rally") return; const el = $("wxbar"); el.style.display = "flex";
-  let r = null; try { r = sel ? await (await fetch("api/pacenotes/wx", { method: "POST", body: JSON.stringify({ sel }) })).json() : await (await fetch("api/pacenotes/wx", { cache: "no-store" })).json(); } catch (e) {}
-  r = r && r.wx ? r : { sel: "auto", wx: "dry" };
-  el.innerHTML = `<b>Météo</b>${[["auto", "Auto (jeu)"], ["dry", "☀ Sec"], ["damp", "💧 Humide"], ["wet", "🌧 Pluie"], ["snow", "❄ Neige"]]
-    .map(([k, l]) => `<button data-wx="${k}" class="${r.sel === k ? "on" : ""}">${l}</button>`).join("")}
-    <small>Les notes, la voix et la barre du dash s'adaptent. ${r.sel === "auto" ? "Auto : le jeu donne la météo (sinon sec)." : ""}</small>`;
-  el.querySelectorAll("[data-wx]").forEach(b => b.onclick = () => wxBar(b.dataset.wx));
-}
-wxBar();
-poll(); setInterval(poll, 3000);
+load(); poll(); setInterval(poll, 3000);
 </script>
 </body>
 </html>

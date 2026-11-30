@@ -98,6 +98,29 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
     addEventListener("DOMContentLoaded", () => document.querySelectorAll('a[href^="index.html"]').forEach(a => {
       if (!a.hasAttribute("data-main")) a.setAttribute("href", "mode.html?m=" + mode); }));
   }
+  /* style F : barre du haut RSIM + sous-menu du module sur les pages interieures (les dashs ne changent pas) */
+  const PG = (location.pathname.match(/([a-z]+)\.html/) || [])[1] || "";
+  if (/^(analyse|buttons|ffb|hub|montage|pacenotes|photos|settings|telemetry|videos|voix)$/.test(PG)) {
+    document.write('<link rel="stylesheet" href="rsim-ui.css"><link rel="stylesheet" href="skin-f.css">');
+    addEventListener("DOMContentLoaded", () => {
+      const md = (PG === "pacenotes" || PG === "analyse") ? "rally" : PG === "telemetry" ? "gt3" : PG === "voix" ? (mode || "rally") : "";
+      const on = md ? (md === "rally" ? "RALLY" : "GT3") : { hub: "DASHS", videos: "GALERIE", photos: "GALERIE", montage: "GALERIE", settings: "RÉGLAGES" }[PG] || "";
+      const acc = md === "gt3" ? "#8b3dff" : md === "rally" ? "#1f6bff" : "#e10600";
+      const nav = document.createElement("nav"); nav.className = "ui-top"; nav.style.setProperty("--ui-acc", acc);
+      nav.innerHTML = '<span class="ui-logo">RSIM</span>' + [["ACCUEIL", "index.html?home"], ["RALLY", "mode.html?m=rally"], ["GT3", "mode.html?m=gt3"], ["DASHS", "hub.html"],
+        ["TÉLÉCOMMANDE", "remote.html"], ["GALERIE", "videos.html"], ["RÉGLAGES", "settings.html"]].map(([t, h]) => `<a class="t${t === on ? " on" : ""}" data-main href="${h}">${t}</a>`).join("");
+      const sub = md ? (md === "rally" ? [["SPÉCIALE", "mode.html?m=rally", "mode"], ["NOTES", "pacenotes.html", "pacenotes"], ["VOIX", "voix.html", "voix"], ["TEMPS", "analyse.html", "analyse"],
+          ["DASH", "live.html", "live"], ["BOX", "buttonbox.html", "buttonbox"], ["OVERLAY", "pacenotes.html#overlay", "-"]]
+        : [["SESSION", "mode.html?m=gt3", "mode"], ["INGÉNIEUR", "voix.html", "voix"], ["TÉLÉMÉTRIE", "telemetry.html", "telemetry"], ["DASH", "live.html", "live"], ["BOX", "buttonbox.html", "buttonbox"]]) : null;
+      const b = document.body; b.insertBefore(nav, b.firstChild);
+      const IMG = { pacenotes: "notes", voix: md === "gt3" ? "ingenieur" : "voix", analyse: "temps", telemetry: "telemetrie", settings: "reglages", hub: "dashs",
+        ffb: "volant", buttons: "volant", videos: "galerie", photos: "galerie", montage: "galerie" }[PG], hd = document.querySelector("header");
+      if (IMG && hd) { hd.style.setProperty("background", `linear-gradient(90deg, rgba(23,25,29,.96) 0%, rgba(23,25,29,.75) 45%, rgba(23,25,29,.35) 100%), url(img/${IMG}.jpg) 70% 40% / cover`, "important");
+        hd.style.setProperty("min-height", "96px"); hd.style.setProperty("align-items", "flex-end"); }
+      if (sub) { const s2 = document.createElement("nav"); s2.className = "ui-sub2";
+        s2.innerHTML = sub.map(([t, h, p]) => `<a data-main class="${p === PG && !(PG === "pacenotes" && location.hash === "#overlay") ? "on" : ""}" href="${h}">${t}</a>`).join(""); nav.after(s2); }
+    });
+  }
   if (offline) { document.write('<script src="offline.js"><\/script>'); return; }
   if (!base) return;
   const rewrite = u => (typeof u === "string" && /^(api\/|cars\.json)/.test(u)) ? base + u : u;
