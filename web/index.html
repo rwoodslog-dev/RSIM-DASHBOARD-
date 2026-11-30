@@ -11,29 +11,21 @@
 <link rel="stylesheet" href="rsim-ui.css">
 </head>
 <body class="ui">
-<nav class="ui-top">
-  <span class="ui-logo">RSIM</span>
-  <a class="t on" href="index.html?home">ACCUEIL</a><a class="t" href="mode.html?m=rally">RALLY</a><a class="t" href="mode.html?m=gt3">GT3</a>
-  <a class="t" href="hub.html">DASHS</a><a class="t" href="remote.html">TÉLÉCOMMANDE</a><a class="t" href="videos.html">GALERIE</a><a class="t" href="settings.html">RÉGLAGES</a>
-</nav>
-<div class="ui-user"><span id="pilot" title="Touche pour changer ton nom et ton numéro"></span><span id="status"><span class="ui-dot"></span>…</span></div>
+<div class="ui-user" style="padding-top:calc(16px + env(safe-area-inset-top))"><span class="ui-logo" style="margin-right:8px">RSIM</span><span id="pilot" style="flex:1" title="Touche pour changer ton nom et ton numéro"></span><span id="status"><span class="ui-dot"></span>…</span></div>
 <div class="ui-band" id="sugg" style="display:none"></div>
 <div class="ui-wrap">
   <div class="ui-mods">
     <a class="ui-tile" id="tRally" href="mode.html?m=rally" style="--c:var(--ui-blue)"><img src="img/rally.jpg" alt="" style="object-position:40% 40%">
-      <span class="ui-tag" id="gRally">RALLY</span><div class="tx"><h2>Rally</h2><p>Notes du copilote · ta voix · spéciales</p><small>AC Rally · DiRT Rally 2.0 · EA WRC · RBR</small></div></a>
+      <span class="ui-tag" id="gRally">RALLY</span><div class="tx"><h2>Rally</h2><p>AC Rally · DiRT Rally 2.0 · EA WRC · RBR</p></div></a>
     <a class="ui-tile" id="tGt3" href="mode.html?m=gt3" style="--c:var(--ui-violet)"><img src="img/gt3.jpg" alt="" style="object-position:50% 62%">
-      <span class="ui-tag violet" id="gGt3">GT3</span><div class="tx"><h2>GT3</h2><p>Ingénieur vocal · télémétrie · box</p><small>LMU · ACC · AC · AMS2 · RaceRoom · AC EVO</small></div></a>
+      <span class="ui-tag violet" id="gGt3">GT3</span><div class="tx"><h2>GT3</h2><p>LMU · ACC · AC · AMS2 · RaceRoom · AC EVO</p></div></a>
   </div>
   <div class="ui-g2">
-    <a class="ui-tile sm" href="hub.html"><img src="img/dashs.jpg" alt="" style="object-position:70% 40%"><span class="ui-tag blue" id="gDash">DASHS</span><div class="tx"><h2>Dashs</h2><p>Tous les dashs · appareils · PC</p></div></a>
-    <a class="ui-tile sm" href="remote.html"><img src="img/telecommande.jpg" alt=""><div class="tx"><h2>Télécommande</h2><p>Souris, clavier, manette</p></div></a>
-    <a class="ui-tile sm" href="ffb.html"><img src="img/volant.jpg" alt="" style="object-position:70% 50%"><div class="tx"><h2>Volant · FFB</h2><p>Réglages du volant et du jeu</p></div></a>
-    <a class="ui-tile sm" href="buttons.html"><img src="img/volant.jpg" alt="" style="object-position:85% 20%"><div class="tx"><h2>Boutons</h2><p>Actions des boutons du volant</p></div></a>
-    <a class="ui-tile sm" href="videos.html"><img src="img/galerie.jpg" alt="" style="object-position:70% 40%"><div class="tx"><h2>Galerie</h2><p>Vidéos, photos, montages</p></div></a>
-    <a class="ui-tile sm" href="settings.html"><img src="img/reglages.jpg" alt="" style="object-position:65% 50%"><span class="ui-tag green" id="gVer" style="display:none"></span><div class="tx"><h2>Réglages</h2><p>PC, mises à jour, appli</p></div></a>
+    <a class="ui-tile sm" href="remote.html"><img src="img/telecommande.jpg" alt=""><div class="tx"><h2>Télécommande</h2><p>Piloter le PC</p></div></a>
+    <a class="ui-tile sm" href="ffb.html"><img src="img/volant.jpg" alt="" style="object-position:70% 50%"><div class="tx"><h2>Volant</h2><p>FFB et boutons</p></div></a>
+    <a class="ui-tile sm" href="videos.html"><img src="img/galerie.jpg" alt="" style="object-position:70% 40%"><div class="tx"><h2>Galerie</h2><p>Vidéos et photos</p></div></a>
+    <a class="ui-tile sm" href="settings.html"><img src="img/reglages.jpg" alt="" style="object-position:65% 50%"><span class="ui-tag green" id="gVer" style="display:none"></span><div class="tx"><h2>Réglages</h2><p>PC et mises à jour</p></div></a>
   </div>
-  <div id="last" style="display:none"><div class="ui-h"><span>Dernières spéciales</span><span id="lastN"></span></div><div class="ui-times" id="lastT"></div></div>
   <a class="ui-foot" id="ver" href="settings.html#secUpd"></a>
 </div>
 <script src="api.js"></script>
@@ -80,7 +72,7 @@ async function last() {                              /* dernieres speciales roul
         <span class="tm">${fmt(c.bestTime)}</span><span class="g">${d == null ? "" : d < 0.0005 ? "best" : "+" + d.toFixed(1)}</span></a>`; }).join("");
     $("lastN").textContent = ss.length + " spéciale" + (ss.length > 1 ? "s" : ""); $("last").style.display = ""; } catch (e) {}
 }
-poll(); setInterval(poll, 3000); last();
+poll(); setInterval(poll, 3000);
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(v => { if (!v) return;
   $("ver").textContent = "RSIM · version n° " + v.build + " · mises à jour ›"; $("gVer").textContent = "N° " + v.build; $("gVer").style.display = ""; }).catch(() => {});
 </script>

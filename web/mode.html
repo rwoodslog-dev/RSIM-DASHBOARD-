@@ -17,7 +17,10 @@
 <style>
   .ui-sub { display:flex; gap:2px; padding:0 12px 10px; overflow-x:auto; white-space:nowrap; scrollbar-width:none; } .ui-sub::-webkit-scrollbar { display:none; }
   .ui-sub a { font-size:12px; font-weight:800; letter-spacing:.6px; color:var(--ui-m); padding:7px 9px; flex:none; } .ui-sub a.on { color:#fff; background:#2a2d33; }
+  .back { font-size:13px; font-weight:900; letter-spacing:.6px; color:#fff; background:var(--ui-acc); padding:8px 12px; }
   .card { background:var(--ui-p); }
+  .go { display:block; text-align:center; background:var(--ui-acc); color:#fff; font-weight:900; font-size:20px; letter-spacing:1px; padding:16px; }
+  .ui-g2 .ui-tile.wide { grid-column:1 / -1; min-height:90px; }
   .card .hd { position:relative; height:190px; overflow:hidden; background:#000; }
   .card .hd img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
   .card .hd::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(0,0,0,.9)); }
@@ -35,16 +38,11 @@
 </style>
 </head>
 <body class="ui">
-<nav class="ui-top" id="top"></nav>
-<div class="ui-user"><span id="games"></span><span id="status"><span class="ui-dot"></span>…</span></div>
-<nav class="ui-sub" id="sub"></nav>
+<div class="ui-user" style="padding-top:calc(14px + env(safe-area-inset-top))"><a class="back" href="index.html?home" data-main>‹ ACCUEIL</a><span id="status"><span class="ui-dot"></span>…</span></div>
 <div class="ui-band" id="note" style="display:none"></div>
 <div class="demo" id="demo"></div>
 <div class="ui-wrap">
-  <div class="two">
-    <div class="card" id="card"></div>
-    <div><div class="ui-h"><span id="tH"></span><span id="tN"></span></div><div class="ui-times" id="times"></div></div>
-  </div>
+  <div class="card" id="card"></div>
   <div class="ui-g2" id="tiles"></div>
 </div>
 <script src="api.js"></script>
@@ -56,17 +54,13 @@ document.documentElement.style.setProperty("--ui-acc", R ? "#1f6bff" : "#8b3dff"
 document.body.style.setProperty("--ui-acc", R ? "#1f6bff" : "#8b3dff");
 const GAMES = R ? ["AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR"] : ["Le Mans Ultimate", "ACC", "Assetto Corsa", "AMS2", "RaceRoom", "AC EVO"];
 document.title = "RSIM · Mode " + (R ? "Rally" : "GT3");
-$("top").innerHTML = `<span class="ui-logo">RSIM</span>` + [["ACCUEIL", "index.html?home"], ["RALLY", "mode.html?m=rally"], ["GT3", "mode.html?m=gt3"], ["DASHS", "hub.html"],
-  ["TÉLÉCOMMANDE", "remote.html"], ["GALERIE", "videos.html"], ["RÉGLAGES", "settings.html"]].map(([t, h]) => `<a class="t ${t === (R ? "RALLY" : "GT3") ? "on" : ""}" data-main href="${h}">${t}</a>`).join("");
-$("sub").innerHTML = (R ? [["SPÉCIALE", "mode.html?m=rally"], ["NOTES", "pacenotes.html"], ["VOIX", "voix.html"], ["TEMPS", "analyse.html"], ["DASH", "live.html"], ["BOX", "buttonbox.html"], ["OVERLAY", "pacenotes.html#overlay"]]
-  : [["SESSION", "mode.html?m=gt3"], ["INGÉNIEUR", "voix.html"], ["TÉLÉMÉTRIE", "telemetry.html"], ["DASH", "live.html"], ["BOX", "buttonbox.html"]]).map(([t, h], i) => `<a class="${i ? "" : "on"}" data-main href="${h}">${t}</a>`).join("");
 const TILES = R ? [
-    ["notes.jpg", "Mes notes", "Voir et corriger les notes", "pacenotes.html", "45% 50%", "tNotes"], ["voix.jpg", "Ma voix", "Ta voix de copilote", "voix.html", "70% 30%", "tVoix"],
-    ["rally-dash.jpg", "Mon dash", "Choisir mes dashs", "hub.html", "50% 50%", ""], ["temps.jpg", "Mes temps", "Télémétrie par spéciale", "analyse.html", "70% 50%", ""],
-    ["dashs.jpg", "Button box", "Touches, compteurs, photo", "buttonbox.html", "70% 40%", ""], ["notes.jpg", "Overlay", "Notes par-dessus le jeu", "pacenotes.html#overlay", "85% 30%", ""]]
-  : [["ingenieur.jpg", "Ingénieur", "Ta voix · « Ingénieur… »", "voix.html", "75% 40%", "tVoix"], ["telemetrie.jpg", "Télémétrie", "Tes tours, delta, freinages", "telemetry.html", "60% 40%", ""],
-    ["box.jpg", "Box", "ABS, TC, BB, stands", "buttonbox.html", "65% 50%", ""], ["gt3-dash.jpg", "Mon dash", "Choisir mes dashs", "hub.html", "40% 40%", ""]];
-$("tiles").innerHTML = TILES.map(([img, t, d, h, pos, id]) => `<a class="ui-tile sm" href="${h}"><img src="img/${img}" alt="" style="object-position:${pos}">${id ? `<span class="ui-tag" id="${id}" style="display:none"></span>` : ""}<div class="tx"><h2>${t}</h2><p>${d}</p></div></a>`).join("");
+    ["notes.jpg", "Notes", "Les notes de tes spéciales", "pacenotes.html", "45% 50%", "tNotes"], ["voix.jpg", "Voix", "Ta voix de copilote", "voix.html", "70% 30%", "tVoix"],
+    ["temps.jpg", "Temps", "Tes chronos et conseils", "analyse.html", "70% 50%", ""], ["dashs.jpg", "Box", "Button box rallye", "buttonbox.html", "70% 40%", ""],
+    ["rally-dash.jpg", "Changer de dash", "", "hub.html", "50% 50%", "", 1]]
+  : [["ingenieur.jpg", "Ingénieur", "Ta voix d'ingénieur", "voix.html", "75% 40%", "tVoix"], ["telemetrie.jpg", "Télémétrie", "Tes tours et freinages", "telemetry.html", "60% 40%", ""],
+    ["box.jpg", "Box", "Button box GT3", "buttonbox.html", "65% 50%", ""], ["gt3-dash.jpg", "Changer de dash", "", "hub.html", "40% 40%", ""]];
+$("tiles").innerHTML = TILES.map(([img, t, d, h, pos, id, wide]) => `<a class="ui-tile sm${wide ? " wide" : ""}" href="${h}"><img src="img/${img}" alt="" style="object-position:${pos}">${id ? `<span class="ui-tag" id="${id}" style="display:none"></span>` : ""}<div class="tx"><h2>${t}</h2><p>${d}</p></div></a>`).join("");
 
 const norm = s => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const fmt = s => { if (!(s > 0)) return "—"; const m = Math.floor(s / 60), r = s - m * 60; return m ? m + ":" + r.toFixed(3).padStart(6, "0") : r.toFixed(3); };
@@ -95,10 +89,8 @@ function card() {
     <div class="bd"><b>${esc(mine || J.offline ? F.car || "" : (st && st.cars[0] ? st.cars[0].car : "Choisis ta voiture en jeu"))}</b><span class="state" style="background:${state[1]}">${state[0]}</span>
       <div class="m">${meta.map(esc).join(" · ")}</div>
       ${R ? `<div class="wx">${WXL.map(([k, l]) => `<button data-wx="${k}" class="${k === "auto" ? "auto " : ""}${WX.sel === k ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
-      <div class="acts">${R ? `<a class="ui-btn" href="live.html">ROULER ›</a><a class="lnk" href="pacenotes.html">NOTES ›</a><a class="lnk" href="overlay.html?phone&mode=rally">ÉCOUTER ›</a>`
-        : `<a class="ui-btn" href="live.html">DASH ›</a><a class="lnk" href="voix.html">INGÉNIEUR ›</a><a class="lnk" href="buttonbox.html">BOX ›</a>`}</div></div>`;
+      <a class="go" href="live.html">▶ ${R ? "ROULER" : "EN PISTE"}</a></div>`;
   document.querySelectorAll("[data-wx]").forEach(b => b.onclick = () => wxSet(b.dataset.wx));
-  times(st, mine);
 }
 function gapTo(r, me) {                             /* ecart avec toi (temps au leader de chacun) */
   if (r.me || !me) return r.me ? "—" : ""; if (r.g == null || me.g == null) return "";
@@ -136,7 +128,7 @@ async function poll() {
     J = await (await fetch("api/state", { signal: ctl.signal, cache: "no-store" })).json(); F = J.frame || {};
     const gm = F.connected ? (J.mode || RSIMAPI.modeOfGame(F.game)) : "";
     st.innerHTML = J.offline ? `<span class="ui-dot"></span>Démo` : F.connected ? `<span class="ui-dot on"></span>PC · ${esc(F.game)}` : `<span class="ui-dot warn"></span>PC · en attente d'un jeu`;
-    $("games").innerHTML = `<b>MODE ${R ? "RALLY" : "GT3"}</b> · ` + GAMES.map(g => F.connected && !J.offline && (norm(F.game).includes(norm(g)) || norm(g).includes(norm(F.game))) ? `<b style="color:#fff">${g}</b>` : g).join(" · ");
+    if (0) $("games").innerHTML = `<b>MODE ${R ? "RALLY" : "GT3"}</b> · ` + GAMES.map(g => F.connected && !J.offline && (norm(F.game).includes(norm(g)) || norm(g).includes(norm(F.game))) ? `<b style="color:#fff">${g}</b>` : g).join(" · ");
     const note = $("note"); note.style.display = gm && gm !== M && !J.offline ? "flex" : "none";
     if (gm && gm !== M) note.innerHTML = `<span>${esc(F.game)} est un jeu du MODE ${gm === "rally" ? "RALLY" : "GT3"}</span><a href="mode.html?m=${gm}">CHANGER ›</a>`;
     demoBar(J.offline); card();

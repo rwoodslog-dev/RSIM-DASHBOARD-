@@ -39,7 +39,7 @@ body.ui a { color:inherit; text-decoration:none; }
 .ui-mods { display:grid; gap:10px; grid-template-columns:1fr; }
 .ui-mods .ui-tile { min-height:210px; }
 .ui-g2 { display:grid; gap:10px; grid-template-columns:1fr 1fr; }
-@media (min-width:760px) { .ui-mods { grid-template-columns:1fr 1fr; } .ui-mods .ui-tile { min-height:300px; } .ui-g2 { grid-template-columns:repeat(3, 1fr); } .ui-g2 .ui-tile { min-height:160px; } }
+@media (min-width:760px) { .ui-mods { grid-template-columns:1fr 1fr; } .ui-mods .ui-tile { min-height:300px; } .ui-g2 { grid-template-columns:repeat(4, 1fr); } .ui-g2 .ui-tile { min-height:160px; } }
 
 /* titres de section, feuilles de temps */
 .ui-h { display:flex; justify-content:space-between; font-size:10.5px; font-weight:800; letter-spacing:1px; color:var(--ui-m); text-transform:uppercase; margin:6px 2px 0; }

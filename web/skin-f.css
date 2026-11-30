@@ -14,7 +14,8 @@ html[data-mode] body { background:#17191d !important; }
 /* en-tete de la page : titre + outils (le lien Menu est dans la barre du haut) */
 html body header { background:#1c1f23 !important; border-bottom:1px solid #2a2d33 !important; padding:12px 14px !important; }
 html body header::after { display:none !important; }
-html body header > a[href^="index.html"]:not(:has(h1)), html body header > a[href^="mode.html"]:not(:has(h1)), html body header > a.homeb, html body header > img { display:none !important; }
+html body header > img { display:none !important; }
+html body header > a.ui-back { color:#fff !important; font:900 13px "Segoe UI", Roboto, sans-serif !important; letter-spacing:.6px; padding:8px 12px !important; text-transform:uppercase; }
 html body h1 { font-family:inherit; font-style:normal; font-weight:900; font-size:22px; letter-spacing:.5px; }
 html body h1::before { width:5px; transform:none; background:var(--r, #e10600); }
 html body h2, html body h3, html body .side h3 { font-family:inherit; font-style:normal; font-weight:900; letter-spacing:.8px; }
