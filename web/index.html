@@ -8,65 +8,34 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>RSIM</title>
-<style>
-  :root { --bg:#0b0e12; --p:#11161d; --p2:#161c24; --b:#232c37; --t:#e6edf3; --m:#8fa3b5; --a:#3fd0ff; --g:#21e05d; }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  body { margin:0; min-height:100vh; background:radial-gradient(1200px 600px at 20% -10%, #15233a 0%, var(--bg) 60%); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, sans-serif; }
-  header { display:flex; align-items:center; gap:14px; padding:18px 22px 6px; }
-  header img { width:52px; height:52px; border-radius:12px; }
-  header h1 { margin:0; font-size:24px; letter-spacing:1px; } header small { color:var(--m); display:block; font-size:13px; }
-  .status { margin-left:auto; text-align:right; font-size:13px; color:var(--m); }
-  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#555; margin-right:6px; vertical-align:middle; }
-  .dot.on { background:var(--g); box-shadow:0 0 8px var(--g); } .dot.warn { background:#ffb000; }
-  main { padding:14px 22px 30px; display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:14px; }
-  .tile { position:relative; display:flex; flex-direction:column; gap:6px; padding:20px; border-radius:16px; background:var(--p); border:1px solid var(--b);
-    color:inherit; text-decoration:none; min-height:150px; transition:transform .12s, border-color .12s; }
-  .tile:active { transform:scale(.98); } .tile:hover { border-color:var(--a); }
-  .tile .ico { font-size:34px; } .tile b { font-size:19px; } .tile span { color:var(--m); font-size:13px; }
-  .tile.big { grid-column:span 2; background:linear-gradient(135deg, #1b3157, #10161f 70%); }
-  .tile.soon { opacity:.55; } .tile .badge { position:absolute; top:14px; right:14px; font-size:11px; padding:2px 8px; border-radius:20px; background:#223; color:var(--m); }
-  .warn { margin:0 22px; padding:12px 14px; border-radius:10px; background:#3a2a08; border:1px solid #6a4a10; color:#ffd58a; display:none; }
-  .gear { font-size:28px; text-decoration:none; color:#fff; width:46px; height:46px; display:flex; align-items:center; justify-content:center; border:1px solid #333; background:#111; }
-  .gear:hover { border-color:#e10600; }
-  .tile.big { cursor:pointer; }
-  .tile .sub { margin-top:auto; align-self:flex-start; color:#fff; background:rgba(0,0,0,.45); border:1px solid #444; padding:6px 12px; text-decoration:none; font-weight:700; font-size:13px; position:relative; z-index:2; }
-  .tile .sub:hover { border-color:#fff; }
-  @media (max-width:560px) { .tile.big { grid-column:span 1; } }
-</style>
-<link rel="stylesheet" href="theme.css">
-<style>
-  /* tuiles des deux modules (couleurs de chaque module) */
-  html body .tile.mod { min-height:190px; overflow:hidden; }
-  html body .tile.mod.rally { background:#0c0c0c linear-gradient(120deg, rgba(31,91,255,.65), rgba(31,91,255,0) 60%) !important; }
-  html body .tile.mod.gt3 { background:#0c0c0c linear-gradient(120deg, rgba(139,61,255,.65), rgba(139,61,255,0) 60%) !important; }
-  html body .tile.mod::before { display:none; }
-  html body .tile.mod .flag { position:absolute; right:0; top:0; bottom:0; width:16px; }
-  html body .tile.mod.rally .flag { background:linear-gradient(180deg, #1f5bff 0 33%, #fff 33% 66%, #e10600 66%); }
-  html body .tile.mod.gt3 .flag { background:linear-gradient(180deg, #8b3dff 0 33%, #fff 33% 66%, #21e05d 66%); }
-  html body .tile.mod.rally:hover { border-color:#1f5bff !important; } html body .tile.mod.gt3:hover { border-color:#8b3dff !important; }
-  html body .tile.mod b { font-size:24px; }
-  #sugg a { color:#fff; font-weight:700; }
-</style>
+<link rel="stylesheet" href="rsim-ui.css">
 </head>
-<body>
-<header>
-  <a href="settings.html" class="gear" title="Paramètres">⚙</a>
-  <img src="icon-192.png" alt="">
-  <div><h1>RSIM</h1><small>Performance sim racing</small></div>
-  <div class="status" id="status"><span class="dot"></span>…</div>
-</header>
-<div class="warn" id="sugg"></div>
-<main>
-  <a class="tile big mod rally" href="mode.html?m=rally"><div class="ico">🏔</div><b>Mode Rally</b>
-    <span>AC Rally · DiRT Rally 2.0 · EA WRC · RBR<br>Dashs rallye, box, télémétrie par spéciale, pacenotes, voix copilote.</span><i class="flag"></i></a>
-  <a class="tile big mod gt3" href="mode.html?m=gt3"><div class="ico">🏁</div><b>Mode GT3</b>
-    <span>LMU · ACC · AC · AMS2 · RaceRoom · AC EVO<br>Dashs GT3, box, télémétrie circuit, ingénieur vocal.</span><i class="flag"></i></a>
-  <a class="tile" href="remote.html"><div class="ico">🖱</div><b>Télécommande</b><span>Souris, clavier, manette, stream deck.</span></a>
-  <a class="tile" href="ffb.html"><div class="ico">🧲</div><b>FFB</b><span>Réglages volant + jeu, enregistrés tout seuls.</span></a>
-  <a class="tile" href="videos.html"><div class="ico">🎞</div><b>Galerie</b><span>Vidéos, photos et montages TikTok.</span></a>
-  <a class="tile" href="buttons.html"><div class="ico">🎮</div><b>Boutons volant</b><span>Actions des boutons de ton volant.</span></a>
-  <a class="tile" href="hub.html"><div class="ico">🖥</div><b>Panneau PC</b><span>Appareils, tous les dashs, PC &amp; jeux.</span></a>
-</main>
+<body class="ui">
+<nav class="ui-top">
+  <span class="ui-logo">RSIM</span>
+  <a class="t on" href="index.html?home">ACCUEIL</a><a class="t" href="mode.html?m=rally">RALLY</a><a class="t" href="mode.html?m=gt3">GT3</a>
+  <a class="t" href="hub.html">DASHS</a><a class="t" href="remote.html">TÉLÉCOMMANDE</a><a class="t" href="videos.html">GALERIE</a><a class="t" href="settings.html">RÉGLAGES</a>
+</nav>
+<div class="ui-user"><span id="pilot" title="Touche pour changer ton nom et ton numéro"></span><span id="status"><span class="ui-dot"></span>…</span></div>
+<div class="ui-band" id="sugg" style="display:none"></div>
+<div class="ui-wrap">
+  <div class="ui-mods">
+    <a class="ui-tile" id="tRally" href="mode.html?m=rally" style="--c:var(--ui-blue)"><img src="img/rally.jpg" alt="" style="object-position:40% 40%">
+      <span class="ui-tag" id="gRally">RALLY</span><div class="tx"><h2>Rally</h2><p>Notes du copilote · ta voix · spéciales</p><small>AC Rally · DiRT Rally 2.0 · EA WRC · RBR</small></div></a>
+    <a class="ui-tile" id="tGt3" href="mode.html?m=gt3" style="--c:var(--ui-violet)"><img src="img/gt3.jpg" alt="" style="object-position:50% 62%">
+      <span class="ui-tag violet" id="gGt3">GT3</span><div class="tx"><h2>GT3</h2><p>Ingénieur vocal · télémétrie · box</p><small>LMU · ACC · AC · AMS2 · RaceRoom · AC EVO</small></div></a>
+  </div>
+  <div class="ui-g2">
+    <a class="ui-tile sm" href="hub.html"><img src="img/dashs.jpg" alt="" style="object-position:70% 40%"><span class="ui-tag blue" id="gDash">DASHS</span><div class="tx"><h2>Dashs</h2><p>Tous les dashs · appareils · PC</p></div></a>
+    <a class="ui-tile sm" href="remote.html"><img src="img/telecommande.jpg" alt=""><div class="tx"><h2>Télécommande</h2><p>Souris, clavier, manette</p></div></a>
+    <a class="ui-tile sm" href="ffb.html"><img src="img/volant.jpg" alt="" style="object-position:70% 50%"><div class="tx"><h2>Volant · FFB</h2><p>Réglages du volant et du jeu</p></div></a>
+    <a class="ui-tile sm" href="buttons.html"><img src="img/volant.jpg" alt="" style="object-position:85% 20%"><div class="tx"><h2>Boutons</h2><p>Actions des boutons du volant</p></div></a>
+    <a class="ui-tile sm" href="videos.html"><img src="img/galerie.jpg" alt="" style="object-position:70% 40%"><div class="tx"><h2>Galerie</h2><p>Vidéos, photos, montages</p></div></a>
+    <a class="ui-tile sm" href="settings.html"><img src="img/reglages.jpg" alt="" style="object-position:65% 50%"><span class="ui-tag green" id="gVer" style="display:none"></span><div class="tx"><h2>Réglages</h2><p>PC, mises à jour, appli</p></div></a>
+  </div>
+  <div id="last" style="display:none"><div class="ui-h"><span>Dernières spéciales</span><span id="lastN"></span></div><div class="ui-times" id="lastT"></div></div>
+  <a class="ui-foot" id="ver" href="settings.html#secUpd"></a>
+</div>
 <script src="api.js"></script>
 <script>
 "use strict";
@@ -77,26 +46,43 @@ else if (["live", "remote"].includes(localStorage.getItem("rsimStart")) && !sess
   sessionStorage.setItem("rsimHomeSeen", "1"); location.href = localStorage.getItem("rsimStart") === "remote" ? "remote.html" : "live.html";
 }
 sessionStorage.setItem("rsimHomeSeen", "1");
+/* pilote : nom + numero (touche pour changer) */
+function pilot() { let p = {}; try { p = JSON.parse(localStorage.getItem("rsimPilot") || "{}"); } catch (e) {}
+  $("pilot").innerHTML = p.name ? `<b>${esc(p.name)}</b>${p.num ? " · #" + esc(p.num) : ""}` : `<b>Pilote</b> · ton nom ›`; return p; }
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+$("pilot").onclick = () => { const p = pilot(), n = prompt("Ton nom de pilote :", p.name || ""); if (n === null) return;
+  const num = prompt("Ton numéro de course (facultatif) :", p.num || ""); localStorage.setItem("rsimPilot", JSON.stringify({ name: n.trim().slice(0, 24), num: (num || "").trim().slice(0, 3) })); pilot(); };
+pilot();
+const fmt = s => { if (!(s > 0)) return "—"; const m = Math.floor(s / 60), r = s - m * 60; return (m ? m + ":" + String(r.toFixed(3)).padStart(6, "0") : r.toFixed(3)); };
 async function poll() {
   const st = $("status");
   try {
     const ctl = new AbortController(); setTimeout(() => ctl.abort(), 2500);
     const j = await (await fetch("api/state", { signal: ctl.signal, cache: "no-store" })).json();
-    const f = j.frame || {};
-    const sg = $("sugg"), gm = j.mode || RSIMAPI.modeOfGame(f.connected && f.game);
-    sg.style.display = gm ? "block" : "none";
-    if (gm) sg.innerHTML = `${f.game} détecté → <a href="mode.html?m=${gm}">ouvrir le MODE ${gm === "rally" ? "RALLY" : "GT3"} ›</a>`;
-    if (j.offline) { sg.style.display = "none";
-      st.innerHTML = `<span class="dot"></span>Hors-ligne · démo<br><a href="settings.html" style="color:#3fd0ff">connecter le PC</a>`; return; }
-    st.innerHTML = f.connected ? `<span class="dot on"></span>PC connecté<br><b>${f.game}</b> — ${f.car}`
-      : `<span class="dot warn"></span>PC connecté<br>en attente d'un jeu`;
+    const f = j.frame || {}, gm = j.mode || RSIMAPI.modeOfGame(f.connected && f.game), sg = $("sugg");
+    sg.style.display = gm && !j.offline ? "flex" : "none";
+    if (gm && !j.offline) { sg.className = "ui-band" + (gm === "rally" ? " blue" : ""); sg.style.background = gm === "gt3" ? "var(--ui-violet)" : "";
+      sg.innerHTML = `<span>${esc(f.game)} détecté${f.track ? " · " + esc(f.track) : ""}</span><a href="mode.html?m=${gm}">OUVRIR LE MODE ${gm === "rally" ? "RALLY" : "GT3"} ›</a>`; }
+    if (j.offline) { st.innerHTML = `<span class="ui-dot"></span>Démo · <a href="settings.html" style="color:#7fb2ff">connecter le PC</a>`; return; }
+    $("gRally").textContent = gm === "rally" && f.connected ? "EN JEU" + (f.track ? " · " + f.track : "") : "RALLY";
+    $("gGt3").textContent = gm === "gt3" && f.connected ? "EN JEU" + (f.track ? " · " + f.track : "") : "GT3";
+    $("tRally").classList.toggle("sel", gm === "rally"); $("tGt3").classList.toggle("sel", gm === "gt3");
+    st.innerHTML = f.connected ? `<span class="ui-dot on"></span>PC · ${esc(f.game)}` : `<span class="ui-dot warn"></span>PC · en attente d'un jeu`;
   } catch (e) {
-    st.innerHTML = `<span class="dot"></span>PC injoignable<br><a href="settings.html" style="color:#3fd0ff">vérifier la connexion</a>`;
+    st.innerHTML = `<span class="ui-dot"></span>PC injoignable · <a href="settings.html" style="color:#7fb2ff">vérifier</a>`;
   }
 }
-poll(); setInterval(poll, 3000);
+async function last() {                              /* dernieres speciales roulees (Mode Rally) */
+  try { const ss = (await (await fetch("api/stages", { cache: "no-store" })).json()).slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 3);
+    if (!ss.length) return;
+    $("lastT").innerHTML = ss.map((s, i) => { const c = s.cars[0] || {}, d = c.lastTime && c.bestTime ? c.lastTime - c.bestTime : null;
+      return `<a class="r ${i ? "" : "me"}" href="analyse.html"><i>SS${i + 1}</i><span>${esc(s.track)}<br><small style="color:var(--ui-m);font-weight:400">${esc(c.car || s.game)}</small></span>
+        <span class="tm">${fmt(c.bestTime)}</span><span class="g">${d == null ? "" : d < 0.0005 ? "best" : "+" + d.toFixed(1)}</span></a>`; }).join("");
+    $("lastN").textContent = ss.length + " spéciale" + (ss.length > 1 ? "s" : ""); $("last").style.display = ""; } catch (e) {}
+}
+poll(); setInterval(poll, 3000); last();
+fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(v => { if (!v) return;
+  $("ver").textContent = "RSIM · version n° " + v.build + " · mises à jour ›"; $("gVer").textContent = "N° " + v.build; $("gVer").style.display = ""; }).catch(() => {});
 </script>
-<a id="ver" href="settings.html#secUpd" style="display:block;text-align:center;color:#6b7d8f;font:13px 'Segoe UI',sans-serif;padding:14px 0 calc(14px + env(safe-area-inset-bottom));text-decoration:none"></a>
-<script>fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(v => { if (v) document.getElementById("ver").textContent = "RSIM · version n° " + v.build + " · mises à jour ›"; }).catch(() => {});</script>
 </body>
 </html>
