@@ -221,6 +221,8 @@ class State:
     def name_of(self, ref):
         if ref == "auto":
             return "Dash auto"
+        if ref in ("auto:delta", "auto:board", "auto:stats"):          # pages aux couleurs du dash auto
+            return {"auto:delta": "Delta", "auto:board": "Classement", "auto:stats": "Voiture"}[ref]
         p = next((x for x in self.all_profiles() if x["id"] == ref), None)
         return re.sub(r"^[★🎛▤] ", "", p["name"]) if p else ref
 

@@ -56,6 +56,7 @@
   .mp .seg button { padding:8px 6px; font-size:13px; line-height:1.2; border-radius:7px; } .mp .seg button.on { border-color:var(--acc, #7b5cff); background:#221a45; color:#fff; }
   .mp .addp { display:block; width:100%; border:2px dashed #555; border-radius:10px; padding:14px; text-align:center; font:italic 900 16px "Titillium Web", sans-serif; color:#bbb; background:none; }
   .mp .pg2 .keys { margin-top:6px; padding:6px 10px; font-size:13px; font-weight:800; background:#ffd400; color:#000; border-color:#ffd400; border-radius:6px; }
+  .mp .seg.pre button { padding:12px 6px; font-weight:900; } .mp .seg.pre small { font-weight:600; color:var(--m); }
   .mp .tip { color:var(--m); font-size:13px; margin:10px 0; line-height:1.35; }
   .libm { position:fixed; inset:0; z-index:50; background:var(--bg, #0b0e12); overflow-y:auto; overflow-x:hidden; padding:0 12px 30px; display:none; }
   .libm.on { display:block; } .libm .lh { position:sticky; top:0; background:var(--bg, #0b0e12); display:flex; gap:10px; align-items:center; padding:12px 0; z-index:2; }
@@ -216,6 +217,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 /* ---------- dashboards ---------- */
 function drawThumb(cv, p, d, t) {
   const c = cv.getContext("2d");
+  if (p._dsh) { c.save(); c.scale(cv.width / 1600, cv.height / 900); RSIMC.draw(c, JSON.parse(JSON.stringify(d)), p._dsh, 0, t); c.restore(); return; }
   if (p.family === "custom") { const dsh = customs[p.id.slice(7)]; if (!dsh) return;
     if (RSIMM.isMulti(dsh)) {   // apercu : les pages defilent toutes les 2 s
       const dd = Object.assign({}, d, { profile: p.id, page: Math.floor(t / 2), autoProfile: "d169_gt3oem" });
@@ -326,7 +328,8 @@ $("libX").onclick = closeLib;
 function renderLive() {
   const mp = $("mp"), ex = LIVE.extra || [], auto = LIVE.main === "auto", f = state.frame || {};
   const autoId = f.autoProfile || localStorage.getItem("lastAuto") || "";
-  const prof = id => profiles.find(x => x.id === id) || (/^custom:/.test(id || "") && customs[id.slice(7)] ? { id, family: "custom", name: customs[id.slice(7)].name || id.slice(7) } : null);
+  const baseP = profiles.find(x => x.id === autoId) || profiles.find(x => x.id === "universal");
+  const prof = id => (RSIMM.AUTOPG[id] ? { id, family: "auto", name: RSIMM.AUTOPG[id] + " · couleurs du dash auto", _dsh: RSIMM.autoPage(id, auto ? baseP : (profiles.find(x => x.id === LIVE.main) || baseP)) } : null) || profiles.find(x => x.id === id) || (/^custom:/.test(id || "") && customs[id.slice(7)] ? { id, family: "custom", name: customs[id.slice(7)].name || id.slice(7) } : null);
   const p1 = auto ? prof(autoId) : prof(LIVE.main);
   const nm = p => p ? p.name.replace(/^[★🎛▤] /, "") : "";
   const isBox = r => { const p = prof(r); return !!p && /^custom:/.test(r) && (p.cat === "Button box" || /^(bb|bbg)_/.test(r.slice(7))); };
@@ -342,16 +345,24 @@ function renderLive() {
         ${isBox(r) ? `<button class="keys" data-keys="${r.slice(7)}">🎛 Modifier les touches</button>` : ""}</div>
       <div class="ic"><button data-up="${i}" ${i ? "" : "disabled"}>↑</button><button data-dn="${i}" ${i < ex.length - 1 ? "" : "disabled"}>↓</button><button data-rm="${i}" class="dan">✕</button></div></div>`).join("")}
     <button class="addp" id="addP">＋ AJOUTER UNE PAGE</button>
+    <div class="hh" style="margin-top:16px">Présets <b>· remplace tes pages en 1 touche</b></div>
+    <div class="seg pre"><button data-pre="rally">🌲 PRÉSET RALLY<br><small>1 Auto · 2 Delta · 3 Voiture</small></button><button data-pre="gt3">🏁 PRÉSET GT3<br><small>1 Auto · 2 Delta · 3 Classement · 4 Voiture</small></button></div>
     <div class="tip">Page 1 en <b>Auto</b> : RSIM met tout seul le bon dash pour chaque voiture (réglable par voiture dans l'onglet Voitures). Les autres pages s'affichent en glissant ← → ou avec les boutons volume du téléphone.</div>`;
   lthumbs = [];
   const put = (id, p, isAuto) => { const cv = $(id); if (!cv) return; if (!p) { const c = cv.getContext("2d"); c.fillStyle = "#000"; c.fillRect(0, 0, 1000, 450);
       c.fillStyle = isAuto ? "#21e05d" : "#666"; c.font = "italic 900 120px Titillium Web, sans-serif"; c.textAlign = "center"; c.fillText(isAuto ? "AUTO" : "?", 500, 270); return; }
     const asp = p.family === "custom" && customs[p.id.slice(7)] && customs[p.id.slice(7)].w ? [customs[p.id.slice(7)].w, customs[p.id.slice(7)].h] : RSIM.ASPECT && RSIM.ASPECT[p.family];
-    if (asp) { cv.width = asp[0]; cv.height = asp[1]; cv.style.aspectRatio = asp[0] + "/" + asp[1]; } lthumbs.push([cv, p]); };
+    if (p._dsh) { cv.width = 800; cv.height = 450; cv.style.aspectRatio = "16/9"; }
+    else if (asp) { cv.width = asp[0]; cv.height = asp[1]; cv.style.aspectRatio = asp[0] + "/" + asp[1]; } lthumbs.push([cv, p]); };
   put("lc0", p1, auto); ex.forEach((r, i) => put("lc" + (i + 1), prof(r)));
   $("mAuto").onclick = () => { if (!auto) post("api/action", { action: "dash_auto" }).then(loadLive); };
   $("mFix").onclick = () => openLib("main");
   $("addP").onclick = () => openLib("add");
+  mp.querySelectorAll("[data-pre]").forEach(b => b.onclick = async () => {
+    const pg = b.dataset.pre === "gt3" ? ["auto:delta", "auto:board", "auto:stats"] : ["auto:delta", "auto:stats"];
+    if (ex.length && !confirm("Remplacer tes pages par le préset " + (b.dataset.pre === "gt3" ? "GT3" : "Rally") + " ?")) return;
+    await saveLive({ main: "auto", pages: pg }); toast("Préset " + (b.dataset.pre === "gt3" ? "GT3" : "Rally") + " appliqué");
+  });
   mp.querySelectorAll("[data-keys]").forEach(b => b.onclick = () => location.href = "buttonbox.html?id=" + encodeURIComponent(b.dataset.keys));
   mp.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { const a = [...ex]; a.splice(+b.dataset.rm, 1); saveLive({ pages: a }); });
   mp.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { const i = +b.dataset.up; if (!i) return; const a = [...ex]; a.splice(i - 1, 0, a.splice(i, 1)[0]); saveLive({ pages: a }); });

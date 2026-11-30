@@ -82,7 +82,7 @@
     for (const k in df) if (k !== "*" && game.toLowerCase().includes(k.toLowerCase())) return df[k];
     return df["*"] || "universal";
   }
-  const nameOf = ref => ref === "auto" ? "Dash auto" : ((profiles().find(p => p.id === ref) || {}).name || ref).replace(/^[★🎛▤] /, "");
+  const nameOf = ref => ref === "auto" ? "Dash auto" : ({ "auto:delta": "Delta", "auto:board": "Classement", "auto:stats": "Voiture" })[ref] || ((profiles().find(p => p.id === ref) || {}).name || ref).replace(/^[★🎛▤] /, "");
   const OLD_BB = { bb_gt3: "bbg_acc", bb_rally: "bbg_acr", bb_proto: "bbg_lmu" };
   const fits = ref => { if (!ref || ref === "auto" || !window.RSIMAPI || !RSIMAPI.mode) return true;     /* dash de l'autre module -> ignore ici */
     const p = profiles().find(x => x.id === ref); return !p || RSIMAPI.inMode(p); };

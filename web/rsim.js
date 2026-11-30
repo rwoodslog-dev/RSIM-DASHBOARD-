@@ -2917,6 +2917,56 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
 (function () {
   function isMulti(dsh) { return !!(dsh && dsh.type === "multi"); }
 
+  /* ---- pages "auto:" (delta, classement, voiture) : construites a la volee aux couleurs du dash auto de la voiture ---- */
+  const AUTOPG = { "auto:delta": "Delta", "auto:board": "Classement", "auto:stats": "Voiture" };
+  const FAMCOL = { pnLane: "#1d6fe0", pnCenter: "#1d6fe0", rally: "#1d6fe0", rallyModern: "#1d6fe0", carI20: "#e10600", car208: "#1d6fe0", carFabia: "#21a84a",
+    carXsara: "#e10600", car306: "#1d6fe0", carImpreza: "#1d4fe0", carPolo: "#1d6fe0", carS4: "#e10600", carQuattro: "#e10600", carIntegrale: "#e10600",
+    gt3oem: "#ffd400", cupCar: "#e10600", hypercar: "#e10600", enduranceNight: "#ff8a00", formula: "#e10600" };
+  function themeOf(p) {
+    const th = (p && p.theme) || {}, rally = p && (p.mode === "rally" || /rally|^car|^pn/i.test(p.family || "") || /rall/i.test(p.cat || ""));
+    const acc = th.accent || th.shiftCol || (p && FAMCOL[p.family]) || (rally ? "#1d6fe0" : "#7b5cff");
+    return { acc, bg: th.bg && th.bg !== "transparent" ? th.bg : "#05070a", panel: th.panel || "#10141a", text: th.text || "#ffffff",
+      font: th.font && !/mono/i.test(th.font) ? th.font : "Rajdhani", rally: !!rally, base: p ? p.id : "" };
+  }
+  const AUTOC = {};
+  function autoPage(ref, p) {
+    const T = themeOf(p), key = ref + "|" + T.base;
+    if (AUTOC[key]) return AUTOC[key];
+    const F = T.font, L = [], box = (x, y, w, h) => L.push({ type: "rect", x, y, w, h, bg: T.panel, radius: 14 });
+    const cell = (x, y, w, h, lab, field, o) => { box(x, y, w, h);
+      L.push(Object.assign({ type: "value", x, y, w, h, field, label: lab, labelSize: 30, labelColor: T.acc, labelAlign: "center", align: "center", font: F, size: Math.round(h * 0.5), color: T.text }, o || {})); };
+    L.push({ type: "rect", x: 0, y: 0, w: 1600, h: 900, bg: T.bg }, { type: "rect", x: 0, y: 0, w: 1600, h: 10, bg: T.acc });
+    const head = txt => L.push({ type: "label", x: 0, y: 18, w: 1600, h: 64, text: txt, font: F, size: 44, color: T.acc, bold: true });
+    if (ref === "auto:delta") {
+      head("DELTA vs MEILLEUR TOUR");
+      L.push({ type: "value", x: 100, y: 90, w: 1400, h: 400, field: "delta", format: "delta", decimals: 2, font: F, size: 330, color: T.text, align: "center", empty: "--.--",
+        rules: [{ op: ">", v: 0, color: "#ff3b30" }, { op: "<=", v: 0, color: "#21e05d" }] });
+      cell(30, 510, 500, 190, "TOUR EN COURS", "cur", { format: "time" }); cell(550, 510, 500, 190, "DERNIER", "last", { format: "time" });
+      cell(1070, 510, 500, 190, "MEILLEUR", "best", { format: "time", color: "#c77dff" });
+      box(30, 720, 260, 160); L.push({ type: "gear", x: 30, y: 720, w: 260, h: 160, font: F, size: 150, color: T.acc });
+      cell(310, 720, 400, 160, "KM/H", "speed"); cell(730, 720, 400, 160, "TOUR", "lap");
+      cell(1150, 720, 420, 160, T.rally ? "SPÉCIALE" : "POSITION", T.rally ? "lap" : "pos", T.rally ? {} : { prefix: "P" });
+    } else if (ref === "auto:board") {
+      head("CLASSEMENT EN COURSE");
+      L.push({ type: "board", x: 30, y: 90, w: 1540, h: 610, rowH: 60, font: F, bg: T.panel, radius: 14, meBg: T.acc });
+      cell(30, 720, 360, 160, "POSITION", "pos", { prefix: "P" }); cell(410, 720, 380, 160, "DELTA", "delta", { format: "delta",
+        rules: [{ op: ">", v: 0, color: "#ff3b30" }, { op: "<=", v: 0, color: "#21e05d" }] });
+      cell(810, 720, 380, 160, "DERNIER", "last", { format: "time" }); cell(1210, 720, 360, 160, "TOUR", "lap");
+    } else {
+      head("VOITURE");
+      box(30, 90, 520, 790);
+      L.push({ type: "label", x: 30, y: 100, w: 520, h: 44, text: "PNEUS °C", font: F, size: 30, color: T.acc, bold: true });
+      L.push({ type: "tyres", x: 60, y: 150, w: 460, h: 330, font: F, radius: 12 });
+      L.push({ type: "label", x: 30, y: 492, w: 520, h: 44, text: "PRESSIONS", font: F, size: 30, color: T.acc, bold: true });
+      L.push({ type: "tyres", x: 60, y: 540, w: 460, h: 320, show: "pressure", font: F, radius: 12 });
+      const C = [["CARBURANT L", "fuel", { decimals: 1 }], ["TOURS RESTANTS", "fuelLaps", { decimals: 1 }], ["CONSO / TOUR", "fuelPerLap", { decimals: 2 }],
+        ["EAU °C", "water", { rules: [{ op: ">", v: 105, color: "#ff3b30" }] }], ["HUILE °C", "oil", { rules: [{ op: ">", v: 120, color: "#ff3b30" }] }], ["FREIN AV %", "bb", { decimals: 1 }],
+        ["TC", "tc"], ["ABS", "abs"], ["MOTEUR", "map"]];
+      C.forEach(([lab, f, o], i) => cell(570 + (i % 3) * 337, 90 + Math.floor(i / 3) * 267, 323, 253, lab, f, o));
+    }
+    return AUTOC[key] = { id: ref.replace(":", "_"), name: AUTOPG[ref], w: 1600, h: 900, pages: [{ widgets: L }] };
+  }
+
   // d = trame telemetrie ; getDash(id) -> dash perso (ou null) ; profiles = liste cars.json
   function resolve(d, getDash, profiles) {
     let id = d.profile, page = d.page || 0, multi = null;
@@ -2928,6 +2978,10 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
           if (multi) { id = "universal"; break; }               // pas de multi dans un multi
           const n = Math.max(1, (dsh.pages || []).length), pi = ((page % n) + n) % n, pg = (dsh.pages || [])[pi] || {};
           multi = { dsh, index: pi, count: n, name: pg.name || "" };
+          if (AUTOPG[pg.ref]) {                                      // page aux couleurs du dash auto de la voiture
+            const base = profiles.find(x => x.id === d.autoProfile) || profiles.find(x => x.id === "universal");
+            return { kind: "custom", dsh: autoPage(pg.ref, base), page: 0, multi };
+          }
           id = pg.ref === "auto" || !pg.ref ? (d.autoProfile && d.autoProfile !== d.profile ? d.autoProfile : "universal") : pg.ref;
           page = pg.sub || 0;
           continue;
@@ -2966,7 +3020,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     }
     c.restore();
   }
-  window.RSIMM = { isMulti, resolve, size, draw, overlay };
+  window.RSIMM = { isMulti, resolve, size, draw, overlay, autoPage, AUTOPG };
 })();
 
 ;
