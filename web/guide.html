@@ -66,13 +66,30 @@ const WORDS = [["Coupe", "Cut", "Tu peux couper le virage, c'est plus rapide."],
   ["Creux", "Dip", "La route descend puis remonte d'un coup (en U)."], ["Pont, portail, tunnel", "Bridge, gate, tunnel", "Passage étroit à viser bien droit."],
   ["Bottes de paille", "Around bales", "Fausse chicane faite avec des bottes de paille."], ["Pavés, asphalte, terre", "Cobbles, tarmac, gravel", "Le revêtement change : l'adhérence aussi."],
   ["Montée, descente", "Uphill, downhill", "La route monte ou descend sur la distance annoncée."], ["Jonction", "Junction", "Carrefour à ne pas prendre, reste sur la route."]];
+/* ACR : le chiffre = de combien tu tournes le volant (repere sur la jante) */
+const ACR_ANG = { 6: "≈ 10°", 5: "≈ 35°", 4: "≈ 60°", 3: "≈ 90° (main à 3 h)", 2: "≈ 125°", 1: "≈ 150°" };
+const ACR_TXT = { "droite 6": "Volant à peine tourné : à fond.", "gauche 5": "Petit coup de volant, léger lever de pied.", "droite 4": "Volant tourné d'environ 60°, un peu de frein.",
+  "gauche 3": "Volant tourné d'un quart de tour : freine franchement.", "droite 2": "Gros coup de volant : gros freinage, rapport bas.", "gauche 1": "Presque un demi-tour de volant : très lent.",
+  "droite équerre": "Angle droit à 90° : volant tourné à fond ou presque.", "gauche épingle": "Demi-tour : frein à main si besoin." };
+function wheel() {                                     /* jante avec les reperes 6 -> 1 de chaque cote (dessin RSIM) */
+  const M = [[6, 10], [5, 35], [4, 60], [3, 90], [2, 125], [1, 150]], T = [0, 22, 47, 75, 107, 140, 165, 180];
+  const pt = (a, r) => [150 + Math.sin(a * Math.PI / 180) * r, 150 - Math.cos(a * Math.PI / 180) * r];
+  let g = `<circle cx="150" cy="150" r="118" fill="none" stroke="#111" stroke-width="34"/><circle cx="150" cy="150" r="118" fill="none" stroke="#333" stroke-width="2"/>`;
+  [-1, 1].forEach(sd => { T.forEach(a => { const [x1, y1] = pt(sd * a, 101), [x2, y2] = pt(sd * a, 135); g += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="5"/>`; });
+    M.forEach(([n, a]) => { const [x, y] = pt(sd * a, 118); g += `<text x="${x}" y="${y + 9}" font-size="26" font-weight="900" fill="#ffd400" text-anchor="middle" font-family="Arial">${n}</text>`; }); });
+  return `<svg viewBox="0 0 300 300" style="width:100%;max-width:320px;display:block;margin:0 auto">${g}<text x="150" y="160" font-size="15" fill="#aeb2ba" text-anchor="middle" font-family="Arial">angle du volant</text></svg>`;
+}
 const it = ([n, en, ex]) => `<div class="it">${RSIMPN.svg(n, ST)}<div><b>${n.replace(/^(gauche|droite)/, m => m[0].toUpperCase() + m.slice(1))}</b><i>${en}</i><span>${ex}</span></div></div>`;
 function draw() {
   document.querySelectorAll("[data-s]").forEach(b => b.classList.toggle("on", b.dataset.s === ST));
-  $("tip").innerHTML = ST === "acr" ? "Style <b>ACR</b> : la couleur dit la difficulté, du <b style='color:#6f6'>vert</b> (rapide) au <b style='color:#f66'>rouge</b> (lent). Le chiffre est en bas à gauche."
+  $("tip").innerHTML = ST === "acr" ? "Style <b>ACR</b> : le chiffre en bas à gauche = l'angle du volant. La couleur dit la difficulté, du <b style='color:#6f6'>vert</b> (rapide) au <b style='color:#f66'>rouge</b> (lent)."
     : "Style <b>DiRT Rally 2.0</b> : cadre penché, la couleur du contour dit la difficulté. Le chiffre blanc est en bas à gauche, la distance est soulignée.";
   $("g").innerHTML = `
-  <div class="sec"><h2>Les virages</h2><p class="i">Le chiffre dit à quel point le virage est serré : 6 = presque droit, 1 = très lent.</p><div class="grid">${CORNERS.map(it).join("")}</div></div>
+  ${ST === "acr" ? `<div class="sec"><h2>Le chiffre = l'angle du volant</h2><p class="i">Dans AC Rally, le chiffre dit <b>de combien tourner le volant</b> : 6 = à peine, 3 = un quart de tour (main à 3 h), 1 = presque un demi-tour.
+      Certains pilotes collent ces repères sur leur volant pour apprendre.</p>${wheel()}
+      <div class="grid" style="margin-top:8px">${Object.entries(ACR_ANG).reverse().map(([n, a]) => `<div class="it" style="grid-template-columns:56px 1fr">${RSIMPN.svg("droite " + n, ST)}<div><b>${n}</b><span>volant ${a}</span></div></div>`).join("")}</div></div>
+    <div class="sec"><h2>Les virages</h2><div class="grid">${CORNERS.map(([n, en]) => it([n, en, ACR_TXT[n]])).join("")}</div></div>`
+  : `<div class="sec"><h2>Les virages</h2><p class="i">Dans DiRT Rally 2.0, le chiffre dit à quel point le virage est serré : 6 = presque droit et très large, 1 = très serré.</p><div class="grid">${CORNERS.map(it).join("")}</div></div>`}
   <div class="sec"><h2>Distances et enchaînements</h2><p class="i">Entre deux notes, le copilote dit la distance ou comment elles s'enchaînent.</p>
     <div class="row2">${RSIMPN.svg("droite 3", ST)}<span class="d">80</span><span class="c">→</span>${RSIMPN.svg("gauche 6", ST)}<span class="t">« Droite 3, 80, gauche 6 » : 80 m de ligne droite entre les deux.</span></div>
     <div class="row2">${RSIMPN.svg("droite 4", ST)}<span class="c">+</span>${RSIMPN.svg("gauche 6", ST)}<span class="t">« Droite 4 et gauche 6 » : le second arrive juste après, plus facile.</span></div>
