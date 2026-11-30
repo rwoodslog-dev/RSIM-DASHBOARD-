@@ -2958,13 +2958,14 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       const L = Object.values(B).map(b => { const r = b[1] / b[0], g = b[2] / b[0], bl = b[3] / b[0], mx = Math.max(r, g, bl), mn = Math.min(r, g, bl);
         let h = 0; if (mx > mn) { h = mx === r ? ((g - bl) / (mx - mn)) % 6 : mx === g ? (bl - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4; h = (h * 60 + 360) % 360; }
         return { n: b[0], r, g, b: bl, s: mx ? (mx - mn) / mx : 0, v: mx / 255, l: (0.299 * r + 0.587 * g + 0.114 * bl) / 255, h }; }).sort((a, b) => b.n - a.n);
-      const bg = L[0]; if (!bg || bg.n > N * 0.985) return E.pal;                 // rendu vide (police / images pas encore chargees) : on reessaiera
+      if (!L[0] || L[0].n > N * 0.985) return E.pal;                       // rendu vide (police / images pas encore chargees) : on reessaiera
+      const bg = L.find(x => x.l < 0.3 && x.n >= N * 0.08) || { r: L[0].r * 0.15, g: L[0].g * 0.15, b: L[0].b * 0.15, l: L[0].l * 0.15, n: 0 };   // fond = couleur sombre dominante
       const col = x => hx(x.r, x.g, x.b);
       let acc = null, best = 0;
-      L.forEach(x => { if (x.n < N * 0.002 || x.s < 0.42 || x.v < 0.35) return; const sc = x.n * x.s * (x.h > 95 && x.h < 160 ? 0.35 : 1); if (sc > best) { best = sc; acc = x; } });
-      const txt = L.filter(x => x.n >= N * 0.004 && x.s < 0.3).sort((a, b) => b.l - a.l)[0];
+      L.forEach(x => { if (x.n < N * 0.002 || x.s < 0.42 || x.v < 0.35 || Math.abs(x.l - bg.l) < 0.18) return; const sc = x.n * x.s * (x.h > 95 && x.h < 160 ? 0.35 : 1); if (sc > best) { best = sc; acc = x; } });
+      const txt = L.filter(x => x.n >= N * 0.004 && x.s < 0.3 && x.l > 0.82).sort((a, b) => b.n - a.n)[0];
       const pan = L.find(x => x !== bg && x.n >= N * 0.03 && x.l > bg.l + 0.02 && x.l < bg.l + 0.3 && x.s < 0.5);
-      E.pal = { bg: col(bg), acc: acc ? col(acc) : "", text: txt && txt.l > 0.55 ? col(txt) : "#ffffff",
+      E.pal = { bg: col(bg), acc: acc ? col(acc) : "", text: txt ? col(txt) : "#ffffff",
         panel: pan ? col(pan) : hx(bg.r + (255 - bg.r) * 0.07, bg.g + (255 - bg.g) * 0.07, bg.b + (255 - bg.b) * 0.08) };
       E.ok = (!!acc || E.n >= 3) && (real || p.family !== "simhub");      // SimHub sans jeu = souvent l'ecran de demarrage : on refera avec le jeu
     } catch (err) { }
