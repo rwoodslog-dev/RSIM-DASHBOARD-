@@ -38,7 +38,7 @@
   #cchips { display:flex; gap:5px; flex-wrap:wrap; }
   #cchips button { padding:4px 9px; font-size:12px; font-weight:700; border-radius:14px; }
   #cchips button.on { background:#7b5cff; border-color:#7b5cff; color:#fff; }
-  #mv { width:100%; display:block; border-radius:8px; background:#07090c; touch-action:manipulation; }
+  #mv { width:100%; display:block; border-radius:8px; background:#07090c; touch-action:pan-y; }
   .tctl { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:6px; font-size:13px; }
   .tctl #bPlay { width:44px; font-size:16px; background:#fff; color:#000; font-weight:900; }
   .tctl #tclk { font:700 20px/1 "Titillium Web", sans-serif; font-variant-numeric:tabular-nums; }
@@ -70,6 +70,7 @@
       <div class="th"><b>TRAJECTOIRES</b><div id="cchips"></div></div>
       <canvas id="mv"></canvas>
       <div class="tctl"><button id="bPlay" title="Rejouer">▶</button><span id="tclk"></span>
+        <span id="zb" style="display:none;gap:4px"><button class="sm" id="zM" style="width:34px;font-size:16px">−</button><button class="sm" id="zP" style="width:34px;font-size:16px">＋</button></span>
         <label class="pk"><input type="checkbox" id="pedC" checked> couleurs pédales</label>
         <span class="pk"><i style="background:#ff3b30"></i>frein</span><span class="pk"><i style="background:#21e05d"></i>plein gaz</span><span class="pk"><i style="background:#d8d8d8"></i>entre deux</span></div>
       <div id="ctips"></div>
@@ -254,7 +255,7 @@ addEventListener("resize", draw);
 
 /* ---------- trajectoires : vue du circuit, virage par virage, lignes exactes de chaque tour ---------- */
 const TW = 12, PURP = "#7b5cff", mv = $("mv"), mx = mv.getContext("2d");
-let corners = [], cSel = -1, hoverI = null, play = null, MAPT = null, autoSel = false;
+let corners = [], cSel = -1, hoverI = null, play = null, MAPT = null, autoSel = false, zk = 1, pan = [0, 0];
 const hasXY = l => l && l.px;
 const lbl = (l, li) => li === 0 ? "Réf." : "T" + (l.meta.n || li);
 function findCorners(r) {
@@ -299,18 +300,25 @@ function drawMap() {
   const ang = zoom ? Math.atan2(ref.pz[b] - ref.pz[a], ref.px[b] - ref.px[a]) : 0, ca = Math.cos(-ang), sa = Math.sin(-ang);   // virage : entree a gauche, sortie a droite
   const rot = (x, z) => [x * ca - z * sa, x * sa + z * ca];
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-  for (const l of ls) for (let i = a; i <= b; i++) { const [x, z] = rot(l.px[i], l.pz[i]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-  const pad = zoom ? 40 : 22, sc = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, z1 - z0), zoom ? 14 : 1e9), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  const P = (x, z) => { const [u, v] = rot(x, z); return [W / 2 + (u - cx) * sc, H / 2 - (v - cz) * sc]; };
+  const c0 = corners[cSel], f0 = zoom ? Math.max(a, c0.ap - 22) : a, f1 = zoom ? Math.min(b, c0.ap + 22) : b;   // virage : cadre serre autour de la corde
+  for (const l of ls) for (let i = f0; i <= f1; i++) { const [x, z] = rot(l.px[i], l.pz[i]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const pad = zoom ? 40 : 22, sc = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, z1 - z0), zoom ? 40 : 1e9) * (zoom ? zk : 1), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const P = (x, z) => { const [u, v] = rot(x, z); return [W / 2 + (u - cx) * sc + (zoom ? pan[0] : 0), H / 2 - (v - cz) * sc + (zoom ? pan[1] : 0)]; };
   MAPT = { P, sc };
   const path = (l, i0, i1) => { mx.beginPath(); for (let i = i0; i <= i1; i++) { const [X, Y] = P(l.px[i], l.pz[i]); i === i0 ? mx.moveTo(X, Y) : mx.lineTo(X, Y); } };
   const e0 = zoom ? Math.max(0, a - 60) : 0, e1 = zoom ? Math.min(N - 1, b + 60) : N - 1, tw = Math.max(zoom ? 10 : 5, TW * sc);
   mx.lineJoin = mx.lineCap = "round";                       // piste (ruban autour de la reference)
   path(ref, e0, e1); mx.strokeStyle = "#3b424c"; mx.lineWidth = tw + 4; mx.stroke(); mx.strokeStyle = "#1c2026"; mx.lineWidth = tw; mx.stroke();
+  $("zb").style.display = zoom ? "inline-flex" : "none"; mv.style.touchAction = zoom ? "none" : "pan-y";
+  if (zoom) {                                                // bords de piste (largeur reelle) pour juger l'ecart
+    mx.save(); mx.setLineDash([6, 6]); mx.strokeStyle = "rgba(255,255,255,.25)"; mx.lineWidth = 1;
+    for (const sd of [-1, 1]) { mx.beginPath(); for (let i = e0; i <= e1; i++) { const j0 = Math.max(0, i - 1), j1 = Math.min(N - 1, i + 1), tx = ref.px[j1] - ref.px[j0], tz = ref.pz[j1] - ref.pz[j0], m = Math.hypot(tx, tz) || 1;
+      const [X, Y] = P(ref.px[i] - tz / m * TW / 2 * sd, ref.pz[i] + tx / m * TW / 2 * sd); i === e0 ? mx.moveTo(X, Y) : mx.lineTo(X, Y); } mx.stroke(); }
+    mx.restore(); }
   const ped = $("pedC").checked && zoom;
   laps.forEach((l, li) => { if (!hasXY(l)) return;
-    if (ped) { path(l, a, b); mx.strokeStyle = COLORS[li]; mx.lineWidth = 4.5; mx.globalAlpha = 0.9; mx.stroke(); mx.globalAlpha = 1;
-      mx.lineWidth = 2; for (let i = a; i < b; i++) { const [X1, Y1] = P(l.px[i], l.pz[i]), [X2, Y2] = P(l.px[i + 1], l.pz[i + 1]);
+    if (ped) { path(l, a, b); mx.strokeStyle = COLORS[li]; mx.lineWidth = 3.5; mx.globalAlpha = 0.9; mx.stroke(); mx.globalAlpha = 1;
+      mx.lineWidth = 1.6; for (let i = a; i < b; i++) { const [X1, Y1] = P(l.px[i], l.pz[i]), [X2, Y2] = P(l.px[i + 1], l.pz[i + 1]);
         mx.strokeStyle = pedCol(l, i); mx.beginPath(); mx.moveTo(X1, Y1); mx.lineTo(X2, Y2); mx.stroke(); } }
     else { path(l, a, b); mx.strokeStyle = COLORS[li]; mx.lineWidth = zoom ? 2.5 : 1.6; mx.stroke(); }
   });
@@ -376,7 +384,7 @@ function tips() {
   box.innerHTML = h;
 }
 function pickCorner(k) {
-  stopPlay(); cSel = k; const [a, b] = rng();
+  stopPlay(); cSel = k; zk = 1; pan = [0, 0]; const [a, b] = rng();
   view = k < 0 ? [0, 1] : [a / (N - 1), b / (N - 1)]; draw();
 }
 function stopPlay() { if (play) { cancelAnimationFrame(play.raf); play = null; $("bPlay").textContent = "▶"; } }
@@ -390,6 +398,16 @@ $("bPlay").onclick = () => {
   step();
 };
 $("pedC").onchange = drawMap;
+$("zP").onclick = () => { zk = Math.min(8, zk * 1.5); drawMap(); };
+$("zM").onclick = () => { zk = Math.max(0.4, zk / 1.5); if (zk <= 1) pan = [0, 0]; drawMap(); };
+const PTR = new Map(); let pinch = null, moved = false;           // un doigt = deplacer, deux doigts = zoomer
+mv.addEventListener("pointerdown", e => { if (cSel < 0) return; mv.setPointerCapture(e.pointerId); PTR.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
+  if (PTR.size === 2) { const [p, q] = [...PTR.values()]; pinch = { d: Math.hypot(p[0] - q[0], p[1] - q[1]), z: zk }; } });
+mv.addEventListener("pointermove", e => { if (!PTR.has(e.pointerId)) return; const o = PTR.get(e.pointerId); PTR.set(e.pointerId, [e.clientX, e.clientY]);
+  if (PTR.size === 2 && pinch) { const [p, q] = [...PTR.values()]; zk = Math.max(0.4, Math.min(8, pinch.z * Math.hypot(p[0] - q[0], p[1] - q[1]) / pinch.d)); }
+  else { pan[0] += e.clientX - o[0]; pan[1] += e.clientY - o[1]; } moved = true; drawMap(); });
+["pointerup", "pointercancel"].forEach(t => mv.addEventListener(t, e => { PTR.delete(e.pointerId); if (PTR.size < 2) pinch = null; }));
+mv.addEventListener("wheel", e => { if (cSel < 0) return; e.preventDefault(); zk = Math.max(0.4, Math.min(8, zk * (e.deltaY > 0 ? 0.85 : 1.18))); drawMap(); }, { passive: false });
 mv.addEventListener("click", e => {
   if (cSel >= 0 || !MAPT || !laps.length || !hasXY(laps[0])) return;
   const r = mv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, ref = laps[0];
