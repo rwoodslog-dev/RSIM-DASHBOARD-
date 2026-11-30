@@ -473,6 +473,10 @@ cv.addEventListener("pointermove", e => {   // glisser = changer de page (ecrans
       if (devLock) devPage += dx < 0 ? 1 : -1; else sendAct(dx < 0 ? "page_next" : "page_prev"); }
   }
 });
+/* boutons volume du telephone (appli Android) : + = page suivante, - = page precedente */
+window.rsimVol = d => { if (EMBED || !curView || !curView.multi) return; if (navigator.vibrate) navigator.vibrate(15);
+  if (devLock) devPage += d > 0 ? 1 : -1; else sendAct(d > 0 ? "page_next" : "page_prev"); };
+try { if (!EMBED && window.RSIMNative && RSIMNative.volNav) { RSIMNative.volNav(true); addEventListener("pagehide", () => RSIMNative.volNav(false)); } } catch (e) {}
 function release(e) {
   clearTimeout(pressT); if (swipe && swipe.id === e.pointerId) swipe = null;
   if (placing === e.pointerId) { placing = null; RSIM.SIMHUB.editEnd(); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); return; }

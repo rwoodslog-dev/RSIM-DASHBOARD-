@@ -8,6 +8,7 @@ import android.webkit.JavascriptInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -33,6 +34,19 @@ import java.util.zip.ZipInputStream;
 /* RSIM : vrai plein ecran (barres Android cachees, y compris la zone de la camera / encoche).
    Glisser depuis le bord fait reapparaitre les barres quelques secondes. */
 public class MainActivity extends BridgeActivity {
+    private volatile boolean VOLNAV = false;
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (VOLNAV && (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0)
+                getBridge().getWebView().evaluateJavascript("window.rsimVol&&rsimVol(" + (k == KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1) + ")", null);
+            return true;                                                    // le volume ne bouge pas pendant le dash
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         updPrepare();                                                       // avant Capacitor : quelle version des pages charger
@@ -64,6 +78,9 @@ public class MainActivity extends BridgeActivity {
                     try { getBridge().getWebView().performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); } catch (Exception e) { }
                 });
             }
+
+            @JavascriptInterface
+            public void volNav(boolean on) { VOLNAV = on; }        // dash en direct : boutons volume + / - = page suivante / precedente
 
             /* ---- mises a jour automatiques (Parametres > Mises a jour) ---- */
             @JavascriptInterface
