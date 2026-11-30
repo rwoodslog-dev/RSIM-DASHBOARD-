@@ -55,6 +55,7 @@
   .mp .seg { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; }
   .mp .seg button { padding:8px 6px; font-size:13px; line-height:1.2; border-radius:7px; } .mp .seg button.on { border-color:var(--acc, #7b5cff); background:#221a45; color:#fff; }
   .mp .addp { display:block; width:100%; border:2px dashed #555; border-radius:10px; padding:14px; text-align:center; font:italic 900 16px "Titillium Web", sans-serif; color:#bbb; background:none; }
+  .mp .pg2 .keys { margin-top:6px; padding:6px 10px; font-size:13px; font-weight:800; background:#ffd400; color:#000; border-color:#ffd400; border-radius:6px; }
   .mp .tip { color:var(--m); font-size:13px; margin:10px 0; line-height:1.35; }
   .libm { position:fixed; inset:0; z-index:50; background:var(--bg, #0b0e12); overflow-y:auto; overflow-x:hidden; padding:0 12px 30px; display:none; }
   .libm.on { display:block; } .libm .lh { position:sticky; top:0; background:var(--bg, #0b0e12); display:flex; gap:10px; align-items:center; padding:12px 0; z-index:2; }
@@ -252,7 +253,7 @@ function card(p) {
     else btn("CHOISIR POUR LA PAGE 1", "big pri", async () => { await post("api/action", { action: "dash:" + p.id }); closeLib(); toast("« " + pn + " » en page 1"); loadLive(); });
   } else {
     if (inPages) btn("✓ PAGE " + (ex.indexOf(p.id) + 2), "big done", () => {});
-    else btn("＋ AJOUTER", "big pri", async () => { await post("api/action", { action: "live_add:" + p.id }); closeLib(); toast("« " + pn + " » ajouté en page " + (ex.length + 2)); loadLive(); });
+    else btn("＋ AJOUTER", "big pri", async () => { await post("api/action", { action: "live_add:" + p.id }); closeLib(); toast(isBB ? "Button box ajoutée en page " + (ex.length + 2) + " — « 🎛 Modifier les touches » pour régler les boutons" : "« " + pn + " » ajouté en page " + (ex.length + 2)); loadLive(); });
   }
   btn("⋯", "", () => el.classList.toggle("mo"));
   const more = document.createElement("div"); more.className = "more";
@@ -267,7 +268,7 @@ function card(p) {
     sel.onchange = async () => { await post("api/simhub/game", { id: p.theme.sh, game: sel.value }); toast("Rangé dans " + sel.value); load(); };
     const lab = document.createElement("label"); lab.className = "glab"; lab.textContent = "Jeu : "; lab.appendChild(sel); more.appendChild(lab);
   }
-  if (isBB) btn("🎛 Assigner les touches", "", () => location.href = "buttonbox.html?id=" + encodeURIComponent(dsh.id), more);
+  if (isBB) { const k = btn("🎛 Modifier les touches", "", () => location.href = "buttonbox.html?id=" + encodeURIComponent(dsh.id)); act.insertBefore(k, act.lastChild); }
   if (isC && !isBB) btn("Supprimer", "dan", async () => { if (!confirm("Supprimer « " + dsh.name + " » ?")) return; await post("api/dashboard/delete", { id: dsh.id }); load(); }, more);
   info.appendChild(more);
   el.appendChild(info); info.appendChild(act); return el;
@@ -328,6 +329,7 @@ function renderLive() {
   const prof = id => profiles.find(x => x.id === id) || (/^custom:/.test(id || "") && customs[id.slice(7)] ? { id, family: "custom", name: customs[id.slice(7)].name || id.slice(7) } : null);
   const p1 = auto ? prof(autoId) : prof(LIVE.main);
   const nm = p => p ? p.name.replace(/^[★🎛▤] /, "") : "";
+  const isBox = r => { const p = prof(r); return !!p && /^custom:/.test(r) && (p.cat === "Button box" || /^(bb|bbg)_/.test(r.slice(7))); };
   mp.innerHTML = `<a href="live.html" class="go2">▶ LANCER LE DASH</a>
     <div class="hh">Mes pages <b>· glisse ← → ou boutons volume + / − sur le téléphone</b></div>
     <div class="pg2"><div class="n">1</div><canvas id="lc0" width="1000" height="450"></canvas><div class="t">
@@ -336,7 +338,8 @@ function renderLive() {
       <div class="seg"><button id="mAuto" class="${auto ? "on" : ""}">🚗 Auto<br><small>selon la voiture</small></button><button id="mFix" class="${auto ? "" : "on"}">🔒 Toujours le même<br><small>${auto ? "choisir un dash" : "changer"}</small></button></div>
     </div></div>
     ${ex.map((r, i) => `<div class="pg2"><div class="n">${i + 2}</div><canvas id="lc${i + 1}" width="1000" height="450"></canvas>
-      <div class="t"><b>${prof(r) ? nm(prof(r)) : "Dash introuvable"}</b><small>${prof(r) ? "Page " + (i + 2) : "supprimé ou renommé : retire-le avec ✕"}</small></div>
+      <div class="t"><b>${prof(r) ? nm(prof(r)) : "Dash introuvable"}</b><small>${prof(r) ? (isBox(r) ? "Button box · " : "") + "Page " + (i + 2) : "supprimé ou renommé : retire-le avec ✕"}</small>
+        ${isBox(r) ? `<button class="keys" data-keys="${r.slice(7)}">🎛 Modifier les touches</button>` : ""}</div>
       <div class="ic"><button data-up="${i}" ${i ? "" : "disabled"}>↑</button><button data-dn="${i}" ${i < ex.length - 1 ? "" : "disabled"}>↓</button><button data-rm="${i}" class="dan">✕</button></div></div>`).join("")}
     <button class="addp" id="addP">＋ AJOUTER UNE PAGE</button>
     <div class="tip">Page 1 en <b>Auto</b> : RSIM met tout seul le bon dash pour chaque voiture (réglable par voiture dans l'onglet Voitures). Les autres pages s'affichent en glissant ← → ou avec les boutons volume du téléphone.</div>`;
@@ -349,6 +352,7 @@ function renderLive() {
   $("mAuto").onclick = () => { if (!auto) post("api/action", { action: "dash_auto" }).then(loadLive); };
   $("mFix").onclick = () => openLib("main");
   $("addP").onclick = () => openLib("add");
+  mp.querySelectorAll("[data-keys]").forEach(b => b.onclick = () => location.href = "buttonbox.html?id=" + encodeURIComponent(b.dataset.keys));
   mp.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { const a = [...ex]; a.splice(+b.dataset.rm, 1); saveLive({ pages: a }); });
   mp.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { const i = +b.dataset.up; if (!i) return; const a = [...ex]; a.splice(i - 1, 0, a.splice(i, 1)[0]); saveLive({ pages: a }); });
   mp.querySelectorAll("[data-dn]").forEach(b => b.onclick = () => { const i = +b.dataset.dn; if (i >= ex.length - 1) return; const a = [...ex]; a.splice(i + 1, 0, a.splice(i, 1)[0]); saveLive({ pages: a }); });
