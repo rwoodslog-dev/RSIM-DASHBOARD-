@@ -129,6 +129,8 @@ public class MainActivity extends BridgeActivity {
                 up().edit().putInt("build", r).putLong("applied", System.currentTimeMillis()).apply(); b = r;
             }
             String p = cap().getString("serverBasePath", null);
+            if (p != null && new File(p, "index.html").exists() && !new File(p, "simhub").exists())    // version deja appliquee sans les dashs SimHub
+                copyAssets("public/simhub", new File(p, "simhub"));
             if (b <= bundled() || p == null || !new File(p, "index.html").exists()) {      // APK plus recent (reinstalle) : pages de l'APK
                 ce.remove("serverBasePath"); up().edit().putInt("build", 0).apply();
             }
@@ -136,6 +138,19 @@ public class MainActivity extends BridgeActivity {
             ce.putString("lastBinaryVersionCode", Integer.toString(Build.VERSION.SDK_INT >= 28 ? (int) pi.getLongVersionCode() : pi.versionCode))
               .putString("lastBinaryVersionName", pi.versionName).apply();
         } catch (Exception e) { /* au pire : pages de l'APK */ }
+    }
+
+    private void copyAssets(String path, File dst) {                          // copie un dossier des assets de l'APK
+        try {
+            String[] list = getAssets().list(path);
+            if (list == null || list.length == 0) {
+                dst.getParentFile().mkdirs();
+                try (InputStream in = getAssets().open(path); FileOutputStream o = new FileOutputStream(dst)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n); }
+                return;
+            }
+            dst.mkdirs();
+            for (String n : list) copyAssets(path + "/" + n, new File(dst, n));
+        } catch (Exception e) { /* dossier absent : rien */ }
     }
 
     private static volatile boolean BUSY = false;
@@ -164,6 +179,7 @@ public class MainActivity extends BridgeActivity {
                     }
                 }
                 if (!new File(tmp, "index.html").exists()) { ST = "Échec : paquet incomplet"; return; }
+                if (!new File(tmp, "simhub").exists()) copyAssets("public/simhub", new File(tmp, "simhub"));   // dashs SimHub livres avec l'APK
                 del(dst); if (!tmp.renameTo(dst)) { ST = "Échec : écriture"; return; }
                 File[] old = new File(getFilesDir(), "web").listFiles();                    // menage : garde l'actuelle et la nouvelle
                 if (old != null) for (File f : old) { String n = f.getName(); if (!n.equals("" + nb) && !n.equals("" + up().getInt("build", 0))) del(f); }
