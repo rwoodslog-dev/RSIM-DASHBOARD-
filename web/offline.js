@@ -196,7 +196,7 @@
   const voxSave = () => IDB.set("voices", VOX);
   const voxMeta = p => { const ks = Object.keys(p.clips || {}), np = ks.filter(k => k.startsWith("p_")).length;
     if (p.kind === "ing") return { id: p.id, name: p.name, game: p.game || "", author: p.author || "", kind: "ing", n: ks.filter(k => k.startsWith("i_")).length, phrases: 0, total: 227, updated: p.updated };
-    return { id: p.id, name: p.name, game: p.game || "", author: p.author || "", kind: "copilote", n: ks.length - np, phrases: np, total: 60, updated: p.updated }; };
+    return { id: p.id, name: p.name, game: p.game || "", author: p.author || "", kind: "copilote", n: ks.length - np, phrases: np, total: 88, updated: p.updated }; };
   async function voxRoute(path, method, q, body) {
     await voxLoad();
     if (method === "GET" && path === "api/voices") return { presets: Object.values(VOX.presets).map(voxMeta), cfg: VOX.cfg, offline: true };
@@ -209,7 +209,8 @@
     if (path === "api/voices/clip") { const p = VOX.presets[body.id]; if (!p) return null;
       if (body.delete) delete p.clips[body.key]; else if (body.wav) p.clips[body.key] = body.wav; p.updated = Date.now(); await voxSave(); return p; }
     if (path === "api/voices/delete") { delete VOX.presets[body.id]; await voxSave(); return { ok: true }; }
-    if (path === "api/voices/cfg") { Object.assign(VOX.cfg, body.active ? {} : body); if (body.active) Object.assign(VOX.cfg.active, body.active); await voxSave(); return VOX.cfg; }
+    if (path === "api/voices/cfg") { Object.assign(VOX.cfg, body.active || body.start ? {} : body); if (body.active) Object.assign(VOX.cfg.active, body.active);
+      if (body.start) VOX.cfg.start = Object.assign(VOX.cfg.start || {}, body.start); await voxSave(); return VOX.cfg; }
     return undefined;
   }
   const DEMO_TRACK = { pts: Array.from({ length: 600 }, (_, i) => xy(i / 600).map(v => Math.round(v * 10) / 10)), done: 1 };

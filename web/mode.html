@@ -89,7 +89,7 @@ function card() {
     <div class="bd"><b>${esc(mine || J.offline ? F.car || "" : (st && st.cars[0] ? st.cars[0].car : "Choisis ta voiture en jeu"))}</b><span class="state" style="background:${state[1]}">${state[0]}</span>
       <div class="m">${meta.map(esc).join(" · ")}</div>
       ${R ? `<div class="wx">${WXL.map(([k, l]) => `<button data-wx="${k}" class="${k === "auto" ? "auto " : ""}${WX.sel === k ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
-      <a class="go" href="live.html">▶ ${R ? "ROULER" : "EN PISTE"}</a></div>`;
+      <a class="go" href="live.html">▶ LANCER LE DASH</a></div>`;
   document.querySelectorAll("[data-wx]").forEach(b => b.onclick = () => wxSet(b.dataset.wx));
 }
 function gapTo(r, me) {                             /* ecart avec toi (temps au leader de chacun) */

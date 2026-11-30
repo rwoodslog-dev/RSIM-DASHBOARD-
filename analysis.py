@@ -981,6 +981,9 @@ VOICE_VOCAB = [
 ]
 VOICE_VOCAB += [(k, t, "Météo") for k, t in (("flaque", "flaque"), ("boue", "boue"), ("verglas", "verglas"), ("neige", "neige"),
                                               ("humide", "humide"), ("mouille", "mouillé"))]
+VOICE_VOCAB += [("equerre", "équerre", "AC Rally"), ("peutetre", "peut-être", "AC Rally"), ("devers", "dévers", "AC Rally"), ("aveugle", "aveugle", "AC Rally"), ("garde", "garde", "AC Rally"), ("freine", "freine", "AC Rally"), ("fam", "frein à main", "AC Rally")]
+VOICE_VOCAB += [("referme", "se referme", "DiRT Rally 2.0"), ("continue", "continue", "DiRT Rally 2.0"), ("soudain", "soudain", "DiRT Rally 2.0"), ("etroit", "étroit", "DiRT Rally 2.0"), ("portail", "portail", "DiRT Rally 2.0"), ("tunnel", "tunnel", "DiRT Rally 2.0"), ("creux", "creux", "DiRT Rally 2.0"), ("montee", "montée", "DiRT Rally 2.0"), ("descente", "descente", "DiRT Rally 2.0"), ("paves", "pavés", "DiRT Rally 2.0"), ("asphalte", "asphalte", "DiRT Rally 2.0"), ("terre", "terre", "DiRT Rally 2.0"), ("bottes", "bottes de paille", "DiRT Rally 2.0"), ("gue", "gué", "DiRT Rally 2.0"), ("travers", "à travers", "DiRT Rally 2.0")]
+VOICE_VOCAB += [("cd5", "Cinq", "Départ"), ("cd4", "Quatre", "Départ"), ("cd3", "Trois", "Départ"), ("cd2", "Deux", "Départ"), ("cd1", "Un", "Départ"), ("go", "Partez !", "Départ")]          # compte a rebours, cale sur le depart de chaque jeu
 VOICE_KEYS = {k for k, _, _ in VOICE_VOCAB}
 _TOK = {"gauche": "gauche", "droite": "droite", "épingle": "epingle", "serre": "serre", "s'ouvre": "ouvre", "long": "long", "court": "court",
         "très": "tres", "attention": "attention", "prudence": "prudence", "danger": "danger", "bosse": "bosse", "saut": "saut", "crête": "crete",
@@ -988,7 +991,7 @@ _TOK = {"gauche": "gauche", "droite": "droite", "épingle": "epingle", "serre": 
         "dans": "dans", "arrivée": "arrivee", "mètres": "metres", "metres": "metres", "mètre": "metres",
         "sur": "sur", "jusqu'à": "jusqua", "intérieur": "interieur", "extérieur": "exterieur", "glissant": "glissant", "pierres": "pierres",
         "ornières": "ornieres", "eau": "eau", "flaque": "flaque", "boue": "boue", "verglas": "verglas", "neige": "neige", "humide": "humide",
-        "mouillé": "mouille"}
+        "mouillé": "mouille", "équerre": "equerre", "peut-être": "peutetre", "dévers": "devers", "aveugle": "aveugle", "garde": "garde", "freine": "freine", "referme": "referme", "continue": "continue", "soudain": "soudain", "étroit": "etroit", "portail": "portail", "tunnel": "tunnel", "creux": "creux", "montée": "montee", "descente": "descente", "pavés": "paves", "asphalte": "asphalte", "terre": "terre", "gué": "gue"}
 
 
 _SAY = {k: t for k, t, _ in VOICE_VOCAB}
@@ -1158,6 +1161,8 @@ class Voice:
                                  "phrases": info.get("phrases", [])})
 
     def save_cfg(self, data):
+        if isinstance(data.get("start"), dict):                       # calage du "partez" par jeu (secondes)
+            self.cfg.setdefault("start", {}).update({str(g)[:40]: max(-3.0, min(3.0, float(v))) for g, v in data["start"].items()})
         for k in ("on", "lead", "minlead", "gap", "rate"):
             if k in data:
                 v = data[k]

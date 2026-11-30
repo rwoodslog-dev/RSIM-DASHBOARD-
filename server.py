@@ -1284,7 +1284,7 @@ OLD_BB = {"bb_gt3": "bbg_acc", "bb_rally": "bbg_acr", "bb_proto": "bbg_lmu"}
 # ---- overlay des notes sur le PC (fenetre transparente au-dessus du jeu, geree par rsim_app.py)
 OV_FILE = os.path.join(BASE, "overlay.json")
 OV_DEFAULT = {"on": False, "locked": True, "style": "classic", "scale": 1.0, "opacity": 0.85, "count": 3, "warn": 80, "pos": "top", "x": None, "y": None}
-OV_THEMES = ("classic", "arcade", "elegant", "real", "sign")      # fleches : sobre, arcade, elegant, facon WRC, panneau routier
+OV_THEMES = ("acr", "dr2", "classic", "arcade", "elegant", "real", "sign")      # fleches : sobre, arcade, elegant, facon WRC, panneau routier
 OV_KEYS = {"on": bool, "locked": bool, "style": str, "scale": float, "opacity": float, "count": int, "warn": int, "pos": str, "x": int, "y": int}
 
 

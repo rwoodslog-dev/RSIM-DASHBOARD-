@@ -78,6 +78,12 @@
   .th-real .n.first { box-shadow:0 calc(4px*var(--s)) calc(18px*var(--s)) rgba(0,0,0,.6); }
   .th-real .n .x { font-weight:800; letter-spacing:.5px; }
   .th-real .n .m { color:var(--lv, #ccc); opacity:1; }
+  /* ---------- ACR : tuiles de couleur ; DiRT Rally 2.0 : cadre penche colore ---------- */
+  .th-acr, .th-dr2 { font-family:"Barlow Condensed","Rajdhani",sans-serif; }
+  .th-acr .n, .th-dr2 .n { background:rgba(10,10,12,calc(var(--o)*.55)); border-radius:calc(6px*var(--s)); }
+  .th-acr .n .x { font-weight:800; letter-spacing:.5px; } .th-acr .n .m { font-size:calc(20px*var(--s)); font-weight:800; }
+  .th-dr2 .n .x { font-style:italic; font-weight:800; } .th-dr2 .n .m { font-style:italic; font-size:calc(22px*var(--s)); font-weight:800; text-decoration:underline; }
+  .th-acr .n.first.near, .th-dr2 .n.first.near { box-shadow:0 0 0 calc(3px*var(--s)) #ff2a2a; }
   /* ---------- sign : panneau routier ---------- */
   .th-sign { font-family:"Barlow Condensed","Rajdhani",sans-serif; }
   .th-sign .n { background:transparent; padding-top:0; }
@@ -92,13 +98,14 @@
 <div id="bar"></div><div id="hint">Touche l'écran : thème, taille, voix</div><div id="vst"></div>
 <div class="grip"><span>RSIM Notes · déplace-moi puis « Verrouiller » dans Pacenotes</span></div>
 <script src="api.js"></script>
+<script src="pn-styles.js"></script>
 <script>
 "use strict";
 {
 const $ = id => document.getElementById(id);
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const Q = new URLSearchParams(location.search), PHONE = Q.has("phone");
-const THEMES = ["classic", "arcade", "elegant", "real", "sign"];
+const THEMES = ["acr", "dr2", "classic", "arcade", "elegant", "real", "sign"];
 let CFG = { style: "classic", scale: 1, opacity: 0.85, count: 3, warn: 80, locked: true }, last = 0, F = null, LAST = null;
 const SAMPLE = { d: 250, len: 1800, next: [{ t: "droite 3 serre", in: 62 }, { t: "gauche épingle", in: 325 }, { t: "attention bosse", in: 540 }] };
 const LVC = { 1: "#ff2d2d", 2: "#ff7a1a", 3: "#ffb000", 4: "#ffe14a", 5: "#9be15d", 6: "#2fd06b", 0: "#ff2d2d" };   // couleur = difficulte
@@ -107,7 +114,7 @@ if (PHONE) document.body.classList.add("phone");
 let PH = { scale: 1, voice: true };                 /* style : celui choisi sur le telephone, sinon celui de Pacenotes */
 try { PH = Object.assign(PH, JSON.parse(localStorage.getItem("rsimPhone") || "{}")); } catch (e) {}
 const phSave = () => { try { localStorage.setItem("rsimPhone", JSON.stringify(PH)); } catch (e) {} Object.assign(CFG, PH); render(LAST); bar(); };
-const TH_L = { classic: "Classique", arcade: "Arcade", elegant: "Élégant", real: "Réel", sign: "Panneau" };
+const TH_L = { acr: "ACR", dr2: "DiRT 2.0", classic: "Classique", arcade: "Arcade", elegant: "Élégant", real: "Réel", sign: "Panneau" };
 let barT = null;
 function bar() {
   if (!PHONE) return;
@@ -128,7 +135,7 @@ const VX = { ctx: null, clips: {}, buf: {}, said: new Set(), lastD: -1, cfg: {},
 const W2K = { gauche: "gauche", droite: "droite", "épingle": "epingle", serre: "serre", "s'ouvre": "ouvre", long: "long", court: "court", "très": "tres", attention: "attention",
   prudence: "prudence", danger: "danger", bosse: "bosse", saut: "saut", "crête": "crete", compression: "compression", coupe: "coupe", gravier: "gravier", pont: "pont",
   jonction: "jonction", et: "et", puis: "puis", dans: "dans", "arrivée": "arrivee", "mètres": "metres", "mètre": "metres", metres: "metres", sur: "sur", "jusqu'à": "jusqua",
-  "intérieur": "interieur", "extérieur": "exterieur", glissant: "glissant", pierres: "pierres", "ornières": "ornieres", eau: "eau", flaque: "flaque", boue: "boue", verglas: "verglas", neige: "neige", humide: "humide", "mouillé": "mouille" };
+  "intérieur": "interieur", "extérieur": "exterieur", glissant: "glissant", pierres: "pierres", "ornières": "ornieres", eau: "eau", flaque: "flaque", boue: "boue", verglas: "verglas", neige: "neige", humide: "humide", "mouillé": "mouille", "équerre": "equerre", "peut-être": "peutetre", "dévers": "devers", "aveugle": "aveugle", "garde": "garde", "freine": "freine", "referme": "referme", "continue": "continue", "soudain": "soudain", "étroit": "etroit", "portail": "portail", "tunnel": "tunnel", "creux": "creux", "montée": "montee", "descente": "descente", "pavés": "paves", "asphalte": "asphalte", "terre": "terre", "gué": "gue" };
 const vxKeys = t => String(t || "").toLowerCase().replace("ne coupe pas", " __ncp__ ").replace(/·/g, " ").split(/\s+/).filter(Boolean)
   .map(w => w === "__ncp__" ? "ncp" : /^[1-6]$/.test(w) ? "n" + w : /^\d{2,}$/.test(w) ? "d" + w : W2K[w]).filter(Boolean);
 function vxResolve(keys) {                         // la plus longue phrase enregistree d'abord, sinon les mots
@@ -195,6 +202,7 @@ function danger(th) {
   return `<svg viewBox="0 0 100 100">${th === "arcade" ? `<polygon points="50,10 92,88 8,88" fill="none" stroke="#000" stroke-width="18" stroke-linejoin="round"/>` : ""}${body}</svg>`;
 }
 function arrow(t, th) {
+  if ((th === "acr" || th === "dr2") && window.RSIMPN) return RSIMPN.svg(t, th);
   const { dir, ep, lv } = parse(t);
   if (!dir) return danger(th);
   const p = path(dir, lv, ep), num = lv ? String(lv) : "", nx = 50 - dir * 30, col = LVC[lv] || "#fff";

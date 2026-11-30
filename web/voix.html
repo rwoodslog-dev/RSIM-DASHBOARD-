@@ -77,13 +77,16 @@ let VOCAB = [["gauche", "gauche", "Sens"], ["droite", "droite", "Sens"], ["n1", 
   ["metres", "mètres", "Liaisons"], ["sur", "sur", "Liaisons"], ["jusqua", "jusqu'à", "Liaisons"], ["interieur", "intérieur", "Précisions"],
   ["exterieur", "extérieur", "Précisions"], ["glissant", "glissant", "Dangers"], ["pierres", "pierres", "Dangers"], ["ornieres", "ornières", "Dangers"],
   ["eau", "eau", "Dangers"], ["flaque", "flaque", "Météo"], ["boue", "boue", "Météo"], ["verglas", "verglas", "Météo"], ["neige", "neige", "Météo"],
-  ["humide", "humide", "Météo"], ["mouille", "mouillé", "Météo"], ["et", "et", "Liaisons"], ["puis", "puis", "Liaisons"], ["dans", "dans", "Liaisons"],
+  ["humide", "humide", "Météo"], ["mouille", "mouillé", "Météo"],
+  ["equerre", "équerre", "AC Rally"], ["peutetre", "peut-être", "AC Rally"], ["devers", "dévers", "AC Rally"], ["aveugle", "aveugle", "AC Rally"], ["garde", "garde", "AC Rally"], ["freine", "freine", "AC Rally"], ["fam", "frein à main", "AC Rally"],
+  ["referme", "se referme", "DiRT Rally 2.0"], ["continue", "continue", "DiRT Rally 2.0"], ["soudain", "soudain", "DiRT Rally 2.0"], ["etroit", "étroit", "DiRT Rally 2.0"], ["portail", "portail", "DiRT Rally 2.0"], ["tunnel", "tunnel", "DiRT Rally 2.0"], ["creux", "creux", "DiRT Rally 2.0"], ["montee", "montée", "DiRT Rally 2.0"], ["descente", "descente", "DiRT Rally 2.0"], ["paves", "pavés", "DiRT Rally 2.0"], ["asphalte", "asphalte", "DiRT Rally 2.0"], ["terre", "terre", "DiRT Rally 2.0"], ["bottes", "bottes de paille", "DiRT Rally 2.0"], ["gue", "gué", "DiRT Rally 2.0"], ["travers", "à travers", "DiRT Rally 2.0"],
+  ["cd5", "Cinq", "Départ"], ["cd4", "Quatre", "Départ"], ["cd3", "Trois", "Départ"], ["cd2", "Deux", "Départ"], ["cd1", "Un", "Départ"], ["go", "Partez !", "Départ"], ["et", "et", "Liaisons"], ["puis", "puis", "Liaisons"], ["dans", "dans", "Liaisons"],
   ["depart", "Départ dans cinq secondes", "Spéciale"], ["compte", "Trois, deux, un, partez !", "Spéciale"], ["arrivee", "Arrivée !", "Spéciale"],
   ["bravo", "Bien joué, belle spéciale !", "Spéciale"], ["restart", "On recommence.", "Spéciale"]].map(([key, text, sec]) => ({ key, text, sec }));
 const TOK = { gauche: "gauche", droite: "droite", "épingle": "epingle", serre: "serre", "s'ouvre": "ouvre", long: "long", court: "court", "très": "tres",
   attention: "attention", prudence: "prudence", danger: "danger", bosse: "bosse", saut: "saut", "crête": "crete", compression: "compression", coupe: "coupe",
   gravier: "gravier", pont: "pont", jonction: "jonction", et: "et", puis: "puis", dans: "dans", "arrivée": "arrivee", "mètres": "metres", metres: "metres", "mètre": "metres",
-  sur: "sur", "jusqu'à": "jusqua", "intérieur": "interieur", "extérieur": "exterieur", glissant: "glissant", pierres: "pierres", "ornières": "ornieres", eau: "eau", flaque: "flaque", boue: "boue", verglas: "verglas", neige: "neige", humide: "humide", "mouillé": "mouille" };
+  sur: "sur", "jusqu'à": "jusqua", "intérieur": "interieur", "extérieur": "exterieur", glissant: "glissant", pierres: "pierres", "ornières": "ornieres", eau: "eau", flaque: "flaque", boue: "boue", verglas: "verglas", neige: "neige", humide: "humide", "mouillé": "mouille", "équerre": "equerre", "peut-être": "peutetre", "dévers": "devers", "aveugle": "aveugle", "garde": "garde", "freine": "freine", "referme": "referme", "continue": "continue", "soudain": "soudain", "étroit": "etroit", "portail": "portail", "tunnel": "tunnel", "creux": "creux", "montée": "montee", "descente": "descente", "pavés": "paves", "asphalte": "asphalte", "terre": "terre", "gué": "gue" };
 const noteKeys = t => (t || "").toLowerCase().replace("ne coupe pas", " __ncp__ ").replace(/·/g, " ").split(/\s+/).filter(Boolean)
   .map(w => w === "__ncp__" ? "ncp" : /^[1-6]$/.test(w) ? "n" + w : /^\d{2,}$/.test(w) ? "d" + w : TOK[w]).filter(k => VOCAB.some(v => v.key === k));
 
@@ -116,13 +119,18 @@ async function loadStagePhrases() {                // toutes les notes de tes sp
       (j.notes || []).forEach(n => { const ks = noteKeys(n.text); if (ks.length >= 2 && !seen.has(pkey(ks))) { seen.add(pkey(ks)); out.push(ph(ks, it.track)); } }); } } catch (e) {}
   STAGE_PH = out;
 }
+/* voix universelle : la base sert a tous les jeux, chaque jeu ajoute ses propres mots (annonces manquantes a enregistrer) */
+const GSPEC = ["AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR"];
+let GF = ""; try { GF = localStorage.getItem("rsimVoxGame") || ""; } catch (e) {}
+const vsec = v => v.sec || v[2] || "";
 function script() {                               // UNE liste : tes spéciales, les phrases, tes phrases, puis chaque mot (secours)
   if (ENG) return RSIMING.lines().map(v => Object.assign({}, v));
+  if (GF) return VOCAB.filter(v => vsec(v) === GF).map(v => Object.assign({}, v, { sec: "Mots " + GF }));          /* juste ce qui manque pour ce jeu */
   const seen = new Set(), out = [], add = v => { if (!seen.has(v.key)) { seen.add(v.key); out.push(v); } };
   STAGE_PH.forEach(v => add(Object.assign({}, v, { sec: "Mes spéciales · " + v.sec })));
   basePhrases().forEach(add);
   (P.phrases || []).map(k => k.slice(2).split("_")).forEach(ks => add(ph(ks, "Mes phrases")));
-  VOCAB.forEach(v => add(Object.assign({}, v, { sec: "Mots seuls (secours) · " + v.sec })));
+  VOCAB.filter(v => !GSPEC.includes(vsec(v))).forEach(v => add(Object.assign({}, v, { sec: "Mots seuls (secours) · " + v.sec })));
   return out;
 }
 /* lecture : la plus longue phrase enregistree d'abord, sinon mot par mot (comme le PC) */
@@ -263,7 +271,7 @@ async function home() {
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Mes voix</h2>
       <div class="row"><button id="bNew" class="pri">+ Nouvelle voix</button><button id="bImp">Importer une voix (.zip)</button></div></div>
       <div id="newF" style="display:none;margin-top:10px" class="row"><input type="text" id="nName" placeholder="${ENG ? "Nom (ex : Rémi ingénieur)" : "Nom (ex : Rémi FR)"}" maxlength="40">
-        <select id="nGame"><option value="">Tous les jeux</option>${GAMES.map(g => `<option>${g}</option>`).join("")}</select><button class="pri" id="nOk">Créer</button></div>
+        <select id="nGame" style="display:none"><option value=""></option></select><button class="pri" id="nOk">Créer</button></div>
       ${DATA.presets.length ? DATA.presets.map(p => `<div class="pr"><div><b>${esc(p.name)}</b> <span class="muted">${esc(p.game || "tous les jeux")}${p.author ? " · " + esc(p.author) : ""}</span>
           <div class="muted">${p.kind === "ing" ? p.n + " / " + p.total + " lignes" : p.n + " / " + p.total + " mots · " + (p.phrases || 0) + " phrases"}</div><div class="bar"><i style="width:${Math.round(p.n / p.total * 100)}%"></i></div></div>
           <div class="row"><button class="pri" data-open="${esc(p.id)}">Ouvrir</button><button data-share="${esc(p.id)}">Partager</button>
@@ -275,6 +283,11 @@ async function home() {
         ${DATA.presets.map(p => `<option value="${esc(p.id)}"${c.active[g] === p.id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>`).join("")}
       ${ENG ? "" : `<label class="rng"><span>Avance</span><input type="range" id="lead" min="1.5" max="6" step="0.5" value="${c.lead || 3.5}"><b id="leadV">${c.lead || 3.5} s</b></label>`}
       ${flowCtl("h")}</div>
+      ${ENG ? "" : `<div style="margin-top:12px"><b>Départ : « 5, 4, 3, 2, 1, partez ! »</b>
+        <div class="muted">Chaque jeu lance la spéciale avec un timing différent. Règle le décalage pour que « partez » tombe pile au départ, puis teste.</div>
+        <div style="display:grid;gap:8px;margin-top:8px">${GAMES.map(g => { const o = +((c.start || {})[g] || 0);
+          return `<label class="rng" style="grid-template-columns:120px minmax(0,1fr) 64px auto"><span>${g}</span><input type="range" data-st="${g}" min="-2" max="2" step="0.1" value="${o}"><b>${o > 0 ? "+" : ""}${o.toFixed(1)} s</b><button data-cd="${g}">▶ Test</button></label>`; }).join("")}</div>
+        <div id="cdBig" style="display:none;text-align:center;font:900 64px/1.1 sans-serif;margin-top:8px"></div></div>`}
       ${DATA.offline ? '<div class="warn" style="margin-top:10px">Hors-ligne : tu peux enregistrer ta voix ici ; la lecture en course se règle quand le PC est connecté.</div>' : ""}</div>`;
   $("bNew").onclick = () => { $("newF").style.display = "flex"; $("nName").focus(); };
   $("nOk").onclick = async () => { const name = $("nName").value.trim() || "Ma voix"; const r = await post("api/voices/preset", { name, game: $("nGame").value, kind: ENG ? "ing" : "copilote" });
@@ -288,6 +301,18 @@ async function home() {
   if ($("lead")) { $("lead").oninput = e => { $("leadV").textContent = e.target.value + " s"; };
     $("lead").onchange = e => post("api/voices/cfg", { lead: +e.target.value }); }
   flowBind("h");
+  document.querySelectorAll("[data-st]").forEach(r => { r.oninput = () => { const o = +r.value; r.nextElementSibling.textContent = (o > 0 ? "+" : "") + o.toFixed(1) + " s"; };
+    r.onchange = () => post("api/voices/cfg", { start: { [r.dataset.st]: +r.value } }); });
+  document.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => countdown(b.dataset.cd));
+}
+/* test du depart : compte a rebours avec ta voix (cd5..cd1, go) ; "partez" decale du reglage du jeu */
+async function countdown(g) {
+  const pid = (DATA.cfg.active || {})[g] || (DATA.presets[0] || {}).id; if (!pid) return msg("Crée d'abord une voix et enregistre les lignes « Départ ».");
+  P = await (await fetch("api/voices/preset?id=" + encodeURIComponent(pid))).json();
+  const o = +((DATA.cfg.start || {})[g] || 0), big = $("cdBig"); big.style.display = "";
+  const step = (txt, k, ms) => setTimeout(() => { big.textContent = txt; big.style.color = k === "go" ? "#2fd06b" : "#fff"; const u = clipUrl(k); if (u) enqueue([u]); }, ms);
+  ["cd5", "cd4", "cd3", "cd2", "cd1"].forEach((k, i) => step(String(5 - i), k, i * 1000));
+  step("PARTEZ !", "go", 5000 + o * 1000); setTimeout(() => { big.style.display = "none"; }, 6500 + Math.max(0, o * 1000));
 }
 const ask = m => { try { return confirm(m); } catch (e) { return true; } };
 /* ---------- partage : une voix = un .zip (preset.json + un .wav par ligne), meme format sur le PC et le telephone ---------- */
@@ -358,9 +383,13 @@ function render() {
   IT = script();
   const done = IT.filter(v => clipUrl(v.key)).length, nph = IT.filter(v => v.key.startsWith("p_")).length;
   $("sub").textContent = P.name;
-  $("main").innerHTML = `<div class="row"><button id="bBack">← Mes voix</button><b>${esc(P.name)}</b><span class="muted">${esc(P.game || "tous les jeux")}</span>
+  setTimeout(() => document.querySelectorAll("[data-gf]").forEach(b => b.onclick = () => { GF = b.dataset.gf; try { localStorage.setItem("rsimVoxGame", GF); } catch (e) {} render(); }), 0);
+  $("main").innerHTML = `<div class="row"><button id="bBack">← Mes voix</button><b>${esc(P.name)}</b><span class="muted">voix universelle</span>
       <button id="bShare" style="margin-left:auto">📤 Partager</button></div>
-    <div class="card"><div class="row" style="justify-content:space-between"><div><b>${done} / ${IT.length} lignes enregistrées</b>
+    ${ENG ? "" : `<div class="row" style="margin:0 0 8px">${[["", "Base (tous les jeux)"]].concat(GSPEC.map(g => [g, g])).map(([g, l]) => {
+        const miss = g ? VOCAB.filter(x => vsec(x) === g && !clipUrl(x.key || x[0])).length : 0;
+        return `<button data-gf="${esc(g)}" class="${GF === g ? "on" : ""}">${esc(l)}${g ? (miss ? " · " + miss + " à faire" : " ✔") : ""}</button>`; }).join("")}</div>`}
+    <div class="card"><div class="row" style="justify-content:space-between"><div><b>${done} / ${IT.length} lignes enregistrées${GF ? " pour " + esc(GF) : ""}</b>
       <div class="muted">${ENG ? "Phrases entières d'abord (drapeaux, spotter, course, réponses), puis les débuts de phrases, les nombres et les unités que l'ingénieur enchaîne pour les réponses chiffrées."
         : `${nph} phrases dites d'une traite (ta vraie voix, avec les liaisons) puis ${IT.length - nph} mots seuls qui servent de secours pour tout ce qui n'a pas de phrase.`}
       Tu peux t'arrêter et reprendre : le prompteur repart à la première ligne manquante.</div></div></div>
@@ -485,7 +514,7 @@ function viewList() {
 /* ---------- simulation : la voiture "roule" une speciale et ta voix dit les notes ---------- */
 let SIM = null, OVS = "classic", LASTPN = null;
 try { OVS = localStorage.getItem("rsimOvStyle") || "classic"; } catch (e) {}
-if (!["classic", "arcade", "elegant", "real", "sign"].includes(OVS)) OVS = "classic";
+if (!["acr", "dr2", "classic", "arcade", "elegant", "real", "sign"].includes(OVS)) OVS = "acr";
 function showNotes(pn) {                            // envoie les notes a l'apercu (meme rendu que l'overlay PC)
   LASTPN = pn; const f = $("ovv"); if (f && f.contentWindow) f.contentWindow.postMessage({ pn, style: OVS }, "*");
 }
@@ -525,7 +554,7 @@ function viewTest() {
     <div class="row" style="margin-top:8px">${ex.map(t => `<button data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>
     <div class="muted" id="tInfo" style="margin-top:8px"></div>
     <div style="margin-top:10px">${flowCtl("t")}</div></div>
-    <div class="card"><div class="row" style="justify-content:space-between"><b>Ce que tu verras en jeu</b><div class="row">${[["classic", "Classique"], ["arcade", "Arcade"], ["elegant", "Élégant"], ["real", "Réel"], ["sign", "Panneau"]]
+    <div class="card"><div class="row" style="justify-content:space-between"><b>Ce que tu verras en jeu</b><div class="row">${[["acr", "ACR"], ["dr2", "DiRT 2.0"], ["classic", "Classique"], ["arcade", "Arcade"], ["elegant", "Élégant"], ["real", "Réel"], ["sign", "Panneau"]]
       .map(([v, l]) => `<button data-ov="${v}" class="${OVS === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
       <div class="ovv"><iframe id="ovv" src="overlay.html?embed&style=${OVS}&scale=${Math.max(0.45, Math.min(1, (Math.min(innerWidth, 1100) - 70) / 640)).toFixed(2)}" title="Aperçu des notes en jeu"></iframe></div></div>
     <div class="card"><b>Rouler une spéciale avec ta voix</b><div class="muted">RSIM fait défiler la spéciale à la vitesse choisie et te lit chaque note

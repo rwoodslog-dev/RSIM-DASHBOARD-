@@ -93,7 +93,7 @@ function wxBind(after) {
   const a = $("wxAuto"); if (a) a.onclick = async e => { e.preventDefault(); await wxSet("auto"); after(); };
 }
 /* ---------- overlay des notes sur le PC (fenetre transparente au-dessus du jeu) ---------- */
-const STY = [["classic", "Classique"], ["arcade", "Arcade"], ["elegant", "Élégant"], ["real", "Réel (WRC)"], ["sign", "Panneau"]],
+const STY = [["acr", "ACR"], ["dr2", "DiRT Rally 2.0"], ["classic", "Classique"], ["arcade", "Arcade"], ["elegant", "Élégant"], ["real", "Réel (WRC)"], ["sign", "Panneau"]],
   POS = [["top", "Haut"], ["topleft", "Haut gauche"], ["topright", "Haut droite"], ["left", "Gauche"], ["right", "Droite"], ["bottom", "Bas"]];
 function overlayCard() {
   const c = OVC, b = (k, v, l) => `<button data-ok="${k}" data-ov="${v}" class="${String(c[k]) === String(v) ? "on" : ""}">${l}</button>`;
@@ -153,11 +153,11 @@ async function home() {
       Laisse la voix du copilote activée et réglée en français.</div>
       <div class="muted" style="margin-top:4px">${STATUS.ok ? "✔ Reconnaissance vocale prête" : "⚠ " + esc(STATUS.why)}${STATUS.listening ? " · écoute en cours" : ""}</div></div>
       <button id="bLearn" class="${STATUS.learn ? "on" : ""}">${STATUS.learn ? "● Apprentissage activé" : "Activer l'apprentissage"}</button></div></div>` : "";
-  $("main").innerHTML = learn + overlayCard() + `<div class="card"><h2 style="margin:0 0 6px">Spéciales</h2>${STG.length ? STG.map((s, i) => {
+  $("main").innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0 0 6px">Spéciales</h2><a href="guide.html" class="muted">📘 Comprendre les notes ›</a></div>${STG.length ? STG.map((s, i) => {
       const p = PN.find(x => x.game === s.game && x.track === s.track);
       return `<div class="stg"><div><b>${esc(s.track)}</b><div class="muted">${esc(s.game)} · ${(s.dist / 1000).toFixed(1)} km${p ? ` · ${p.n} notes (${p.jeu} du jeu${p.edited ? ", " + p.edited + " modifiées" : ""})` : " · pas encore de notes"}</div></div>
         <button class="on" data-i="${i}">${p ? "Ouvrir" : "Créer les notes"}</button></div>`; }).join("")
-    : '<div class="empty">Aucune spéciale complète enregistrée. Roule une spéciale en entier : RSIM l\'enregistre, puis crée les notes depuis ton tracé.</div>'}</div>`;
+    : '<div class="empty">Aucune spéciale complète enregistrée. Roule une spéciale en entier : RSIM l\'enregistre, puis crée les notes depuis ton tracé.</div>'}</div>` + learn + overlayCard();
   document.querySelectorAll(".stg button").forEach(b => b.onclick = () => openStage(STG[+b.dataset.i]));
   overlayBind();
   if ($("bLearn")) $("bLearn").onclick = async () => { await post("api/pacenotes/learn", { on: !STATUS.learn }); home(); };

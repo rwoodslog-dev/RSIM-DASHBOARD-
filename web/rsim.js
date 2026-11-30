@@ -2978,7 +2978,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
 (function () {
   const W = 1100, H = 500, X0 = 300, LANE = 760, MAXD = 600;
   const LVC = { 1: "#ff2d2d", 2: "#ff7a1a", 3: "#ffb000", 4: "#ffe14a", 5: "#9be15d", 6: "#2fd06b", 0: "#ff2d2d" };
-  const THS = ["classic", "arcade", "elegant", "real", "sign"];
+  const THS = ["acr", "dr2", "classic", "arcade", "elegant", "real", "sign"];
   let TH = "classic", thAt = 0;
   try { const o = JSON.parse(localStorage.getItem("rsimOv") || "{}"); if (THS.includes(o.style)) TH = o.style; } catch (e) {}
   function theme() {                                  // theme de Pacenotes (PC ou hors-ligne), relu toutes les 5 s
@@ -3011,6 +3011,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       <rect x="45.5" y="36" width="9" height="28" rx="2" fill="${c}"/><circle cx="50" cy="74" r="5" fill="${c}"/>`;
   }
   function svgOf(t, th) {
+    if ((th === "acr" || th === "dr2") && window.RSIMPN) return RSIMPN.svg(t, th).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" ');
     const { dir, ep, lv } = parse(t);
     let s;
     if (!dir) s = danger(th);
@@ -3042,6 +3043,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     elegant: { font: "Cormorant Garamond", tw: 600, it: true, x: "#fff", m: "rgba(255,255,255,.7)", mf: "Rajdhani", bar: "#ffffff", hot: "#ffb3a8" },
     real: { font: "Barlow Condensed", tw: 800, up: true, x: "#fff", m: null, bar: null, hot: "#ff2d2d" },
     sign: { font: "Barlow Condensed", tw: 800, up: true, x: "#111", m: "#fff", bar: "#ffc400", hot: "#ff2d2d" },
+    acr: { font: "Barlow Condensed", tw: 800, up: true, x: "#fff", m: "#fff", bar: null, hot: "#ff2d2d" },
+    dr2: { font: "Barlow Condensed", tw: 800, up: true, it: true, x: "#fff", m: "#fff", bar: null, hot: "#ff2d2d" },
   };
   const rr = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
   function card(c, r, th, first, near, t) {          // dessine une note a l'origine (0,0 = coin haut-gauche), echelle 1 ; renvoie [w, h]
@@ -3057,6 +3060,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     else if (th === "elegant") { rr(c, 0, 0, w, h, 18); c.fillStyle = first ? "rgba(0,0,0,.45)" : "rgba(255,255,255,.10)"; c.fill();
       c.lineWidth = 1; c.strokeStyle = first ? (near ? "#ffb3a8" : "rgba(255,255,255,.85)") : "rgba(255,255,255,.35)"; c.stroke(); }
     else if (th === "real") { rr(c, 0, 0, w, h, 4); c.fillStyle = "rgba(8,8,8,1)"; c.fill(); c.fillStyle = lv; c.fillRect(0, 0, w, 6); }
+    else if (th === "acr" || th === "dr2") { rr(c, 0, 0, w, h, 6); c.fillStyle = "rgba(18,18,22,1)"; c.fill(); if (first && near) { c.lineWidth = 3; c.strokeStyle = "#ff2a2a"; c.stroke(); } }
     if (th === "arcade") c.restore();
     const im = img(r.t, th);
     const blink = th === "sign" && first && near && Math.floor(t * 4) % 2;

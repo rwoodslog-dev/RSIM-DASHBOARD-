@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17191d">
+<title>RSIM · Comprendre les notes</title>
+<link rel="stylesheet" href="rsim-ui.css">
+<style>
+  .top { display:flex; align-items:center; gap:10px; padding:calc(14px + env(safe-area-inset-top)) 12px 10px; }
+  .back { font-size:13px; font-weight:900; letter-spacing:.6px; color:#fff; background:var(--ui-blue); padding:8px 12px; }
+  h1 { margin:0; font-size:22px; font-weight:900; letter-spacing:.5px; }
+  .sty { display:flex; gap:6px; padding:0 12px 12px; } .sty button { flex:1; font:inherit; font-weight:900; font-size:13px; letter-spacing:.5px; padding:11px 0; border:0; background:#2a2d33; color:#aeb2ba; cursor:pointer; }
+  .sty button.on { background:var(--ui-blue); color:#fff; }
+  .sec { background:var(--ui-p); margin:0 12px 10px; padding:14px; }
+  .sec h2 { margin:0 0 4px; font-size:16px; font-weight:900; letter-spacing:.8px; text-transform:uppercase; }
+  .sec p.i { margin:0 0 12px; color:#aeb2ba; font-size:13.5px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+  .it { display:grid; grid-template-columns:56px 1fr; gap:10px; align-items:center; background:#17191d; padding:8px; }
+  .it svg { width:56px; height:56px; } .it b { display:block; font-size:14.5px; } .it i { font-style:normal; font-size:11px; color:#7f8590; letter-spacing:.5px; }
+  .it span { display:block; font-size:12.5px; color:#c3c7ce; margin-top:2px; line-height:1.3; }
+  .row2 { display:flex; align-items:center; gap:10px; background:#17191d; padding:10px; margin-top:8px; flex-wrap:wrap; }
+  .row2 svg { width:52px; height:52px; } .row2 .d { font-size:28px; font-weight:900; font-style:italic; } .row2 .c { font-size:26px; font-weight:900; color:#fff; }
+  .row2 span.t { flex-basis:100%; font-size:12.5px; color:#c3c7ce; }
+  .tip { background:#13254a; color:#cfe0ff; padding:10px 12px; font-size:13px; margin:0 12px 10px; }
+</style>
+</head>
+<body class="ui">
+<div class="top"><a class="back" href="pacenotes.html">‹ RETOUR</a><h1>Comprendre les notes</h1></div>
+<div class="sty"><button data-s="acr">STYLE ACR</button><button data-s="dr2">STYLE DIRT RALLY 2.0</button></div>
+<div class="tip" id="tip"></div>
+<div id="g"></div>
+<script src="pn-styles.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let ST = "acr"; try { const o = JSON.parse(localStorage.getItem("rsimOv") || "{}"); if (o.style === "dr2") ST = "dr2"; } catch (e) {}
+/* [note RSIM (francais), terme du jeu (anglais), explication simple] */
+const CORNERS = [
+  ["droite 6", "6 Right", "Presque droit : à fond."], ["gauche 5", "5 Left", "Rapide : un léger lever de pied."],
+  ["droite 4", "4 Right", "Moyen : un petit coup de frein."], ["gauche 3", "3 Left", "Serré : freine franchement."],
+  ["droite 2", "2 Right", "Lent : gros freinage, rapport bas."], ["gauche 1", "1 Left", "Très lent : presque à l'arrêt."],
+  ["droite équerre", "Square Right (Sq)", "Angle droit à 90°, comme un carrefour."], ["gauche épingle", "Hairpin Left (Hp)", "Demi-tour : frein à main si besoin."]];
+const LINKS = [
+  ["80", "80", "Distance en mètres jusqu'à la note suivante. En dessous de 40 m, on ne la dit pas."],
+  ["+", "And", "« Et » : le virage suivant arrive juste après (moins de 50 m)."],
+  ["→", "Into", "« Dans » : les virages s'enchaînent sans ligne droite, le suivant est plus dur."]];
+const MODS = [
+  ["droite 4 ouvre", "Opens (>)", "Ouvre : le virage s'élargit en sortie, tu peux réaccélérer tôt."],
+  ["gauche 4 se referme", "Tightens (<)", "Se referme : le virage devient plus serré, ne rentre pas trop vite."],
+  ["droite 5 long", "Long / Very long", "Long, très long : le virage dure plus que d'habitude."],
+  ["gauche 3 court", "Short", "Court : le virage est bref."]];
+const WARN = [
+  ["droite 3 prudence", "Caution (!)", "Prudence : danger (ravin, gros rocher). Lève le pied."],
+  ["gauche 5 ne coupe pas", "Don't cut (Dc)", "Ne coupe pas : il y a un piège à l'intérieur (rocher, poteau)."],
+  ["droite 4 peut-être saut", "Maybe (?)", "Peut-être : saut ou simple bosse selon ta vitesse."],
+  ["attention bosse", "Bump / Crest", "Bosse ou crête : la voiture s'allège, on ne voit pas derrière."],
+  ["attention saut", "Jump", "Saut : la voiture va décoller, tiens-la droite."],
+  ["attention eau", "Water splash", "Gué ou grosse flaque : ralentis, la voiture peut glisser."],
+  ["attention étroit", "Narrow", "Route étroite : moins de place pour placer la voiture."],
+  ["arrivée", "Finish", "Arrivée de la spéciale."]];
+const WORDS = [["Coupe", "Cut", "Tu peux couper le virage, c'est plus rapide."], ["Garde intérieur / extérieur", "Keep in / out", "Où placer la voiture sur la route."],
+  ["Dévers", "Bad camber", "La route penche vers l'extérieur : moins d'adhérence."], ["Aveugle", "Blind / Unseen", "On ne voit pas la sortie ou l'entrée du virage."],
+  ["Glissant", "Slippery", "Peu d'adhérence."], ["Soudain", "Sudden", "Le virage arrive tout de suite après la note précédente."],
+  ["Sur crête", "Over crest", "Le virage commence avant la crête et continue après."], ["Continue", "Continues", "Le virage n'est pas fini, il continue après l'obstacle."],
+  ["Creux", "Dip", "La route descend puis remonte d'un coup (en U)."], ["Pont, portail, tunnel", "Bridge, gate, tunnel", "Passage étroit à viser bien droit."],
+  ["Bottes de paille", "Around bales", "Fausse chicane faite avec des bottes de paille."], ["Pavés, asphalte, terre", "Cobbles, tarmac, gravel", "Le revêtement change : l'adhérence aussi."],
+  ["Montée, descente", "Uphill, downhill", "La route monte ou descend sur la distance annoncée."], ["Jonction", "Junction", "Carrefour à ne pas prendre, reste sur la route."]];
+const it = ([n, en, ex]) => `<div class="it">${RSIMPN.svg(n, ST)}<div><b>${n.replace(/^(gauche|droite)/, m => m[0].toUpperCase() + m.slice(1))}</b><i>${en}</i><span>${ex}</span></div></div>`;
+function draw() {
+  document.querySelectorAll("[data-s]").forEach(b => b.classList.toggle("on", b.dataset.s === ST));
+  $("tip").innerHTML = ST === "acr" ? "Style <b>ACR</b> : la couleur dit la difficulté, du <b style='color:#6f6'>vert</b> (rapide) au <b style='color:#f66'>rouge</b> (lent). Le chiffre est en bas à gauche."
+    : "Style <b>DiRT Rally 2.0</b> : cadre penché, la couleur du contour dit la difficulté. Le chiffre blanc est en bas à gauche, la distance est soulignée.";
+  $("g").innerHTML = `
+  <div class="sec"><h2>Les virages</h2><p class="i">Le chiffre dit à quel point le virage est serré : 6 = presque droit, 1 = très lent.</p><div class="grid">${CORNERS.map(it).join("")}</div></div>
+  <div class="sec"><h2>Distances et enchaînements</h2><p class="i">Entre deux notes, le copilote dit la distance ou comment elles s'enchaînent.</p>
+    <div class="row2">${RSIMPN.svg("droite 3", ST)}<span class="d">80</span><span class="c">→</span>${RSIMPN.svg("gauche 6", ST)}<span class="t">« Droite 3, 80, gauche 6 » : 80 m de ligne droite entre les deux.</span></div>
+    <div class="row2">${RSIMPN.svg("droite 4", ST)}<span class="c">+</span>${RSIMPN.svg("gauche 6", ST)}<span class="t">« Droite 4 et gauche 6 » : le second arrive juste après, plus facile.</span></div>
+    <div class="row2">${RSIMPN.svg("gauche 5", ST)}<span class="c">→</span>${RSIMPN.svg("droite épingle", ST)}<span class="t">« Gauche 5 dans épingle droite » : enchaînement direct, le second est plus dur.</span></div>
+    <div class="grid" style="margin-top:8px">${LINKS.map(([s, en, ex]) => `<div class="it"><div style="font-size:30px;font-weight:900;text-align:center">${s}</div><div><b>${s === "80" ? "Distance" : s === "+" ? "Et" : "Dans"}</b><i>${en}</i><span>${ex}</span></div></div>`).join("")}</div></div>
+  <div class="sec"><h2>Précisions sur le virage</h2><div class="grid">${MODS.map(it).join("")}</div></div>
+  <div class="sec"><h2>Avertissements et route</h2><div class="grid">${WARN.map(it).join("")}</div></div>
+  <div class="sec"><h2>Autres mots du copilote</h2><div class="grid">${WORDS.map(([f, en, ex]) => `<div class="it" style="grid-template-columns:1fr"><div><b>${f}</b><i>${en}</i><span>${ex}</span></div></div>`).join("")}</div></div>`;
+}
+document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { ST = b.dataset.s; draw(); });
+draw();
+</script>
+</body>
+</html>
