@@ -255,6 +255,7 @@ addEventListener("resize", draw);
 
 /* ---------- trajectoires : vue du circuit, virage par virage, lignes exactes de chaque tour ---------- */
 const TW = 12, PURP = "#7b5cff", mv = $("mv"), mx = mv.getContext("2d");
+const CAR = new Image(); CAR.src = "img/car-top.png"; CAR.onload = () => drawMap && drawMap();
 let corners = [], cSel = -1, hoverI = null, play = null, MAPT = null, autoSel = false, zk = 1, pan = [0, 0];
 const hasXY = l => l && l.px;
 const lbl = (l, li) => li === 0 ? "Réf." : "T" + (l.meta.n || li);
@@ -287,7 +288,7 @@ function drawMap() {
   const box = $("trk");
   if (!laps.length) { box.style.display = "none"; return; }
   box.style.display = "";
-  const ls = laps.filter(hasXY), W = mv.clientWidth || 300, H = Math.round(Math.min(560, Math.max(240, W * (cSel < 0 ? 0.68 : 0.8)))), dpr = devicePixelRatio || 1;
+  const ls = laps.filter(hasXY), W = mv.clientWidth || 300, H = Math.round(Math.min(640, Math.max(260, W * (cSel < 0 ? 0.85 : 1.05)))), dpr = devicePixelRatio || 1;
   if (mv.width !== Math.round(W * dpr) || mv.height !== Math.round(H * dpr)) { mv.width = W * dpr; mv.height = H * dpr; mv.style.height = H + "px"; }
   mx.setTransform(dpr, 0, 0, dpr, 0, 0); mx.clearRect(0, 0, W, H);
   const ch = $("cchips"), key = corners.map(c => c.ap).join() + "|" + cSel;
@@ -300,9 +301,9 @@ function drawMap() {
   const ang = zoom ? Math.atan2(ref.pz[b] - ref.pz[a], ref.px[b] - ref.px[a]) : 0, ca = Math.cos(-ang), sa = Math.sin(-ang);   // virage : entree a gauche, sortie a droite
   const rot = (x, z) => [x * ca - z * sa, x * sa + z * ca];
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-  const c0 = corners[cSel], f0 = zoom ? Math.max(a, c0.ap - 22) : a, f1 = zoom ? Math.min(b, c0.ap + 22) : b;   // virage : cadre serre autour de la corde
+  const c0 = corners[cSel], f0 = zoom ? Math.max(a, c0.ap - 8) : a, f1 = zoom ? Math.min(b, c0.ap + 8) : b;   // virage : cadre serre autour de la corde
   for (const l of ls) for (let i = f0; i <= f1; i++) { const [x, z] = rot(l.px[i], l.pz[i]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-  const pad = zoom ? 40 : 22, sc = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, z1 - z0), zoom ? 40 : 1e9) * (zoom ? zk : 1), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const pad = zoom ? 30 : 14, sc = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, z1 - z0), zoom ? 60 : 1e9) * (zoom ? zk : 1), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   const P = (x, z) => { const [u, v] = rot(x, z); return [W / 2 + (u - cx) * sc + (zoom ? pan[0] : 0), H / 2 - (v - cz) * sc + (zoom ? pan[1] : 0)]; };
   MAPT = { P, sc };
   const path = (l, i0, i1) => { mx.beginPath(); for (let i = i0; i <= i1; i++) { const [X, Y] = P(l.px[i], l.pz[i]); i === i0 ? mx.moveTo(X, Y) : mx.lineTo(X, Y); } };
@@ -358,8 +359,16 @@ function drawMap() {
   let pos = null;
   if (play) pos = laps.map(l => idxAtTime(l, play.tt, play.from));
   else if (hoverI != null && hoverI >= a && hoverI <= b) pos = laps.map(() => hoverI);
+  else if (zoom) pos = laps.map(() => f0);                     // a l'arret : voitures a l'entree du virage
   if (pos) laps.forEach((l, li) => { if (!hasXY(l)) return; const [X, Y] = P(l.px[pos[li]], l.pz[pos[li]]);
-    mx.fillStyle = COLORS[li]; mx.strokeStyle = "#000"; mx.lineWidth = 2; mx.beginPath(); mx.arc(X, Y, 7, 0, 7); mx.fill(); mx.stroke(); });
+    const i = pos[li], [Xa, Ya] = P(l.px[Math.max(0, i - 2)], l.pz[Math.max(0, i - 2)]), [Xb, Yb] = P(l.px[Math.min(N - 1, i + 2)], l.pz[Math.min(N - 1, i + 2)]);
+    const Lc = Math.max(zoom ? 36 : 22, Math.min(160, 4.7 * sc)), Wc = Lc * 0.423;          // McLaren vue du dessus, taille reelle (4,7 m) si possible
+    mx.save(); mx.translate(X, Y); mx.rotate(Math.atan2(Yb - Ya, Xb - Xa) + Math.PI / 2);
+    mx.shadowColor = COLORS[li]; mx.shadowBlur = 14;
+    if (CAR.complete && CAR.naturalWidth) { mx.drawImage(CAR, -Wc / 2, -Lc / 2, Wc, Lc); mx.drawImage(CAR, -Wc / 2, -Lc / 2, Wc, Lc); }
+    else { mx.fillStyle = COLORS[li]; mx.fillRect(-Wc / 2, -Lc / 2, Wc, Lc); }
+    mx.restore();
+  });
   $("tclk").textContent = play ? fmt(play.tt) + "  " + (play.from ? "" : "×4") : "";
   tips();
 }
