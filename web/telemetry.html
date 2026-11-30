@@ -71,7 +71,7 @@
       <canvas id="mv"></canvas>
       <div class="tctl"><button id="bPlay" title="Rejouer">▶</button><span id="tclk"></span>
         <span id="zb" style="display:none;gap:4px"><button class="sm" id="zM" style="width:34px;font-size:16px">−</button><button class="sm" id="zP" style="width:34px;font-size:16px">＋</button></span>
-        <label class="pk"><input type="checkbox" id="pedC" checked> couleurs pédales</label>
+        <label class="pk"><input type="checkbox" id="pedC"> couleurs pédales</label>
         <span class="pk"><i style="background:#ff3b30"></i>frein</span><span class="pk"><i style="background:#21e05d"></i>plein gaz</span><span class="pk"><i style="background:#d8d8d8"></i>entre deux</span></div>
       <div id="ctips"></div>
     </div>
@@ -326,6 +326,7 @@ function drawMap() {
     mx.fillStyle = fg || "#fff"; mx.textAlign = "center"; mx.textBaseline = "middle"; mx.fillText(t, X, Y + 0.5); mx.textBaseline = "alphabetic"; };
   if (!zoom) {                                               // numeros des virages
     corners.forEach((c, k) => { const [X, Y] = P(ref.px[c.ap], ref.pz[c.ap]); mx.fillStyle = PURP; mx.beginPath(); mx.arc(X, Y, 10, 0, 7); mx.fill();
+      if (laps.length > 1) { const dts = laps.map(l => info(l, c).dt); mx.strokeStyle = COLORS[dts.indexOf(Math.min(...dts))]; mx.lineWidth = 3; mx.beginPath(); mx.arc(X, Y, 12.5, 0, 7); mx.stroke(); }
       mx.fillStyle = "#fff"; mx.font = "700 11px sans-serif"; mx.textAlign = "center"; mx.textBaseline = "middle"; mx.fillText(k + 1, X, Y + 0.5); mx.textBaseline = "alphabetic"; });
     const [sx, sy] = P(ref.px[0], ref.pz[0]); mx.fillStyle = "#fff"; mx.fillRect(sx - 6, sy - 2, 12, 4);
   } else {                                                   // reperes : freinage, corde, gaz
@@ -335,16 +336,23 @@ function drawMap() {
       if (k.tp != null) { const [X, Y] = P(l.px[k.tp], l.pz[k.tp]); mx.fillStyle = "#21e05d"; mx.strokeStyle = COLORS[li]; mx.lineWidth = 2;
         mx.beginPath(); mx.moveTo(X, Y - 7); mx.lineTo(X + 6, Y + 5); mx.lineTo(X - 6, Y + 5); mx.closePath(); mx.fill(); mx.stroke(); }
       const [X, Y] = P(l.px[k.ap], l.pz[k.ap]); mx.fillStyle = COLORS[li]; mx.strokeStyle = "#000"; mx.lineWidth = 1.5; mx.beginPath(); mx.arc(X, Y, 5, 0, 7); mx.fill(); mx.stroke();
-      mx.font = "700 12px sans-serif"; mx.textAlign = "left"; mx.fillStyle = COLORS[li];                 // legende en haut a gauche
-      mx.fillText("● " + lbl(l, li) + "  corde " + Math.round(k.vmin) + " km/h", 10, 18 + li * 17);
     });
+    const dts = laps.map(l => info(l, c).dt), best = dts.indexOf(Math.min(...dts));      // qui va le plus vite dans ce virage
+    mx.textAlign = "left";
+    laps.forEach((l, li) => { const y = 44 + li * 19, d = dts[li] - dts[best];
+      mx.fillStyle = COLORS[li]; mx.fillRect(10, y - 5, 18, li === best ? 5 : 3);
+      mx.font = (li === best ? "800 " : "600 ") + "13px sans-serif"; mx.fillStyle = li === best ? "#21e05d" : "#ff8a80";
+      mx.fillText(lbl(l, li) + "  " + (li === best ? "⚡ PLUS RAPIDE" : "+" + d.toFixed(2).replace(".", ",") + " s") + "  ·  corde " + Math.round(info(l, c).vmin) + " km/h", 34, y); });
+    if (laps.length > 1) { const gap = Math.max(...dts) - dts[best];
+      tag(W / 2, 16, (best === 0 ? "Réf." : lbl(laps[best], best)) + " plus rapide de " + gap.toFixed(2).replace(".", ",") + " s ici", "#21e05d", "#000"); }
+    laps.forEach((l, li) => { if (!hasXY(l)) return; const [X, Y] = P(l.px[b], l.pz[b]);          // nom au bout de chaque ligne
+      if (X > -20 && X < W + 20 && Y > -20 && Y < H + 20) tag(Math.min(W - 40, Math.max(40, X)), Math.min(H - 12, Math.max(12, Y + (li ? 16 : -16))), (li === best ? "⚡ " : "") + lbl(l, li), COLORS[li], li === 0 || li === 2 ? "#000" : "#fff"); });
     if (laps.length > 1 && hasXY(laps[1])) { const o = offAt(laps[1], ref, c.ap, c), [X, Y] = P(ref.px[c.ap], ref.pz[c.ap]);
       const [Xa, Ya] = P(ref.px[c.ap - 3], ref.pz[c.ap - 3]), [Xb, Yb] = P(ref.px[c.ap + 3], ref.pz[c.ap + 3]), [Xm, Ym] = P(ref.px[c.a], ref.pz[c.a]), [Xe, Ye] = P(ref.px[c.b], ref.pz[c.b]);
       let nx = -(Yb - Ya), ny = Xb - Xa; const nm = Math.hypot(nx, ny) || 1; nx /= nm; ny /= nm;
       if (nx * ((Xm + Xe) / 2 - X) + ny * ((Ym + Ye) / 2 - Y) < 0) { nx = -nx; ny = -ny; }          // vers l'interieur du virage
       mx.strokeStyle = PURP; mx.setLineDash([3, 3]); mx.lineWidth = 1.5; mx.beginPath(); mx.moveTo(X, Y); mx.lineTo(X + nx * 30, Y + ny * 30); mx.stroke(); mx.setLineDash([]);
       tag(X + nx * 42, Y + ny * 42, "écart " + Math.abs(o).toFixed(1).replace(".", ",") + " m", PURP); }
-    laps.forEach((l, li) => { if (!hasXY(l)) return; const [X, Y] = P(l.px[a], l.pz[a]); tag(X, Y + (li - (laps.length - 1) / 2) * 20 - 18, lbl(l, li), COLORS[li], li === 0 || li === 2 ? "#000" : "#fff"); });
   }
   // voitures : rejeu ou curseur des graphes
   let pos = null;
@@ -363,7 +371,7 @@ function info(l, c) {
 }
 function tips() {
   const box = $("ctips"), c = corners[cSel];
-  if (!c) { box.innerHTML = corners.length ? `<div class="hint">Touche un numéro (ou V1, V2…) pour zoomer sur un virage et comparer les trajectoires.</div>`
+  if (!c) { box.innerHTML = corners.length ? `<div class="hint">Touche un numéro (ou V1, V2…) pour zoomer sur un virage. Le cercle autour du numéro a la couleur du tour <b>le plus rapide</b> dans ce virage.</div>`
     : `<div class="hint">Aucun virage détecté sur ce tour.</div>`; return; }
   const ref = laps[0], M = ref.len / (N - 1), R = info(ref, c), n2 = v => v.toFixed(2).replace(".", ","), n1 = v => v.toFixed(1).replace(".", ",");
   let h = `<div class="ctip"><h4>Virage ${cSel + 1} · Réf. ${Math.round(R.vin)} → <b>${Math.round(R.vmin)}</b> → ${Math.round(R.vout)} km/h · ${n2(R.dt)} s</h4>
