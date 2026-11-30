@@ -469,7 +469,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     l.href = "https://fonts.googleapis.com/css2?" + fams.join("&") + "&display=swap";
     document.head.appendChild(l);
   }
-  const fontCss = (f, size, bold) => `${bold ? 700 : 400} ${size}px "${f || "Roboto"}", "Roboto", Arial, sans-serif`;
+  const fontCss = (f, size, bold) => { const it = /^i:/.test(f || ""); if (it) f = f.slice(2);          // "i:Police" = italique (themes SimHub)
+    return `${it ? "italic " : ""}${bold ? 700 : 400} ${size}px "${f || "Roboto"}", "Roboto", Arial, sans-serif`; };
 
   /* ---- telemetrie disponible pour les liaisons ---- */
   const FIELDS = [
@@ -593,7 +594,9 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       if (r && r.blinkOff) return;
       const s = (w.prefix || "") + fmt(v, w) + (w.suffix || "");
       const cy = hasLabel ? w.y + (w.h + (w.labelSize || 14)) / 2 + 2 : w.y + w.h / 2;
-      txt(c, s, alignX(w), cy, w.font, w.size || 40, (r && r.color) || w.color || "#fff", w.align, w.bold !== false, w.glow);
+      let sz = w.size || 40;
+      if (w.fit) { c.font = fontCss(w.font, sz, w.bold !== false); while (sz > 10 && c.measureText(s).width > w.w * 0.92) { sz -= 2; c.font = fontCss(w.font, sz, w.bold !== false); } }   // police large : on reduit
+      txt(c, s, alignX(w), cy, w.font, sz, (r && r.color) || w.color || "#fff", w.align, w.bold !== false, w.glow);
     },
 
     pacenotes(c, w, d, t) {       // Mode Rally : prochaines notes du copilote (frame.pn) avec la distance qui reste
@@ -636,15 +639,17 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       txt(c, "CLASSE", cols.c, hy, f, hs, "#9aa3ad", "left", true); txt(c, w.gap === "int" ? "INTERV." : "ÉCART", cols.g, hy, f, hs, "#9aa3ad", "left", true);
       if (cols.l) txt(c, "DERNIER", cols.l, hy, f, hs, "#9aa3ad", "right", true);
       const CC = { hypercar: "#e10600", lmh: "#e10600", lmdh: "#e10600", lmp2: "#1f6bff", lmp3: "#8a2be2", lmgt3: "#16a34a", gt3: "#16a34a", gte: "#ff8c00", lmgte: "#ff8c00", gt4: "#a855f7" };
+      const mb = String(w.meBg || ""), mm = /^#([0-9a-f]{6})$/i.exec(mb), meDark = mm && (0.299 * parseInt(mm[1].slice(0, 2), 16) + 0.587 * parseInt(mm[1].slice(2, 4), 16) + 0.114 * parseInt(mm[1].slice(4), 16)) / 255 > 0.6;
+      const MT = meDark ? "#000" : "#fff";
       const lapT = v => { if (!(v > 0)) return "-:--.---"; const m = Math.floor(v / 60), r = v - m * 60; return m + ":" + (r < 10 ? "0" : "") + r.toFixed(3); };
       for (let k = 0; k < n && s + k < rows.length; k++) {
         const r = rows[s + k], y = w.y + head + 6 + k * rh, cy = y + rh / 2, fs = rh * 0.52;
         if (r.me) { rrect(c, w.x + 4, y + 2, w.w - 8, rh - 4, 8); c.fillStyle = w.meBg || "rgba(255,90,20,.85)"; c.fill(); }
         else if (k % 2) { c.fillStyle = "rgba(255,255,255,.04)"; c.fillRect(w.x + 4, y + 2, w.w - 8, rh - 4); }
-        txt(c, String(r.p || "-"), cols.p, cy, f, fs, "#fff", "left", true);
+        txt(c, String(r.p || "-"), cols.p, cy, f, fs, r.me ? MT : "#fff", "left", true);
         let nm = String(r.n || "?"); c.font = fontCss(f, fs, true);
         while (nm.length > 3 && c.measureText(nm).width > cols.c - cols.n - 12) nm = nm.slice(0, -1);
-        txt(c, nm + (r.pit ? "" : ""), cols.n, cy, f, fs, "#fff", "left", true);
+        txt(c, nm + (r.pit ? "" : ""), cols.n, cy, f, fs, r.me ? MT : "#fff", "left", true);
         if (r.pit) { const pw = fs * 1.6; rrect(c, cols.c - pw - 10, cy - fs * 0.45, pw, fs * 0.9, 4); c.fillStyle = "#2f7bff"; c.fill(); txt(c, "PIT", cols.c - pw / 2 - 10, cy, f, fs * 0.6, "#fff", "center", true); }
         if (r.c) { const col = CC[String(r.c).toLowerCase().replace(/[^a-z0-9]/g, "")] || "#555b63", cw = W2 * (narrow ? 0.2 : 0.22);
           rrect(c, cols.c, cy - fs * 0.45, cw, fs * 0.9, 5); c.fillStyle = col; c.fill();
@@ -653,8 +658,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         let g;
         if (w.gap === "int") g = r.p === 1 ? "—" : r.il > 0 ? "+" + r.il + " T" : r.i != null ? "+" + r.i.toFixed(1) : "";
         else g = r.p === 1 ? "LEADER" : r.gl > 0 ? "+" + r.gl + " T" : r.g != null ? "+" + r.g.toFixed(1) : (r.l != null ? r.l + " T" : "");
-        txt(c, g, cols.g, cy, f, fs, r.me ? "#fff" : "#ffd400", "left", true);
-        if (cols.l) txt(c, lapT(r.last), cols.l, cy, f, fs * 0.9, r.me ? "#fff" : "#cfd6de", "right", true);
+        txt(c, g, cols.g, cy, f, fs, r.me ? MT : "#ffd400", "left", true);
+        if (cols.l) txt(c, lapT(r.last), cols.l, cy, f, fs * 0.9, r.me ? MT : "#cfd6de", "right", true);
       }
     },
 
@@ -2904,7 +2909,15 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   RSIM.FAMILIES.simhub = simhub;
   RSIM.ASPECT = RSIM.ASPECT || {};
   RSIM.ASPECT.simhub = [W, H];
-  RSIM.SIMHUB = { load, prop, tap, popup, editStart, editMove, editEnd, editOverlay };
+  function style(th) {                                       // police / couleurs du dash SimHub (pour les pages delta, classement, voiture)
+    const C = CACHE[(th || {}).sh || ""]; if (!C || !C.ready || !C.ds) return null;
+    const sc = (C.ds.screens || [])[0]; if (!sc) return null;
+    const big = sc._big === undefined ? (sc._big = biggestText(sc.items || [])) : sc._big;
+    return { font: big ? (big.it ? "i:" : "") + (C.fontMap[big.font] || big.font) : "", text: big && argb(big.col) || "",
+      bg: argb(sc.bg && !/^#00/i.test(sc.bg) ? sc.bg : C.ds.bg) || "" };
+  }
+  const ready = th => { const C = CACHE[(th || {}).sh || ""]; return !!(C && C.ready && Object.values(C.imgs).every(im => im.complete)); };
+  RSIM.SIMHUB = { load, prop, tap, popup, editStart, editMove, editEnd, editOverlay, style, ready };
 })();
 
 ;
@@ -2922,24 +2935,65 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   const FAMCOL = { pnLane: "#1d6fe0", pnCenter: "#1d6fe0", rally: "#1d6fe0", rallyModern: "#1d6fe0", carI20: "#e10600", car208: "#1d6fe0", carFabia: "#21a84a",
     carXsara: "#e10600", car306: "#1d6fe0", carImpreza: "#1d4fe0", carPolo: "#1d6fe0", carS4: "#e10600", carQuattro: "#e10600", carIntegrale: "#e10600",
     gt3oem: "#ffd400", cupCar: "#e10600", hypercar: "#e10600", enduranceNight: "#ff8a00", formula: "#e10600" };
-  function themeOf(p) {
-    const th = (p && p.theme) || {}, rally = p && (p.mode === "rally" || /rally|^car|^pn/i.test(p.family || "") || /rall/i.test(p.cat || ""));
-    const acc = th.accent || th.shiftCol || (p && FAMCOL[p.family]) || (rally ? "#1d6fe0" : "#7b5cff");
-    return { acc, bg: th.bg && th.bg !== "transparent" ? th.bg : "#05070a", panel: th.panel || "#10141a", text: th.text || "#ffffff",
-      font: th.font && !/mono/i.test(th.font) ? th.font : "Rajdhani", rally: !!rally, base: p ? p.id : "" };
+  const DEMO = { connected: true, gear: 3, rpm: 2600, maxRpm: 8000, speed: 124, throttle: 0.4, brake: 0, fuel: 42.6, fuelCap: 100, fuelLaps: 13.7, fuelPerLap: 3.1,
+    tc: 3, abs: 2, map: 1, bb: 52.4, water: 91, oil: 104, tyreT: [84, 86, 82, 83], tyreP: [1.8, 1.8, 1.8, 1.8], lap: 7, pos: 4, cur: 41.2, last: 89.4, best: 88.9, delta: 0 };
+  const PAL = {};
+  const hx = (r, g, b) => "#" + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+  function paletteOf(p, d) {                                    // couleurs relevees sur le rendu du dash (marche pour tous : integres, SimHub, dashs reels)
+    if (!p || typeof document === "undefined") return null;
+    if (p.family === "simhub" && RSIM.SIMHUB) { RSIM.SIMHUB.load((p.theme || {}).sh || ""); if (!RSIM.SIMHUB.ready(p.theme)) return null; }   // attendre images + polices
+    const real = !!(d && d.connected && !d.demo), e = PAL[p.id], now = Date.now();     // trame reelle du jeu : le dash affiche son vrai ecran de course
+    if (e && (real && !e.real ? now - e.at < 1500 : (e.ok || e.n >= 8 || now - e.at < 1500))) return e.pal;
+    const E = PAL[p.id] = { n: e && e.real === real ? e.n + 1 : 1, at: now, pal: e ? e.pal : null, ok: false, real };
+    try {
+      const asp = (RSIM.ASPECT && RSIM.ASPECT[p.family]) || [RSIM.W, RSIM.H], cw = 192, ch = Math.round(cw * asp[1] / asp[0]);
+      const cv = document.createElement("canvas"); cv.width = cw; cv.height = ch; const c = cv.getContext("2d", { willReadFrequently: true });
+      c.scale(cw / asp[0], ch / asp[1]); if (p.family === "simhub" && RSIM.SIMHUB) RSIM.SIMHUB.load((p.theme || {}).sh || "");
+      if (!RSIM.FAMILIES[p.family]) return null;
+      const dd = JSON.parse(JSON.stringify(real ? d : DEMO)); if (dd.maxRpm > 0) dd.rpm = Math.min(dd.rpm || 0, dd.maxRpm * 0.5);   // LED eteintes
+      RSIM.FAMILIES[p.family](c, dd, p.theme || {}, 1);
+      const px = c.getImageData(0, 0, cw, ch).data, B = {}, N = cw * ch;
+      for (let i = 0; i < px.length; i += 4) { const k = (px[i] >> 4) << 8 | (px[i + 1] >> 4) << 4 | (px[i + 2] >> 4);
+        const b = B[k] || (B[k] = [0, 0, 0, 0]); b[0]++; b[1] += px[i]; b[2] += px[i + 1]; b[3] += px[i + 2]; }
+      const L = Object.values(B).map(b => { const r = b[1] / b[0], g = b[2] / b[0], bl = b[3] / b[0], mx = Math.max(r, g, bl), mn = Math.min(r, g, bl);
+        let h = 0; if (mx > mn) { h = mx === r ? ((g - bl) / (mx - mn)) % 6 : mx === g ? (bl - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4; h = (h * 60 + 360) % 360; }
+        return { n: b[0], r, g, b: bl, s: mx ? (mx - mn) / mx : 0, v: mx / 255, l: (0.299 * r + 0.587 * g + 0.114 * bl) / 255, h }; }).sort((a, b) => b.n - a.n);
+      const bg = L[0]; if (!bg || bg.n > N * 0.985) return E.pal;                 // rendu vide (police / images pas encore chargees) : on reessaiera
+      const col = x => hx(x.r, x.g, x.b);
+      let acc = null, best = 0;
+      L.forEach(x => { if (x.n < N * 0.002 || x.s < 0.42 || x.v < 0.35) return; const sc = x.n * x.s * (x.h > 95 && x.h < 160 ? 0.35 : 1); if (sc > best) { best = sc; acc = x; } });
+      const txt = L.filter(x => x.n >= N * 0.004 && x.s < 0.3).sort((a, b) => b.l - a.l)[0];
+      const pan = L.find(x => x !== bg && x.n >= N * 0.03 && x.l > bg.l + 0.02 && x.l < bg.l + 0.3 && x.s < 0.5);
+      E.pal = { bg: col(bg), acc: acc ? col(acc) : "", text: txt && txt.l > 0.55 ? col(txt) : "#ffffff",
+        panel: pan ? col(pan) : hx(bg.r + (255 - bg.r) * 0.07, bg.g + (255 - bg.g) * 0.07, bg.b + (255 - bg.b) * 0.08) };
+      E.ok = (!!acc || E.n >= 3) && (real || p.family !== "simhub");      // SimHub sans jeu = souvent l'ecran de demarrage : on refera avec le jeu
+    } catch (err) { }
+    return E.pal;
+  }
+  function themeOf(p, d) {
+    const th = (p && p.theme) || {}, rally = !!(p && (p.mode === "rally" || /rally|^car|^pn/i.test(p.family || "") || /rall/i.test(p.cat || "")));
+    const P = paletteOf(p, d) || {}, S = (p && p.family === "simhub" && RSIM.SIMHUB && RSIM.SIMHUB.style(th)) || {};
+    const ok = v => v && v !== "transparent";
+    return { acc: th.accent || th.shiftCol || P.acc || (p && FAMCOL[p.family]) || (rally ? "#1d6fe0" : "#7b5cff"),
+      bg: ok(th.bg) ? th.bg : S.bg || P.bg || "#05070a", panel: th.panel || P.panel || "#10141a", text: th.text || S.text || P.text || "#ffffff",
+      font: S.font || ({ sans: "Roboto", serif: "Georgia", mono: "Roboto Mono", cond: "Roboto Condensed" })[th.font] || th.font || "Roboto Condensed", rally, base: p ? p.id : "",
+      led: Array.isArray(th.leds) ? th.leds.slice(0, 3) : [] };
   }
   const AUTOC = {};
-  function autoPage(ref, p) {
-    const T = themeOf(p), key = ref + "|" + T.base;
+  function autoPage(ref, p, d) {
+    const T = themeOf(p, d), key = ref + "|" + JSON.stringify(T);
     if (AUTOC[key]) return AUTOC[key];
-    const F = T.font, L = [], box = (x, y, w, h) => L.push({ type: "rect", x, y, w, h, bg: T.panel, radius: 14 });
+    const F = T.font, F2 = "Roboto Condensed", L = [], box = (x, y, w, h) => L.push({ type: "rect", x, y, w, h, bg: T.panel, radius: 14 });
     const cell = (x, y, w, h, lab, field, o) => { box(x, y, w, h);
-      L.push(Object.assign({ type: "value", x, y, w, h, field, label: lab, labelSize: 30, labelColor: T.acc, labelAlign: "center", align: "center", font: F, size: Math.round(h * 0.5), color: T.text }, o || {})); };
+      L.push(Object.assign({ type: "value", fit: true, x, y, w, h, field, label: lab, labelSize: 30, labelFont: F2, labelColor: T.acc, labelAlign: "center", align: "center", font: F, size: Math.round(h * 0.5), color: T.text }, o || {})); };
     L.push({ type: "rect", x: 0, y: 0, w: 1600, h: 900, bg: T.bg }, { type: "rect", x: 0, y: 0, w: 1600, h: 10, bg: T.acc });
-    const head = txt => L.push({ type: "label", x: 0, y: 18, w: 1600, h: 64, text: txt, font: F, size: 44, color: T.acc, bold: true });
+    const keys = Object.keys(AUTOC); if (keys.length > 60) keys.slice(0, 30).forEach(k => delete AUTOC[k]);
+    const head = txt => L.push({ type: "label", x: 0, y: 18, w: 1600, h: 64, text: txt, font: F2, size: 44, color: T.acc, bold: true });
     if (ref === "auto:delta") {
       head("DELTA vs MEILLEUR TOUR");
-      L.push({ type: "value", x: 100, y: 90, w: 1400, h: 400, field: "delta", format: "delta", decimals: 2, font: F, size: 330, color: T.text, align: "center", empty: "--.--",
+      L.push({ type: "leds", x: 1130, y: 30, w: 440, h: 40, count: 12, mode: "lr", shape: "dot", offColor: T.panel, c1: T.led[0] || "#00e13c", c2: T.led[1] || "#ffd000", c3: T.led[2] || "#ff1a0d" },
+        { type: "leds", x: 30, y: 30, w: 440, h: 40, count: 12, mode: "rl", shape: "dot", offColor: T.panel, c1: T.led[0] || "#00e13c", c2: T.led[1] || "#ffd000", c3: T.led[2] || "#ff1a0d" });
+      L.push({ type: "value", fit: true, x: 100, y: 90, w: 1400, h: 400, field: "delta", format: "delta", decimals: 2, font: F, size: 330, color: T.text, align: "center", empty: "--.--",
         rules: [{ op: ">", v: 0, color: "#ff3b30" }, { op: "<=", v: 0, color: "#21e05d" }] });
       cell(30, 510, 500, 190, "TOUR EN COURS", "cur", { format: "time" }); cell(550, 510, 500, 190, "DERNIER", "last", { format: "time" });
       cell(1070, 510, 500, 190, "MEILLEUR", "best", { format: "time", color: "#c77dff" });
@@ -2948,17 +3002,17 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       cell(1150, 720, 420, 160, T.rally ? "SPÉCIALE" : "POSITION", T.rally ? "lap" : "pos", T.rally ? {} : { prefix: "P" });
     } else if (ref === "auto:board") {
       head("CLASSEMENT EN COURSE");
-      L.push({ type: "board", x: 30, y: 90, w: 1540, h: 610, rowH: 60, font: F, bg: T.panel, radius: 14, meBg: T.acc });
+      L.push({ type: "board", x: 30, y: 90, w: 1540, h: 610, rowH: 60, font: F2, bg: T.panel, radius: 14, meBg: T.acc });
       cell(30, 720, 360, 160, "POSITION", "pos", { prefix: "P" }); cell(410, 720, 380, 160, "DELTA", "delta", { format: "delta",
         rules: [{ op: ">", v: 0, color: "#ff3b30" }, { op: "<=", v: 0, color: "#21e05d" }] });
       cell(810, 720, 380, 160, "DERNIER", "last", { format: "time" }); cell(1210, 720, 360, 160, "TOUR", "lap");
     } else {
       head("VOITURE");
       box(30, 90, 520, 790);
-      L.push({ type: "label", x: 30, y: 100, w: 520, h: 44, text: "PNEUS °C", font: F, size: 30, color: T.acc, bold: true });
-      L.push({ type: "tyres", x: 60, y: 150, w: 460, h: 330, font: F, radius: 12 });
-      L.push({ type: "label", x: 30, y: 492, w: 520, h: 44, text: "PRESSIONS", font: F, size: 30, color: T.acc, bold: true });
-      L.push({ type: "tyres", x: 60, y: 540, w: 460, h: 320, show: "pressure", font: F, radius: 12 });
+      L.push({ type: "label", x: 30, y: 100, w: 520, h: 44, text: "PNEUS °C", font: F2, size: 30, color: T.acc, bold: true });
+      L.push({ type: "tyres", x: 60, y: 150, w: 460, h: 330, font: F2, radius: 12 });
+      L.push({ type: "label", x: 30, y: 492, w: 520, h: 44, text: "PRESSIONS", font: F2, size: 30, color: T.acc, bold: true });
+      L.push({ type: "tyres", x: 60, y: 540, w: 460, h: 320, show: "pressure", font: F2, radius: 12 });
       const C = [["CARBURANT L", "fuel", { decimals: 1 }], ["TOURS RESTANTS", "fuelLaps", { decimals: 1 }], ["CONSO / TOUR", "fuelPerLap", { decimals: 2 }],
         ["EAU °C", "water", { rules: [{ op: ">", v: 105, color: "#ff3b30" }] }], ["HUILE °C", "oil", { rules: [{ op: ">", v: 120, color: "#ff3b30" }] }], ["FREIN AV %", "bb", { decimals: 1 }],
         ["TC", "tc"], ["ABS", "abs"], ["MOTEUR", "map"]];
@@ -2980,7 +3034,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
           multi = { dsh, index: pi, count: n, name: pg.name || "" };
           if (AUTOPG[pg.ref]) {                                      // page aux couleurs du dash auto de la voiture
             const base = profiles.find(x => x.id === d.autoProfile) || profiles.find(x => x.id === "universal");
-            return { kind: "custom", dsh: autoPage(pg.ref, base), page: 0, multi };
+            return { kind: "custom", dsh: autoPage(pg.ref, base, d), page: 0, multi };
           }
           id = pg.ref === "auto" || !pg.ref ? (d.autoProfile && d.autoProfile !== d.profile ? d.autoProfile : "universal") : pg.ref;
           page = pg.sub || 0;
