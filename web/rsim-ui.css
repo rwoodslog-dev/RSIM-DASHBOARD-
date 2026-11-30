@@ -2,7 +2,7 @@
    Partage par l'accueil puis, etape par etape, par les autres pages. */
 :root { --ui-bg:#17191d; --ui-p:#202328; --ui-p2:#1c1f23; --ui-b:#2a2d33; --ui-t:#eef0f3; --ui-m:#8b9099; --ui-red:#e10600; --ui-blue:#1f6bff; --ui-green:#1fa95a; --ui-violet:#8b3dff; --ui-acc:var(--ui-red); }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-body.ui { margin:0; min-height:100vh; background:var(--ui-bg); color:var(--ui-t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
+html { overflow-x:hidden; } body.ui { overflow-x:hidden; max-width:100%; margin:0; min-height:100vh; background:var(--ui-bg); color:var(--ui-t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
 body.ui a { color:inherit; text-decoration:none; }
 
 /* barre du haut */

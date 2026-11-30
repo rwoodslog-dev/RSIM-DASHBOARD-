@@ -56,10 +56,10 @@ const GAMES = R ? ["AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR"] : ["Le Mans Ul
 document.title = "RSIM · Mode " + (R ? "Rally" : "GT3");
 const TILES = R ? [
     ["notes.jpg", "Notes", "Les notes de tes spéciales", "pacenotes.html", "45% 50%", "tNotes"], ["voix.jpg", "Voix", "Ta voix de copilote", "voix.html", "70% 30%", "tVoix"],
-    ["temps.jpg", "Temps", "Tes chronos et conseils", "analyse.html", "70% 50%", ""], ["dashs.jpg", "Box", "Button box rallye", "buttonbox.html", "70% 40%", ""],
+    ["temps.jpg", "Temps", "Tes chronos et conseils", "analyse.html", "70% 50%", ""], ["buttonbox.jpg", "Box", "Button box rallye", "buttonbox.html", "50% 45%", ""],
     ["rally-dash.jpg", "Changer de dash", "", "hub.html", "50% 50%", "", 1]]
   : [["ingenieur.jpg", "Ingénieur", "Ta voix d'ingénieur", "voix.html", "75% 40%", "tVoix"], ["telemetrie.jpg", "Télémétrie", "Tes tours et freinages", "telemetry.html", "60% 40%", ""],
-    ["box.jpg", "Box", "Button box GT3", "buttonbox.html", "65% 50%", ""], ["gt3-dash.jpg", "Changer de dash", "", "hub.html", "40% 40%", ""]];
+    ["buttonbox.jpg", "Box", "Button box GT3", "buttonbox.html", "50% 45%", ""], ["gt3-dash.jpg", "Changer de dash", "", "hub.html", "40% 40%", ""]];
 $("tiles").innerHTML = TILES.map(([img, t, d, h, pos, id, wide]) => `<a class="ui-tile sm${wide ? " wide" : ""}" href="${h}"><img src="img/${img}" alt="" style="object-position:${pos}">${id ? `<span class="ui-tag" id="${id}" style="display:none"></span>` : ""}<div class="tx"><h2>${t}</h2><p>${d}</p></div></a>`).join("");
 
 const norm = s => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
