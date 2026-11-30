@@ -112,7 +112,7 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
         a.style.cssText = "background:#2a2d33 !important;margin-left:auto"; back.parentNode.appendChild(a); }
       if (PG === "buttons" && back) back.setAttribute("href", "ffb.html");
       const IMG = { pacenotes: "notes", voix: md === "gt3" ? "ingenieur" : "voix", analyse: "temps", telemetry: "telemetrie", settings: "reglages", hub: "dashs",
-        ffb: "volant", buttons: "volant", videos: "galerie", photos: "galerie", montage: "galerie" }[PG], hd = document.querySelector("header");
+        ffb: "ffb", buttons: "ffb", videos: "galerie", photos: "galerie", montage: "galerie" }[PG], hd = document.querySelector("header");
       if (IMG && hd) { hd.style.setProperty("background", `linear-gradient(90deg, rgba(23,25,29,.96) 0%, rgba(23,25,29,.75) 45%, rgba(23,25,29,.35) 100%), url(img/${IMG}.jpg) 70% 40% / cover`, "important");
         hd.style.setProperty("min-height", "96px"); hd.style.setProperty("align-items", "flex-end"); }
     });
