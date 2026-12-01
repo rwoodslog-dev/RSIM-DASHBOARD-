@@ -386,15 +386,24 @@ async function zipRead(buf) {                      // lit un .zip (sans compress
 const b64 = u => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 async function sharePreset(id, btn) {
   const t0 = btn.textContent; btn.disabled = true; btn.textContent = "Préparation…";
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !window.Capacitor) {        // PC : le fichier va sur le Bureau
+    try { const r = await (await fetch("api/voices/save?id=" + encodeURIComponent(id))).json();
+      if (!r.ok) throw new Error(r.error || "erreur");
+      msg("Voix enregistrée sur ton Bureau : " + r.file.split(/[\\/]/).pop() + " — envoie ce fichier (WhatsApp, mail, Drive…) ; l'autre l'importe avec « Importer une voix (.zip) ».", true);
+    } catch (e) { msg("Partage impossible : " + e.message); }
+    btn.disabled = false; btn.textContent = t0; return;
+  }
   try {
     const p = await (await fetch("api/voices/preset?id=" + encodeURIComponent(id))).json(), files = [];
     const info = { id: p.id, name: p.name, game: p.game || "", author: p.author || "", phrases: p.phrases || [], kind: p.kind || "copilote", version: 1, app: ENG ? "RSIM voix ingénieur" : "RSIM voix copilote" };
     files.push({ name: "preset.json", data: new TextEncoder().encode(JSON.stringify(info, null, 1)) });
     for (const [k, u] of Object.entries(p.clips || {})) files.push({ name: k + ".wav", data: new Uint8Array(await (await fetch(u)).arrayBuffer()) });
     const fname = (ENG ? "ingenieur_" : "voix_") + (p.name || id).replace(/[^\p{L}\p{N}_-]+/gu, "_") + ".zip", blob = zipMake(files), file = new File([blob], fname, { type: "application/zip" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: (ENG ? "Voix ingénieur RSIM : " : "Voix copilote RSIM : ") + p.name,
-      text: ENG ? "Ma voix d'ingénieur pour RSIM (Mode GT3 › Voix ingénieur › Importer)" : "Ma voix de copilote pour RSIM (Voix copilote › Importer)" });
-    else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    let shared = false;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) try { await navigator.share({ files: [file], title: (ENG ? "Voix ingénieur RSIM : " : "Voix copilote RSIM : ") + p.name,
+      text: ENG ? "Ma voix d'ingénieur pour RSIM (Mode GT3 › Voix ingénieur › Importer)" : "Ma voix de copilote pour RSIM (Voix copilote › Importer)" }); shared = true; }
+      catch (e) { if (e.name === "AbortError") throw e; }                    // partage refuse : on telecharge le fichier a la place
+    if (!shared) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
   } catch (e) { if (e.name !== "AbortError") msg("Partage impossible : " + e.message); }
   btn.disabled = false; btn.textContent = t0;
 }

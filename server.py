@@ -807,6 +807,25 @@ def make_handler(st):
             if p == "/api/voices/preset":
                 j = st.voice.preset((q.get("id") or [""])[0])
                 return self.send(200 if j else 404, j or {"error": "introuvable"})
+            if p == "/api/voices/save":                    # fenetre RSIM du PC : le .zip va sur le Bureau (le partage Windows est refuse)
+                pid = (q.get("id") or [""])[0]
+                pr = st.voice.preset(pid)
+                if not pr:
+                    return self.send(404, {"error": "introuvable"})
+                nom = re.sub(r'[\\/:*?"<>|]+', "_", (q.get("name") or [pr.get("name") or pid])[0]).strip() or pid
+                desk = os.path.join(os.path.expanduser("~"), "Desktop")
+                if not os.path.isdir(desk):
+                    desk = BASE
+                fn = os.path.join(desk, "RSIM - %s.zip" % nom)
+                with open(fn, "wb") as f:
+                    f.write(st.voice.export(pid))
+                if sys.platform == "win32":
+                    try:
+                        import subprocess
+                        subprocess.Popen(["explorer", "/select,", fn])
+                    except Exception:
+                        pass
+                return self.send(200, {"ok": True, "file": fn})
             if p == "/api/voices/export":                  # preset -> .zip a partager
                 pid = (q.get("id") or [""])[0]
                 if not st.voice.preset(pid):
