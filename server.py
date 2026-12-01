@@ -1041,6 +1041,9 @@ def make_handler(st):
                     return self.send(200, st.voice.import_zip(base64.b64decode((data.get("zip") or "").split(",", 1)[-1]), data.get("name")))
                 except Exception as e:
                     return self.send(400, {"error": "Import impossible : %s" % e})
+            if p == "/api/app/quit" and self.client_address[0] in ("127.0.0.1", "::1"):   # la fenetre RSIM reprend la main
+                threading.Timer(0.3, lambda: os._exit(0)).start()
+                return self.send(200, {"ok": True})
             if p == "/api/overlay":                         # reglages de l'overlay (style, taille, opacite, position, verrou)
                 return self.send(200, overlay_set(st, data))
             if p == "/api/pacenotes/build":                # (re)faire les notes d'une speciale depuis le meilleur run

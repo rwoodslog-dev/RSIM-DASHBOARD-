@@ -27,6 +27,15 @@ def running():
         return False
 
 
+def ov_ok():
+    """Le RSIM deja lance a-t-il sa fenetre (donc l'overlay des notes) ?"""
+    try:
+        import json
+        return bool(json.loads(urllib.request.urlopen("http://127.0.0.1:%d/api/overlay" % PORT, timeout=1).read()).get("app"))
+    except Exception:
+        return True                        # ancienne version / pas de reponse : on ne touche a rien
+
+
 def win_icon(title):
     """Windows : icone RS sur la fenetre et dans la barre des taches (sinon c'est l'icone de Python)."""
     try:
@@ -98,6 +107,16 @@ def main():
         except Exception:
             pass
 
+    if running() and not ov_ok():          # un agent RSIM sans fenetre tourne deja : il n'a pas l'overlay -> la fenetre reprend la main
+        try:
+            urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d/api/app/quit" % PORT, data=b"{}",
+                                                          headers={"Content-Type": "application/json"}), timeout=2).read()
+        except Exception:
+            pass
+        for _ in range(50):
+            if not running():
+                break
+            time.sleep(0.1)
     deja = running()                       # RSIM deja lance ? on ouvre juste une fenetre de plus
     if not deja:
         sys.argv = [sys.argv[0], "--no-browser", "--port", str(PORT)]
