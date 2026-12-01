@@ -849,6 +849,115 @@ def _plain(s):
     return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower())
 
 
+# Nom affiche par le jeu (francais) -> table de notes. Source : textes du jeu (ST_Track) + DT_TracksVariants.
+ACR_LOC = {"ALSACE": "Alsace", "GREECE": "Grèce", "MONTECARLO": "Monte-Carlo", "SWEDEN": "Suède", "WALES": "Pays de Galles"}
+ACR_STG = {"MUNSTER": ("ALSACE", "Munster"), "SAVERNE": ("ALSACE", "Saverne"), "ELATIA": ("GREECE", "Elatia"), "LOUTRAKI": ("GREECE", "Loutraki"),
+           "COLDETURINI": ("MONTECARLO", "Bollene"), "SISTERON": ("MONTECARLO", "Sisteron"), "FREDRIKSBERG": ("SWEDEN", "Fredriksberg"),
+           "VARGASEN": ("SWEDEN", "Vargasen"), "HAFRENNORTH": ("WALES", "HafrenNorth"), "HAFRENSOUTH": ("WALES", "HafrenSouth")}
+ACR_NAMES = """COLDETURINI FULL F|La Bollène-Vésubie - Peïra Cava|La Bollène
+COLDETURINI FULL R|Peïra Cava - La Bollène-Vésubie|Peïra Cava
+COLDETURINI SHORT1 F|La Bollène-Vésubie - Turini|Turini Montée
+COLDETURINI SHORT1 R|Turini - La Bollène-Vésubie|Turini Descente
+COLDETURINI SHORT2 F|Turini - Peïra Cava
+COLDETURINI SHORT2 R|Peïra Cava - Turini
+COLDETURINI SHORT3 F|Pra d'Alart
+COLDETURINI SHORT3 R|Sommet de Turini
+ELATIA CUT1 F|Elatia
+ELATIA CUT1 R|Elatia inversé
+ELATIA CUT2 F|Zeli
+ELATIA CUT2 R|Zeli inversé
+ELATIA FULL F|Elatia - Zeli
+ELATIA FULL R|Zeli - Elatia
+FREDRIKSBERG CUT1 F|Yxtjärnshöjden Ouest
+FREDRIKSBERG CUT1 R|Gravendal Ouest
+FREDRIKSBERG CUT2 F|Yxtjärnshöjden Est
+FREDRIKSBERG CUT2 R|Gravendal Est
+FREDRIKSBERG FULL F|Yxtjärnshöjden
+FREDRIKSBERG FULL R|Gravendal
+HAFRENNORTH CUT1 F|Cwmbiga - Fedw Fain|Hafren Forest
+HAFRENNORTH CUT1 R|Fedw Fain - Cwmbiga|Fedw Fain
+HAFRENNORTH CUT2 F|Banc Gwyn - Afon Biga|Banc Gwyn
+HAFRENNORTH CUT2 R|Afon Biga - Banc Gwyn|Ospreys
+HAFRENNORTH FULL F|Cwmbiga - Afon Biga|Cwmbiga
+HAFRENNORTH FULL R|Afon Biga - Cwmbiga|Afon Biga
+HAFRENSOUTH FULL F|Afon Bidno - Severn|Afon Bidno
+HAFRENSOUTH FULL R|Severn - Afon Bidno|Severn
+LOUTRAKI CUT1 F|Nouveau Loutraki
+LOUTRAKI CUT1 R|Nouveau Loutraki inversé
+LOUTRAKI CUT2 F|Aghii Theodori
+LOUTRAKI CUT2 R|Aghii Theodori inversé
+LOUTRAKI FULL F|Loutraki - Aghii Theodori
+LOUTRAKI FULL R|Aghii Theodori - Loutraki
+MUNSTER FULL F|Vallée de Munster Montée|Montée
+MUNSTER FULL R|Vallée de Munster Descente|Descente
+MUNSTER SHORT1 F|Luttenbach près Munster|Luttenbach
+MUNSTER SHORT1 R|Forêt de Munster|Forêt
+MUNSTER SHORT2 F|Sommet de Munster|Sommet
+MUNSTER SHORT2 R|Col du petit Ballon|Petit Ballon
+SAVERNE FULL F|Forêt de Saverne|Forêt
+SAVERNE FULL R|Steigenbach
+SAVERNE SHORT1 F|Obersteigen
+SAVERNE SHORT1 R|La traversée de La Mossig|La Mossig
+SISTERON CUT1 F|Sisteron - Mézien
+SISTERON CUT1 R|Mézien - Sisteron
+SISTERON CUT2 F|Mézien - St. Geniez
+SISTERON CUT2 R|St. Geniez - Mézien
+SISTERON FULL F|Sisteron - St. Geniez
+SISTERON FULL R|St. Geniez - Sisteron
+VARGASEN CUT1 F|Vargåsvägen Est
+VARGASEN CUT1 R|Ransbysätter Est
+VARGASEN CUT2 F|Vargåsvägen Ouest
+VARGASEN CUT2 R|Ransbysätter Ouest
+VARGASEN CUT3 F|Vargåsvägen Sud
+VARGASEN CUT3 R|Ransbysätter Sud
+VARGASEN FULL F|Vargåsvägen
+VARGASEN FULL R|Ransbysätter"""
+
+
+ACR_FIX = {"DT_PacenoteHafrenNorthCut1Forward": "DT_PacenoteHafrenNorthForwardCut1", "DT_PacenoteHafrenNorthCut1Reverse": "DT_PacenoteHafrenNorthReverseCut1",
+           "DT_PacenoteHafrenNorthCut2Forward": "DT_PacenoteHafrenNorthForwardCut2", "DT_PacenoteHafrenNorthCut2Reverse": "DT_PacenoteHafrenNorthReverseCut2",
+           "DT_PacenoteHafrenSouthFullForward": "DT_PacenoteHafrenSouthForward", "DT_PacenoteHafrenSouthFullReverse": "DT_PacenoteHafrenSouthReverse",
+           "DT_PacenoteSaverneShort1Forward": "DT_PacenoteSaverneCut1Forward", "DT_PacenoteSaverneShort1Reverse": "DT_PacenoteSaverneCut1Reverse"}   # noms irreguliers du jeu
+
+
+def _acr_map():
+    out = {}
+    for ln in ACR_NAMES.splitlines():
+        key, *names = ln.split("|")
+        stg, var, dr = key.split()
+        loc, base = ACR_STG[stg]
+        if stg == "COLDETURINI":
+            var = var.replace("SHORT", "CUT")                          # Col de Turini = tables "Bollene" Cut1..3
+        tbl = "DT_Pacenote%s%s%s" % (base, var.capitalize(), "Forward" if dr == "F" else "Reverse")
+        tbl = ACR_FIX.get(tbl, tbl)
+        out[tbl] = {"name": names[0], "short": names[1] if len(names) > 1 else "", "loc": ACR_LOC[loc]}
+    return out
+
+
+ACR_MAP = _acr_map()
+
+
+def acr_table_for(track):
+    """'Suède Gravendal Ouest' -> 'DT_PacenoteFredriksbergCut1Reverse' (nom le plus long qui termine le nom de la speciale)."""
+    tp = _plain(track)
+    if not tp:
+        return None
+    best, bl = None, 0
+    for tbl, m in ACR_MAP.items():
+        lp = _plain(m["loc"])
+        for nm in (m["name"], m["short"]):
+            npl = _plain(nm)
+            if not npl or not tp.endswith(npl):
+                continue
+            rest = tp[:-len(npl)]
+            if rest and rest not in (lp, "") and not lp.startswith(rest) and not rest.startswith(lp):
+                continue                                                # autre pays devant le nom : pas celle-ci
+            sc = len(npl) + (100 if rest == lp else 0) + (5 if nm == m["name"] else 0)
+            if sc > bl:
+                best, bl = tbl, sc
+    return best
+
+
 class Pacenotes:
     def __init__(self, tele_dir, learner=None):
         self.tele = tele_dir
@@ -863,6 +972,7 @@ class Pacenotes:
         self.wx_path = os.path.join(self.dir, "_meteo.json")
         self.wx_sel = (recorder.load_json(self.wx_path, {}) or {}).get("sel", "auto")      # auto = donnee par le jeu, sinon choix du pilote
         self.wx_game = None
+        self._gtried = set()
 
     def wx(self):
         return self.wx_sel if self.wx_sel in WX else (self.wx_game if self.wx_game in WX else "dry")
@@ -1013,7 +1123,10 @@ class Pacenotes:
                 ok.append({"name": t["name"], "n": len(calls)})
             except Exception as e:
                 err.append({"file": fn, "error": str(e)})
-        return {"ok": ok, "err": err}
+        res = {"ok": ok, "err": err}
+        if ok:
+            res["linked"] = self.game_auto_all()
+        return res
 
     def game_scan(self, roots=None):
         """Cherche les exports FModel (...\\Pacenote\\Tables\\DT_Pacenote*.uasset) sur le PC et les importe."""
@@ -1047,16 +1160,19 @@ class Pacenotes:
             if fn.endswith(".json"):
                 j = recorder.load_json(os.path.join(self.gdir(), fn)) or {}
                 if j.get("calls"):
+                    mp = ACR_MAP.get(j["name"]) or {}
                     out.append({"name": j["name"], "stage": j.get("stage"), "variant": j.get("variant"), "dir": j.get("dir"), "n": len(j["calls"]),
+                                "label": ("%s %s" % (mp["loc"], mp["name"])) if mp else None,
                                 "span": round((j.get("finish") or j["calls"][-1]["gd"]) - j["first"])})
         return out
 
     def game_suggest(self, track, length=None):
         """Tables classees pour une speciale : meme nom d'abord, puis longueur la plus proche."""
         tp = _plain(track)
+        exact = acr_table_for(track)
         lst = self.game_list()
         for t in lst:
-            t["match"] = bool(t["stage"] and _plain(t["stage"]) in tp)
+            t["match"] = t["name"] == exact or (not exact and bool(t["stage"] and _plain(t["stage"]) in tp))
             t["gap"] = abs(t["span"] + 60 - length) if length else None
         lst.sort(key=lambda t: (not t["match"], t["gap"] if t["gap"] is not None else 0, t["name"]))
         return lst
@@ -1101,6 +1217,29 @@ class Pacenotes:
         self.save(k, j)
         return j
 
+    def game_auto(self, game, track, force=False):
+        """Associe tout seul la bonne table (nom de la speciale du jeu) si elle est importee. Garde tes corrections."""
+        if "rally" not in (game or "").lower():
+            return None
+        tbl = acr_table_for(track)
+        if not tbl or not os.path.isfile(os.path.join(self.gdir(), tbl + ".json")):
+            return None
+        j = self.get(self.key(game, track))
+        if j and j.get("gtable") == tbl and not force:
+            return None
+        return self.game_apply(game, track, tbl)
+
+    def game_auto_all(self):
+        """Apres un import : toutes les speciales deja connues prennent leurs vraies notes."""
+        n = 0
+        for it in self.listing():
+            try:
+                if self.game_auto(it.get("game"), it.get("track")):
+                    n += 1
+            except Exception as e:
+                print("  ! Notes du jeu :", e)
+        return n
+
     def game_shift(self, k, m):
         """Decale toutes les notes du jeu de m metres (+ = plus tard)."""
         j = self.get(k)
@@ -1122,6 +1261,13 @@ class Pacenotes:
             if L["key"] != k:
                 self._finish()
                 L.update(key=k, i=0, dist=0.0, t=None, timeline=[], game=d.get("game"), track=d.get("track"))
+                if d.get("track") and k not in self._gtried:            # nouvelle speciale : vraies notes du jeu si importees
+                    self._gtried.add(k)
+                    try:
+                        if self.game_auto(d.get("game"), d.get("track")):
+                            print("  > Notes du jeu associées :", d.get("track"))
+                    except Exception as e:
+                        print("  ! Notes du jeu :", e)
             j = self.get(k)
             spd = d.get("speed") or 0
             if L["t"] is not None and not d.get("paused"):

@@ -195,7 +195,7 @@ function render() {
 }
 function gImport(msg, after) {                       // boutons communs : chercher sur le PC / importer des fichiers
   const done = r => { const ok = (r.ok || []).length, er = (r.err || []).length;
-    msg(`✔ ${ok} table(s) importée(s)${r.found != null ? " sur " + r.found + " trouvée(s)" : ""}${er ? ` · ⚠ ${er} illisible(s) : ${esc(r.err.slice(0, 3).map(x => x.file + " (" + x.error + ")").join(", "))}` : ""}`
+    msg(`✔ ${ok} table(s) importée(s)${r.found != null ? " sur " + r.found + " trouvée(s)" : ""}${r.linked ? ` · ${r.linked} spéciale(s) associée(s) automatiquement` : ""}${er ? ` · ⚠ ${er} illisible(s) : ${esc(r.err.slice(0, 3).map(x => x.file + " (" + x.error + ")").join(", "))}` : ""}`
       + (r.found === 0 ? " — exporte d'abord le dossier Tables avec FModel (voir ci-dessus)." : ""));
     if (ok) setTimeout(after, 1200); };
   $("gScan").onclick = async () => { msg("Recherche des exports FModel sur le PC…");
@@ -213,7 +213,7 @@ async function gameHome() {
   if (STATUS && STATUS.offline) { c.remove(); return; }
   let L = null; try { const r = await fetch("api/pacenotes/game", { cache: "no-store" }); L = r.ok ? await r.json() : null; } catch (e) {}
   c.innerHTML = `<b>Vraies notes du jeu (AC Rally)</b>
-    <div class="muted">${Array.isArray(L) ? (L.length ? `✔ ${L.length} table(s) importée(s). Ouvre une spéciale ci-dessus pour choisir sa table.` : "Aucune table importée pour l'instant.")
+    <div class="muted">${Array.isArray(L) ? (L.length ? `✔ ${L.length} table(s) importée(s). Chaque spéciale prend toute seule ses notes (reconnue par son nom dans le jeu).` : "Aucune table importée pour l'instant.")
       : "⚠ Le PC n'a pas encore cette fonction : ferme RSIM puis relance build_exe.bat."}</div>
     <div class="row" style="margin-top:8px">${G_BTNS}</div><div class="muted" id="gMsg" style="margin-top:6px">${G_HOW}</div>`;
   gImport(m => { $("gMsg").innerHTML = m; }, gameHome);
@@ -225,9 +225,9 @@ async function gameCard() {
   try { L = await (await fetch("api/pacenotes/game?track=" + encodeURIComponent(J.track) + "&len=" + (J.len || 0), { cache: "no-store" })).json(); } catch (e) {}
   if (!Array.isArray(L)) L = [];
   const cur = J.gtable;
-  const lab = t => `${t.match ? "★ " : ""}${t.stage} ${t.variant} ${t.dir === "Reverse" ? "inverse" : t.dir === "Forward" ? "" : t.dir} · ${(t.span / 1000).toFixed(1)} km · ${t.n} notes`;
+  const lab = t => `${t.match ? "★ " : ""}${t.label || t.stage + " " + t.variant + " " + (t.dir === "Reverse" ? "inverse" : t.dir === "Forward" ? "" : t.dir)} · ${(t.span / 1000).toFixed(1)} km · ${t.n} notes`;
   c.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>Vraies notes du jeu</b>
-      <div class="muted">${cur ? `Table <b>${esc(cur)}</b> · calage : ${esc(J.cal || "")}` : "Choisis la table de cette spéciale (★ = même nom, puis longueur la plus proche)."}</div></div>
+      <div class="muted">${cur ? `Table <b>${esc(cur)}</b> · calage : ${esc(J.cal || "")}` : "Pas encore associée : importe les tables (RSIM reconnaît la spéciale par son nom), ou choisis-la ci-dessous."}</div></div>
       ${cur ? `<div class="row"><span class="muted">Notes trop tôt / trop tard ?</span>${[-50, -10, 10, 50].map(m => `<button data-m="${m}">${m > 0 ? "+" : ""}${m} m</button>`).join("")}</div>` : ""}</div>
     <div class="row" style="margin-top:8px">${L.length ? `<select id="gSel" style="font:inherit;color:var(--t);background:#0d0d0d;border:1px solid #333;padding:9px;max-width:100%">
         ${L.map(t => `<option value="${esc(t.name)}" ${t.name === cur ? "selected" : ""}>${esc(lab(t))}</option>`).join("")}</select>
