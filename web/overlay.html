@@ -163,14 +163,45 @@ function vst() {                                   /* etat de la voix, en clair,
     : !VX.ctx || VX.ctx.state !== "running" ? "🔇 Touche l'écran pour activer la voix" : "";
   el.innerHTML = m ? `<span>${m}</span>` : "";
 }
+/* voix : pauses internes raccourcies + vitesse sans changer la voix (comme sur le PC) */
+const PREP = {};
+function squeeze(x, sr) {
+  let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
+  if (!pk) return x;
+  const fr = Math.max(1, Math.round(sr * 0.01)), lim = pk * 0.05, n = Math.ceil(x.length / fr), loud = new Uint8Array(n);
+  for (let k = 0; k < n; k++) { let m = 0; for (let i = k * fr; i < Math.min(x.length, (k + 1) * fr); i++) m = Math.max(m, Math.abs(x[i])); loud[k] = m > lim ? 1 : 0; }
+  const out = []; let k = 0;
+  while (k < n) { if (!loud[k]) { let j = k; while (j < n && !loud[j]) j++;
+      if (j - k > 12 && k > 0 && j < n) { out.push(x.subarray(k * fr, (k + 3) * fr), x.subarray((j - 3) * fr, j * fr)); } else out.push(x.subarray(k * fr, Math.min(x.length, j * fr)));
+      k = j; } else { out.push(x.subarray(k * fr, Math.min(x.length, (k + 1) * fr))); k++; } }
+  const y = new Float32Array(out.reduce((a, c) => a + c.length, 0)); let o = 0; out.forEach(c => { y.set(c, o); o += c.length; }); return y;
+}
+function wsola(x, rate, sr) {
+  if (Math.abs(rate - 1) < 0.02 || x.length < sr / 10) return x;
+  const W = Math.round(sr * 0.03), H = W >> 1, tol = Math.round(sr * 0.006), Ha = H * rate, win = new Float32Array(W);
+  for (let i = 0; i < W; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / W);
+  const n = Math.floor(x.length / rate) + 2 * W, out = new Float32Array(n), ws = new Float32Array(n);
+  let prev = 0, k = 0;
+  for (;; k++) { const nom = Math.floor(k * Ha); if (nom + W + tol >= x.length) break;
+    let pos = nom;
+    if (k) { const r0 = prev + H, lo = Math.max(0, nom - tol), hi = Math.min(x.length - W, nom + tol); let best = -1e30;
+      for (let c = lo; c <= hi; c++) { let v = 0; for (let i = 0; i < W; i += 2) v += x[r0 + i] * x[c + i]; if (v > best) { best = v; pos = c; } } }
+    const o = k * H; for (let i = 0; i < W; i++) { out[o + i] += x[pos + i] * win[i]; ws[o + i] += win[i]; }
+    prev = pos; }
+  const m = k * H + H, y = new Float32Array(m); for (let i = 0; i < m; i++) y[i] = ws[i] > 1e-3 ? out[i] / ws[i] : 0; return y;
+}
+function vxPrep(b, rate, key) {
+  const kk = key + "|" + rate.toFixed(2); if (PREP[kk]) return PREP[kk];
+  const x = b.getChannelData(0); let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
+  let i0 = 0, i1 = x.length - 1; while (i0 < x.length && Math.abs(x[i0]) <= pk * 0.04) i0++; while (i1 > i0 && Math.abs(x[i1]) <= pk * 0.04) i1--;
+  const k = Math.round(b.sampleRate * 0.012), sr = b.sampleRate, y = wsola(squeeze(x.subarray(Math.max(0, i0 - k), Math.min(x.length, i1 + k)), sr), rate, sr);
+  const nb = VX.ctx.createBuffer(1, Math.max(1, y.length), sr); nb.getChannelData(0).set(y); return (PREP[kk] = nb);
+}
 async function vxPlay(urls) {
   if (!VX.ctx || !urls.length) return;
   const gap = (VX.cfg.gap != null ? +VX.cfg.gap : 20) / 1000, rate = +VX.cfg.rate || 1; let t = Math.max(VX.ctx.currentTime + 0.03, VX.QT);
   for (const u of urls) { try { const b = VX.buf[u] || (VX.buf[u] = await VX.ctx.decodeAudioData(await (await fetch(u)).arrayBuffer()));
-    const x = b.getChannelData(0); let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
-    let i0 = 0, i1 = x.length - 1; while (i0 < x.length && Math.abs(x[i0]) <= pk * 0.04) i0++; while (i1 > i0 && Math.abs(x[i1]) <= pk * 0.04) i1--;
-    const k = b.sampleRate * 0.012, a = Math.max(0, i0 - k) / b.sampleRate, z = Math.min(x.length, i1 + k) / b.sampleRate, d = (z - a) / rate;
-    const s = VX.ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = rate; s.connect(VX.ctx.destination); s.start(t, a, z - a); t += d + gap; } catch (e) {} }
+    const nb = vxPrep(b, rate, u), s = VX.ctx.createBufferSource(); s.buffer = nb; s.connect(VX.ctx.destination); s.start(t); t += nb.duration + gap; } catch (e) {} }
   VX.QT = t + 0.15;
 }
 function vxTick(f) {

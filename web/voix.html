@@ -150,15 +150,16 @@ const AUD = {
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
       throw new Error("Micro indisponible ici. Ouvre cette page dans RSIM sur le PC (fenêtre RSIM) ou dans l'appli Android, ou importe un fichier audio.");
     const mid = localStorage.getItem("rsimMic") || "";
-    try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }, mid ? { deviceId: { exact: mid } } : {}) }); }
+    if (this.on) this.stop();                                        // jamais deux enregistrements en meme temps
+    try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: false, noiseSuppression: false, autoGainControl: false }, mid ? { deviceId: { exact: mid } } : {}) }); }
     catch (e) {
       if (mid && (e.name === "OverconstrainedError" || e.name === "NotFoundError")) { localStorage.removeItem("rsimMic"); return this.start(onblock); }   // micro debranche : celui par defaut
       throw new Error(micErr(e));
     }
     micList();
-    this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.sr = this.ctx.sampleRate; this.chunks = []; this.onblock = onblock;
-    const src = this.ctx.createMediaStreamSource(this.stream); this.proc = this.ctx.createScriptProcessor(2048, 1, 1);
-    this.proc.onaudioprocess = e => { const x = new Float32Array(e.inputBuffer.getChannelData(0)); this.chunks.push(x); if (this.onblock) this.onblock(x, this.sr); };
+    this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.sr = this.ctx.sampleRate; this.onblock = onblock;
+    const mine = this.chunks = [], src = this.ctx.createMediaStreamSource(this.stream); this.proc = this.ctx.createScriptProcessor(2048, 1, 1);
+    this.proc.onaudioprocess = e => { if (this.chunks !== mine) return; const x = new Float32Array(e.inputBuffer.getChannelData(0)); mine.push(x); if (this.onblock) this.onblock(x, this.sr); };
     src.connect(this.proc); this.proc.connect(this.ctx.destination);
   },
   stop() {
@@ -188,6 +189,7 @@ async function micList() {
 }
 async function micTest() {
   const lv = document.getElementById("micLv");
+  if (AUD.on) return msg("Arrête d'abord l'enregistrement pour tester le micro.");
   try { await AUD.start((x) => { const v = Math.max(0, Math.min(1, (db(x) + 60) / 50)); if (lv) lv.style.width = Math.round(v * 100) + "%"; });
     setTimeout(() => { AUD.stop(); if (lv) lv.style.width = "0"; }, 4000); msg("Parle : la barre doit bouger (test 4 s).", true); }
   catch (e) { msg(e.message); }
@@ -267,22 +269,55 @@ function bounds(b) {                               // debut / fin utiles d'un so
   while (i0 < x.length && Math.abs(x[i0]) <= lim) i0++; while (i1 > i0 && Math.abs(x[i1]) <= lim) i1--;
   return (b._bd = [Math.max(0, i0 - k) / b.sampleRate, Math.min(x.length, i1 + k) / b.sampleRate]);
 }
+/* comme sur le PC : silences coupes, pauses internes raccourcies, vitesse sans changer la voix (WSOLA) */
+const PREP = {};
+function squeeze(x, sr) {
+  let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
+  if (!pk) return x;
+  const fr = Math.max(1, Math.round(sr * 0.01)), lim = pk * 0.05, n = Math.ceil(x.length / fr), loud = new Uint8Array(n);
+  for (let k = 0; k < n; k++) { let m = 0; for (let i = k * fr; i < Math.min(x.length, (k + 1) * fr); i++) m = Math.max(m, Math.abs(x[i])); loud[k] = m > lim ? 1 : 0; }
+  const out = []; let k = 0;
+  while (k < n) { if (!loud[k]) { let j = k; while (j < n && !loud[j]) j++;
+      if (j - k > 12 && k > 0 && j < n) { out.push(x.subarray(k * fr, (k + 3) * fr), x.subarray((j - 3) * fr, j * fr)); } else out.push(x.subarray(k * fr, Math.min(x.length, j * fr)));
+      k = j; } else { out.push(x.subarray(k * fr, Math.min(x.length, (k + 1) * fr))); k++; } }
+  const y = new Float32Array(out.reduce((a, c) => a + c.length, 0)); let o = 0; out.forEach(c => { y.set(c, o); o += c.length; }); return y;
+}
+function wsola(x, rate, sr) {
+  if (Math.abs(rate - 1) < 0.02 || x.length < sr / 10) return x;
+  const W = Math.round(sr * 0.03), H = W >> 1, tol = Math.round(sr * 0.006), Ha = H * rate, win = new Float32Array(W);
+  for (let i = 0; i < W; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / W);
+  const n = Math.floor(x.length / rate) + 2 * W, out = new Float32Array(n), ws = new Float32Array(n);
+  let prev = 0, k = 0;
+  for (;; k++) { const nom = Math.floor(k * Ha); if (nom + W + tol >= x.length) break;
+    let pos = nom;
+    if (k) { const r0 = prev + H, lo = Math.max(0, nom - tol), hi = Math.min(x.length - W, nom + tol); let best = -1e30;
+      for (let c = lo; c <= hi; c++) { let v = 0; for (let i = 0; i < W; i += 2) v += x[r0 + i] * x[c + i]; if (v > best) { best = v; pos = c; } } }
+    const o = k * H; for (let i = 0; i < W; i++) { out[o + i] += x[pos + i] * win[i]; ws[o + i] += win[i]; }
+    prev = pos; }
+  const m = k * H + H, y = new Float32Array(m); for (let i = 0; i < m; i++) y[i] = ws[i] > 1e-3 ? out[i] / ws[i] : 0; return y;
+}
+function prepBuf(b, rate, key) {
+  const kk = key + "|" + rate.toFixed(2); if (PREP[kk]) return PREP[kk];
+  const [a, z] = bounds(b), sr = b.sampleRate, x = b.getChannelData(0).subarray(Math.floor(a * sr), Math.floor(z * sr));
+  const y = wsola(squeeze(x, sr), rate, sr), nb = QCTX.createBuffer(1, Math.max(1, y.length), sr); nb.getChannelData(0).set(y);
+  return (PREP[kk] = nb);
+}
 async function enqueue(urls) {                    // une note apres l'autre, jamais par-dessus la note d'avant
   if (!QCTX) { QCTX = new (window.AudioContext || window.webkitAudioContext)(); QT = 0; }
   if (QCTX.state === "suspended") await QCTX.resume();
   const gap = GAP(), rate = RATE(); let t = Math.max(QCTX.currentTime + 0.03, QT);
-  for (const u of urls) { try { const b = BUF[u] || (BUF[u] = await QCTX.decodeAudioData(await (await fetch(u)).arrayBuffer()));
-    const [a, z] = bounds(b), d = (z - a) / rate, s = QCTX.createBufferSource(), g = QCTX.createGain(), f = Math.min(0.015, d / 4);
-    s.buffer = b; s.playbackRate.value = rate; s.connect(g); g.connect(QCTX.destination);
+  for (const u of urls) { try { const b0 = BUF[u] || (BUF[u] = await QCTX.decodeAudioData(await (await fetch(u)).arrayBuffer()));
+    const b = prepBuf(b0, rate, u), d = b.duration, s = QCTX.createBufferSource(), g = QCTX.createGain(), f = Math.min(0.015, d / 4);
+    s.buffer = b; s.connect(g); g.connect(QCTX.destination);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + f); g.gain.setValueAtTime(1, t + d - f); g.gain.linearRampToValueAtTime(0, t + d);
-    s.start(t, a, z - a); t += d + gap; } catch (e) {} }
+    s.start(t); t += d + gap; } catch (e) {} }
   QT = t + 0.15;
 }
 function flowCtl(id) {                             // reglages d'enchainement (sauves dans la config des voix)
   const c = CFGV(), gp = c.gap != null ? c.gap : 20, rt = Math.round((+c.rate || 1) * 100);
   return `<label class="rng"><span>Enchaînement</span><input type="range" id="${id}G" min="-80" max="150" step="10" value="${gp}"><b id="${id}GV">${gp} ms</b></label>
     <div class="muted" style="margin:-4px 0 4px">négatif = les mots se collent (plus rapide) · positif = plus de blanc entre les mots</div>
-    <label class="rng"><span>Vitesse</span><input type="range" id="${id}R" min="80" max="140" step="5" value="${rt}"><b id="${id}RV">${rt} %</b></label>`;
+    <label class="rng"><span>Vitesse</span><input type="range" id="${id}R" min="80" max="160" step="5" value="${rt}"><b id="${id}RV">${rt} %</b></label>`;
 }
 function flowBind(id) {
   const G = $(id + "G"), R = $(id + "R"); if (!G) return;

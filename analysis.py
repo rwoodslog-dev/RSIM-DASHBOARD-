@@ -1167,7 +1167,7 @@ class Voice:
             if k in data:
                 v = data[k]
                 self.cfg[k] = bool(v) if k == "on" else max(1.0, min(8.0, float(v))) if k == "lead" else \
-                    max(-80, min(200, int(v))) if k == "gap" else max(0.8, min(1.4, float(v))) if k == "rate" else max(10, min(200, int(v)))
+                    max(-80, min(200, int(v))) if k == "gap" else max(0.8, min(1.6, float(v))) if k == "rate" else max(10, min(200, int(v)))
         if isinstance(data.get("active"), dict):
             for g, v in data["active"].items():
                 if v:
@@ -1216,6 +1216,97 @@ class Voice:
         k = int(sr * keep)
         return a[max(0, i0 - k):min(len(a), i1 + k)]
 
+    @staticmethod
+    def squeeze(a, sr=24000, max_pause=0.12, keep=0.06):
+        """Raccourcit les blancs a l'interieur d'un enregistrement (pauses > 120 ms ramenees a 60 ms)."""
+        import array
+        pk = max((abs(v) for v in a), default=0)
+        if not pk:
+            return a
+        fr = max(1, int(sr * 0.01)); lim = pk * 0.05
+        loud = [max((abs(v) for v in a[i:i + fr]), default=0) > lim for i in range(0, len(a), fr)]
+        out, i, n = array.array("h"), 0, len(loud)
+        mp, kp = int(max_pause / 0.01), int(keep / 0.01)
+        while i < n:
+            if not loud[i]:
+                j = i
+                while j < n and not loud[j]:
+                    j += 1
+                if j - i > mp and i > 0 and j < n:                 # pause au milieu : on n'en garde qu'un bout
+                    h = kp // 2
+                    out.extend(a[i * fr:(i + h) * fr]); out.extend(a[(j - h) * fr:j * fr])
+                else:
+                    out.extend(a[i * fr:j * fr])
+                i = j
+            else:
+                out.extend(a[i * fr:(i + 1) * fr]); i += 1
+        return out
+
+    @staticmethod
+    def stretch(a, rate, sr=24000):
+        """Vitesse sans changer la hauteur de la voix (WSOLA). rate 1.2 = 20 % plus rapide."""
+        import array
+        if abs(rate - 1.0) < 0.02 or len(a) < sr // 10:
+            return a
+        W = int(sr * 0.03); H = W // 2; tol = int(sr * 0.006); Ha = H * rate
+        win = [0.5 - 0.5 * math.cos(2 * math.pi * i / W) for i in range(W)]
+        n_out = int(len(a) / rate) + W
+        out = [0.0] * (n_out + W); wsum = [0.0] * (n_out + W)
+        try:
+            import numpy as np
+            A = np.asarray(a, dtype=np.float64); NP = True
+        except Exception:
+            NP = False
+        prev = 0; k = 0
+        while True:
+            nom = int(k * Ha)
+            if nom + W + tol >= len(a):
+                break
+            if k == 0:
+                pos = nom
+            else:                                             # morceau qui colle le mieux a la suite naturelle du precedent
+                ref0 = prev + H
+                lo, hi = max(0, nom - tol), min(len(a) - W, nom + tol)
+                if NP:
+                    ref = A[ref0:ref0 + W:3]
+                    best, pos = -1e30, nom
+                    for c in range(lo, hi + 1, 2):
+                        v = float(np.dot(ref, A[c:c + W:3]))
+                        if v > best:
+                            best, pos = v, c
+                else:
+                    best, pos = -1e30, nom
+                    ref = a[ref0:ref0 + W:4]
+                    for c in range(lo, hi + 1, 3):
+                        seg = a[c:c + W:4]
+                        v = sum(x * y for x, y in zip(ref, seg))
+                        if v > best:
+                            best, pos = v, c
+            o = k * H
+            for i in range(W):
+                out[o + i] += a[pos + i] * win[i]; wsum[o + i] += win[i]
+            prev = pos; k += 1
+        m = k * H + H
+        return array.array("h", (max(-32768, min(32767, int(out[i] / wsum[i]))) if wsum[i] > 1e-3 else 0 for i in range(m)))
+
+    _ST = {}
+
+    @classmethod
+    def prep(cls, path, a, sr, rate):
+        """Enregistrement pret a jouer : blancs coupes + vitesse (garde en memoire)."""
+        try:
+            key = (path, os.path.getmtime(path), round(rate, 2))
+        except OSError:
+            key = None
+        if key and key in cls._ST:
+            return cls._ST[key]
+        b = cls.stretch(cls.squeeze(cls.trim(a, sr=sr), sr=sr), rate, sr=sr)
+        if key:
+            if len(cls._ST) > 600:
+                cls._ST.clear()
+            cls._ST[key] = b
+        return b
+
     @classmethod
     def join(cls, files, gap=20, rate=1.0):
         """Enchaine des WAV mono 16 bits : silences coupes, 'gap' ms entre deux (negatif = ils se chevauchent en fondu),
@@ -1232,7 +1323,7 @@ class Voice:
                     a = array.array("h", a[::ch])
                 sr = sr or r_
                 if r_ == sr:
-                    parts.append(cls.trim(a, sr=sr))
+                    parts.append(cls.prep(p, a, sr, max(0.8, min(1.6, rate))))
         if not parts:
             return None
         g = int(sr * gap / 1000.0)
@@ -1252,7 +1343,7 @@ class Voice:
         with wave.open(buf, "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
-            w.setframerate(int(sr * max(0.8, min(1.4, rate))))     # vitesse : on joue plus vite
+            w.setframerate(sr)                                       # vitesse deja appliquee sans changer la voix
             w.writeframes(out.tobytes())
         return buf.getvalue()
 
