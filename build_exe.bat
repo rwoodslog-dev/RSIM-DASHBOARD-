@@ -22,7 +22,11 @@ if not exist dist\RSIM.exe (
   pause
   exit /b
 )
+rem RSIM encore lance (fenetre fermee mais agent actif) : on l'arrete pour pouvoir remplacer RSIM.exe
+taskkill /f /im RSIM.exe >nul 2>&1
+timeout /t 1 /nobreak >nul
 copy /y dist\RSIM.exe RSIM.exe >nul
+if errorlevel 1 echo ATTENTION : RSIM.exe n'a pas pu etre remplace (ferme RSIM puis relance ce fichier)
 rmdir /s /q build >nul 2>&1
 del /q RSIM.spec >nul 2>&1
 echo Raccourci sur le Bureau...
