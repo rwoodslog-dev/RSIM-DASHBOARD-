@@ -150,6 +150,8 @@ async function home() {
   if (!STY.some(x => x[0] === OVC.style)) OVC.style = "classic";
   if (!Array.isArray(STG)) STG = []; if (!Array.isArray(PN)) PN = [];
   STG = STG.filter(s => RSIMAPI.modeOfGame(s.game) === "rally");
+  PN.forEach(x => { if (x.game && RSIMAPI.modeOfGame(x.game) === "rally" && !STG.some(s => s.game === x.game && s.track === x.track))
+    STG.push({ game: x.game, track: x.track, dist: 0, cars: [] }); });
   $("sub").textContent = "";
   const learn = STATUS && !STATUS.offline ? `<div class="card"><div class="row" style="justify-content:space-between">
       <div><b>Apprendre les notes du jeu</b><div class="muted">RSIM écoute le copilote du jeu pendant une spéciale complète et note chaque annonce à sa distance.
@@ -158,11 +160,11 @@ async function home() {
       <button id="bLearn" class="${STATUS.learn ? "on" : ""}">${STATUS.learn ? "● Apprentissage activé" : "Activer l'apprentissage"}</button></div></div>` : "";
   $("main").innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0 0 6px">Spéciales</h2><a href="guide.html" class="muted">📘 Comprendre les notes ›</a></div>${STG.length ? STG.map((s, i) => {
       const p = PN.find(x => x.game === s.game && x.track === s.track);
-      return `<div class="stg"><div><b>${esc(s.track)}</b><div class="muted">${esc(s.game)} · ${(s.dist / 1000).toFixed(1)} km${p ? ` · ${p.n} notes (${p.jeu} du jeu${p.edited ? ", " + p.edited + " modifiées" : ""})` : " · pas encore de notes"}</div></div>
+      return `<div class="stg"><div><b>${esc(s.track)}</b><div class="muted">${esc(s.game)}${s.dist ? " · " + (s.dist / 1000).toFixed(1) + " km" : ""}${p ? ` · ${p.n} notes (${p.jeu} du jeu${p.edited ? ", " + p.edited + " modifiées" : ""})` : " · pas encore de notes"}</div></div>
         <button class="on" data-i="${i}">${p ? "Ouvrir" : "Créer les notes"}</button></div>`; }).join("")
-    : '<div class="empty">Aucune spéciale complète enregistrée. Roule une spéciale en entier : RSIM l\'enregistre, puis crée les notes depuis ton tracé.</div>'}</div>` + learn + overlayCard();
+    : '<div class="empty">Aucune spéciale complète enregistrée. Roule une spéciale en entier : RSIM l\'enregistre, puis crée les notes depuis ton tracé.</div>'}</div>` + '<div class="card" id="ghome"></div>' + learn + overlayCard();
   document.querySelectorAll(".stg button").forEach(b => b.onclick = () => openStage(STG[+b.dataset.i]));
-  overlayBind();
+  overlayBind(); gameHome();
   if ($("bLearn")) $("bLearn").onclick = async () => { await post("api/pacenotes/learn", { on: !STATUS.learn }); home(); };
 }
 async function openStage(s) {
@@ -191,6 +193,31 @@ function render() {
   list(); drawMap(); editor(); wxBind(render); gameCard();
   if ($("map")) $("map").onclick = mapClick;
 }
+function gImport(msg, after) {                       // boutons communs : chercher sur le PC / importer des fichiers
+  const done = r => { const ok = (r.ok || []).length, er = (r.err || []).length;
+    msg(`✔ ${ok} table(s) importée(s)${r.found != null ? " sur " + r.found + " trouvée(s)" : ""}${er ? ` · ⚠ ${er} illisible(s) : ${esc(r.err.slice(0, 3).map(x => x.file + " (" + x.error + ")").join(", "))}` : ""}`
+      + (r.found === 0 ? " — exporte d'abord le dossier Tables avec FModel (voir ci-dessus)." : ""));
+    if (ok) setTimeout(after, 1200); };
+  $("gScan").onclick = async () => { msg("Recherche des exports FModel sur le PC…");
+    try { const r = await fetch("api/pacenotes/game/scan", { method: "POST", body: "{}" }); if (!r.ok) throw 0; done(await r.json()); }
+    catch (e) { msg("⚠ Fonction absente : ferme RSIM puis relance build_exe.bat (mise à jour du PC)."); } };
+  $("gFile").onchange = async e => { const fs = [...e.target.files]; if (!fs.length) return; msg("Lecture de " + fs.length + " fichier(s)…");
+    const rd = f => new Promise(ok => { const r = new FileReader(); r.onload = () => ok({ name: f.name, b64: r.result }); r.readAsDataURL(f); });
+    try { done(await post("api/pacenotes/game/import", { files: await Promise.all(fs.map(rd)) })); } catch (er) { msg("⚠ Import impossible"); } };
+}
+const G_BTNS = `<label class="muted" style="cursor:pointer;border:1px solid #333;padding:9px 12px">📂 Importer des .uasset<input type="file" id="gFile" multiple accept=".uasset" hidden></label>
+      <button id="gScan">🔎 Chercher sur le PC</button>`;
+const G_HOW = `FModel : clic droit sur le dossier <b>Pacenote › Tables</b> → <i>Export Folder's Packages Raw Data (.uasset)</i>, puis « Chercher sur le PC ».`;
+async function gameHome() {
+  const c = $("ghome"); if (!c) return;
+  if (STATUS && STATUS.offline) { c.remove(); return; }
+  let L = null; try { const r = await fetch("api/pacenotes/game", { cache: "no-store" }); L = r.ok ? await r.json() : null; } catch (e) {}
+  c.innerHTML = `<b>Vraies notes du jeu (AC Rally)</b>
+    <div class="muted">${Array.isArray(L) ? (L.length ? `✔ ${L.length} table(s) importée(s). Ouvre une spéciale ci-dessus pour choisir sa table.` : "Aucune table importée pour l'instant.")
+      : "⚠ Le PC n'a pas encore cette fonction : ferme RSIM puis relance build_exe.bat."}</div>
+    <div class="row" style="margin-top:8px">${G_BTNS}</div><div class="muted" id="gMsg" style="margin-top:6px">${G_HOW}</div>`;
+  gImport(m => { $("gMsg").innerHTML = m; }, gameHome);
+}
 /* ---------- AC Rally : tables DT_Pacenote exportees avec FModel (restent sur le PC) ---------- */
 async function gameCard() {
   const c = $("gcard"); if (!c) return;
@@ -205,17 +232,10 @@ async function gameCard() {
     <div class="row" style="margin-top:8px">${L.length ? `<select id="gSel" style="font:inherit;color:var(--t);background:#0d0d0d;border:1px solid #333;padding:9px;max-width:100%">
         ${L.map(t => `<option value="${esc(t.name)}" ${t.name === cur ? "selected" : ""}>${esc(lab(t))}</option>`).join("")}</select>
         <button class="on" id="gApply">${cur ? "Changer" : "Utiliser ces notes"}</button>` : '<span class="muted">Aucune table importée.</span>'}
-      <label class="muted" style="cursor:pointer;border:1px solid #333;padding:9px 12px">📂 Importer des .uasset<input type="file" id="gFile" multiple accept=".uasset" hidden></label>
-      <button id="gScan">🔎 Chercher sur le PC</button></div>
-    <div class="muted" id="gMsg" style="margin-top:6px">FModel : clic droit sur le dossier <b>Pacenote › Tables</b> → <i>Export Folder's Packages Raw Data (.uasset)</i>, puis « Chercher sur le PC ».</div>`;
+      ${G_BTNS}</div>
+    <div class="muted" id="gMsg" style="margin-top:6px">${G_HOW}</div>`;
   const msg = m => { $("gMsg").innerHTML = m; };
-  const done = r => { const ok = (r.ok || []).length, er = (r.err || []).length;
-    msg(`✔ ${ok} table(s) importée(s)${r.found != null ? " sur " + r.found + " trouvée(s)" : ""}${er ? ` · ⚠ ${er} illisible(s) : ${esc(r.err.slice(0, 3).map(x => x.file + " (" + x.error + ")").join(", "))}` : ""}`);
-    if (ok) setTimeout(gameCard, 900); };
-  $("gScan").onclick = async () => { msg("Recherche des exports FModel sur le PC…"); try { done(await post("api/pacenotes/game/scan", {})); } catch (e) { msg("⚠ PC injoignable"); } };
-  $("gFile").onchange = async e => { const fs = [...e.target.files]; if (!fs.length) return; msg("Lecture de " + fs.length + " fichier(s)…");
-    const rd = f => new Promise(ok => { const r = new FileReader(); r.onload = () => ok({ name: f.name, b64: r.result }); r.readAsDataURL(f); });
-    try { done(await post("api/pacenotes/game/import", { files: await Promise.all(fs.map(rd)) })); } catch (er) { msg("⚠ Import impossible"); } };
+  gImport(msg, gameCard);
   if ($("gApply")) $("gApply").onclick = async () => {
     if (!confirmIn("Remplacer les notes de cette spéciale par celles du jeu ? Tes corrections à la main sont gardées.")) return;
     const r = await post("api/pacenotes/game/apply", { game: J.game, track: J.track, table: $("gSel").value }); if (r.error) return msg("⚠ " + esc(r.error)); J = r; render(); };
