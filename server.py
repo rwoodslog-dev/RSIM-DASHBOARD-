@@ -1259,6 +1259,10 @@ _STEAM_DIRS = {"t": 0, "d": {}}
 
 def open_on_pc(what):
     """Ouvre la galerie Videos / Photos de RSIM sur l'ecran du PC."""
+    if what.startswith("nav:"):                 # page dans le navigateur normal (ex. voix : demande d'acces au micro)
+        import webbrowser
+        webbrowser.open("http://localhost:%d/%s" % (PORT[0], what[4:].lstrip("/")))
+        return True
     page = {"videos": "videos.html", "photos": "photos.html", "telemetry": "telemetry.html"}.get(what)
     if page:
         open_app_window("http://localhost:%d/%s" % (PORT[0], page))

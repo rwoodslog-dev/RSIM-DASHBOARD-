@@ -71,6 +71,33 @@ def main():
             server.open_app_window(URL)
         return
 
+    def micro_ok(w):                       # fenetre RSIM (WebView2) : autorise le micro (voix copilote / ingenieur, "Ingenieur...")
+        if getattr(w, "_micro", False):
+            return
+        try:
+            from System import Action
+            from Microsoft.Web.WebView2.Core import CoreWebView2PermissionKind as K, CoreWebView2PermissionState as S
+            form = w.native
+            wv = getattr(getattr(form, "browser", None), "webview", None)
+            if wv is None:
+                return
+
+            def autorise(sender, a):
+                try:
+                    if a.PermissionKind in (K.Microphone, K.Camera):
+                        a.State = S.Allow
+                except Exception:
+                    pass
+
+            def ajoute():
+                core = wv.CoreWebView2
+                if core is not None and not getattr(w, "_micro", False):
+                    core.PermissionRequested += autorise
+                    w._micro = True
+            form.Invoke(Action(ajoute))
+        except Exception:
+            pass
+
     deja = running()                       # RSIM deja lance ? on ouvre juste une fenetre de plus
     if not deja:
         sys.argv = [sys.argv[0], "--no-browser", "--port", str(PORT)]
@@ -81,10 +108,12 @@ def main():
             time.sleep(0.1)
 
     win = webview.create_window("RSIM", URL, width=1360, height=820, min_size=(900, 560), background_color="#000000")
+    win.events.loaded += lambda: micro_ok(win)
 
     def ouvrir(url):                       # galerie / telemetrie demandees depuis le telephone -> nouvelle fenetre RSIM
         titre = "RSIM - " + url.rsplit("/", 1)[-1].replace(".html", "").capitalize()
         w2 = webview.create_window(titre, url, width=1280, height=800, background_color="#000000")
+        w2.events.loaded += lambda: micro_ok(w2)
         w2.events.shown += lambda: threading.Thread(target=win_icon, args=(titre,), daemon=True).start()
     server.APP["open"] = ouvrir
 

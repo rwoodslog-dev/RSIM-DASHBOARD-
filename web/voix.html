@@ -149,7 +149,13 @@ const AUD = {
   async start(onblock) {
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
       throw new Error("Micro indisponible ici. Ouvre cette page dans RSIM sur le PC (fenêtre RSIM) ou dans l'appli Android, ou importe un fichier audio.");
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const mid = localStorage.getItem("rsimMic") || "";
+    try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }, mid ? { deviceId: { exact: mid } } : {}) }); }
+    catch (e) {
+      if (mid && (e.name === "OverconstrainedError" || e.name === "NotFoundError")) { localStorage.removeItem("rsimMic"); return this.start(onblock); }   // micro debranche : celui par defaut
+      throw new Error(micErr(e));
+    }
+    micList();
     this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.sr = this.ctx.sampleRate; this.chunks = []; this.onblock = onblock;
     const src = this.ctx.createMediaStreamSource(this.stream); this.proc = this.ctx.createScriptProcessor(2048, 1, 1);
     this.proc.onaudioprocess = e => { const x = new Float32Array(e.inputBuffer.getChannelData(0)); this.chunks.push(x); if (this.onblock) this.onblock(x, this.sr); };
@@ -165,6 +171,39 @@ const AUD = {
   },
   get on() { return !!this.stream; },
 };
+/* ---- choix du micro ---- */
+function micErr(e) {
+  if (e.name === "NotAllowedError" || e.name === "SecurityError") return "Accès au micro refusé. Clique « Ouvrir dans le navigateur » (Chrome / Edge demande l'autorisation), ou autorise le micro dans Windows : Paramètres → Confidentialité → Microphone.";
+  if (e.name === "NotFoundError") return "Aucun micro trouvé : branche-le, puis vérifie Windows → Paramètres → Son → Entrée.";
+  if (e.name === "NotReadableError") return "Le micro est déjà utilisé par une autre appli (Discord, OBS…) ou bloqué par Windows.";
+  return "Micro : " + (e.message || e.name);
+}
+async function micList() {
+  const sel = document.getElementById("micSel"); if (!sel || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  const L = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput"), cur = localStorage.getItem("rsimMic") || "";
+  const named = L.some(d => d.label);
+  sel.innerHTML = `<option value="">Micro par défaut de Windows</option>` + L.filter(d => d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications")
+    .map((d, i) => `<option value="${d.deviceId}" ${d.deviceId === cur ? "selected" : ""}>${d.label || "Micro " + (i + 1)}</option>`).join("");
+  const b = document.getElementById("micAsk"); if (b) b.style.display = named ? "none" : "";
+}
+async function micTest() {
+  const lv = document.getElementById("micLv");
+  try { await AUD.start((x) => { const v = Math.max(0, Math.min(1, (db(x) + 60) / 50)); if (lv) lv.style.width = Math.round(v * 100) + "%"; });
+    setTimeout(() => { AUD.stop(); if (lv) lv.style.width = "0"; }, 4000); msg("Parle : la barre doit bouger (test 4 s).", true); }
+  catch (e) { msg(e.message); }
+}
+function micBar() {
+  const box = document.getElementById("micBar"); if (!box) return;
+  box.innerHTML = `<b>🎤 Micro</b> <select id="micSel" style="flex:1;min-width:0"></select>
+    <button id="micAsk">Autoriser / voir les micros</button><button id="micTst">Tester</button>
+    <span style="flex-basis:100%;height:6px;background:#222;border-radius:3px;overflow:hidden"><i id="micLv" style="display:block;height:100%;width:0;background:#21e05d;transition:width .1s"></i></span>
+    ${/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !window.Capacitor ? `<button id="micNav" style="flex-basis:100%">Ouvrir cette page dans le navigateur (si le micro ne marche pas dans la fenêtre RSIM)</button>` : ""}`;
+  document.getElementById("micSel").onchange = e => { localStorage.setItem("rsimMic", e.target.value); micTest(); };
+  document.getElementById("micAsk").onclick = micTest;
+  document.getElementById("micTst").onclick = micTest;
+  const nv = document.getElementById("micNav"); if (nv) nv.onclick = () => fetch("api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "openpc:nav:" + location.pathname.split("/").pop() + location.search }) });
+  micList();
+}
 const db = x => { let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i]; return 10 * Math.log10(s / Math.max(1, x.length) + 1e-10); };
 /* detecteur de voix en direct (prompteur, mot par mot) : seuil = bruit de fond + 12 dB, fin de mot = 0,35 s de silence */
 const SIL = () => 0.8;                             // fin de ligne = vrai silence (les virgules / liaisons ne coupent pas)
@@ -399,7 +438,9 @@ function render() {
         <div class="muted">Avec les mots du copilote : gauche / droite, 1 à 6, épingle, serre, long, sur, crête, attention, dans, 100, mètres…</div></details></div>
     <div class="tabs">${[["prompt", "📜 Prompteur"], ["word", "🎙 Ligne par ligne"], ["list", "✔ Vérifier / corriger"], ["test", "▶ Tester"]]
       .map(([v, l]) => `<button data-v="${v}" class="${VIEW === v ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="card row" id="micBar" style="flex-wrap:wrap;gap:8px;align-items:center"></div>
     <div id="msg" class="warn" style="display:none"></div><div id="view"></div>`;
+  micBar();
   $("bBack").onclick = home;
   $("bShare").onclick = () => sharePreset(P.id, $("bShare"));
   $("phAdd").onclick = async () => { const ks = noteKeys($("phTxt").value);
