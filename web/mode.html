@@ -60,7 +60,10 @@ const TILES = R ? [
     ["rally-dash.jpg", "Changer de dash", "", "hub.html", "50% 50%", "", 1]]
   : [["ingenieur.jpg", "Ingénieur", "Ta voix d'ingénieur", "voix.html", "75% 40%", "tVoix"], ["telemetrie.jpg", "Télémétrie", "Tes tours et freinages", "telemetry.html", "60% 40%", ""],
     ["buttonbox.jpg", "Box", "Button box GT3", "buttonbox.html", "50% 50%", ""], ["gt3-dash.jpg", "Changer de dash", "", "hub.html", "40% 40%", ""]];
-$("tiles").innerHTML = TILES.map(([img, t, d, h, pos, id, wide]) => `<a class="ui-tile sm${wide ? " wide" : ""}" href="${h}"><img src="img/${img}" alt="" style="object-position:${pos}">${id ? `<span class="ui-tag" id="${id}" style="display:none"></span>` : ""}<div class="tx"><h2>${t}</h2><p>${d}</p></div></a>`).join("");
+const STANDBY = ["pacenotes.html", "voix.html"];          // en pause (notes + voix) : retirer de cette liste pour les remettre
+const TL = TILES.filter(x => !STANDBY.includes(x[3]));
+if (TL.length % 2) TL[TL.length - 1] = TL[TL.length - 1].slice(0, 6).concat(1);
+$("tiles").innerHTML = TL.map(([img, t, d, h, pos, id, wide]) => `<a class="ui-tile sm${wide ? " wide" : ""}" href="${h}"><img src="img/${img}" alt="" style="object-position:${pos}">${id ? `<span class="ui-tag" id="${id}" style="display:none"></span>` : ""}<div class="tx"><h2>${t}</h2><p>${d}</p></div></a>`).join("");
 
 const norm = s => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const fmt = s => { if (!(s > 0)) return "—"; const m = Math.floor(s / 60), r = s - m * 60; return m ? m + ":" + r.toFixed(3).padStart(6, "0") : r.toFixed(3); };
