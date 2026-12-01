@@ -354,9 +354,9 @@ class State:
     def is_multi(self, pid):
         return bool(pid and pid.startswith("custom:") and (self.dashes.get(pid[7:]) or {}).get("type") == "multi")
 
-    def resolve(self, game, car, cls, no_multi=False):
+    def resolve(self, game, car, cls, no_multi=False, skip_assign=False):
         key = "%s|%s" % (game, car)
-        if key in self.assign and not (no_multi and self.is_multi(self.assign[key])):
+        if not skip_assign and key in self.assign and not (no_multi and self.is_multi(self.assign[key])):
             return self.assign[key], "manuel"
         hay = (car + " " + cls).lower()
         for p in self.all_profiles():
@@ -783,6 +783,13 @@ def make_handler(st):
                 return self.send(200, {"frame": fr, "seen": sorted(st.seen.values(), key=lambda x: -x["last"]),
                                        "assign": st.assign, "demo": st.demo is not None, "phoneUrl": st.phone_url,
                                        "mode": game_mode(fr.get("game")) if fr.get("connected") else ""})
+            if p == "/api/cars/list":                      # voitures roulees + dash utilise (manuel / auto) : pages Dash Rally / Dash GT3
+                out = []
+                for v in sorted(st.seen.values(), key=lambda x: -x["last"]):
+                    pid, how = st.resolve(v["game"], v["car"], v.get("cls") or "", no_multi=True)
+                    out.append(dict(v, dash=pid, how=how, manual=("%s|%s" % (v["game"], v["car"])) in st.assign,
+                                    autoDash=st.resolve(v["game"], v["car"], v.get("cls") or "", no_multi=True, skip_assign=True)[0]))
+                return self.send(200, out)
             if p == "/api/stream":
                 return self.stream()
             # ---- telemetrie (tours)

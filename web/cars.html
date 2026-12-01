@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060606">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Dash</title>
+<link rel="stylesheet" href="rsim-ui.css">
+<style>
+  body { --acc:#1f6bff; }
+  body.gt3 { --acc:#8b3dff; }
+  .top { display:flex; align-items:center; gap:10px; padding:calc(14px + env(safe-area-inset-top)) 14px 10px; }
+  .top a.bk { color:#fff; text-decoration:none; font-weight:800; background:#1a1d22; padding:8px 12px; }
+  .top h1 { margin:0; font:italic 900 24px/1 "Titillium Web", "Segoe UI", sans-serif; text-transform:uppercase; }
+  .top h1 b { color:var(--acc); }
+  .wrap { padding:0 12px 40px; display:grid; gap:10px; max-width:900px; }
+  .go { display:block; padding:18px 14px; text-align:center; text-decoration:none; color:#fff; background:var(--acc); font:italic 900 22px/1.1 "Titillium Web", sans-serif; text-transform:uppercase; border:0; width:100%; cursor:pointer; }
+  .go small { display:block; margin-top:5px; font:700 12px/1.2 "Titillium Web", sans-serif; text-transform:none; opacity:.85; }
+  .hh { font:italic 900 14px/1 "Titillium Web", sans-serif; text-transform:uppercase; color:#cfd3da; margin:10px 2px 0; }
+  .hh span { color:#8a909a; font-style:normal; font-weight:700; text-transform:none; }
+  .car { background:#121418; border:1px solid #262a31; border-left:4px solid var(--acc); padding:10px 12px; display:grid; gap:8px; }
+  .car.now { outline:2px solid #fff; }
+  .car .n { display:flex; justify-content:space-between; gap:8px; align-items:baseline; flex-wrap:wrap; }
+  .car .n b { font-size:16px; } .car .n small { color:#8a909a; }
+  .car .d { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:13px; color:#cfd3da; }
+  .tag { font-size:10.5px; font-weight:800; text-transform:uppercase; padding:2px 6px; background:#22262d; color:#aab; }
+  .tag.m { background:var(--acc); color:#fff; } .tag.live { background:#18a14a; color:#fff; }
+  select { width:100%; font:inherit; font-size:15px; color:#f2f2f2; background:#0b0c0f; border:1px solid #333; padding:10px; }
+  .empty { color:#8a909a; padding:24px 8px; text-align:center; background:#121418; border:1px dashed #333; }
+  .lnk { color:#9fb4d0; font-size:13px; text-align:center; display:block; padding:8px; }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#18a14a; color:#fff; font-weight:800; padding:10px 16px; display:none; }
+</style>
+</head>
+<body class="ui">
+<div class="top"><a class="bk" href="index.html?home" data-main>‹ Menu</a><h1 id="ttl">Dash <b>Rally</b></h1></div>
+<div class="wrap">
+  <button class="go" id="go">▶ Lancer le dash <span id="goM">Rally</span><small id="goS"></small></button>
+  <div class="hh">Tes voitures <span>· touche le menu pour changer son dash</span></div>
+  <div id="list"><div class="empty">Chargement…</div></div>
+  <a class="lnk" href="hub.html#dashes">Bibliothèque des dashs (importer, créer, SimHub) ›</a>
+</div>
+<div class="toast" id="toast">Enregistré</div>
+<script src="api.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const M = new URLSearchParams(location.search).get("m") === "gt3" ? "gt3" : "rally", R = M === "rally";
+const PRESETS = { rally: ["auto:delta", "auto:stats"], gt3: ["auto:delta", "auto:stats", "auto:board"] };
+document.body.classList.toggle("gt3", !R);
+document.title = "RSIM · Dash " + (R ? "Rally" : "GT3");
+$("ttl").innerHTML = "Dash <b>" + (R ? "Rally" : "GT3") + "</b>"; $("goM").textContent = R ? "Rally" : "GT3";
+$("goS").textContent = R ? "1 Dash de la voiture · 2 Delta · 3 Voiture" : "1 Dash de la voiture · 2 Delta · 3 Voiture · 4 Classement";
+$("go").onclick = async () => { try { await fetch("api/live", { method: "POST", body: JSON.stringify({ main: "auto", pages: PRESETS[M] }) }); } catch (e) {} location.href = "live.html"; };
+const isR = g => RSIMAPI.modeOfGame(g) === "rally";
+const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 1400); };
+let PROF = [], CATS = [], CARS = [], NOW = null;
+const nameOf = id => { const p = PROF.find(x => x.id === id); return p ? p.name.replace(/^[★🎛▤] /, "") : (id || "—"); };
+function options(cur, autoId) {
+  const ok = PROF.filter(p => (p.mode === "both" || p.mode === M || !p.mode) && p.cat !== "Button box" && p.cat !== "Multi-pages" && !/^[🎛▤]/.test(p.name || "") && p.id !== "custom:__live");
+  const cats = CATS.filter(c => ok.some(p => (p.cat || "Génériques") === c));
+  ok.forEach(p => { const c = p.cat || "Génériques"; if (!cats.includes(c)) cats.push(c); });
+  return `<option value="">Automatique · ${esc(nameOf(autoId))}</option>` + cats.map(c => `<optgroup label="${esc(c)}">${ok.filter(p => (p.cat || "Génériques") === c)
+    .map(p => `<option value="${esc(p.id)}" ${p.id === cur ? "selected" : ""}>${esc(p.name.replace(/^★ /, ""))}</option>`).join("")}</optgroup>`).join("");
+}
+function render() {
+  const cs = CARS.filter(c => isR(c.game) === R);
+  if (!cs.length) { $("list").innerHTML = `<div class="empty">Aucune voiture ${R ? "de rallye" : "GT3 / circuit"} pour l'instant.<br>Roule avec une voiture : elle apparaît ici avec son dash, que tu peux changer.</div>`; return; }
+  $("list").innerHTML = cs.map((c, i) => `<div class="car ${NOW && NOW.game === c.game && NOW.car === c.car ? "now" : ""}">
+      <div class="n"><b>${esc(c.car)}</b><small>${esc(c.game)}${NOW && NOW.game === c.game && NOW.car === c.car ? ' · <span class="tag live">en jeu</span>' : ""}</small></div>
+      <div class="d">Dash : <b>${esc(nameOf(c.dash))}</b><span class="tag ${c.manual ? "m" : ""}">${c.manual ? "choisi par toi" : "auto"}</span></div>
+      <select data-i="${CARS.indexOf(c)}" aria-label="Dash de ${esc(c.car)}">${options(c.manual ? c.dash : "", c.manual ? c.autoDash || c.dash : c.dash)}</select></div>`).join("");
+  document.querySelectorAll("select[data-i]").forEach(s => s.onchange = async () => {
+    const c = CARS[+s.dataset.i];
+    try { await fetch("api/assign", { method: "POST", body: JSON.stringify({ game: c.game, car: c.car, profile: s.value }) }); toast("Enregistré"); } catch (e) { toast("PC injoignable"); }
+    load();
+  });
+}
+async function load() {
+  const js = u => fetch(u, { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [cj, list, st] = await Promise.all([PROF.length ? null : js("cars.json"), js("api/cars/list"), js("api/state")]);
+  if (cj) { PROF = cj.profiles || []; CATS = cj.categories || []; }
+  if (Array.isArray(list)) CARS = list;
+  else if (st && Array.isArray(st.seen)) CARS = st.seen.map(v => { const k = v.game + "|" + v.car, a = (st.assign || {})[k]; return Object.assign({}, v, { dash: a || "", manual: !!a }); });
+  const f = st && st.frame;
+  NOW = f && f.connected && f.car ? { game: f.game, car: f.car } : null;
+  render();
+}
+load();
+</script>
+</body>
+</html>
