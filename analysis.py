@@ -1057,6 +1057,86 @@ class Voice:
         self.said, self.last = set(), (None, 0.0)
         self.playing = False
         threading.Thread(target=self._work, daemon=True).start()
+        threading.Thread(target=self.repair_all, daemon=True).start()
+
+    # ------------------------------------------- reparation des voix "au ralenti"
+    @staticmethod
+    def dedup(a, sr=24000):
+        """Enregistrement double (micro ouvert deux fois) : chaque bloc de son est recopie -> voix lente et robotique.
+        On retire les morceaux qui sont la copie exacte d'un morceau 8-60 ms plus tot."""
+        import numpy as np
+        a = np.asarray(a, dtype=np.float64)
+        for _ in range(6):
+            n = len(a); W, step = 160, 32
+            lo, hi = int(sr * 0.008), int(sr * 0.06)
+            keep = np.ones(n, bool); pk = float(np.abs(a).max()) if n else 0.0
+            if not pk:
+                return a
+            tol = (pk * 0.006 + 20) * 3
+            i = hi
+            while i + W < n:
+                x = a[i:i + W]; ex = float((x * x).sum())
+                if ex < (pk * 0.008) ** 2 * W:
+                    i += step; continue
+                seg = a[i - hi:i - lo + W]
+                num = np.correlate(seg, x, "valid"); e2 = np.convolve(seg * seg, np.ones(W), "valid")
+                c = num / np.sqrt(ex * e2 + 1e-9); k = int(np.argmax(c)); bl = hi - k
+                if c[k] > 0.995 and np.abs(x - a[i - bl:i - bl + W]).max() < tol:
+                    j = i
+                    while j + W < n and np.abs(a[j:j + W] - a[j - bl:j - bl + W]).max() < tol:
+                        j += step
+                    j = max(j, i + step); keep[i:j] = False; i = j
+                else:
+                    i += step
+            b = a[keep]
+            if len(b) >= len(a) - sr * 0.005:
+                return b
+            a = b
+        return a
+
+    def repair(self, pid):
+        """Repare les enregistrements doubles d'une voix (originaux gardes dans _avant_reparation). -> nb de fichiers repares"""
+        d, n = self.pdir(pid), 0
+        try:
+            import numpy as np
+        except Exception:
+            return 0
+        bak = os.path.join(d, "_avant_reparation")
+        for fn in sorted(os.listdir(d)):
+            if not fn.endswith(".wav"):
+                continue
+            p = os.path.join(d, fn)
+            try:
+                with wave.open(p) as w:
+                    if w.getsampwidth() != 2 or w.getnchannels() != 1:
+                        continue
+                    sr, raw = w.getframerate(), w.readframes(w.getnframes())
+                a = np.frombuffer(raw, dtype=np.int16)
+                b = self.dedup(a, sr)
+                if len(b) > len(a) * 0.85:                # rien (ou presque) de double : on ne touche pas
+                    continue
+                os.makedirs(bak, exist_ok=True)
+                if not os.path.exists(os.path.join(bak, fn)):
+                    shutil.copy2(p, os.path.join(bak, fn))
+                with wave.open(p, "wb") as w:
+                    w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+                    w.writeframes(np.clip(b, -32768, 32767).astype(np.int16).tobytes())
+                n += 1
+            except Exception:
+                pass
+        return n
+
+    def repair_all(self):
+        """Au demarrage : chaque voix est verifiee une fois (marqueur .verifiee)."""
+        try:
+            for pid in os.listdir(self.dir):
+                d = os.path.join(self.dir, pid)
+                mk = os.path.join(d, ".verifiee")
+                if os.path.isdir(d) and not os.path.exists(mk):
+                    self.repair(pid)
+                    open(mk, "w").close()
+        except Exception:
+            pass
 
     # ---------------------------------------------------------------- presets
     @staticmethod

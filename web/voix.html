@@ -191,7 +191,7 @@ async function micTest() {
   const lv = document.getElementById("micLv");
   if (AUD.on) return msg("Arrête d'abord l'enregistrement pour tester le micro.");
   try { await AUD.start((x) => { const v = Math.max(0, Math.min(1, (db(x) + 60) / 50)); if (lv) lv.style.width = Math.round(v * 100) + "%"; });
-    setTimeout(() => { AUD.stop(); if (lv) lv.style.width = "0"; }, 4000); msg("Parle : la barre doit bouger (test 4 s).", true); }
+    const tok = AUD.chunks; setTimeout(() => { if (AUD.chunks === tok && AUD.on) AUD.stop(); if (lv) lv.style.width = "0"; }, 4000); msg("Parle : la barre doit bouger (test 4 s).", true); }
   catch (e) { msg(e.message); }
 }
 function micBar() {
