@@ -113,12 +113,15 @@ function overlayCard() {
       <label class="rng"><span>Notes</span><input type="range" id="ovCount" min="1" max="4" step="1" value="${c.count}"><b id="ovCountV">${c.count}</b></label></div></div>`;
 }
 let ovT = null;
-async function ovSave(ch) {                        // applique tout de suite a l'apercu, sauve (PC ou telephone) juste apres
+async function ovSave(ch, now) {                   // applique tout de suite a l'apercu, sauve (PC ou telephone) juste apres
   Object.assign(OVC, ch); ovPreview();
   try { localStorage.setItem("rsimOv", JSON.stringify(OVC)); } catch (e) {}
-  clearTimeout(ovT); ovT = setTimeout(async () => { try {
+  const send = async () => { try {
     const r = await post("api/overlay", { on: OVC.on, locked: OVC.locked, style: OVC.style, scale: OVC.scale, opacity: OVC.opacity, count: OVC.count, pos: OVC.pos });
-    if (r && !r.error) Object.assign(OVC, r); } catch (e) {} }, 250);
+    if (r && !r.error) Object.assign(OVC, r); } catch (e) {} };
+  clearTimeout(ovT);
+  if (now) return send();                            // marche / arret, verrou : tout de suite (sinon la page se recharge avant)
+  ovT = setTimeout(send, 250);
 }
 const OV_SAMPLE = { d: 250, len: 1800, next: [{ t: "droite 3 serre", in: 62 }, { t: "gauche épingle", in: 325 }, { t: "attention bosse", in: 540 }, { t: "droite 5 long", in: 700 }] };
 function ovPreview() {                              // ecran de jeu 1280 x 720 reduit dans la carte : la taille se voit en vrai
@@ -133,8 +136,8 @@ function overlayBind() {
   $("ovf").onload = ovPreview; ovPreview(); addEventListener("resize", ovPreview);
   document.querySelectorAll("[data-ok]").forEach(el => el.onclick = () => { const k = el.dataset.ok;
     ovSave({ [k]: el.dataset.ov }); document.querySelectorAll(`[data-ok="${k}"]`).forEach(x => x.classList.toggle("on", x === el)); });
-  $("ovOn").onclick = async () => { await ovSave({ on: !OVC.on }); home(); };
-  $("ovLock").onclick = async () => { await ovSave({ locked: !OVC.locked }); home(); };
+  $("ovOn").onclick = async () => { await ovSave({ on: !OVC.on }, true); home(); };
+  $("ovLock").onclick = async () => { await ovSave({ locked: !OVC.locked }, true); home(); };
   [["ovScale", "scale", v => Math.round(v * 100) + " %"], ["ovOp", "opacity", v => Math.round(v * 100) + " %"], ["ovCount", "count", v => v]].forEach(([id, k, f]) =>
     $(id).oninput = e => { const v = +e.target.value; $(id + "V").textContent = f(v); ovSave({ [k]: v }); });
 }
