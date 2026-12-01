@@ -790,6 +790,10 @@ def make_handler(st):
                 return self.send(200, build_pack(st))
             if p == "/api/pacenotes/wx":
                 return self.send(200, {"sel": st.pn.wx_sel, "wx": st.pn.wx(), "game": st.pn.wx_game})
+            if p == "/api/pacenotes/game":                 # vraies notes AC Rally importees (classees pour une speciale si track=)
+                tr = (q.get("track") or [""])[0]
+                ln = float((q.get("len") or ["0"])[0] or 0) or None
+                return self.send(200, st.pn.game_suggest(tr, ln) if tr else st.pn.game_list())
             if p == "/api/pacenotes":                      # speciales qui ont des notes
                 return self.send(200, st.pn.listing())
             if p == "/api/pacenotes/stage":
@@ -1054,6 +1058,22 @@ def make_handler(st):
                 return self.send(200 if j else 404, dict(j, key=data.get("k")) if j else {"error": "introuvable"})
             if p == "/api/pacenotes/wx":                   # meteo des notes : auto (jeu) / dry / damp / wet / snow
                 return self.send(200, st.pn.set_wx(data.get("sel", "auto")))
+            if p == "/api/pacenotes/game/import":         # fichiers DT_Pacenote*.uasset envoyes depuis la page (base64)
+                fs = []
+                for f in (data.get("files") or [])[:400]:
+                    try:
+                        fs.append((str(f.get("name", "")), base64.b64decode((f.get("b64") or "").split(",", 1)[-1])))
+                    except Exception:
+                        pass
+                return self.send(200, st.pn.game_import(fs))
+            if p == "/api/pacenotes/game/scan":           # cherche les exports FModel sur le PC (Bureau, Telechargements, Documents...)
+                return self.send(200, st.pn.game_scan())
+            if p == "/api/pacenotes/game/apply":
+                j = st.pn.game_apply(data.get("game", ""), data.get("track", ""), data.get("table", ""))
+                return self.send(200 if j else 404, dict(j, key=st.pn.key(data.get("game", ""), data.get("track", ""))) if j else {"error": "Table introuvable"})
+            if p == "/api/pacenotes/game/shift":
+                j = st.pn.game_shift(data.get("k", ""), data.get("m", 0))
+                return self.send(200 if j else 404, dict(j, key=data.get("k")) if j else {"error": "Pas de notes du jeu sur cette spéciale"})
             if p == "/api/pacenotes/learn":
                 st.pn.learn = bool(data.get("on"))
                 if not st.pn.learn and st.pn.learner:

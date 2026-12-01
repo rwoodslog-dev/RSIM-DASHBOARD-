@@ -178,6 +178,7 @@ function render() {
       <span class="muted">${J.notes.length} notes · ${jeu} apprises du jeu · ${(J.len / 1000).toFixed(2)} km</span>
       <button id="bRegen" style="margin-left:auto">Refaire depuis le meilleur run</button></div>
     ${wxBar()}
+    ${/rally/i.test(J.game || "") && /ac/i.test(J.game || "") ? '<div class="card" id="gcard"><b>Vraies notes du jeu</b> <span class="muted">chargement…</span></div>' : ""}
     <div class="lay"><div class="card">${J.trk ? '<canvas id="map"></canvas>' : '<div class="muted">Pas de tracé (le jeu n\'envoie pas la position) : édite les notes dans la liste.</div>'}
       <div class="leg" style="margin-top:8px"><span><i style="background:#e9e9e9"></i>apprise du jeu</span><span><i style="background:#777"></i>estimée (tracé)</span>
       <span><i style="background:var(--r,#1f5bff)"></i>modifiée</span><span><i style="background:var(--o)"></i>danger</span>
@@ -187,8 +188,39 @@ function render() {
   $("bBack").onclick = () => { J = null; home(); };
   $("bRegen").onclick = async () => { if (!confirmIn("Refaire les notes depuis le meilleur run ? Tes modifications sont gardées.")) return;
     const r = await post("api/pacenotes/build", { game: J.game, track: J.track }); if (r.error) return toast(r.error); J = r; render(); };
-  list(); drawMap(); editor(); wxBind(render);
+  list(); drawMap(); editor(); wxBind(render); gameCard();
   if ($("map")) $("map").onclick = mapClick;
+}
+/* ---------- AC Rally : tables DT_Pacenote exportees avec FModel (restent sur le PC) ---------- */
+async function gameCard() {
+  const c = $("gcard"); if (!c) return;
+  let L = [];
+  try { L = await (await fetch("api/pacenotes/game?track=" + encodeURIComponent(J.track) + "&len=" + (J.len || 0), { cache: "no-store" })).json(); } catch (e) {}
+  if (!Array.isArray(L)) L = [];
+  const cur = J.gtable;
+  const lab = t => `${t.match ? "★ " : ""}${t.stage} ${t.variant} ${t.dir === "Reverse" ? "inverse" : t.dir === "Forward" ? "" : t.dir} · ${(t.span / 1000).toFixed(1)} km · ${t.n} notes`;
+  c.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>Vraies notes du jeu</b>
+      <div class="muted">${cur ? `Table <b>${esc(cur)}</b> · calage : ${esc(J.cal || "")}` : "Choisis la table de cette spéciale (★ = même nom, puis longueur la plus proche)."}</div></div>
+      ${cur ? `<div class="row"><span class="muted">Notes trop tôt / trop tard ?</span>${[-50, -10, 10, 50].map(m => `<button data-m="${m}">${m > 0 ? "+" : ""}${m} m</button>`).join("")}</div>` : ""}</div>
+    <div class="row" style="margin-top:8px">${L.length ? `<select id="gSel" style="font:inherit;color:var(--t);background:#0d0d0d;border:1px solid #333;padding:9px;max-width:100%">
+        ${L.map(t => `<option value="${esc(t.name)}" ${t.name === cur ? "selected" : ""}>${esc(lab(t))}</option>`).join("")}</select>
+        <button class="on" id="gApply">${cur ? "Changer" : "Utiliser ces notes"}</button>` : '<span class="muted">Aucune table importée.</span>'}
+      <label class="muted" style="cursor:pointer;border:1px solid #333;padding:9px 12px">📂 Importer des .uasset<input type="file" id="gFile" multiple accept=".uasset" hidden></label>
+      <button id="gScan">🔎 Chercher sur le PC</button></div>
+    <div class="muted" id="gMsg" style="margin-top:6px">FModel : clic droit sur le dossier <b>Pacenote › Tables</b> → <i>Export Folder's Packages Raw Data (.uasset)</i>, puis « Chercher sur le PC ».</div>`;
+  const msg = m => { $("gMsg").innerHTML = m; };
+  const done = r => { const ok = (r.ok || []).length, er = (r.err || []).length;
+    msg(`✔ ${ok} table(s) importée(s)${r.found != null ? " sur " + r.found + " trouvée(s)" : ""}${er ? ` · ⚠ ${er} illisible(s) : ${esc(r.err.slice(0, 3).map(x => x.file + " (" + x.error + ")").join(", "))}` : ""}`);
+    if (ok) setTimeout(gameCard, 900); };
+  $("gScan").onclick = async () => { msg("Recherche des exports FModel sur le PC…"); try { done(await post("api/pacenotes/game/scan", {})); } catch (e) { msg("⚠ PC injoignable"); } };
+  $("gFile").onchange = async e => { const fs = [...e.target.files]; if (!fs.length) return; msg("Lecture de " + fs.length + " fichier(s)…");
+    const rd = f => new Promise(ok => { const r = new FileReader(); r.onload = () => ok({ name: f.name, b64: r.result }); r.readAsDataURL(f); });
+    try { done(await post("api/pacenotes/game/import", { files: await Promise.all(fs.map(rd)) })); } catch (er) { msg("⚠ Import impossible"); } };
+  if ($("gApply")) $("gApply").onclick = async () => {
+    if (!confirmIn("Remplacer les notes de cette spéciale par celles du jeu ? Tes corrections à la main sont gardées.")) return;
+    const r = await post("api/pacenotes/game/apply", { game: J.game, track: J.track, table: $("gSel").value }); if (r.error) return msg("⚠ " + esc(r.error)); J = r; render(); };
+  c.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
+    const r = await post("api/pacenotes/game/shift", { k: J.key, m: +b.dataset.m }); if (r.error) return msg("⚠ " + esc(r.error)); J = r; render(); });
 }
 function confirmIn(msg) { try { return confirm(msg); } catch (e) { return true; } }   /* cadre protege : pas de confirm -> on fait */
 function toast(m) { const e = $("ed"); if (e) e.insertAdjacentHTML("afterbegin", `<div class="warn">${esc(m)}</div>`); }

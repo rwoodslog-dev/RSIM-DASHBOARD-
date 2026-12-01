@@ -738,6 +738,117 @@ def wx_notes(notes, wx):
     return out
 
 
+
+# ---------------------------------------------------------------- AC Rally : vraies notes du jeu (tables DT_Pacenote... exportees avec FModel)
+#   Fichier .uasset "Export Raw Data" (format zen UE5, proprietes non versionnees) -> lignes (distance, longueur, mots, liee a la suivante)
+#   Rien n'est livre avec RSIM : chacun exporte les tables de SON jeu, elles restent sur son PC (telemetry/pacenotes/_jeu).
+import struct
+
+ACR_TOK = {"And": "et", "Into": "dans", "Brake": "freine", "Caution": "attention", "AfterJunction": "jonction", "Junction": "jonction",
+           "DontCut": "ne coupe pas", "Cut": "coupe", "Finish": "arrivée", "KeepIn": "garde intérieur", "KeepOut": "garde extérieur",
+           "KeepLeft": "garde gauche", "KeepRight": "garde droite", "Late": "tard", "Long": "long", "Short": "court", "VeryLong": "très long",
+           "Narrows": "étroit", "Opens": "s'ouvre", "OpensLate": "s'ouvre tard", "Tightens": "serre", "TightensLate": "serre tard",
+           "OverCrest": "sur crête", "Crest": "crête", "Jump": "saut", "OverJump": "sur saut", "Bump": "bosse", "OverBump": "sur bosse",
+           "Bumps": "bosses", "Compression": "compression", "Dip": "creux", "Bridge": "pont", "OverBridge": "sur pont", "ThroughTunnel": "tunnel",
+           "Tunnel": "tunnel", "Gravel": "gravier", "Slippy": "glissant", "Rocks": "pierres", "Ruts": "ornières", "Water": "eau", "Ford": "gué",
+           "Uphill": "montée", "Downhill": "descente", "Gate": "portail", "Square": "équerre", "Maybe": "peut-être", "Blind": "aveugle",
+           "Camber": "dévers", "Handbrake": "frein à main", "Danger": "danger", "DoubleCaution": "prudence", "TripleCaution": "danger",
+           "StopAtMarshals": "stop commissaires", "Flat": "à fond", "KinksStartingRight": "enchaînement droite", "KinksStartingLeft": "enchaînement gauche"}
+
+
+def acr_word(t):
+    """'Left3' -> 'gauche 3', 'RightOpenHP' -> 'droite épingle s'ouvre', 'Dist150' -> '150', 'Pause1s' -> ''."""
+    if t.startswith("Pause"):
+        return ""
+    m = re.fullmatch(r"Dist(\d+)", t)
+    if m:
+        return m.group(1)
+    m = re.fullmatch(r"(Left|Right)(\d|HP|OpenHP|Square|Kink|Flat|Acute)?", t)
+    if m:
+        d = "gauche" if m.group(1) == "Left" else "droite"
+        x = m.group(2) or ""
+        return d + {"": "", "HP": " épingle", "OpenHP": " épingle s'ouvre", "Square": " équerre", "Kink": " 6", "Flat": " à fond",
+                    "Acute": " épingle serre"}.get(x, " " + x)
+    m = re.fullmatch(r"Tighten(\d)", t)
+    if m:
+        return "serre " + m.group(1)
+    if t in ACR_TOK:
+        return ACR_TOK[t]
+    return " ".join(re.findall(r"[A-Z][a-z]*|\d+", t)).lower()          # mot inconnu : lisible quand meme
+
+
+def acr_table(data):
+    """Octets d'un DT_Pacenote*.uasset -> {"name", "rows": [{"d", "l", "w": [mots du jeu], "j": liee a la suivante}]}."""
+    n, _nb = struct.unpack_from("<ii", data, 60)                        # zen : carte des noms juste apres l'entete
+    if not 0 < n < 20000:
+        raise ValueError("pas un .uasset UE5 (export brut FModel)")
+    o = 60 + 16 + 8 * n
+    lens = [struct.unpack_from(">h", data, o + 2 * k)[0] for k in range(n)]
+    o += 2 * n
+    names = []
+    for x in lens:
+        names.append(data[o:o + x].decode("latin-1"))
+        o += x
+    tname = next((x for x in names if x.startswith("DT_Pacenote")), None)
+    if not tname:
+        raise ValueError("ce n'est pas une table DT_Pacenote")
+    ri = [i for i, x in enumerate(names) if re.fullmatch(r"R\d{4}", x)]
+    if not ri:
+        raise ValueError("table vide")
+    ri.sort(key=lambda i: names[i])
+    p = data.find(struct.pack("<ii", len(ri), ri[0]), o)
+    if p < 0:
+        raise ValueError("lignes introuvables")
+    p += 4
+    rows = []
+    for k in range(len(ri)):
+        q = p + 8
+        nxt = data.find(struct.pack("<ii", ri[k + 1], 0), q) if k + 1 < len(ri) else len(data)
+        r = data[q:nxt]
+        dist, ln = struct.unpack_from("<ff", r, 3)                      # 3 o d'entete (proprietes presentes), distance, longueur
+        cnt = struct.unpack_from("<i", r, 13)[0]
+        if not 0 <= cnt < 64:
+            raise ValueError("ligne %d illisible" % k)
+        ws = [names[struct.unpack_from("<i", r, 17 + 8 * i)[0]] for i in range(cnt)]
+        tail = r[17 + 8 * cnt:17 + 8 * cnt + 4]
+        rows.append({"d": round(dist, 1), "l": round(ln, 1), "w": ws, "j": len(tail) == 4 and tail[0] == 1 and (r[2] & 0x08) == 0})
+        p = nxt
+    return {"name": tname, "rows": rows}
+
+
+def acr_calls(rows):
+    """Lignes du jeu -> annonces RSIM {"gd": distance jeu, "text": "gauche 3 jonction · 70"} (lignes liees = une seule annonce)."""
+    out, cur = [], None
+    for r in rows:
+        txt = " ".join(x for x in (acr_word(w) for w in r["w"]) if x)
+        if cur is None:
+            cur = {"gd": r["d"], "parts": [], "w": []}
+        if txt:
+            if txt.isdigit() and cur["parts"]:
+                cur["parts"][-1] += " · " + txt
+            else:
+                cur["parts"].append(txt)
+        cur["w"] += r["w"]
+        if not r["j"]:
+            if cur["parts"]:
+                out.append({"gd": cur["gd"], "text": " ".join(cur["parts"]), "w": cur["w"]})
+            cur = None
+    if cur and cur["parts"]:
+        out.append({"gd": cur["gd"], "text": " ".join(cur["parts"]), "w": cur["w"]})
+    return out
+
+
+def acr_label(name):
+    """'DT_PacenoteBolleneCut1Reverse' -> ('Bollene', 'Cut1', 'Reverse')."""
+    m = re.fullmatch(r"DT_Pacenote([A-Za-z]+?)(Cut\d|Full|Short\d|Long\d?)?(Forward|Reverse)?", name)
+    return (m.group(1), m.group(2) or "", m.group(3) or "") if m else (name, "", "")
+
+
+def _plain(s):
+    import unicodedata
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower())
+
+
 class Pacenotes:
     def __init__(self, tele_dir, learner=None):
         self.tele = tele_dir
@@ -876,6 +987,129 @@ class Pacenotes:
         ns.sort(key=lambda x: x["at"])
         for i, x in enumerate(ns):
             x["id"] = i + 1
+        self.save(k, j)
+        return j
+
+    # ---------------------------------------------------------------- notes du jeu (AC Rally, tables exportees)
+    def gdir(self):
+        d = os.path.join(self.dir, "_jeu")
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    def game_import(self, files):
+        """[(nom, octets)] -> tables lues et rangees ; renvoie {"ok": [...], "err": [...]}."""
+        ok, err = [], []
+        for fn, raw in files:
+            try:
+                t = acr_table(raw)
+                calls = acr_calls(t["rows"])
+                if not calls:
+                    raise ValueError("aucune annonce")
+                st_, var, dr = acr_label(t["name"])
+                fin = next((r["d"] for r in t["rows"] if "Finish" in r["w"]), None)          # ligne d'arrivee
+                j = {"name": t["name"], "stage": st_, "variant": var, "dir": dr, "first": calls[0]["gd"], "finish": fin,
+                     "calls": [{"gd": c["gd"], "text": c["text"]} for c in calls]}
+                recorder.save_json(os.path.join(self.gdir(), re.sub(r"[^A-Za-z0-9_]", "", t["name"]) + ".json"), j)
+                ok.append({"name": t["name"], "n": len(calls)})
+            except Exception as e:
+                err.append({"file": fn, "error": str(e)})
+        return {"ok": ok, "err": err}
+
+    def game_scan(self, roots=None):
+        """Cherche les exports FModel (...\\Pacenote\\Tables\\DT_Pacenote*.uasset) sur le PC et les importe."""
+        home = os.path.expanduser("~")
+        roots = roots or [os.path.join(home, x) for x in ("Desktop", "Downloads", "Documents", "Téléchargements", "OneDrive")] + [home]
+        seen, files = set(), []
+        for r0 in roots:
+            if not os.path.isdir(r0):
+                continue
+            base_depth = r0.rstrip("\\/").count(os.sep)
+            for dp, dns, fns in os.walk(r0):
+                if dp.count(os.sep) - base_depth >= 9 or os.path.basename(dp).startswith((".", "$")) or "AppData" in dp:
+                    dns[:] = []
+                    continue
+                for fn in fns:
+                    if fn.startswith("DT_Pacenote") and fn.endswith(".uasset") and fn not in seen:
+                        seen.add(fn)
+                        try:
+                            files.append((fn, open(os.path.join(dp, fn), "rb").read()))
+                        except OSError:
+                            pass
+                if len(files) > 400:
+                    break
+        res = self.game_import(files)
+        res["found"] = len(files)
+        return res
+
+    def game_list(self):
+        out = []
+        for fn in sorted(os.listdir(self.gdir())):
+            if fn.endswith(".json"):
+                j = recorder.load_json(os.path.join(self.gdir(), fn)) or {}
+                if j.get("calls"):
+                    out.append({"name": j["name"], "stage": j.get("stage"), "variant": j.get("variant"), "dir": j.get("dir"), "n": len(j["calls"]),
+                                "span": round((j.get("finish") or j["calls"][-1]["gd"]) - j["first"])})
+        return out
+
+    def game_suggest(self, track, length=None):
+        """Tables classees pour une speciale : meme nom d'abord, puis longueur la plus proche."""
+        tp = _plain(track)
+        lst = self.game_list()
+        for t in lst:
+            t["match"] = bool(t["stage"] and _plain(t["stage"]) in tp)
+            t["gap"] = abs(t["span"] + 60 - length) if length else None
+        lst.sort(key=lambda t: (not t["match"], t["gap"] if t["gap"] is not None else 0, t["name"]))
+        return lst
+
+    def _gat(self, j):
+        for n in j["notes"]:
+            if n.get("gd") is not None:
+                n["at"] = max(0, round(n["gd"] - j["g0"]))
+
+    def game_apply(self, game, track, table):
+        """Remplace les notes d'une speciale par les vraies notes du jeu (tes corrections a la main sont gardees)."""
+        t = recorder.load_json(os.path.join(self.gdir(), re.sub(r"[^A-Za-z0-9_]", "", table or "") + ".json"))
+        if not t:
+            return None
+        k = self.key(game, track)
+        old = self.get(k) or {}
+        ref = None
+        try:
+            ref = self.reference(game, track)
+        except Exception:
+            pass
+        ln = (ref or {}).get("len") or old.get("len")
+        if t.get("finish") and ln and abs((t["finish"] - t["first"]) - ln) < max(400, ln * 0.25):
+            g0, cal = t["finish"] - ln, "longueur du run"                    # l'annonce "arrivée" = la ligne d'arrivee
+        else:
+            g0, cal = t["first"] - 60, "estimé"                                # 1er virage ~60 m apres le depart, recale a la 1re arrivee
+        notes = [{"gd": c["gd"], "text": c["text"], "orig": c["text"], "src": "jeu", "x0": None, "x1": None, "corner": None} for c in t["calls"]]
+        for o in old.get("notes", []):                                         # garde tes corrections / ajouts
+            if o.get("edited"):
+                m = next((n for n in notes if o.get("gd") is not None and abs(n["gd"] - o["gd"]) < 1), None)
+                if m:
+                    m.update(text=o["text"], edited=True)
+                elif o.get("added"):
+                    notes.append(o)
+        j = {"game": game, "track": track, "len": ln or round((t.get("finish") or t["calls"][-1]["gd"]) - g0), "run": (ref or {}).get("run"),
+             "trk": (ref or {}).get("trk") or old.get("trk"), "src": (ref or {}).get("src"), "calls": [], "notes": notes,
+             "gtable": t["name"], "g0": round(g0, 1), "cal": cal, "gfinish": t.get("finish")}
+        self._gat(j)
+        notes.sort(key=lambda n: n["at"])
+        for i, n in enumerate(notes):
+            n["id"] = i + 1
+        self.save(k, j)
+        return j
+
+    def game_shift(self, k, m):
+        """Decale toutes les notes du jeu de m metres (+ = plus tard)."""
+        j = self.get(k)
+        if not j or "g0" not in j:
+            return None
+        j["g0"] = round(j["g0"] - float(m), 1)
+        j["cal"] = "réglé à la main"
+        self._gat(j)
+        j["notes"].sort(key=lambda n: n["at"])
         self.save(k, j)
         return j
 
