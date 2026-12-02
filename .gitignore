@@ -37,3 +37,4 @@ simhub/
 !demo/telemetry/
 web/version.json
 web/update.zip
+build_setup/
