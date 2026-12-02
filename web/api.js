@@ -110,7 +110,7 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
       if (back) { back.textContent = "‹ RETOUR"; back.classList.add("ui-back"); back.style.setProperty("background", acc, "important"); }
       if (PG === "ffb" && back) { const a = document.createElement("a"); a.href = "buttons.html"; a.textContent = "BOUTONS DU VOLANT ›"; a.className = "ui-back";
         a.style.cssText = "background:#2a2d33 !important;margin-left:auto"; back.parentNode.appendChild(a); }
-      if (PG === "buttons" && back) back.setAttribute("href", "ffb.html");
+      if (PG === "buttons" && back) back.setAttribute("href", "index.html?home");
       const IMG = { pacenotes: "notes", voix: md === "gt3" ? "ingenieur" : "voix", analyse: "temps", telemetry: "telemetrie", settings: "reglages", hub: "dashs",
         ffb: "ffb", buttons: "ffb", videos: "galerie", photos: "galerie", montage: "galerie" }[PG], hd = document.querySelector("header");
       if (IMG && hd) { hd.style.setProperty("background", `linear-gradient(90deg, rgba(23,25,29,.96) 0%, rgba(23,25,29,.75) 45%, rgba(23,25,29,.35) 100%), url(img/${IMG}.jpg) 70% 40% / cover`, "important");

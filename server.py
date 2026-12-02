@@ -18,7 +18,6 @@ import re
 import inputs
 import telemetry
 import recorder
-import ffb
 import capture
 import ingenieur
 import shimport
@@ -168,7 +167,6 @@ class State:
         self.voice = analysis.Voice(BASE)                # ta voix de copilote (presets enregistres au micro)
         self.pn.voice = self.voice
         self.ov = dict(OV_DEFAULT, **(load_json(OV_FILE, {}) or {}))   # overlay des notes au-dessus du jeu (RSIM.exe)
-        self.ffb = ffb.FFBStore(os.path.join(BASE, "ffb_profiles.json"), steam_dirs=steam_dirs_by_game)
         self.cap = None
         self.hk = None
         # dash en direct : page 1 = dash principal ("auto" = selon jeu + voiture, sinon dash choisi et bloque) + pages ajoutees
@@ -471,14 +469,6 @@ class State:
         if self.cap:
             r = self.cap.small()
             d["rec"], d["recOn"], d["bufOn"] = r, int(r["on"]), int(r["buf"])
-        devs = self.devices()
-        fp = self.ffb.match(d["game"], d["car"], d["carClass"], self.ffb.wheel(devs)[0])
-        gk = (d["game"], d["car"])
-        if gk != getattr(self, "_ffb_gk", None) or now - self.ffb.last_scan > 300:   # reglages FFB : au changement de jeu/voiture puis toutes les 5 min
-            self._ffb_gk = gk
-            self.ffb.last_scan = now
-            threading.Thread(target=self.ffb.autocapture, args=(d["game"], devs, True), daemon=True).start()
-        d["ffbProfile"] = fp["name"] if fp else None
         with self.lock:
             self.frame = d
         self.remember(d["game"], d["car"], d["carClass"])
@@ -896,13 +886,6 @@ def make_handler(st):
             if p == "/api/tele/lap":
                 lap = st.laps.lap(qv(q, "s"), qv(q, "f"))
                 return self.send(200 if lap else 404, lap or {"error": "introuvable"})
-            # ---- profils FFB
-            if p == "/api/ffb":
-                return self.send(200, dict(st.ffb.meta(st.devices()), profiles=st.ffb.profiles))
-            if p == "/api/ffb/current":
-                f = st.frame
-                m = st.ffb.match(f.get("game"), f.get("car"), f.get("carClass", ""), st.ffb.wheel(st.devices())[0]) if f.get("connected") else None
-                return self.send(200, {"profile": m, "game": f.get("game"), "car": f.get("car")})
             # ---- videos
             if p == "/api/capture":
                 return self.send(200, st.cap.status())
@@ -1173,19 +1156,6 @@ def make_handler(st):
                 return self.send(200, {"ok": st.laps.delete(data.get("s"), data.get("f"))})
             if p == "/api/tele/import":
                 return self.send(200, {"ok": True, "s": st.laps.import_lap(data.get("lap"), data.get("owner"))})
-            if p == "/api/ffb":
-                return self.send(200, {"ok": True, "id": st.ffb.put(data)})
-            if p == "/api/ffb/wheel":
-                st.ffb.wheel_override = data if data.get("brand") else None
-                st.ffb.save()
-                return self.send(200, {"ok": True})
-            if p == "/api/ffb/scan":
-                f = st.frame
-                r = st.ffb.autocapture(f.get("game") or data.get("game"), st.devices(), force=True)
-                return self.send(200, {"ok": True, "profile": r, "status": st.ffb.status})
-            if p == "/api/ffb/delete":
-                st.ffb.delete(data.get("id"))
-                return self.send(200, {"ok": True})
             if p == "/api/capture/install":
                 return self.send(200, {"ok": st.cap.install_ffmpeg()})
             if p == "/api/capture/config":
@@ -1352,18 +1322,6 @@ def launchers():
     return out
 
 
-def steam_dirs_by_game():
-    """{jeu: [dossiers d'installation Steam]} pour retrouver les fichiers de reglages (LMU, AC Rally...)."""
-    if time.time() - _STEAM_DIRS["t"] < 300:
-        return _STEAM_DIRS["d"]
-    out = {}
-    for aid, name, d in steam_games():
-        out.setdefault(ffb.game_key(name), []).append(d)
-    _STEAM_DIRS.update(t=time.time(), d=out)
-    return out
-
-
-_STEAM_DIRS = {"t": 0, "d": {}}
 
 
 def open_on_pc(what):
@@ -1555,11 +1513,6 @@ def build_pack(st, laps=True, max_laps=400):
                 pk["api/pacenotes/stage?k=" + _enc(it["key"])] = dict(j, key=it["key"])
     except Exception as e:
         print("  ! Pack speciales :", e)
-    try:
-        pk["api/ffb"] = dict(st.ffb.meta(st.devices()), profiles=st.ffb.profiles)
-        pk["api/ffb/current"] = {"profile": None, "game": None, "car": None}
-    except Exception as e:
-        print("  ! Pack FFB :", e)
     try:
         pk["api/analysis/list"] = analysis.listing(os.path.join(BASE, "telemetry"))
     except Exception:
