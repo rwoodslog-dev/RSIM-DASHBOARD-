@@ -708,9 +708,11 @@ class Demo:
             return 900 * math.cos(a) + 220 * math.cos(3 * a), 520 * math.sin(a) + 160 * math.sin(2 * a)
         d["posX"], d["posZ"] = demo_xy(d["lapPct"])
         for k, r in enumerate(d["board"]):
-            f = (d["lapPct"] + 0.045 * (3 - k)) % 1.0
+            f = (d["lapPct"] + (0.045 * (3 - k) if k != 4 else -0.0012 - 0.0008 * math.sin(t / 3))) % 1.0   # P5 dans tes roues (radar)
             r["ld"] = round(f * 5000, 1)
             r["x"], r["z"] = [round(v, 1) for v in demo_xy(f)]
+            if k == 4:
+                r["x"] += 3.2
         d["numCars"], d["lapsDone"], d["session"], d["airT"], d["roadT"] = len(names), d["lap"] - 1, "Race", 21, 29
         d["sessionLeft"] = max(0, 3600 - t)
         return d

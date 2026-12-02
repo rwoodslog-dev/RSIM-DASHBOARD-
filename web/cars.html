@@ -46,11 +46,11 @@
 "use strict";
 const $ = id => document.getElementById(id), esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const M = new URLSearchParams(location.search).get("m") === "gt3" ? "gt3" : "rally", R = M === "rally";
-const PRESETS = { rally: ["auto:delta", "auto:stats"], gt3: ["auto:delta", "auto:stats", "auto:board"] };
+const PRESETS = { rally: ["auto:delta", "auto:stats"], gt3: ["auto:delta", "auto:stats", "auto:map", "auto:board", "auto:radar"] };
 document.body.classList.toggle("gt3", !R);
 document.title = "RSIM · Dash " + (R ? "Rally" : "GT3");
 $("ttl").innerHTML = "Dash <b>" + (R ? "Rally" : "GT3") + "</b>"; $("goM").textContent = R ? "Rally" : "GT3";
-$("goS").textContent = R ? "1 Dash de la voiture · 2 Delta · 3 Voiture" : "1 Dash de la voiture · 2 Delta · 3 Voiture · 4 Classement";
+$("goS").textContent = R ? "1 Dash de la voiture · 2 Delta · 3 Voiture" : "1 Dash · 2 Delta · 3 Voiture · 4 Circuit · 5 Classement · 6 Radar";
 $("go").onclick = async () => { try { await fetch("api/live", { method: "POST", body: JSON.stringify({ main: "auto", pages: PRESETS[M] }) }); } catch (e) {} location.href = "live.html"; };
 const isR = g => RSIMAPI.modeOfGame(g) === "rally";
 const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 1400); };

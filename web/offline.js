@@ -82,7 +82,7 @@
     for (const k in df) if (k !== "*" && game.toLowerCase().includes(k.toLowerCase())) return df[k];
     return df["*"] || "universal";
   }
-  const nameOf = ref => ref === "auto" ? "Dash auto" : ({ "auto:delta": "Delta", "auto:board": "Classement", "auto:stats": "Voiture" })[ref] || ((profiles().find(p => p.id === ref) || {}).name || ref).replace(/^[★🎛▤] /, "");
+  const nameOf = ref => ref === "auto" ? "Dash auto" : ({ "auto:delta": "Delta", "auto:board": "Classement", "auto:stats": "Voiture", "auto:map": "Circuit", "auto:radar": "Radar" })[ref] || ((profiles().find(p => p.id === ref) || {}).name || ref).replace(/^[★🎛▤] /, "");
   const OLD_BB = { bb_gt3: "bbg_acc", bb_rally: "bbg_acr", bb_proto: "bbg_lmu" };
   const fits = ref => { if (!ref || ref === "auto" || !window.RSIMAPI || !RSIMAPI.mode) return true;     /* dash de l'autre module -> ignore ici */
     const p = profiles().find(x => x.id === ref); return !p || RSIMAPI.inMode(p); };
@@ -113,7 +113,7 @@
     else if (a === "dash_auto") { setLive("auto"); S.page = 0; }
     else if (a.startsWith("dash:")) { setLive(a.slice(5)); S.page = 0; }
     else if (a.startsWith("live_add:")) { setLive(null, (S.live.pages || []).concat([a.slice(9)])); S.page = nPages() - 1; }
-    else if (a.startsWith("page:")) S.page = Math.max(0, (parseInt(a.slice(5)) || 1) - 1) % nPages();
+    else if (a.startsWith("page:")) { const w = Math.max(0, (parseInt(a.slice(5)) || 1) - 1) % nPages(); S.page = S.page === w && w ? 0 : w; }
     else if (a.startsWith("ctr:")) {
       const pr = a.split(":"), name = pr[1], op = pr[2];
       if (op === "toggle") S.ctr[name] = S.ctr[name] ? 0 : 1;

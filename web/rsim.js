@@ -494,6 +494,13 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     if (!key) return null;
     if (key === "rpmPct") return d.maxRpm > 0 ? d.rpm / d.maxRpm * 100 : null;
     if (key === "page") return (d._page || 0) + 1;
+    if (key === "sessionName") { const x = String(d.session || ""); return /qual/i.test(x) ? "CLASSEMENT · QUALIFICATIONS" : /prac|test|warm|essai/i.test(x) ? "CLASSEMENT · ESSAIS"
+      : "CLASSEMENT · COURSE"; }
+    if (key === "gapAhead" || key === "gapBehind") {              // ecart avec la voiture devant / derriere (classement)
+      const b = d.board || [], i = b.findIndex(r => r.me); if (i < 0) return null;
+      if (key === "gapAhead") return i > 0 && b[i].i != null && !b[i].il ? b[i].i : null;
+      const r = b[i + 1]; return r && r.i != null && !r.il ? r.i : null;
+    }
     if (key.includes(".")) { const [k, i] = key.split("."); return d[k] ? d[k][isNaN(+i) ? i : +i] : null; }
     const v = d[key];
     return typeof v === "boolean" ? (v ? 1 : 0) : v;
@@ -580,7 +587,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     label(c, w, d, t) {
       const r = rule(w, d, null, t); frame(c, w, r && r.bg ? r.bg : w.bg);
       if (r && r.blinkOff) return;
-      txt(c, w.text || "", alignX(w), w.y + w.h / 2, w.font, w.size || 20, (r && r.color) || w.color || "#fff", w.align, w.bold, w.glow);
+      txt(c, (w.field && val(d, w.field)) || w.text || "", alignX(w), w.y + w.h / 2, w.font, w.size || 20, (r && r.color) || w.color || "#fff", w.align, w.bold, w.glow);
     },
 
     value(c, w, d, t) {
@@ -642,6 +649,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       const mb = String(w.meBg || ""), mm = /^#([0-9a-f]{6})$/i.exec(mb), meDark = mm && (0.299 * parseInt(mm[1].slice(0, 2), 16) + 0.587 * parseInt(mm[1].slice(2, 4), 16) + 0.114 * parseInt(mm[1].slice(4), 16)) / 255 > 0.6;
       const MT = meDark ? "#000" : "#fff";
       const lapT = v => { if (!(v > 0)) return "-:--.---"; const m = Math.floor(v / 60), r = v - m * 60; return m + ":" + (r < 10 ? "0" : "") + r.toFixed(3); };
+      const quali = !/race|course/i.test(d.session || "race");          // qualif / essais : ecart au meilleur tour, colonne MEILLEUR
       for (let k = 0; k < n && s + k < rows.length; k++) {
         const r = rows[s + k], y = w.y + head + 6 + k * rh, cy = y + rh / 2, fs = rh * 0.52;
         if (r.me) { rrect(c, w.x + 4, y + 2, w.w - 8, rh - 4, 8); c.fillStyle = w.meBg || "rgba(255,90,20,.85)"; c.fill(); }
@@ -657,10 +665,43 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
           txt(c, cn, cols.c + cw / 2, cy, f, fs * 0.62, "#fff", "center", true); }
         let g;
         if (w.gap === "int") g = r.p === 1 ? "—" : r.il > 0 ? "+" + r.il + " T" : r.i != null ? "+" + r.i.toFixed(1) : "";
+        else if (quali) { const b0 = rows.reduce((m, x) => x.b > 0 && (!m || x.b < m) ? x.b : m, 0); g = !(r.b > 0) ? "—" : r.b === b0 ? "MEILLEUR" : "+" + (r.b - b0).toFixed(3); }
         else g = r.p === 1 ? "LEADER" : r.gl > 0 ? "+" + r.gl + " T" : r.g != null ? "+" + r.g.toFixed(1) : (r.l != null ? r.l + " T" : "");
         txt(c, g, cols.g, cy, f, fs, r.me ? MT : "#ffd400", "left", true);
-        if (cols.l) txt(c, lapT(r.last), cols.l, cy, f, fs * 0.9, r.me ? MT : "#cfd6de", "right", true);
+        if (cols.l) txt(c, lapT(quali ? r.b : r.last), cols.l, cy, f, fs * 0.9, r.me ? MT : quali ? "#c77dff" : "#cfd6de", "right", true);
       }
+    },
+
+    radar(c, w, d, t) {           // vue du dessus autour de ta voiture : qui arrive derriere, qui est a cote
+      frame(c, w, w.bg || "#0c0e11");
+      const f = w.font || "Rajdhani", rows = d.board || [], me = rows.find(r => r.me) || {};
+      const mx = d.posX != null ? d.posX : me.x, mz = d.posZ != null ? d.posZ : me.z;
+      const R = RSIMC._rd || (RSIMC._rd = { x: null, z: null, h: 0 });
+      if (mx == null || mz == null) { txt(c, "Radar non disponible dans ce jeu", w.x + w.w / 2, w.y + w.h / 2, f, 30, "#9aa3ad", "center", true); return; }
+      let hd = d.heading;                                       // cap : donne par le jeu, sinon deduit du deplacement
+      if (R.x != null) { const dx = mx - R.x, dz = mz - R.z; if (dx * dx + dz * dz > 0.25) { R.h = Math.atan2(dx, dz); R.x = mx; R.z = mz; } } else { R.x = mx; R.z = mz; }
+      if (hd == null) hd = R.h;
+      const span = w.span || 60, cx = w.x + w.w / 2, cy = w.y + w.h * 0.42, k = Math.min(w.w, w.h) / span;
+      c.strokeStyle = "rgba(255,255,255,.08)"; c.lineWidth = 2;
+      for (const r of [10, 20, 30]) { c.beginPath(); c.arc(cx, cy, r * k, 0, 7); c.stroke(); }
+      c.beginPath(); c.moveTo(cx, w.y + 10); c.lineTo(cx, w.y + w.h - 10); c.moveTo(w.x + 10, cy); c.lineTo(w.x + w.w - 10, cy); c.stroke();
+      const cs = Math.cos(hd), sn = Math.sin(hd), cw = 2.0 * k, ch = 4.6 * k;
+      let left = 0, right = 0;
+      const car = (px, py, col, ol) => { c.save(); c.translate(px, py); rrect(c, -cw / 2, -ch / 2, cw, ch, cw * 0.3); c.fillStyle = col; c.fill(); c.lineWidth = 3; c.strokeStyle = ol; c.stroke(); c.restore(); };
+      for (const r of rows) {
+        if (r.me || r.x == null || r.z == null) continue;
+        const dx = r.x - mx, dz = r.z - mz, fwd = dx * sn + dz * cs, lat = dx * cs - dz * sn;    // devant (+) / a droite (+)
+        if (Math.abs(fwd) > span * 0.55 || Math.abs(lat) > span * 0.5) continue;
+        if (Math.abs(fwd) < 5.5 && Math.abs(lat) < 6) { if (lat < 0) left = 1; else right = 1; }
+        const dist = Math.hypot(fwd, lat), col = dist < 8 ? "#ff3b30" : dist < 18 ? "#ffb000" : "#d1d5db";
+        car(cx + lat * k, cy - fwd * k, col, "#000");
+        if (r.p) txt(c, String(r.p), cx + lat * k, cy - fwd * k, f, cw * 0.9, "#000", "center", true);
+      }
+      car(cx, cy, w.acc || "#ff5a14", "#fff");
+      const bw = w.w * 0.035;
+      if (left) { c.fillStyle = "rgba(255,59,48,.85)"; c.fillRect(w.x + 8, w.y + 8, bw, w.h - 16); }
+      if (right) { c.fillStyle = "rgba(255,59,48,.85)"; c.fillRect(w.x + w.w - 8 - bw, w.y + 8, bw, w.h - 16); }
+      txt(c, "↑ devant", cx, w.y + 26, f, 24, "#9aa3ad", "center", true);
     },
 
     trackmap(c, w, d, t) {        // circuit : contour appris en roulant + toutes les voitures
@@ -2931,7 +2972,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   function isMulti(dsh) { return !!(dsh && dsh.type === "multi"); }
 
   /* ---- pages "auto:" (delta, classement, voiture) : construites a la volee aux couleurs du dash auto de la voiture ---- */
-  const AUTOPG = { "auto:delta": "Delta", "auto:board": "Classement", "auto:stats": "Voiture" };
+  const AUTOPG = { "auto:delta": "Delta", "auto:board": "Classement", "auto:stats": "Voiture", "auto:map": "Circuit", "auto:radar": "Radar" };
   const FAMCOL = { pnLane: "#1d6fe0", pnCenter: "#1d6fe0", rally: "#1d6fe0", rallyModern: "#1d6fe0", carI20: "#e10600", car208: "#1d6fe0", carFabia: "#21a84a",
     carXsara: "#e10600", car306: "#1d6fe0", carImpreza: "#1d4fe0", carPolo: "#1d6fe0", carS4: "#e10600", carQuattro: "#e10600", carIntegrale: "#e10600",
     gt3oem: "#ffd400", cupCar: "#e10600", hypercar: "#e10600", enduranceNight: "#ff8a00", formula: "#e10600" };
@@ -3007,11 +3048,21 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       cell(310, 720, 400, 160, "KM/H", "speed"); cell(730, 720, 400, 160, "TOUR", "lap");
       cell(1150, 720, 420, 160, T.rally ? "SPÉCIALE" : "POSITION", T.rally ? "lap" : "pos", T.rally ? {} : { prefix: "P" });
     } else if (ref === "auto:board") {
-      head("CLASSEMENT EN COURSE");
+      L.push({ type: "label", x: 0, y: 18, w: 1600, h: 64, text: "CLASSEMENT", field: "sessionName", font: F2, size: 44, color: T.acc, bold: true });
       L.push({ type: "board", x: 30, y: 90, w: 1540, h: 610, rowH: 60, font: F2, bg: T.panel, radius: 14, meBg: T.acc });
       cell(30, 720, 360, 160, "POSITION", "pos", { prefix: "P" }); cell(410, 720, 380, 160, "DELTA", "delta", { format: "delta",
         rules: [{ op: ">", v: 0, color: BD }, { op: "<=", v: 0, color: GD }] });
       cell(810, 720, 380, 160, "DERNIER", "last", { format: "time" }); cell(1210, 720, 360, 160, "TOUR", "lap");
+    } else if (ref === "auto:map") {
+      L.push({ type: "trackmap", x: 30, y: 30, w: 1130, h: 850, font: F2, bg: T.panel, radius: 14, dot: 16, trackW: 20 });
+      cell(1180, 30, 390, 196, "POSITION", "pos", { prefix: "P" }); cell(1180, 244, 390, 196, "TOUR", "lap");
+      cell(1180, 458, 390, 196, "DERNIER", "last", { format: "time" }); cell(1180, 672, 390, 208, "DELTA", "delta", { format: "delta",
+        rules: [{ op: ">", v: 0, color: BD }, { op: "<=", v: 0, color: GD }] });
+    } else if (ref === "auto:radar") {
+      head("RADAR");
+      L.push({ type: "radar", x: 30, y: 90, w: 1000, h: 790, font: F2, bg: T.panel, radius: 14, acc: T.acc });
+      cell(1050, 90, 520, 250, "DEVANT", "gapAhead", { decimals: 1, prefix: "-" }); cell(1050, 360, 520, 250, "DERRIÈRE", "gapBehind", { decimals: 1, prefix: "+" });
+      cell(1050, 630, 520, 250, "POSITION", "pos", { prefix: "P" });
     } else {
       head("VOITURE");
       box(30, 90, 520, 790);
@@ -3038,8 +3089,9 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
           if (multi) { id = "universal"; break; }               // pas de multi dans un multi
           const n = Math.max(1, (dsh.pages || []).length), pi = ((page % n) + n) % n, pg = (dsh.pages || [])[pi] || {};
           multi = { dsh, index: pi, count: n, name: pg.name || "" };
-          if (AUTOPG[pg.ref]) {                                      // page aux couleurs du dash auto de la voiture
-            const base = profiles.find(x => x.id === d.autoProfile) || profiles.find(x => x.id === "universal");
+          if (AUTOPG[pg.ref]) {                                      // page aux couleurs du dash principal (page 1) : auto de la voiture ou celui choisi
+            const m0 = ((dsh.pages || [])[0] || {}).ref, mainId = m0 && m0 !== "auto" && !AUTOPG[m0] && !String(m0).startsWith("custom:") ? m0 : d.autoProfile;
+            const base = profiles.find(x => x.id === mainId) || profiles.find(x => x.id === d.autoProfile) || profiles.find(x => x.id === "universal");
             return { kind: "custom", dsh: autoPage(pg.ref, base, d), page: 0, multi };
           }
           id = pg.ref === "auto" || !pg.ref ? (d.autoProfile && d.autoProfile !== d.profile ? d.autoProfile : "universal") : pg.ref;

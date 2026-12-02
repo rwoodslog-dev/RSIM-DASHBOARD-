@@ -222,8 +222,9 @@ class State:
     def name_of(self, ref):
         if ref == "auto":
             return "Dash auto"
-        if ref in ("auto:delta", "auto:board", "auto:stats"):          # pages aux couleurs du dash auto
-            return {"auto:delta": "Delta", "auto:board": "Classement", "auto:stats": "Voiture"}[ref]
+        AP = {"auto:delta": "Delta", "auto:board": "Classement", "auto:stats": "Voiture", "auto:map": "Circuit", "auto:radar": "Radar"}
+        if ref in AP:                                                  # pages aux couleurs du dash auto
+            return AP[ref]
         p = next((x for x in self.all_profiles() if x["id"] == ref), None)
         return re.sub(r"^[★🎛▤] ", "", p["name"]) if p else ref
 
@@ -315,8 +316,9 @@ class State:
                 save_json(CTR_FILE, self.ctr)
             except (IndexError, ValueError):
                 pass
-        elif act.startswith("page:"):
-            self.ui["page"] = max(0, int(act[5:]) - 1) % self.pages_of(cur)
+        elif act.startswith("page:"):                         # aller a la page N ; re-appui sur le meme bouton = retour page 1
+            want = max(0, int(act[5:]) - 1) % self.pages_of(cur)
+            self.ui["page"] = 0 if self.ui["page"] == want and want else want
         elif act in ("rec_toggle", "rec_start", "rec_stop", "clip", "buffer_toggle", "snap") and self.cap:
             threading.Thread(target=getattr(self.cap, act), daemon=True).start()   # ne bloque pas le bouton
         elif act.startswith("launch:"):

@@ -24,7 +24,7 @@
     <a class="ui-tile" id="tRally" href="live.html" data-pre="rally" style="--c:var(--ui-blue)"><img src="img/rally.jpg" alt="" style="object-position:40% 40%">
       <span class="ui-tag" id="gRally">RALLY</span><div class="tx"><h2>Mode Rally</h2><p>1 Dash de la voiture · 2 Delta · 3 Voiture</p></div></a>
     <a class="ui-tile" id="tGt3" href="live.html" data-pre="gt3" style="--c:var(--ui-violet)"><img src="img/gt3.jpg" alt="" style="object-position:50% 62%">
-      <span class="ui-tag violet" id="gGt3">GT3</span><div class="tx"><h2>Mode GT3</h2><p>1 Dash de la voiture · 2 Delta · 3 Voiture · 4 Classement</p></div></a>
+      <span class="ui-tag violet" id="gGt3">GT3</span><div class="tx"><h2>Mode GT3</h2><p>1 Dash · 2 Delta · 3 Voiture · 4 Circuit · 5 Classement · 6 Radar</p></div></a>
   </div>
   <a class="ui-go" id="bGo" href="live.html" data-pre="auto">▶ LANCER DASH AUTO<small id="goSub">le dash de ta voiture et de ton jeu, tout seul</small></a>
   <a class="ui-go dark" href="custom.html">✚ DASH PERSONNALISÉ<small>tu choisis tes pages : dashs, button box…</small></a>
@@ -85,7 +85,7 @@ async function last() {                              /* dernieres speciales roul
     $("lastN").textContent = ss.length + " spéciale" + (ss.length > 1 ? "s" : ""); $("last").style.display = ""; } catch (e) {}
 }
 /* Mode Rally / Mode GT3 = preset de pages ; Dash auto = juste le dash de la voiture */
-const PRESETS = { rally: ["auto:delta", "auto:stats"], gt3: ["auto:delta", "auto:stats", "auto:board"], auto: [] };
+const PRESETS = { rally: ["auto:delta", "auto:stats"], gt3: ["auto:delta", "auto:stats", "auto:map", "auto:board", "auto:radar"], auto: [] };
 document.querySelectorAll("[data-pre]").forEach(a => a.onclick = async e => {
   e.preventDefault();
   try { await fetch("api/live", { method: "POST", body: JSON.stringify({ main: "auto", pages: PRESETS[a.dataset.pre] }) }); } catch (er) {}

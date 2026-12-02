@@ -348,7 +348,7 @@ function renderLive() {
       <div class="ic"><button data-up="${i}" ${i ? "" : "disabled"}>↑</button><button data-dn="${i}" ${i < ex.length - 1 ? "" : "disabled"}>↓</button><button data-rm="${i}" class="dan">✕</button></div></div>`).join("")}
     <button class="addp" id="addP">＋ AJOUTER UNE PAGE</button>
     <div class="hh" style="margin-top:16px">Présets <b>· remplace tes pages en 1 touche</b></div>
-    <div class="seg pre"><button data-pre="rally">🌲 PRÉSET RALLY<br><small>1 Auto · 2 Delta · 3 Voiture</small></button><button data-pre="gt3">🏁 PRÉSET GT3<br><small>1 Auto · 2 Delta · 3 Voiture · 4 Classement</small></button></div>
+    <div class="seg pre"><button data-pre="rally">🌲 PRÉSET RALLY<br><small>1 Auto · 2 Delta · 3 Voiture</small></button><button data-pre="gt3">🏁 PRÉSET GT3<br><small>1 Auto · 2 Delta · 3 Voiture · 4 Circuit · 5 Classement · 6 Radar</small></button></div>
     <div class="tip">Page 1 en <b>Auto</b> : RSIM met tout seul le bon dash pour chaque voiture (réglable par voiture dans l'onglet Voitures). Les autres pages s'affichent en glissant ← → ou avec les boutons volume du téléphone.</div>`;
   lthumbs = [];
   const put = (id, p, isAuto) => { const cv = $(id); if (!cv) return; if (!p) { const c = cv.getContext("2d"); c.fillStyle = "#000"; c.fillRect(0, 0, 1000, 450);
@@ -361,7 +361,7 @@ function renderLive() {
   $("mFix").onclick = () => openLib("main");
   $("addP").onclick = () => openLib("add");
   mp.querySelectorAll("[data-pre]").forEach(b => b.onclick = async () => {
-    const pg = b.dataset.pre === "gt3" ? ["auto:delta", "auto:stats", "auto:board"] : ["auto:delta", "auto:stats"];
+    const pg = b.dataset.pre === "gt3" ? ["auto:delta", "auto:stats", "auto:map", "auto:board", "auto:radar"] : ["auto:delta", "auto:stats"];
     if (ex.length && !confirm("Remplacer tes pages par le préset " + (b.dataset.pre === "gt3" ? "GT3" : "Rally") + " ?")) return;
     await saveLive({ main: "auto", pages: pg }); toast("Préset " + (b.dataset.pre === "gt3" ? "GT3" : "Rally") + " appliqué");
   });

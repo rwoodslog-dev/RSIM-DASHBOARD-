@@ -60,7 +60,8 @@
 "use strict";
 const $ = id => document.getElementById(id), esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const AUTO = [["auto", "Dash auto", "Le dash de ta voiture, choisi tout seul"], ["auto:delta", "Delta", "Temps, delta, tours (aux couleurs de ta voiture)"],
-  ["auto:stats", "Voiture", "Pneus, températures, carburant"], ["auto:board", "Classement", "Positions et écarts (GT3 / circuit)"]];
+  ["auto:stats", "Voiture", "Pneus, températures, carburant"], ["auto:map", "Circuit", "Le tracé avec tous les pilotes dessus"],
+  ["auto:board", "Classement", "Course, qualif ou essais : positions et écarts"], ["auto:radar", "Radar", "Les voitures autour et derrière toi"]];
 let PROF = [], CATS = [], PAGES = [], replaceAt = -1, cat = "Tout";
 try { PAGES = JSON.parse(localStorage.getItem("rsimCustomPages") || "null") || ["auto", "auto:delta", "auto:stats"]; } catch (e) { PAGES = ["auto", "auto:delta", "auto:stats"]; }
 const clean = n => String(n || "").replace(/^(★|🎛|▤)\s*/u, "");
