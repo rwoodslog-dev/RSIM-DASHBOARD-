@@ -638,6 +638,40 @@ class R3E:
         tc, mp = i32(b, 1936), i32(b, 1940)
         d["tc"] = tc if tc >= 0 else None
         d["map"] = mp if mp >= 0 else None
+        try:                                               # circuit, position, classement (offsets r3e.h v3.x, taille 44024)
+            d["track"] = (cstr(b, 600, 64) + " " + cstr(b, 664, 64)).strip()
+            tl = f32(b, 736)
+            d["trackLen"] = tl if 100 < tl < 100000 else None
+            lp = f32(b, 1044)
+            d["lapPct"] = lp if 0 <= lp <= 1.01 else None
+            px, _py, pz = f64n(b, 56, 3)
+            if (px or pz) and abs(px) < 1e6 and abs(pz) < 1e6:
+                d["posX"], d["posZ"] = round(px, 2), round(pz, 2)
+            d["session"] = {0: "Practice", 1: "Qualifying", 2: "Race", 3: "Warmup"}.get(i32(b, 780), "")
+            me_slot, n = i32(b, 1288), max(0, min(i32(b, 2008), 128))
+            board = []
+            for k in range(n):
+                o = 2012 + k * 328
+                pl = i32(b, o + 132)
+                if pl <= 0:
+                    continue
+                x, _y, z = f32n(b, o + 148, 3)
+                bst = f32(b, o + 208)
+                board.append({"p": pl, "n": cstr(b, o, 64), "c": "class_%d" % i32(b, o + 68), "l": i32(b, o + 164),
+                              "i": round(f32(b, o + 212), 3) if f32(b, o + 212) > 0 else None, "il": 0,
+                              "b": bst if bst > 0 else None, "pit": i32(b, o + 224) > 0, "me": i32(b, o + 92) == me_slot,
+                              "ld": round(f32(b, o + 140), 1), "x": round(x, 1), "z": round(z, 1)})
+            board.sort(key=lambda r: r["p"])
+            g = 0.0
+            for k, r in enumerate(board):                  # ecart au leader = somme des intervalles (meme tour)
+                lead = board[0]["l"]
+                r["gl"] = max(0, lead - r["l"]) if k else 0
+                if k:
+                    g = g + (r["i"] or 0)
+                r["g"] = round(g, 3) if k and not r["gl"] else None
+            d["board"], d["numCars"] = board, len(board)
+        except (struct.error, IndexError):
+            pass
         return d
 
     def alive(self):
