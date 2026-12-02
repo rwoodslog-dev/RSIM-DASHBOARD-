@@ -427,6 +427,10 @@ class State:
         d["keysBlocked"] = (inputs.BLOCKED["exe"] or "le jeu") if now_ts() - inputs.BLOCKED["at"] < 15 else None
         d.update(connected=True, profile=prof, how=how, ts=now, page=self.ui["page"], dashRev=self.dash_rev, ctr=self.ctr)
         # niveaux reels si le jeu les donne, sinon ceux tenus par les boutons +/- de la box
+        if d.get("ffbRatio"):                                # RaceRoom : % FFB de la voiture (cale une fois : api/ffbcal)
+            self.ffb_ratio = d["ffbRatio"]
+            k = (self.ctr.get("ffbK") or {}).get(d.get("game") or "")
+            d["ffbPct"] = int(round(d["ffbRatio"] * k / 5.0) * 5) if k else None
         d["absLvl"] = d.get("abs") if d.get("abs") else self.ctr.get("abs")
         d["tcLvl"] = d.get("tc") if d.get("tc") else self.ctr.get("tc")
         d["wiper"] = self.ctr.get("wiper", 0)
@@ -1113,6 +1117,14 @@ def make_handler(st):
                 ren = {"on": "ingOn", "auto": "ingAuto", "pid": "ingPid"}
                 st.voice.save_cfg({ren[k_]: data[k_] for k_ in ren if k_ in data})
                 return self.send(200, st.ing.state() if getattr(st, "ing", None) else {})
+            if p == "/api/ffbcal":                         # {pct} : le % FFB affiche par le jeu pour la voiture en cours -> calage
+                r = getattr(st, "ffb_ratio", None)
+                g = (st.frame or {}).get("game") or ""
+                if not r or not data.get("pct"):
+                    return self.send(400, {"error": "Roule quelques secondes (volant qui force) puis recommence"})
+                st.ctr.setdefault("ffbK", {})[g] = float(data["pct"]) / r
+                save_json(CTR_FILE, st.ctr)
+                return self.send(200, {"ok": True})
             if p == "/api/ing/ask":                        # {text} : question tapee (test)
                 qid = st.ing.ask(data.get("text", "")) if getattr(st, "ing", None) else None
                 return self.send(200, {"q": qid})

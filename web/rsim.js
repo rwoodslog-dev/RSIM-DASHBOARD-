@@ -2875,7 +2875,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   function popup(c, th, pop, W_, H_) {
     const C = CACHE[(th || {}).sh || ""]; if (!C || !C.geo || !C.ready) return false;
     const g = C.geo, L = g.sc._pop === undefined ? (g.sc._pop = popupLayer(g.sc.items)) : g.sc._pop;
-    if (!L) {                                               // pas de calque prevu : grand affichage avec la police et la couleur du dash
+    if (!L || pop.kind === "ffb") {                         // pas de calque prevu (ou FFB) : grand affichage avec la police et la couleur du dash
       const big = g.sc._big === undefined ? (g.sc._big = biggestText(g.sc.items)) : g.sc._big;
       const fam = big && C.fontMap[big.font] ? '"' + C.fontMap[big.font] + '"' : big ? '"' + big.font + '", Arial, sans-serif' : "Arial, sans-serif";
       const col = (big && argb(big.col)) || "#fff", bg = argb(g.sc.bg && !/^#00/i.test(g.sc.bg) ? g.sc.bg : C.ds.bg) || "#000";

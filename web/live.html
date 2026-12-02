@@ -366,10 +366,10 @@ let curView = null, pageSig = "", pageChangedAt = -9, clipSeen = null, clipShowT
 let POP = null; const PREV = {};
 function changePopup(c, v, d, W, H, t) {
   if (!v || v.kind !== "fam") return;                         // pas sur les button box
-  const watch = [["abs", "ABS", d.absLvl, 0], ["tc", "SCT", d.tcLvl, 0], ["bb", "BIAS", d.bb, 1]];
-  for (const [k, label, val, dec] of watch) {
+  const watch = [["abs", "ABS", d.absLvl, 0], ["tc", "SCT", d.tcLvl, 0], ["bb", "BIAS", d.bb, 1], ["ffb", "FFB", d.ffbPct, 0, " %"]];
+  for (const [k, label, val, dec, unit] of watch) {
     if (val === null || val === undefined) continue;
-    const s = Number(val).toFixed(dec);
+    const s = Number(val).toFixed(dec) + (unit || "");
     if (PREV[k] !== undefined && PREV[k] !== s) POP = { kind: k, label, value: s, t };
     PREV[k] = s;
   }

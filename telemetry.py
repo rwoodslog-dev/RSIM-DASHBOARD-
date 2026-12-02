@@ -604,7 +604,10 @@ class R3E:
             self.last_t, self.last_change = ticks, time.time()
         d = blank()
         d["game"] = "RaceRoom"
+        if d.get("car") != getattr(self, "car_prev", None):
+            self.ffb_r = []
         d["car"] = "model_%d" % i32(b, 1268)              # R3E ne donne que l'ID du modele
+        self.car_prev = d["car"]
         d["carClass"] = "class_%d" % i32(b, 1264)
         d["paused"] = bool(i32(b, 20) or i32(b, 24))
         d["pos"], d["lap"] = i32(b, 988), i32(b, 1028)
@@ -638,6 +641,12 @@ class R3E:
         tc, mp = i32(b, 1936), i32(b, 1940)
         d["tc"] = tc if tc >= 0 else None
         d["map"] = mp if mp >= 0 else None
+        sf, sfp = f64(b, 320), f64(b, 328)                 # FFB : sortie / force colonne = multiplicateur FFB de la voiture / entree max
+        if abs(sf) > 0.05 and abs(sfp) > 0.02 and sf * sfp > 0:
+            self.ffb_r = (getattr(self, "ffb_r", []) + [sfp / sf])[-15:]
+        if getattr(self, "ffb_r", None):
+            rr = sorted(self.ffb_r)
+            d["ffbRatio"] = rr[len(rr) // 2]
         try:                                               # circuit, position, classement (offsets r3e.h v3.x, taille 44024)
             d["track"] = (cstr(b, 600, 64) + " " + cstr(b, 664, 64)).strip()
             tl = f32(b, 736)

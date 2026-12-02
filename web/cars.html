@@ -36,6 +36,7 @@
 <div class="top"><a class="bk" href="index.html?home" data-main>‹ Menu</a><h1 id="ttl">Dash <b>Rally</b></h1></div>
 <div class="wrap">
   <button class="go" id="go">▶ Lancer le dash <span id="goM">Rally</span><small id="goS"></small></button>
+  <div class="car" id="ffbCal" style="display:none"></div>
   <div class="hh">Tes voitures <span>· touche le menu pour changer son dash</span></div>
   <div id="list"><div class="empty">Chargement…</div></div>
   <a class="lnk" href="hub.html#dashes">Bibliothèque des dashs (importer, créer, SimHub) ›</a>
@@ -84,9 +85,21 @@ async function load() {
   else if (st && Array.isArray(st.seen)) CARS = st.seen.map(v => { const k = v.game + "|" + v.car, a = (st.assign || {})[k]; return Object.assign({}, v, { dash: a || "", manual: !!a }); });
   const f = st && st.frame;
   NOW = f && f.connected && f.car ? { game: f.game, car: f.car } : null;
+  const fc = $("ffbCal");                                     // RaceRoom : % FFB de la voiture en grand quand tu le changes (calage une fois)
+  if (f && f.connected && f.ffbRatio && fc) {
+    fc.style.display = "grid";
+    if (!fc.dataset.on) { fc.dataset.on = 1;
+      fc.innerHTML = `<div class="n"><b>FFB de la voiture : <span id="ffbNow"></span></b><small>${esc(f.game)}</small></div>
+        <div class="d">Une seule fois : regarde le % FFB que le jeu affiche pour cette voiture, tape-le et cale. Ensuite chaque changement (+/−) s'affiche en grand sur le dash, pour toutes les voitures.</div>
+        <div class="d"><input id="ffbIn" type="number" min="5" max="300" step="5" placeholder="ex : 100" style="width:110px;font:inherit;font-size:16px;padding:9px;background:#0b0c0f;color:#fff;border:1px solid #333"> %
+        <button id="ffbGo" style="font:inherit;font-weight:800;padding:10px 14px;border:0;background:var(--acc);color:#fff">Caler</button></div>`;
+      $("ffbGo").onclick = async () => { const r = await fetch("api/ffbcal", { method: "POST", body: JSON.stringify({ pct: +$("ffbIn").value }) }).then(x => x.json()).catch(() => ({ error: "PC injoignable" }));
+        toast(r.error || "FFB calé ✔"); load(); }; }
+    $("ffbNow").textContent = f.ffbPct != null ? f.ffbPct + " %" : "pas encore calé";
+  }
   render();
 }
-load();
+load(); setInterval(() => { if ($("ffbCal") && $("ffbCal").style.display !== "none" && document.activeElement !== $("ffbIn") && (document.activeElement || {}).tagName !== "SELECT") load(); }, 2000);
 </script>
 </body>
 </html>
