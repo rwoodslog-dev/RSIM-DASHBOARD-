@@ -1,5 +1,5 @@
 {
-"version": 1,
+"version": 2,
 "words": [
 {
 "key": "i_x0",
@@ -615,6 +615,21 @@
 "key": "i_u_voiture",
 "text": "voiture",
 "sec": "Unités et liaisons"
+},
+{
+"key": "i_u_km",
+"text": "kilomètres",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_metres",
+"text": "mètres",
+"sec": "Unités et liaisons"
+},
+{
+"key": "i_u_kmh",
+"text": "kilomètres heure",
+"sec": "Unités et liaisons"
 }
 ],
 "msgs": [
@@ -985,6 +1000,30 @@
 "key": "i_m_point",
 "text": "Je te fais le point",
 "sec": "Réponses courtes"
+},
+{
+"key": "i_m_bonne_speciale",
+"text": "Bonne spéciale, concentre-toi",
+"sec": "Rallye",
+"auto": "rally"
+},
+{
+"key": "i_m_mi_speciale",
+"text": "Mi-spéciale, continue comme ça",
+"sec": "Rallye",
+"auto": "rally"
+},
+{
+"key": "i_m_dernier_km",
+"text": "Dernier kilomètre, on lâche rien !",
+"sec": "Rallye",
+"auto": "rally"
+},
+{
+"key": "i_m_fin_speciale",
+"text": "Fin de la spéciale, bien joué",
+"sec": "Rallye",
+"auto": "rally"
 }
 ],
 "links": [
@@ -1192,6 +1231,21 @@
 "key": "i_l_reste_5",
 "text": "Il te reste cinq tours",
 "sec": "Débuts de phrases"
+},
+{
+"key": "i_l_ton_chrono",
+"text": "Ton chrono",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_tu_as_fait",
+"text": "Tu as fait",
+"sec": "Débuts de phrases"
+},
+{
+"key": "i_l_vitesse",
+"text": "Tu roules à",
+"sec": "Débuts de phrases"
 }
 ],
 "questions": [
@@ -1385,6 +1439,41 @@
 "fais le point",
 "résumé",
 "situation"
+]
+},
+{
+"id": "chrono",
+"text": "Mon chrono ? (rallye)",
+"says": [
+"chrono",
+"mon temps",
+"temps de la spéciale"
+]
+},
+{
+"id": "distleft",
+"text": "Combien de kilomètres il reste ? (rallye)",
+"says": [
+"combien de kilomètres",
+"kilomètres",
+"distance",
+"il reste combien"
+]
+},
+{
+"id": "progress",
+"text": "J'en suis où ? (rallye)",
+"says": [
+"j'en suis où",
+"où j'en suis",
+"progression"
+]
+},
+{
+"id": "speed",
+"text": "Ma vitesse ?",
+"says": [
+"vitesse"
 ]
 },
 {

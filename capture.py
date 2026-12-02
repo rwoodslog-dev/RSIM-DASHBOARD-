@@ -782,8 +782,9 @@ def _call(obj, idx, *args, argtypes=()):
     return hr
 
 class Loopback:
-    def __init__(self, keep_sec=90):
+    def __init__(self, keep_sec=90, mic=False):
         self.keep = keep_sec
+        self.mic = mic                       # True = micro par defaut de Windows (reconnaissance des speciales, ingenieur)
         self.chunks = collections.deque()    # (heure du 1er echantillon, octets)
         self.fmt = None                      # (tag, canaux, frequence, bits, blockalign)
         self.err = ""
@@ -820,7 +821,8 @@ class Loopback:
             if hr < 0:
                 raise OSError("MMDeviceEnumerator 0x%08X" % (hr & 0xFFFFFFFF))
             dev = ctypes.c_void_p()
-            _call(enum, 4, 0, 1, ctypes.byref(dev), argtypes=(ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)))  # eRender, eMultimedia
+            _call(enum, 4, 1 if self.mic else 0, 0 if self.mic else 1, ctypes.byref(dev),
+                  argtypes=(ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)))  # micro : eCapture/eConsole ; son du PC : eRender/eMultimedia
             cli = ctypes.c_void_p()
             _call(dev, 3, ctypes.byref(_guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2")), 23, None, ctypes.byref(cli),
                   argtypes=(ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)))
@@ -832,14 +834,14 @@ class Loopback:
                 sub = ctypes.string_at(ctypes.addressof(w) + 18 + 6, 2)
                 tag = struct.unpack("<H", sub)[0]
             self.fmt = (tag, w.nChannels, w.nSamplesPerSec, w.wBitsPerSample, w.nBlockAlign)
-            _call(cli, 3, 0, 0x00020000, 20000000, 0, pwfx, None,
+            _call(cli, 3, 0, 0 if self.mic else 0x00020000, 20000000, 0, pwfx, None,
                   argtypes=(ctypes.c_int, ctypes.c_uint, ctypes.c_longlong, ctypes.c_longlong, ctypes.c_void_p, ctypes.c_void_p))  # partage, LOOPBACK, 2 s
             cap = ctypes.c_void_p()
             _call(cli, 14, ctypes.byref(_guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317")), ctypes.byref(cap),
                   argtypes=(ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)))
             _call(cli, 10)                           # Start
             self.err = ""
-            print("  > Son du PC capture (%d Hz, %d canaux)" % (w.nSamplesPerSec, w.nChannels))
+            print("  > %s capture (%d Hz, %d canaux)" % ("Micro" if self.mic else "Son du PC", w.nSamplesPerSec, w.nChannels))
             rate, ba = w.nSamplesPerSec, w.nBlockAlign
             t0 = time.time()
             frames = 0                               # echantillons ecrits depuis t0 (silences compris)
@@ -869,7 +871,7 @@ class Loopback:
             _call(cli, 11)                           # Stop
         except Exception as e:
             self.err = str(e)
-            print("  ! Son du PC indisponible :", e)
+            print("  ! %s indisponible :" % ("Micro" if self.mic else "Son du PC"), e)
             self.on = False
         finally:
             ole.CoUninitialize()

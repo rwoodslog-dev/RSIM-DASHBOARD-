@@ -20,6 +20,7 @@ import telemetry
 import recorder
 import ffb
 import capture
+import ingenieur
 import shimport
 import devices
 import optimize
@@ -280,9 +281,10 @@ class State:
             k = "on" if act == "overlay" else "locked"
             overlay_set(self, {k: not self.ov.get(k)})
         elif act == "pn_learn":                               # apprentissage des pacenotes (ecoute du copilote du jeu)
-            self.pn.learn = not self.pn.learn
-            if not self.pn.learn and self.pn.learner:
-                self.pn.learner.stop()
+            if self.pn.learn:
+                self.pn.learn_stop()
+            else:
+                self.pn.learn = True
         elif act == "dash_auto":
             self.set_live(main="auto")
             self.ui["page"] = 0
@@ -455,6 +457,11 @@ class State:
             self.laps.feed(d, now)
         except Exception as e:
             print("  ! Enregistrement tour :", e)
+        if getattr(self, "ing", None):
+            try:
+                self.ing.tick(d)                             # ingenieur en direct (tous les jeux)
+            except Exception as e:
+                print("  ! Ingénieur :", e)
         if self.cap:
             r = self.cap.small()
             d["rec"], d["recOn"], d["bufOn"] = r, int(r["on"]), int(r["buf"])
@@ -852,7 +859,22 @@ def make_handler(st):
             if p == "/api/pacenotes/status":
                 ok, why = st.pn.learner.available() if st.pn.learner else (False, "indisponible")
                 lr = st.pn.learner
-                return self.send(200, {"learn": st.pn.learn, "ok": ok, "why": why, "listening": bool(lr and lr.on), "status": lr.status if lr else ""})
+                return self.send(200, {"learn": st.pn.learn, "ok": ok, "why": why, "listening": bool(lr and lr.on), "status": lr.status if lr else "",
+                                       "src": lr.src if lr else "game", "heard": lr.heard if lr else [], "voiceOn": bool(st.voice.cfg.get("on")),
+                                       "stage": st.pn.live.get("track"), "game": st.pn.live.get("game"), "d": round(st.pn.live.get("dist") or 0)})
+            if p == "/api/ing":                            # ingenieur en direct : etat
+                return self.send(200, st.ing.state() if getattr(st, "ing", None) else {"on": False, "status": "indisponible"})
+            if p == "/api/pacenotes/clip":                 # ta voix pour une note (reco au micro)
+                cp = st.pn.clip_path((q.get("k") or [""])[0], (q.get("f") or [""])[0])
+                if not cp:
+                    return self.send(404, {"error": "introuvable"})
+                body = open(cp, "rb").read()
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/wav")
+                self.send_header("Content-Length", str(len(body)))
+                self.cors()
+                self.end_headers()
+                return self.wfile.write(body)
             if p == "/api/stages":                         # Mode Rally : speciales -> voitures -> runs (meilleur / dernier)
                 return self.send(200, analysis.stages(os.path.join(BASE, "telemetry")))
             if p == "/api/analysis/list":
@@ -1078,13 +1100,37 @@ def make_handler(st):
             if p == "/api/pacenotes/game/apply":
                 j = st.pn.game_apply(data.get("game", ""), data.get("track", ""), data.get("table", ""))
                 return self.send(200 if j else 404, dict(j, key=st.pn.key(data.get("game", ""), data.get("track", ""))) if j else {"error": "Table introuvable"})
+            if p == "/api/pacenotes/clip":                 # {k, id, wav: base64} : re-enregistrer ta voix pour une note
+                try:
+                    wav = base64.b64decode((data.get("wav") or "").split(",", 1)[-1])
+                except Exception:
+                    wav = b""
+                j = st.pn.set_clip(data.get("k", ""), int(data.get("id") or 0), wav if wav[:4] == b"RIFF" else b"")
+                return self.send(200 if j else 400, dict(j, key=data.get("k")) if j else {"error": "Enregistrement refusé"})
+            if p == "/api/ing":                            # {on, auto, pid}
+                ren = {"on": "ingOn", "auto": "ingAuto", "pid": "ingPid"}
+                st.voice.save_cfg({ren[k_]: data[k_] for k_ in ren if k_ in data})
+                return self.send(200, st.ing.state() if getattr(st, "ing", None) else {})
+            if p == "/api/ing/ask":                        # {text} : question tapee (test)
+                qid = st.ing.ask(data.get("text", "")) if getattr(st, "ing", None) else None
+                return self.send(200, {"q": qid})
+            if p == "/api/pacenotes/name":                 # {k, name} : ton nom pour la speciale
+                j = st.pn.rename(data.get("k", ""), data.get("name", ""))
+                return self.send(200 if j else 404, dict(j, key=data.get("k")) if j else {"error": "Spéciale introuvable"})
             if p == "/api/pacenotes/game/shift":
                 j = st.pn.game_shift(data.get("k", ""), data.get("m", 0))
                 return self.send(200 if j else 404, dict(j, key=data.get("k")) if j else {"error": "Pas de notes du jeu sur cette spéciale"})
-            if p == "/api/pacenotes/learn":
-                st.pn.learn = bool(data.get("on"))
-                if not st.pn.learn and st.pn.learner:
-                    st.pn.learner.stop()
+            if p == "/api/pacenotes/learn":                # {on, src: "mic" (ta reco) | "game" (copilote du jeu)}
+                if data.get("on"):
+                    if st.pn.learner:
+                        if st.pn.learner.on and data.get("src") and data["src"] != st.pn.learner.src:
+                            st.pn.learner.stop()
+                        st.pn.learner.src = "mic" if data.get("src") == "mic" else "game"
+                    st.pn.learn = True
+                    if data.get("src") == "mic" and not st.voice.cfg.get("on"):
+                        st.voice.save_cfg({"on": True})          # ta voix relira tes notes
+                else:
+                    st.pn.learn_stop()
                 ok, why = st.pn.learner.available() if st.pn.learner else (False, "indisponible")
                 return self.send(200, {"learn": st.pn.learn, "ok": ok, "why": why})
             if p == "/api/assign":
@@ -1531,7 +1577,10 @@ def main():
     st.joy = inputs.JoyWatcher(st.on_button)
     st.joy.start()
     st.cap = capture.Capture(BASE, st.ring, lambda: st.frame)
-    st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None))
+    st.mic = capture.Loopback(20, mic=True)                    # micro par defaut de Windows : reco des speciales + ingenieur
+    st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None), st.mic)   # jeu ou micro (reco)
+    st.voice.clip_of = st.pn.clip_path
+    st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
     st.hk = inputs.Hotkeys(st.action)
     st.apply_hotkeys()
     if not st.cap.ffmpeg:

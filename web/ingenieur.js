@@ -1,4 +1,4 @@
-/* RSIM · Ingénieur de course (Mode GT3) : ce que l'ingénieur dit, composé avec les enregistrements de la voix.
+/* RSIM · Ingénieur de course (tous les jeux : circuit et rallye) : ce que l'ingénieur dit, composé avec les enregistrements de la voix.
    Catalogue : ingenieur.json (phrases entières, débuts de phrases, nombres, unités, questions du pilote).
    RSIMING.answer(id, D) -> liste de clés à enchaîner ; RSIMING.watch(D) -> messages automatiques (drapeaux, spotter, course...). */
 "use strict";
@@ -79,6 +79,11 @@
       case "weather": return D.rain != null ? [D.rain > 0.05 ? "i_m_pluie" : "i_m_pas_pluie"].concat(D.roadT != null ? answer("track", D) : []) : D.roadT != null ? answer("track", D) : NA;
       case "track": return D.roadT != null ? ["i_l_piste"].concat(num(D.roadT), ["i_u_degres"], D.airT != null ? ["i_l_air"].concat(num(D.airT), ["i_u_degres"]) : []) : NA;
       case "point": { const out = ["i_m_point"]; ["pos", "ahead", "behind", "tours", "fuel"].forEach(q => { const a = answer(q, D); if (a !== NA && a[0] !== "i_m_pas_dispo") out.push(...a); }); return out; }
+      case "chrono": return D.cur > 0 ? ["i_l_ton_chrono"].concat(time(D.cur)) : NA;
+      case "distleft": { const L = D.trackLen, p = D.lapPct; if (!(L > 0) || p == null) return NA; const m = L * (1 - p);
+        return m >= 1000 ? ["i_l_il_reste"].concat(dec(m / 1000), ["i_u_km"]) : ["i_l_il_reste"].concat(num(Math.round(m / 10) * 10), ["i_u_metres"]); }
+      case "progress": return D.lapPct != null ? ["i_l_tu_as_fait"].concat(num(D.lapPct * 100), ["i_u_pct"]) : NA;
+      case "speed": return D.speed != null ? ["i_l_vitesse"].concat(num(D.speed), ["i_u_kmh"]) : NA;
       case "repeat": return st && st.lastSaid ? st.lastSaid : ["i_m_pas_compris"];
       case "mute": return ["i_m_silence"];
       case "unmute": return ["i_m_reparle"];
@@ -134,6 +139,13 @@
       }
       if (D.inPit && !P.inPit && !D.limiter && once("lim", 30000)) out.push({ p: 3, keys: ["i_m_limiteur"] });
       if (!D.inPit && P.inPit && once("out", 30000)) out.push({ p: 2, keys: ["i_m_sortie"] });
+      // rallye : depart, mi-speciale, dernier kilometre, arrivee (progression dans la speciale)
+      if (D.lapPct != null && P.lapPct != null && !D.board) {
+        if (P.lapPct < 0.01 && D.lapPct >= 0.01 && D.speed > 5 && once("rs", 60000)) out.push({ p: 2, keys: ["i_m_bonne_speciale"] });
+        if (P.lapPct < 0.5 && D.lapPct >= 0.5 && once("rmid", 60000)) out.push({ p: 2, keys: ["i_m_mi_speciale"] });
+        if (D.trackLen > 3000 && P.lapPct < 1 - 1000 / D.trackLen && D.lapPct >= 1 - 1000 / D.trackLen && once("rkm", 60000)) out.push({ p: 2, keys: ["i_m_dernier_km"] });
+        if (P.lapPct < 0.995 && D.lapPct >= 0.995 && once("rfin", 60000)) out.push({ p: 2, keys: ["i_m_fin_speciale"] });
+      }
       const tf = avg(D.tyreT, 0, 1); if (tf != null && tf > 105 && once("tyreh", 120000)) out.push({ p: 1, keys: ["i_m_pneus_av_chauds"] });
       if (D.water != null && D.water > 110 && once("eng", 180000)) out.push({ p: 2, keys: ["i_m_moteur_chaud"] });
       return out;

@@ -1,0 +1,475 @@
+"""RSIM - Ingenieur de course en direct (tous les jeux : circuit et rallye).
+Ecoute le micro du PC (Vosk, vocabulaire limite aux questions) : « Ingenieur, combien de tours il reste ? »
+-> reponse composee avec TES enregistrements (voix ingenieur, catalogue web/ingenieur.json) et lue sur le PC.
++ messages automatiques (drapeaux, spotter, essence, dernier tour, mi-speciale...).
+Meme logique que web/ingenieur.js (page de test) : garder les deux en accord."""
+import json
+import math
+import os
+import queue
+import re
+import threading
+import time
+import unicodedata
+
+NA = ["i_m_pas_dispo"]
+
+
+def num(n, fem=False):
+    n = int(round(abs(n or 0)))
+    if fem and n == 1:
+        return ["i_x1f"]
+    if n <= 100:
+        return ["i_x%d" % n]
+    if n < 200:
+        return ["i_x100"] + num(n - 100)
+    if n == 200:
+        return ["i_x200"]
+    return num(n // 100) + ["i_x100"] + (num(n % 100) if n % 100 else [])
+
+
+def dec(v, nd=1):
+    a = abs(v)
+    i = math.floor(a)
+    f = int(round((a - i) * 10 ** nd))
+    return num(i) + (["i_u_virgule"] + num(f) if f else [])
+
+
+def tm(s):
+    if not s or s <= 0:
+        return []
+    m = int(s // 60)
+    r = s - m * 60
+    sec = int(r)
+    t = int(round((r - sec) * 10)) % 10
+    return ((num(m, True) + ["i_u_minutes" if m > 1 else "i_u_minute"]) if m else []) + num(sec, True) + (["i_u_virgule"] + num(t) if t else [])
+
+
+def gap(s):
+    s = abs(s or 0)
+    if s < 1:
+        return num(max(1, round(s * 10))) + ["i_u_dixiemes"]
+    if s >= 60:
+        return tm(s)
+    i = int(s)
+    t = int(round((s - i) * 10)) % 10
+    return num(i, True) + ["i_u_secondes" if i > 1 else "i_u_seconde"] + (num(t) if s < 10 and t else [])
+
+
+def pl(n, one, many):
+    return [many if round(n or 0) > 1 else one]
+
+
+def avg(a, i, j):
+    return (a[i] + a[j]) / 2 if a and len(a) > j and a[i] is not None and a[j] is not None and (a[i] or a[j]) else None
+
+
+def info(D):
+    b = D.get("board") or []
+    i = next((k for k, r in enumerate(b) if r.get("me")), -1)
+    me = b[i] if i >= 0 else None
+    bh = b[i + 1] if 0 <= i < len(b) - 1 else None
+    lapT = D.get("best") if (D.get("best") or 0) > 0 else D.get("last") if (D.get("last") or 0) > 0 else None
+    left = D.get("lapsLeft")
+    if left is None and D.get("lapsTotal"):
+        left = D["lapsTotal"] - (D.get("lapsDone") or 0)
+    if left is None and D.get("sessionLeft") is not None and lapT:
+        left = math.ceil(D["sessionLeft"] / lapT)
+    fl = D.get("fuelLaps")
+    if fl is None and D.get("fuel") is not None and (D.get("fuelPerLap") or 0) > 0:
+        fl = D["fuel"] / D["fuelPerLap"]
+    best_race = min((r for r in b if (r.get("b") or 0) > 0), key=lambda r: r["b"], default=None)
+    return {"left": left, "fuelLaps": fl, "bestRace": best_race, "n": D.get("numCars") or len(b) or None,
+            "gapAhead": me.get("i") if me and i > 0 else None, "gapBehind": bh.get("i") if bh else None,
+            "gapLeader": me.get("g") if me and i > 0 else None}
+
+
+def answer(qid, D, st=None):
+    I = info(D)
+    g = D.get
+    if qid == "tours":
+        L = I["left"]
+        if L is None:
+            return NA
+        if 1 <= L <= 5:
+            return ["i_l_reste_%d" % round(L)]
+        return ["i_l_il_te_reste"] + num(L) + pl(L, "i_u_tour", "i_u_tours")
+    if qid == "temps":
+        if g("sessionLeft") is None:
+            return NA
+        m = round(g("sessionLeft") / 60)
+        return ["i_l_il_reste"] + num(m, True) + pl(m, "i_u_minute", "i_u_minutes") if m >= 1 else ["i_l_il_reste"] + num(g("sessionLeft"), True) + ["i_u_secondes"]
+    if qid == "best":
+        return ["i_l_ton_meilleur"] + tm(g("best")) if (g("best") or 0) > 0 else NA
+    if qid == "last":
+        if not (g("last") or 0) > 0:
+            return NA
+        out = ["i_l_ton_dernier"] + tm(g("last"))
+        if (g("best") or 0) > 0 and g("last") - g("best") > 0.05:
+            out += ["i_u_plus"] + gap(g("last") - g("best"))
+        return out
+    if qid == "lap":
+        return ["i_l_tu_es_dans_tour"] + num(g("lap")) + (["i_u_sur"] + num(g("lapsTotal")) if g("lapsTotal") else []) if g("lap") else NA
+    if qid == "pos":
+        if not g("pos"):
+            return NA
+        if g("pos") == 1:
+            return ["i_m_tete"]
+        return ["i_l_tu_es", "i_u_p"] + num(g("pos")) + (["i_u_sur"] + num(I["n"]) if I["n"] else [])
+    if qid == "ahead":
+        if g("pos") == 1:
+            return ["i_m_tete"]
+        return ["i_l_devant_a"] + gap(I["gapAhead"]) if I["gapAhead"] is not None else NA
+    if qid == "behind":
+        return ["i_l_derriere_a"] + gap(I["gapBehind"]) if I["gapBehind"] is not None else NA
+    if qid == "leader":
+        if g("pos") == 1:
+            return ["i_m_tete"]
+        return ["i_l_leader_a"] + gap(I["gapLeader"]) if I["gapLeader"] is not None else NA
+    if qid == "bestrace":
+        return ["i_l_meilleur_course"] + tm(I["bestRace"]["b"]) if I["bestRace"] else NA
+    if qid == "fuel":
+        if not g("fuel"):
+            return NA
+        return ["i_l_il_te_reste"] + num(g("fuel")) + pl(g("fuel"), "i_u_litre", "i_u_litres") + \
+            (["i_l_environ"] + num(math.floor(I["fuelLaps"])) + pl(I["fuelLaps"], "i_u_tour", "i_u_tours") if I["fuelLaps"] is not None else [])
+    if qid == "conso":
+        return ["i_l_tu_consommes"] + dec(g("fuelPerLap")) + ["i_u_litres", "i_l_par_tour"] if (g("fuelPerLap") or 0) > 0 else NA
+    if qid == "finish":
+        if I["fuelLaps"] is None or I["left"] is None:
+            return NA
+        m = I["fuelLaps"] - I["left"]
+        if m >= 0.3:
+            return ["i_m_fuel_ok", "i_l_avec"] + num(max(1, math.floor(m))) + pl(m, "i_u_tour", "i_u_tours") + ["i_l_de_marge"]
+        if m >= 0:
+            return ["i_m_fuel_juste"]
+        return ["i_m_fuel_manque", "i_l_il_manque"] + num(math.ceil(-m * (g("fuelPerLap") or 0))) + ["i_u_litres"]
+    if qid == "tyret":
+        f, r = avg(g("tyreT"), 0, 1), avg(g("tyreT"), 2, 3)
+        return ["i_l_pneus_avant"] + num(f) + ["i_u_degres", "i_l_arriere"] + num(r) + ["i_u_degres"] if f is not None and r is not None else NA
+    if qid == "tyrep":
+        f, r = avg(g("tyreP"), 0, 1), avg(g("tyreP"), 2, 3)
+        if f is None or r is None:
+            return NA
+        return ["i_l_pressions_avant"] + dec(f) + ["i_l_arriere"] + dec(r) + ["i_u_psi" if f > 10 else "i_u_bar"]
+    if qid == "wear":
+        w = [v for v in (g("tyreWear") or []) if v]
+        if not w:
+            return NA
+        v = max(w)
+        return ["i_l_usure_max"] + num(v * 100 if v <= 1 else v) + ["i_u_pct"]
+    if qid == "brakes":
+        f, r = avg(g("brakeT"), 0, 1), avg(g("brakeT"), 2, 3)
+        return ["i_l_freins_avant"] + num(f) + ["i_u_degres", "i_l_arriere"] + num(r) + ["i_u_degres"] if f is not None and r is not None else NA
+    if qid == "engine":
+        if g("water") is None:
+            return NA
+        return ["i_l_eau"] + num(g("water")) + ["i_u_degres"] + (["i_l_huile"] + num(g("oil")) + ["i_u_degres"] if g("oil") is not None else [])
+    if qid == "tc":
+        v = g("tc") or g("tcLvl")
+        return ["i_l_tc"] + num(v) if v is not None else NA
+    if qid == "abs":
+        v = g("abs") or g("absLvl")
+        return ["i_l_abs"] + num(v) if v is not None else NA
+    if qid == "bb":
+        return ["i_l_repartition"] + dec(g("bb")) if g("bb") is not None else NA
+    if qid == "track":
+        if g("roadT") is None:
+            return NA
+        return ["i_l_piste"] + num(g("roadT")) + ["i_u_degres"] + (["i_l_air"] + num(g("airT")) + ["i_u_degres"] if g("airT") is not None else [])
+    if qid == "weather":
+        if g("rain") is not None:
+            t = answer("track", D)
+            return ["i_m_pluie" if g("rain") > 0.05 else "i_m_pas_pluie"] + (t if t != NA else [])
+        return answer("track", D)
+    if qid == "chrono":
+        return ["i_l_ton_chrono"] + tm(g("cur")) if (g("cur") or 0) > 0 else NA
+    if qid == "distleft":
+        L, p = g("trackLen"), g("lapPct")
+        if not L or p is None:
+            return NA
+        m = L * (1 - p)
+        return ["i_l_il_reste"] + dec(m / 1000) + ["i_u_km"] if m >= 1000 else ["i_l_il_reste"] + num(round(m / 10) * 10) + ["i_u_metres"]
+    if qid == "progress":
+        return ["i_l_tu_as_fait"] + num(g("lapPct") * 100) + ["i_u_pct"] if g("lapPct") is not None else NA
+    if qid == "speed":
+        return ["i_l_vitesse"] + num(g("speed")) + ["i_u_kmh"] if g("speed") is not None else NA
+    if qid == "point":
+        out = ["i_m_point"]
+        for q in ("pos", "ahead", "behind", "tours", "fuel"):
+            a = answer(q, D)
+            if a != NA:
+                out += a
+        return out if len(out) > 1 else NA
+    if qid == "repeat":
+        return (st or {}).get("lastSaid") or ["i_m_pas_compris"]
+    if qid == "mute":
+        return ["i_m_silence"]
+    if qid == "unmute":
+        return ["i_m_reparle"]
+    return ["i_m_pas_compris"]
+
+
+def norm(t):
+    t = unicodedata.normalize("NFD", str(t or "").lower())
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", t)).strip()
+
+
+class Watcher:
+    """Messages automatiques : compare la trame a la precedente (meme regles que ING.watcher en JS)."""
+
+    def __init__(self):
+        self.prev, self.said, self.spot = None, {}, ""
+
+    def once(self, k, ms):
+        now = time.time() * 1000
+        if k in self.said and now - self.said[k] < ms:
+            return False
+        self.said[k] = now
+        return True
+
+    def __call__(self, D):
+        out, P = [], self.prev
+        self.prev = dict(D)
+        if not P or D.get("paused"):
+            return out
+        I = info(D)
+        g, pg = D.get, P.get
+        sf, psf = g("sectorFlags") or [], pg("sectorFlags") or []
+        for k, f in enumerate(sf):
+            if f and not (psf[k] if k < len(psf) else 0) and self.once("y%d" % k, 20000):
+                out.append((3, ["i_m_jaune_s%d" % (k + 1)]))
+        if g("flagYellow") and not pg("flagYellow") and not any(sf) and self.once("y", 20000):
+            out.append((3, ["i_m_jaune"]))
+        if not g("flagYellow") and pg("flagYellow") and self.once("g", 15000):
+            out.append((2, ["i_m_vert"]))
+        if g("flagBlue") and not pg("flagBlue") and self.once("b", 25000):
+            out.append((3, ["i_m_bleu"]))
+        if g("flagBlack") and not pg("flagBlack"):
+            out.append((3, ["i_m_noir"]))
+        if g("flagWhite") and not pg("flagWhite") and self.once("w", 30000):
+            out.append((2, ["i_m_blanc"]))
+        if g("flagChecker") and not pg("flagChecker"):
+            out.append((3, ["i_m_damier"]))
+        if g("safetyCar") and not pg("safetyCar"):
+            out.append((3, ["i_m_sc"]))
+        sp = g("spot") or ""
+        if sp != self.spot:
+            was, self.spot = self.spot, sp
+            if sp == "left":
+                out.append((4, ["i_m_gauche"]))
+            elif sp == "right":
+                out.append((4, ["i_m_droite"]))
+            elif sp == "both":
+                out.append((4, ["i_m_gauche_droite"]))
+            elif not sp and was:
+                out.append((4, ["i_m_degage_g" if was == "left" else "i_m_degage_d" if was == "right" else "i_m_degage"]))
+        if g("lap") != pg("lap") and g("lap"):
+            if I["left"] == 1 and self.once("last", 60000):
+                out.append((3, ["i_m_dernier_tour"]))
+            elif I["left"] == 2 and self.once("two", 60000):
+                out.append((2, ["i_m_deux_tours"]))
+            if (g("last") or 0) > 0 and (g("best") or 0) > 0 and abs(g("last") - g("best")) < 0.002 and (not pg("best") or g("best") < pg("best")):
+                out.append((2, ["i_l_meilleur_perso"] + tm(g("best"))))
+        if g("pos") and pg("pos") and g("pos") != pg("pos") and self.once("pos", 4000):
+            out.append((2, ["i_l_tu_gagnes_p" if g("pos") < pg("pos") else "i_l_tu_perds_p", "i_u_p"] + num(g("pos"))))
+        if g("sessionLeft") is not None and pg("sessionLeft") is not None:
+            if pg("sessionLeft") > 300 >= g("sessionLeft"):
+                out.append((2, ["i_m_cinq_min"]))
+            if pg("sessionLeft") > 60 >= g("sessionLeft"):
+                out.append((2, ["i_m_une_min"]))
+        if I["fuelLaps"] is not None and I["left"] is not None and g("lap") != pg("lap"):
+            if I["fuelLaps"] < 1.3 and I["left"] > I["fuelLaps"] and self.once("fuelin", 120000):
+                out.append((3, ["i_m_fuel_rentrer"]))
+            elif I["fuelLaps"] < 3.5 and I["left"] > I["fuelLaps"] and self.once("fuel3", 300000):
+                out.append((2, ["i_l_essence_pour"] + num(math.floor(I["fuelLaps"])) + pl(I["fuelLaps"], "i_u_tour", "i_u_tours")))
+        if g("inPit") and not pg("inPit") and not g("limiter") and self.once("lim", 30000):
+            out.append((3, ["i_m_limiteur"]))
+        if not g("inPit") and pg("inPit") and self.once("out", 30000):
+            out.append((2, ["i_m_sortie"]))
+        lp, plp, tl = g("lapPct"), pg("lapPct"), g("trackLen") or 0
+        if lp is not None and plp is not None and not g("board"):           # rallye
+            if plp < 0.01 <= lp and (g("speed") or 0) > 5 and self.once("rs", 60000):
+                out.append((2, ["i_m_bonne_speciale"]))
+            if plp < 0.5 <= lp and self.once("rmid", 60000):
+                out.append((2, ["i_m_mi_speciale"]))
+            if tl > 3000 and plp < 1 - 1000 / tl <= lp and self.once("rkm", 60000):
+                out.append((2, ["i_m_dernier_km"]))
+            if plp < 0.995 <= lp and self.once("rfin", 60000):
+                out.append((2, ["i_m_fin_speciale"]))
+        tf = avg(g("tyreT"), 0, 1)
+        if tf is not None and tf > 105 and self.once("tyreh", 120000):
+            out.append((1, ["i_m_pneus_av_chauds"]))
+        if g("water") is not None and g("water") > 110 and self.once("eng", 180000):
+            out.append((2, ["i_m_moteur_chaud"]))
+        return out
+
+
+class Engineer:
+    WAKE = "ingenieur"
+
+    def __init__(self, base, voice, mic=None, learner=None):
+        self.base, self.voice, self.mic, self.learner = base, voice, mic, learner
+        self.cat = self._load()
+        self.watch = Watcher()
+        self.D = {}
+        self.st = {"lastSaid": None, "muted": False}
+        self.on, self.status, self.heard, self.armed = False, "", "", 0.0
+        self.q = queue.Queue(maxsize=400)
+        self.rec = None
+
+    def _load(self):
+        try:
+            with open(os.path.join(self.base, "web", "ingenieur.json"), encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            try:
+                with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "ingenieur.json"), encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception:
+                return {"questions": []}
+
+    # ---------------------------------------------------------------- reglages (dans voices.json)
+    def pid(self):
+        c = self.voice.cfg
+        if not c.get("ingOn"):
+            return None
+        pid = c.get("ingPid")
+        if pid and self.voice.preset(pid):
+            return pid
+        lst = [p for p in self.voice.listing() if p.get("kind") == "ing"]
+        return lst[0]["id"] if lst else None
+
+    def match(self, text):
+        t, best, bl = norm(text), None, 0
+        for q in self.cat.get("questions", []):
+            for s in q.get("says", []):
+                n = norm(s)
+                if n and n in t and len(n) > bl:
+                    best, bl = q["id"], len(n)
+        return best
+
+    def say(self, keys, pid=None, prio=2):
+        pid = pid or self.pid()
+        if not pid or not keys:
+            return 0
+        if self.st["muted"] and prio < 4 and keys[0] not in ("i_m_reparle",):
+            return 0
+        self.st["lastSaid"] = keys
+        return self.voice.say(pid, keys)
+
+    def ask(self, text):
+        """Texte reconnu (ou tape) -> reponse dite. Renvoie la question comprise."""
+        qid = self.match(text)
+        keys = answer(qid, self.D, self.st) if qid else ["i_m_pas_compris"]
+        if qid == "mute":
+            self.say(keys, prio=4)
+            self.st["muted"] = True
+        elif qid == "unmute":
+            self.st["muted"] = False
+            self.say(keys, prio=4)
+        else:
+            self.say(keys, prio=4)
+        return qid
+
+    # ---------------------------------------------------------------- en course
+    def tick(self, d):
+        """Chaque trame : messages automatiques + ecoute du micro tant que l'ingenieur est active."""
+        self.D = d
+        pid = self.pid()
+        if not pid or not d.get("connected", True):
+            if self.on:
+                self.stop()
+            return
+        if not self.on:
+            self.start()
+        if self.voice.cfg.get("ingAuto", True):
+            msgs = sorted(self.watch(d), key=lambda m: -m[0])
+            for prio, keys in msgs[:2]:
+                if prio >= 3 or not self.voice.playing:
+                    self.say(keys, pid, prio)
+
+    def model_dir(self):
+        tools = os.path.join(self.base, "tools")
+        if os.path.isdir(tools):
+            for fn in sorted(os.listdir(tools)):
+                if fn.lower().startswith("vosk-model") and os.path.isdir(os.path.join(tools, fn)):
+                    return os.path.join(tools, fn)
+        return None
+
+    def start(self):
+        self.on = True
+        try:
+            import vosk
+        except Exception:
+            self.status = "Vosk absent : seuls les messages automatiques marchent"
+            return
+        md = self.model_dir()
+        if not md or not self.mic:
+            self.status = "Micro ou modèle Vosk absent : seuls les messages automatiques marchent"
+            return
+        vosk.SetLogLevel(-1)
+        phrases = sorted({s.lower() for q in self.cat.get("questions", []) for s in q.get("says", [])} | {"ingénieur"})
+        try:
+            self.rec = vosk.KaldiRecognizer(vosk.Model(md), 16000, json.dumps(phrases + ["[unk]"], ensure_ascii=False))
+        except Exception as e:
+            self.status = "Vosk : %s" % e
+            return
+        self.mic.listeners.append(self._audio)
+        self.mic.acquire()
+        threading.Thread(target=self._work, daemon=True).start()
+        self.status = "j'écoute : dis « Ingénieur… » puis ta question"
+
+    def stop(self):
+        if not self.on:
+            return
+        self.on = False
+        if self.mic and self._audio in self.mic.listeners:
+            self.mic.listeners.remove(self._audio)
+            self.mic.release()
+        self.status = "arrêté"
+
+    def _audio(self, t, buf, fmt):
+        try:
+            self.q.put_nowait((buf, fmt))
+        except queue.Full:
+            pass
+
+    def _work(self):
+        from analysis import Learner
+        rec = self.rec
+        while self.on:
+            try:
+                buf, fmt = self.q.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            if self.voice.playing:                     # on ne s'ecoute pas soi-meme (haut-parleurs)
+                continue
+            try:
+                if rec.AcceptWaveform(Learner.to16k(buf, fmt)):
+                    self.hear(json.loads(rec.Result()).get("text", ""))
+            except Exception as e:
+                self.status = "erreur Vosk : %s" % e
+
+    def hear(self, text):
+        t = norm(text)
+        if not t:
+            return
+        now = time.time()
+        if self.WAKE in t:
+            rest = t.split(self.WAKE, 1)[1].strip()
+            self.heard = text
+            if rest and self.match(rest):
+                self.ask(rest)
+            else:
+                self.armed = now + 6                   # « Ingenieur ? » ... la question juste apres
+            return
+        if now < self.armed:
+            self.heard = text
+            self.armed = 0
+            self.ask(t)
+
+    def state(self):
+        return {"on": bool(self.voice.cfg.get("ingOn")), "auto": bool(self.voice.cfg.get("ingAuto", True)), "pid": self.pid(),
+                "listening": self.on and bool(self.rec), "status": self.status, "heard": self.heard, "muted": self.st["muted"]}

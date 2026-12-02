@@ -62,7 +62,7 @@ const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&": "&
 const post = async (u, b) => (await fetch(u, { method: "POST", body: JSON.stringify(b || {}) })).json();
 /* Mode GT3 : voix de l'ingenieur de course (catalogue ingenieur.json) ; Mode Rally : voix du copilote */
 const ENG = (window.RSIMAPI && RSIMAPI.mode === "gt3") || /[?&]kind=ing\b/.test(location.search);
-const GAMES = ENG ? ["Le Mans Ultimate", "ACC", "Assetto Corsa", "AMS2", "RaceRoom", "AC EVO"] : ["AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR"];
+const GAMES = ENG ? ["Le Mans Ultimate", "ACC", "Assetto Corsa", "AMS2", "RaceRoom", "AC EVO", "AC Rally", "DiRT Rally 2.0", "EA WRC"] : ["AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR"];
 if (ENG) { document.title = "RSIM · Voix ingénieur"; $("h1").textContent = "Voix ingénieur"; }
 /* liste de secours (la vraie vient du PC : analysis.VOICE_VOCAB) */
 let VOCAB = [["gauche", "gauche", "Sens"], ["droite", "droite", "Sens"], ["n1", "un", "Chiffres"], ["n2", "deux", "Chiffres"], ["n3", "trois", "Chiffres"],
@@ -339,7 +339,8 @@ async function home() {
   $("main").innerHTML = `<div id="msg" class="warn" style="display:none"></div>${ENG ? `<div class="card"><b>Ta voix d'ingénieur de course</b>
       <div class="muted">Enregistre une fois les ${RSIMING.lines().length} lignes de l'ingénieur (drapeaux, spotter, course, essence, pneus, réponses, nombres).
       En course, RSIM les enchaîne : messages automatiques (drapeau jaune secteur 2, voiture à gauche, dernier tour…) et réponses quand tu dis
-      « Ingénieur… » (combien de tours, position, écart, essence…).</div></div>` : `<div class="card"><b>Ta voix à la place du copilote</b>
+      « Ingénieur… » (combien de tours, position, écart, essence…). Marche sur tous les jeux : circuit et rallye (chrono, kilomètres restants, mi-spéciale…).</div></div>
+    <div class="card" id="ingLive"></div>` : `<div class="card"><b>Ta voix à la place du copilote</b>
       <div class="muted">Enregistre une fois les ${VOCAB.length} mots et phrases du copilote (prompteur ou mot par mot). RSIM les enchaîne pour dire chaque note
       au bon moment pendant la spéciale, sur le PC. Coupe la voix du copilote dans le menu son du jeu (garde-la seulement pour « Apprendre les notes »).</div></div>`}
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Mes voix</h2>
@@ -363,6 +364,7 @@ async function home() {
           return `<label class="rng" style="grid-template-columns:120px minmax(0,1fr) 64px auto"><span>${g}</span><input type="range" data-st="${g}" min="-2" max="2" step="0.1" value="${o}"><b>${o > 0 ? "+" : ""}${o.toFixed(1)} s</b><button data-cd="${g}">▶ Test</button></label>`; }).join("")}</div>
         <div id="cdBig" style="display:none;text-align:center;font:900 64px/1.1 sans-serif;margin-top:8px"></div></div>`}
       ${DATA.offline ? '<div class="warn" style="margin-top:10px">Hors-ligne : tu peux enregistrer ta voix ici ; la lecture en course se règle quand le PC est connecté.</div>' : ""}</div>`;
+  if (ENG) ingLive();
   $("bNew").onclick = () => { $("newF").style.display = "flex"; $("nName").focus(); };
   $("nOk").onclick = async () => { const name = $("nName").value.trim() || "Ma voix"; const r = await post("api/voices/preset", { name, game: $("nGame").value, kind: ENG ? "ing" : "copilote" });
     if (r && r.id) { if ($("nGame").value) await post("api/voices/cfg", { active: { [$("nGame").value]: r.id } }); openPreset(r.id); } };
@@ -695,6 +697,28 @@ function viewTestIng() {
     SIMI = steps.map(([s, ch, label]) => setTimeout(() => { Object.assign(F, ch); $("iSimS").textContent = label;
       W(F).sort((a, b) => b.p - a.p).forEach(m => sayKeys(m.keys)); if (s >= 58) { SIMI = null; $("iSim").textContent = "▶ Lancer"; } }, s * 1000));
   };
+}
+/* ---------- ingenieur en course (PC) : activer, voix utilisee, ce qu'il a entendu ---------- */
+let ING_T = null;
+async function ingLive() {
+  const c = $("ingLive"); if (!c) { clearTimeout(ING_T); return; }
+  let S = null; try { const r = await fetch("api/ing", { cache: "no-store" }); S = r.ok ? await r.json() : null; } catch (e) {}
+  if (!$("ingLive")) return;
+  if (!S || S.status === "indisponible") { c.innerHTML = '<b>Ingénieur en course</b><div class="muted">Disponible quand cette page est ouverte depuis le PC (RSIM à jour).</div>'; return; }
+  const P = DATA.presets || [];
+  c.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>🎧 Ingénieur en course</b>
+      <div class="muted">${S.on ? (S.listening ? "<b style='color:#2fd06b'>● j'écoute</b> · dis « Ingénieur… » puis ta question" : esc(S.status || "prêt")) : "Désactivé"}${S.heard ? " · entendu : « " + esc(S.heard) + " »" : ""}</div></div>
+      <button id="ingOn" class="${S.on ? "pri" : ""}" style="font-size:16px;padding:12px 16px">${S.on ? "● Activé" : "Activer"}</button></div>
+    <div class="row" style="margin-top:8px"><label class="muted">Voix :</label><select id="ingPid">${P.length ? P.map(p => `<option value="${esc(p.id)}" ${p.id === S.pid ? "selected" : ""}>${esc(p.name)}</option>`).join("") : '<option value="">— crée d\'abord ta voix ci-dessous —</option>'}</select>
+      <label class="muted"><input type="checkbox" id="ingAuto" ${S.auto ? "checked" : ""}> messages automatiques</label></div>
+    <div class="row" style="margin-top:8px"><input type="text" id="ingQ" placeholder="tester : combien de tours il reste" style="flex:1"><button id="ingAsk">▶ Demander (jeu en cours)</button></div>
+    <div class="muted" style="margin-top:6px">Micro : celui réglé par défaut dans Windows (casque conseillé, sinon l'ingénieur s'entend lui-même).</div>`;
+  const save = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => ingLive());
+  $("ingOn").onclick = () => save({ on: !S.on, pid: $("ingPid").value });
+  $("ingPid").onchange = () => save({ pid: $("ingPid").value });
+  $("ingAuto").onchange = () => save({ auto: $("ingAuto").checked });
+  $("ingAsk").onclick = () => fetch("api/ing/ask", { method: "POST", body: JSON.stringify({ text: $("ingQ").value }) });
+  clearTimeout(ING_T); ING_T = setTimeout(ingLive, S.on ? 1500 : 5000);
 }
 const Q = new URLSearchParams(location.search);              /* lien direct : voix.html?id=<voix>&v=prompt|word|list|test */
 if (Q.get("v")) VIEW = Q.get("v");

@@ -592,8 +592,12 @@ class Learner:
     """Ecoute le copilote du jeu (son du PC) et le transcrit avec Vosk, vocabulaire limite = beaucoup plus fiable.
     Optionnel : pip install vosk + modele francais dans tools/ (ex tools/vosk-model-small-fr-0.22)."""
 
-    def __init__(self, base, loopback=None):
+    def __init__(self, base, loopback=None, mic=None):
         self.base, self.lb = base, loopback
+        self.lb_game, self.lb_mic = loopback, mic        # source : son du jeu (copilote du jeu) ou micro (ta reconnaissance)
+        self.src = "game"
+        self.pcm = bytearray()                           # micro : audio 16 kHz garde pendant la reco (ta voix par note)
+        self.heard = []                                  # dernieres annonces reconnues (affichage en direct)
         self.on, self.status, self.words = False, "", []
         self.q = queue.Queue(maxsize=400)
         self.rec = None
@@ -615,8 +619,8 @@ class Learner:
             return False, "Vosk absent : python -m pip install vosk"
         if not self.model_dir():
             return False, "Modèle Vosk absent : dézippe vosk-model-small-fr-0.22 dans tools/"
-        if not self.lb:
-            return False, "Son du PC indisponible"
+        if not (self.lb_mic if self.src == "mic" else self.lb_game):
+            return False, "Micro indisponible" if self.src == "mic" else "Son du PC indisponible"
         return True, "prêt"
 
     def start(self):
@@ -630,11 +634,13 @@ class Learner:
         self.rec = vosk.KaldiRecognizer(vosk.Model(self.model_dir()), 16000, _j.dumps(PN_WORDS + ["[unk]"], ensure_ascii=False))
         self.rec.SetWords(True)
         self.words, self.fed, self.t_audio0 = [], 0.0, None
+        self.pcm, self.heard = bytearray(), []
+        self.lb = self.lb_mic if self.src == "mic" else self.lb_game
         self.on = True
         self.lb.listeners.append(self._audio)
         self.lb.acquire()
         threading.Thread(target=self._work, daemon=True).start()
-        self.status = "écoute le copilote"
+        self.status = "écoute ta voix (micro)" if self.src == "mic" else "écoute le copilote"
         return True
 
     def stop(self):
@@ -676,6 +682,8 @@ class Learner:
                 self.t_audio0 = t - self.fed
             pcm = self.to16k(buf, fmt)
             self.fed += len(pcm) / 32000.0
+            if self.src == "mic" and len(self.pcm) < 32000 * 60 * 40:    # 40 min max
+                self.pcm += pcm
             try:
                 if self.rec.AcceptWaveform(pcm):
                     self._take(_j.loads(self.rec.Result()))
@@ -690,6 +698,34 @@ class Learner:
         for w in res.get("result") or []:
             if w.get("conf", 1) >= 0.5 and w.get("word") != "[unk]":
                 self.words.append((self.t_audio0 + w["start"], w["word"]))
+        try:
+            self.heard = [txt for _t, txt in parse_calls(self.words[-40:])][-4:]
+        except Exception:
+            pass
+
+    def clip(self, t0, t1):
+        """Micro : morceau de ta voix entre t0 et t1 (heure du PC) -> octets WAV 16 kHz (silences du bord coupes)."""
+        import array
+        if self.t_audio0 is None or not self.pcm:
+            return None
+        a0 = max(0, int((t0 - self.t_audio0) * 16000)) * 2
+        a1 = min(len(self.pcm), int((t1 - self.t_audio0) * 16000) * 2)
+        if a1 - a0 < 3200:
+            return None
+        a = array.array("h", bytes(self.pcm[a0:a1]))
+        a = Voice.trim(a, thr=0.06, keep=0.04, sr=16000)
+        if len(a) < 1600:
+            return None
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(a.tobytes())
+        return buf.getvalue()
+
+    def full_wav(self):
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(bytes(self.pcm))
+        return buf.getvalue()
 
     def pop_calls(self):
         """Annonces reconnues depuis le dernier appel, en heure du PC."""
@@ -1013,7 +1049,8 @@ class Pacenotes:
             if fn.endswith(".json") and not fn.startswith("_"):
                 j = recorder.load_json(os.path.join(self.dir, fn)) or {}
                 ns = j.get("notes") or []
-                out.append({"key": fn[:-5], "game": j.get("game"), "track": j.get("track"), "n": len(ns),
+                out.append({"key": fn[:-5], "game": j.get("game"), "track": j.get("track"), "name": j.get("name") or "", "n": len(ns),
+                            "mine": sum(1 for x in ns if x.get("clip")),
                             "jeu": sum(1 for x in ns if x.get("src") == "jeu"), "edited": sum(1 for x in ns if x.get("edited")), "updated": j.get("updated")})
         return out
 
@@ -1051,9 +1088,11 @@ class Pacenotes:
             c = min(cand, key=lambda c: c["apex"], default=None)        # sans direction (attention, bosse...) : pas de virage
             if c:
                 used.add(c["n"])
-            notes.append({"at": c["apex"] if c else round(cd["d"] + (80 if dr else 60)), "x0": c["x0"] if c else None, "x1": c["x1"] if c else None,
-                          "corner": c["n"] if c else None, "text": txt, "orig": txt, "src": "jeu", "call": round(cd["d"])})
-        for c in ref["corners"]:
+            notes.append(dict({"at": c["apex"] if c else round(cd["d"] + (80 if dr else 60)), "x0": c["x0"] if c else None, "x1": c["x1"] if c else None,
+                               "corner": c["n"] if c else None, "text": txt, "orig": txt, "src": cd.get("src", "jeu"), "call": round(cd["d"])},
+                              **({"clip": cd["clip"]} if cd.get("clip") else {})))
+        mine = any(cd.get("src") == "toi" for cd in calls)            # ta reco : seulement tes notes, pas de notes estimees en plus
+        for c in ([] if mine else ref["corners"]):
             if c["n"] not in used and c["note"]:
                 notes.append({"at": c["apex"], "x0": c["x0"], "x1": c["x1"], "corner": c["n"], "text": c["note"], "orig": c["note"], "src": "auto"})
         notes.sort(key=lambda n: n["at"])
@@ -1069,6 +1108,58 @@ class Pacenotes:
         for i, n in enumerate(notes):
             n["id"] = i + 1
         j = {"game": game, "track": track, "len": ref["len"], "run": ref["run"], "trk": ref["trk"], "src": ref["src"], "calls": calls, "notes": notes}
+        self.save(k, j)
+        return j
+
+    def build_raw(self, game, track, calls, length=None):
+        """Pas encore de run de reference : les notes restent a l'endroit ou tu les as dites (+60 m)."""
+        k = self.key(game, track)
+        notes = []
+        for i, cd in enumerate(sorted(calls, key=lambda c: c["d"])):
+            notes.append(dict({"at": round(cd["d"] + 60), "x0": None, "x1": None, "corner": None, "text": cd["text"], "orig": cd["text"],
+                               "src": cd.get("src", "jeu"), "call": round(cd["d"]), "id": i + 1}, **({"clip": cd["clip"]} if cd.get("clip") else {})))
+        old = self.get(k) or {}
+        j = dict(old, game=game, track=track, len=round(length or (notes[-1]["at"] + 100 if notes else 0)), calls=calls, notes=notes)
+        j.setdefault("trk", None)
+        self.save(k, j)
+        return j
+
+    def clip_path(self, k, fn):
+        fn = os.path.basename(fn or "")
+        p = os.path.join(self.dir, "_clips", re.sub(r"[^A-Za-z0-9_]", "", k or ""), fn)
+        return p if fn and os.path.isfile(p) else None
+
+    def set_clip(self, k, nid, wav):
+        """Ta voix re-enregistree pour une note (page Pacenotes)."""
+        j = self.get(k)
+        n = next((x for x in (j or {}).get("notes", []) if x.get("id") == nid), None)
+        if not n or not wav:
+            return None
+        try:                                                          # silences du debut / de la fin coupes
+            import array
+            with wave.open(io.BytesIO(wav)) as w:
+                sr, a = w.getframerate(), array.array("h", w.readframes(w.getnframes()))
+            a = Voice.trim(a, thr=0.06, keep=0.04, sr=sr)
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(a.tobytes())
+            wav = buf.getvalue()
+        except Exception:
+            return None
+        cdir = os.path.join(self.dir, "_clips", re.sub(r"[^A-Za-z0-9_]", "", k))
+        os.makedirs(cdir, exist_ok=True)
+        fn = "n%d_%d.wav" % (int(time.time()), nid)
+        with open(os.path.join(cdir, fn), "wb") as f:
+            f.write(wav)
+        n["clip"] = fn
+        self.save(k, j)
+        return j
+
+    def rename(self, k, name):
+        j = self.get(k)
+        if not j:
+            return None
+        j["name"] = (name or "").strip()[:80]
         self.save(k, j)
         return j
 
@@ -1308,14 +1399,42 @@ class Pacenotes:
             return
         calls = []
         tl = L["timeline"]
-        for t, txt in self.learner.pop_calls():
+        mic = self.learner.src == "mic"
+        k = self.key(L["game"], L["track"])
+        cdir = os.path.join(self.dir, "_clips", k)
+        raw = self.learner.pop_calls()
+        for i, (t, txt) in enumerate(raw):
             j_ = next((k_ for k_ in range(len(tl)) if tl[k_][0] >= t), None)
-            if j_ is not None:
-                calls.append({"d": round(tl[j_][1]), "text": txt})
-        if len(calls) >= 3:
+            if j_ is None:
+                continue
+            c = {"d": round(tl[j_][1]), "text": txt, "src": "toi" if mic else "jeu"}
+            if mic:                                                   # ta voix pour cette note (jusqu'a l'annonce suivante, 5 s max)
+                t1 = min(raw[i + 1][0] - 0.05 if i + 1 < len(raw) else t + 5, t + 5)
+                wav = self.learner.clip(t - 0.25, t1)
+                if wav:
+                    os.makedirs(cdir, exist_ok=True)
+                    fn = "r%d_%d.wav" % (int(time.time()), i)
+                    with open(os.path.join(cdir, fn), "wb") as f:
+                        f.write(wav)
+                    c["clip"] = fn
+            calls.append(c)
+        if mic and self.learner.pcm:                                  # toute la reco, pour la reecouter
             try:
-                self.build(L["game"], L["track"], calls)
-                print("  > Pacenotes apprises : %s (%d annonces)" % (L["track"], len(calls)))
+                os.makedirs(cdir, exist_ok=True)
+                with open(os.path.join(cdir, "reco.wav"), "wb") as f:
+                    f.write(self.learner.full_wav())
+            except OSError:
+                pass
+        if len(calls) >= (1 if mic else 3):
+            try:
+                if not self.build(L["game"], L["track"], calls, keep_edits=not mic):
+                    self.build_raw(L["game"], L["track"], calls, L["dist"])
+                if mic:
+                    j = self.get(k)
+                    if j:
+                        j["reco"] = {"at": time.time(), "n": len(calls)}
+                        self.save(k, j)
+                print("  > Pacenotes %s : %s (%d annonces)" % ("de ta reco" if mic else "apprises", L["track"], len(calls)))
             except Exception as e:
                 print("  ! Pacenotes :", e)
 
@@ -1323,6 +1442,15 @@ class Pacenotes:
         with self.lock:
             self._finish()
             self.live.update(key=None, timeline=[])
+
+    def learn_stop(self):
+        """Fin de la reco / de l'apprentissage demandee : on fabrique les notes tout de suite."""
+        with self.lock:
+            self._finish()
+            self.live.update(timeline=[])
+        self.learn = False
+        if self.learner:
+            self.learner.stop()
 
 
 # ======================================================================
@@ -1434,6 +1562,7 @@ class Voice:
         self.cfg = dict({"on": False, "active": {}, "lead": 3.5, "minlead": 45, "gap": 20, "rate": 1.0},
                         **(recorder.load_json(self.cfg_path, {}) or {}))
         self.q = queue.Queue(maxsize=8)
+        self.clip_of = None                              # (cle speciale, fichier) -> chemin de ta voix pour une note (Pacenotes)
         self.said, self.last = set(), (None, 0.0)
         self.playing = False
         threading.Thread(target=self._work, daemon=True).start()
@@ -1623,6 +1752,11 @@ class Voice:
     def save_cfg(self, data):
         if isinstance(data.get("start"), dict):                       # calage du "partez" par jeu (secondes)
             self.cfg.setdefault("start", {}).update({str(g)[:40]: max(-3.0, min(3.0, float(v))) for g, v in data["start"].items()})
+        for k in ("ingOn", "ingAuto"):                                  # ingenieur en direct
+            if k in data:
+                self.cfg[k] = bool(data[k])
+        if "ingPid" in data:
+            self.cfg["ingPid"] = self._id(data["ingPid"]) if data["ingPid"] else ""
         for k in ("on", "lead", "minlead", "gap", "rate"):
             if k in data:
                 v = data[k]
@@ -1829,7 +1963,8 @@ class Voice:
         if not self.cfg.get("on"):
             return
         pid = self.cfg["active"].get(game) or self.cfg["active"].get("*")
-        if not pid:
+        own = any(n.get("clip") for n in notes)                       # ta reco : ta voix enregistree note par note
+        if not pid and not own:
             return
         k, d0 = self.last
         if k != stage_key or dist < d0 - 60:            # autre speciale ou restart : on reprend depuis le debut
@@ -1842,4 +1977,11 @@ class Voice:
             if n["id"] in self.said:
                 continue
             self.said.add(n["id"])
-            self.say(pid, note_keys(n["text"]))
+            cp = self.clip_of and n.get("clip") and self.clip_of(stage_key, n["clip"])
+            if cp:
+                try:
+                    self.q.put_nowait(([cp], int(self.cfg.get("gap", 20)), float(self.cfg.get("rate", 1.0))))
+                except queue.Full:
+                    pass
+            elif pid:
+                self.say(pid, note_keys(n["text"]))
