@@ -55,9 +55,9 @@ $("go").onclick = async () => { try { await fetch("api/live", { method: "POST", 
 const isR = g => RSIMAPI.modeOfGame(g) === "rally";
 const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 1400); };
 let PROF = [], CATS = [], CARS = [], NOW = null;
-const nameOf = id => { const p = PROF.find(x => x.id === id); return p ? p.name.replace(/^[★🎛▤] /, "") : (id || "—"); };
+const nameOf = id => { const p = PROF.find(x => x.id === id); return p ? p.name.replace(/^(★|🎛|▤)\s*/u, "") : (id || "—"); };
 function options(cur, autoId) {
-  const ok = PROF.filter(p => (p.mode === "both" || p.mode === M || !p.mode) && p.cat !== "Button box" && p.cat !== "Multi-pages" && !/^[🎛▤]/.test(p.name || "") && p.id !== "custom:__live");
+  const ok = PROF.filter(p => (p.mode === "both" || p.mode === M || !p.mode) && p.cat !== "Button box" && p.cat !== "Multi-pages" && !/^(🎛|▤)/u.test(p.name || "") && p.id !== "custom:__live");
   const cats = CATS.filter(c => ok.some(p => (p.cat || "Génériques") === c));
   ok.forEach(p => { const c = p.cat || "Génériques"; if (!cats.includes(c)) cats.push(c); });
   return `<option value="">Automatique · ${esc(nameOf(autoId))}</option>` + cats.map(c => `<optgroup label="${esc(c)}">${ok.filter(p => (p.cat || "Génériques") === c)

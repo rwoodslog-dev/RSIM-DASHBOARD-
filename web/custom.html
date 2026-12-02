@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060606">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Dash personnalisé</title>
+<link rel="stylesheet" href="rsim-ui.css">
+<style>
+  .top { display:flex; align-items:center; gap:10px; padding:calc(14px + env(safe-area-inset-top)) 14px 10px; }
+  .top a.bk { color:#fff; text-decoration:none; font-weight:800; background:#1a1d22; padding:8px 12px; }
+  .top h1 { margin:0; font:italic 900 22px/1 "Titillium Web", "Segoe UI", sans-serif; text-transform:uppercase; }
+  .top h1 b { color:#e10600; }
+  .wrap { padding:0 12px 120px; display:grid; gap:8px; max-width:900px; }
+  .hh { font:italic 900 14px/1 "Titillium Web", sans-serif; text-transform:uppercase; color:#cfd3da; margin:8px 2px 2px; }
+  .hh span { color:#8a909a; font-style:normal; font-weight:700; text-transform:none; }
+  .pg { display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center; background:#121418; border:1px solid #262a31; border-left:4px solid #e10600; padding:10px; }
+  .pg .no { font:italic 900 22px/1 "Titillium Web", sans-serif; color:#e10600; min-width:28px; text-align:center; }
+  .pg .nm b { display:block; font-size:15px; } .pg .nm small { color:#8a909a; font-size:12px; }
+  .pg .ac { display:flex; gap:4px; }
+  .pg .ac button, .add, .chip { font:inherit; font-weight:800; color:#fff; background:#22262d; border:0; padding:9px 11px; cursor:pointer; }
+  .pg .ac button:disabled { opacity:.25; }
+  .pg .ac .x { background:#3a1414; }
+  .add { width:100%; padding:14px; background:#1a1d22; border:1px dashed #555; font-size:15px; }
+  .go { position:fixed; left:0; right:0; bottom:0; padding:12px 12px calc(12px + env(safe-area-inset-bottom)); background:linear-gradient(transparent, #060606 30%); }
+  .go button { display:block; width:100%; max-width:900px; padding:17px; border:0; background:#e10600; color:#fff; cursor:pointer; font:italic 900 22px/1 "Titillium Web", sans-serif; text-transform:uppercase; }
+  .go button small { display:block; margin-top:4px; font:700 12px/1 "Titillium Web", sans-serif; text-transform:none; opacity:.85; }
+  /* bibliotheque */
+  .lib { position:fixed; inset:0; background:#060606; z-index:20; display:none; flex-direction:column; }
+  .lib.on { display:flex; }
+  .lib .hd { display:flex; gap:8px; align-items:center; padding:calc(12px + env(safe-area-inset-top)) 12px 8px; }
+  .lib .hd input { flex:1; font:inherit; font-size:15px; color:#fff; background:#121418; border:1px solid #333; padding:11px; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding:0 12px 8px; flex:none; }
+  .chip { white-space:nowrap; font-size:13px; padding:8px 12px; } .chip.on { background:#e10600; }
+  .items { overflow-y:auto; padding:0 12px 30px; display:grid; gap:6px; }
+  .it { text-align:left; font:inherit; color:#f2f2f2; background:#121418; border:1px solid #262a31; padding:11px 12px; cursor:pointer; }
+  .it b { display:block; font-size:15px; } .it small { color:#8a909a; }
+  .it.auto { border-left:4px solid #1f6bff; } .it.box { border-left:4px solid #18a14a; }
+  .sub { color:#8a909a; font-size:12px; font-weight:800; text-transform:uppercase; margin:8px 2px 0; }
+</style>
+</head>
+<body class="ui">
+<div class="top"><a class="bk" href="index.html?home" data-main>‹ Menu</a><h1>Dash <b>personnalisé</b></h1></div>
+<div class="wrap">
+  <div class="hh">Tes pages <span>· glisse au milieu de l'écran pour passer de l'une à l'autre</span></div>
+  <div id="pages"></div>
+  <button class="add" id="add">＋ Ajouter une page</button>
+</div>
+<div class="go"><button id="go">▶ Lancer<small id="goS"></small></button></div>
+
+<div class="lib" id="lib">
+  <div class="hd"><button class="chip" id="libX">✕</button><input id="q" placeholder="Chercher un dash, une box, une voiture…" autocomplete="off"></div>
+  <div class="chips" id="cats"></div>
+  <div class="items" id="items"></div>
+</div>
+
+<script src="api.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const AUTO = [["auto", "Dash auto", "Le dash de ta voiture, choisi tout seul"], ["auto:delta", "Delta", "Temps, delta, tours (aux couleurs de ta voiture)"],
+  ["auto:stats", "Voiture", "Pneus, températures, carburant"], ["auto:board", "Classement", "Positions et écarts (GT3 / circuit)"]];
+let PROF = [], CATS = [], PAGES = [], replaceAt = -1, cat = "Tout";
+try { PAGES = JSON.parse(localStorage.getItem("rsimCustomPages") || "null") || ["auto", "auto:delta", "auto:stats"]; } catch (e) { PAGES = ["auto", "auto:delta", "auto:stats"]; }
+const clean = n => String(n || "").replace(/^(★|🎛|▤)\s*/u, "");
+const isBox = p => p.cat === "Button box" || /^🎛/u.test(p.name || "");
+function info(id) {
+  const a = AUTO.find(x => x[0] === id); if (a) return { name: a[1], sub: a[2] };
+  const p = PROF.find(x => x.id === id); if (!p) return { name: id, sub: "" };
+  return { name: clean(p.name), sub: isBox(p) ? "Button box" : (p.family === "simhub" ? "SimHub · " : "") + (p.cat || p.game || "") };
+}
+const save = () => { try { localStorage.setItem("rsimCustomPages", JSON.stringify(PAGES)); } catch (e) {} };
+function render() {
+  $("pages").innerHTML = PAGES.map((id, i) => { const f = info(id); return `<div class="pg"><div class="no">${i + 1}</div>
+    <div class="nm" data-r="${i}" style="cursor:pointer"><b>${esc(f.name)}</b><small>${esc(f.sub)} · toucher pour changer</small></div>
+    <div class="ac"><button data-u="${i}" ${i ? "" : "disabled"} aria-label="Monter">↑</button><button data-d="${i}" ${i < PAGES.length - 1 ? "" : "disabled"} aria-label="Descendre">↓</button>
+    <button class="x" data-x="${i}" ${PAGES.length > 1 ? "" : "disabled"} aria-label="Retirer">✕</button></div></div>`; }).join("");
+  $("goS").textContent = PAGES.length + " page" + (PAGES.length > 1 ? "s" : "") + " · " + PAGES.map(id => info(id).name).join(" · ");
+  document.querySelectorAll("[data-u]").forEach(b => b.onclick = () => { const i = +b.dataset.u; [PAGES[i - 1], PAGES[i]] = [PAGES[i], PAGES[i - 1]]; save(); render(); });
+  document.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { const i = +b.dataset.d; [PAGES[i + 1], PAGES[i]] = [PAGES[i], PAGES[i + 1]]; save(); render(); });
+  document.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { PAGES.splice(+b.dataset.x, 1); save(); render(); });
+  document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => openLib(+b.dataset.r));
+}
+function pool() {
+  const ok = PROF.filter(p => p.id !== "custom:__live" && p.cat !== "Multi-pages" && !/^▤/u.test(p.name || ""));
+  return { box: ok.filter(isBox), dash: ok.filter(p => !isBox(p)) };
+}
+function openLib(at) { replaceAt = at; $("q").value = ""; $("lib").classList.add("on"); drawLib(); }
+function drawLib() {
+  const { box, dash } = pool(), q = $("q").value.trim().toLowerCase();
+  const tabs = ["Tout", "Pages auto", "Button box", "SimHub", ...CATS.filter(c => c !== "Button box" && c !== "Multi-pages" && dash.some(p => p.family !== "simhub" && (p.cat || "Génériques") === c))];
+  $("cats").innerHTML = tabs.map(t => `<button class="chip ${t === cat ? "on" : ""}" data-c="${esc(t)}">${esc(t)}</button>`).join("");
+  document.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { cat = b.dataset.c; drawLib(); });
+  const m = (n, s) => !q || (n + " " + s).toLowerCase().includes(q);
+  let h = "";
+  if (cat === "Tout" || cat === "Pages auto") { const L = AUTO.filter(a => m(a[1], a[2]));
+    if (L.length) h += `<div class="sub">Pages auto (s'adaptent à ta voiture)</div>` + L.map(a => `<button class="it auto" data-p="${a[0]}"><b>${esc(a[1])}</b><small>${esc(a[2])}</small></button>`).join(""); }
+  const grp = (title, list, cls) => { const L = list.filter(p => m(clean(p.name), (p.cat || "") + " " + (p.game || ""))); if (!L.length) return "";
+    return `<div class="sub">${esc(title)}</div>` + L.map(p => `<button class="it ${cls}" data-p="${esc(p.id)}"><b>${esc(clean(p.name))}</b><small>${esc(p.family === "simhub" ? "SimHub · " + (p.game || p.cat || "") : p.cat || "")}</small></button>`).join(""); };
+  if (cat === "Tout" || cat === "Button box") h += grp("Button box", box, "box");
+  if (cat === "Tout" || cat === "SimHub") h += grp("Dashs SimHub", dash.filter(p => p.family === "simhub"), "");
+  const rs = dash.filter(p => p.family !== "simhub");
+  if (cat === "Tout") { const cs = []; rs.forEach(p => { const c = p.cat || "Génériques"; if (!cs.includes(c)) cs.push(c); });
+    CATS.filter(c => cs.includes(c)).concat(cs.filter(c => !CATS.includes(c))).forEach(c => h += grp(c, rs.filter(p => (p.cat || "Génériques") === c), "")); }
+  else if (!["Pages auto", "Button box", "SimHub"].includes(cat)) h += grp(cat, rs.filter(p => (p.cat || "Génériques") === cat), "");
+  $("items").innerHTML = h || '<div class="sub">Rien trouvé.</div>';
+  document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
+    if (replaceAt >= 0) PAGES[replaceAt] = b.dataset.p; else PAGES.push(b.dataset.p);
+    save(); $("lib").classList.remove("on"); render(); });
+}
+$("q").oninput = drawLib;
+$("libX").onclick = () => $("lib").classList.remove("on");
+$("add").onclick = () => { if (PAGES.length >= 20) return; openLib(-1); };
+$("go").onclick = async () => {
+  const main = PAGES[0] || "auto", pages = PAGES.slice(1);
+  try { await fetch("api/live", { method: "POST", body: JSON.stringify({ main, pages }) }); } catch (e) {}
+  location.href = "live.html";
+};
+fetch("cars.json", { cache: "no-store" }).then(r => r.json()).then(j => { PROF = j.profiles || []; CATS = j.categories || []; render(); }).catch(() => render());
+render();
+</script>
+</body>
+</html>

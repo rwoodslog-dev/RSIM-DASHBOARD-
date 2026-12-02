@@ -430,7 +430,7 @@ function stickMove(w, x, y) {
   if (added && navigator.vibrate) navigator.vibrate(10);
   w._dirs = want;
 }
-let swipe = null;
+let swipe = null, shTap = null;
 cv.addEventListener("pointerdown", e => {
   longDone = false; if (!EMBED) pressT = setTimeout(() => { longDone = true; openMenu(); }, 700);
   const [x, y] = toCanvas(e); swipe = { id: e.pointerId, x, y, t: performance.now() };
@@ -438,10 +438,9 @@ cv.addEventListener("pointerdown", e => {
   if (PLACE && v && v.kind === "fam" && v.p && v.p.family === "simhub") {          // mode placement : on deplace le repere touche
     clearTimeout(pressT); if (RSIM.SIMHUB.editStart(v.p.theme, x, y)) { placing = e.pointerId; swipe = null; if (navigator.vibrate) navigator.vibrate(15); } return;
   }
-  if (v && v.kind === "fam" && v.p && v.p.family === "simhub" && RSIM.SIMHUB) {   // dash SimHub : zones tactiles
-    const acts = RSIM.SIMHUB.tap(v.p.theme, x, y);
-    if (acts) { clearTimeout(pressT); swipe = null; if (navigator.vibrate) navigator.vibrate(25); acts.forEach(sendAct); }
-  }
+  if (v && v.kind === "fam" && v.p && v.p.family === "simhub" && RSIM.SIMHUB)      // dash SimHub : zone tactile jouee au lacher du doigt,
+    shTap = { id: e.pointerId, x, y, th: v.p.theme };                                //   pour qu'un glisser au milieu change de page
+
   if (v && v.kind === "custom") {
     const w = RSIMC.hit(v.dsh, v.page, x, y);
     if (w) {
@@ -467,7 +466,8 @@ cv.addEventListener("pointermove", e => {   // glisser = changer de page (ecrans
   if (!swipe || swipe.id !== e.pointerId) return;
   const [x, y] = toCanvas(e), dx = x - swipe.x, dy = y - swipe.y;
   if (Math.abs(dx) > 15 || Math.abs(dy) > 15) clearTimeout(pressT);
-  if (Math.abs(dx) > LW * 0.12 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+  if (Math.abs(dx) > 25 || Math.abs(dy) > 25) shTap = null;                        // c'est un glisser, pas un appui
+  if (Math.abs(dx) > LW * 0.09 && Math.abs(dx) > Math.abs(dy) * 1.3) {
     swipe = null;
     if (curView && curView.multi) { if (navigator.vibrate) navigator.vibrate(15);
       if (devLock) devPage += dx < 0 ? 1 : -1; else sendAct(dx < 0 ? "page_next" : "page_prev"); }
@@ -478,6 +478,9 @@ window.rsimVol = d => { if (EMBED || !curView || !curView.multi) return; if (nav
   if (devLock) devPage += d > 0 ? 1 : -1; else sendAct(d > 0 ? "page_next" : "page_prev"); };
 try { if (!EMBED && window.RSIMNative && RSIMNative.volNav) { RSIMNative.volNav(true); addEventListener("pagehide", () => RSIMNative.volNav(false)); } } catch (e) {}
 function release(e) {
+  if (shTap && shTap.id === e.pointerId) { const st = shTap; shTap = null;
+    if (e.type === "pointerup" && !longDone && RSIM.SIMHUB) { const acts = RSIM.SIMHUB.tap(st.th, st.x, st.y);
+      if (acts && acts.length) { if (navigator.vibrate) navigator.vibrate(25); acts.forEach(sendAct); } } }
   clearTimeout(pressT); if (swipe && swipe.id === e.pointerId) swipe = null;
   if (placing === e.pointerId) { placing = null; RSIM.SIMHUB.editEnd(); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); return; }
   const sw = stickG[e.pointerId];
