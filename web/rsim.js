@@ -3035,6 +3035,10 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     L.push({ type: "rect", x: 0, y: 0, w: 1600, h: 900, bg: T.bg }, { type: "rect", x: 0, y: 0, w: 1600, h: 10, bg: T.acc });
     const keys = Object.keys(AUTOC); if (keys.length > 60) keys.slice(0, 30).forEach(k => delete AUTOC[k]);
     const head = txt => L.push({ type: "label", x: 0, y: 18, w: 1600, h: 64, text: txt, font: F2, size: 44, color: T.acc, bold: true });
+    const fpsRules = [{ op: "<", v: 45, color: BD }, { op: "<", v: 58, color: "#ffd000" }];
+    const fpsBadge = (x, y, w, h) => { box(x, y, w, h);              // FPS du jeu (PresentMon) : rouge sous 45, jaune sous 58
+      L.push({ type: "label", x: x + 12, y, w: 90, h, text: "FPS", font: F2, size: Math.round(h * 0.42), color: T.lab || T.acc, bold: true, align: "left" },
+        { type: "value", fit: true, x: x + 90, y, w: w - 100, h, field: "fps", decimals: 0, empty: "--", align: "right", font: F, size: Math.round(h * 0.7), color: T.text, dyf: T.dyf || 0, rules: fpsRules }); };
     if (ref === "auto:delta") {
       head("DELTA vs MEILLEUR TOUR");
       L.push({ type: "leds", x: 1130, y: 30, w: 440, h: 40, count: 12, mode: "lr", shape: "dot", offColor: T.panel, c1: T.led[0] || "#00e13c", c2: T.led[1] || "#ffd000", c3: T.led[2] || "#ff1a0d" },
@@ -3045,7 +3049,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       cell(30, 510, 500, 190, "TOUR EN COURS", "cur", { format: "time" }); cell(550, 510, 500, 190, "DERNIER", "last", { format: "time" });
       cell(1070, 510, 500, 190, "MEILLEUR", "best", { format: "time", color: T.lcd ? T.text : "#c77dff" });
       box(30, 720, 260, 160); L.push({ type: "gear", x: 30, y: 720, w: 260, h: 160, font: F, size: 150, color: T.lcd ? T.text : T.acc, dyf: T.dyf || 0 });
-      cell(310, 720, 400, 160, "KM/H", "speed"); cell(730, 720, 400, 160, "TOUR", "lap");
+      cell(310, 720, 400, 160, "KM/H", "speed"); cell(730, 720, 195, 160, "TOUR", "lap");
+      cell(935, 720, 195, 160, "FPS", "fps", { decimals: 0, empty: "--", rules: fpsRules });
       cell(1150, 720, 420, 160, T.rally ? "SPÉCIALE" : "POSITION", T.rally ? "lap" : "pos", T.rally ? {} : { prefix: "P" });
     } else if (ref === "auto:board") {
       L.push({ type: "label", x: 0, y: 18, w: 1600, h: 64, text: "CLASSEMENT", field: "sessionName", font: F2, size: 44, color: T.acc, bold: true });
@@ -3053,9 +3058,11 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       cell(30, 720, 360, 160, "POSITION", "pos", { prefix: "P" }); cell(410, 720, 380, 160, "DELTA", "delta", { format: "delta",
         rules: [{ op: ">", v: 0, color: BD }, { op: "<=", v: 0, color: GD }] });
       cell(810, 720, 380, 160, "DERNIER", "last", { format: "time" }); cell(1210, 720, 360, 160, "TOUR", "lap");
+      fpsBadge(1330, 20, 240, 60);
     } else if (ref === "auto:map") {
       L.push({ type: "trackmap", x: 30, y: 30, w: 1130, h: 850, font: F2, bg: T.panel, radius: 14, dot: 16, trackW: 20 });
-      cell(1180, 30, 390, 196, "POSITION", "pos", { prefix: "P" }); cell(1180, 244, 390, 196, "TOUR", "lap");
+      cell(1180, 30, 390, 196, "POSITION", "pos", { prefix: "P" }); cell(1180, 244, 185, 196, "TOUR", "lap");
+      cell(1385, 244, 185, 196, "FPS", "fps", { decimals: 0, empty: "--", rules: fpsRules });
       cell(1180, 458, 390, 196, "DERNIER", "last", { format: "time" }); cell(1180, 672, 390, 208, "DELTA", "delta", { format: "delta",
         rules: [{ op: ">", v: 0, color: BD }, { op: "<=", v: 0, color: GD }] });
     } else if (ref === "auto:radar") {
@@ -3063,6 +3070,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       L.push({ type: "radar", x: 30, y: 90, w: 1000, h: 790, font: F2, bg: T.panel, radius: 14, acc: T.acc });
       cell(1050, 90, 520, 250, "DEVANT", "gapAhead", { decimals: 1, prefix: "-" }); cell(1050, 360, 520, 250, "DERRIÈRE", "gapBehind", { decimals: 1, prefix: "+" });
       cell(1050, 630, 520, 250, "POSITION", "pos", { prefix: "P" });
+      fpsBadge(1330, 20, 240, 60);
     } else {
       head("VOITURE");
       box(30, 90, 520, 790);
@@ -3074,6 +3082,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         ["EAU °C", "water", { rules: [{ op: ">", v: 105, color: "#ff3b30" }] }], ["HUILE °C", "oil", { rules: [{ op: ">", v: 120, color: "#ff3b30" }] }], ["FREIN AV %", "bb", { decimals: 1 }],
         ["TC", "tc"], ["ABS", "abs"], ["MOTEUR", "map"]];
       C.forEach(([lab, f, o], i) => cell(570 + (i % 3) * 337, 90 + Math.floor(i / 3) * 267, 323, 253, lab, f, o));
+      fpsBadge(1330, 20, 240, 60);
     }
     return AUTOC[key] = { id: ref.replace(":", "_"), name: AUTOPG[ref], w: 1600, h: 900, pages: [{ widgets: L }] };
   }
