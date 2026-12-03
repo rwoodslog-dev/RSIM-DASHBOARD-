@@ -100,7 +100,7 @@ def blank():
                 brakeT=[None] * 4, tyreWear=[None] * 4, lap=0, pos=0, cur=None, last=None, best=None,
                 delta=None, sessionLeft=None, inPit=False, paused=False,
                 track="", steer=None, lapPct=None, trackLen=None, exhaustT=None, lightsStage=0, blinkL=None, blinkR=None,
-                engineOn=None, posX=None, posZ=None, heading=None)
+                engineOn=None, posX=None, posZ=None, heading=None, ffb=None, gLat=None, gLon=None)
 
 
 # ---------------------------------------------------------------- Assetto Corsa / ACC / AC Rally
@@ -168,6 +168,11 @@ class AcFamily:
         d["car"] = wstr(s, 68, 33)
         d["track"] = wstr(s, 134, 33)
         d["steer"] = f32(p, 24)
+        ff = f32(p, 308)                           # finalFF : force envoyee au volant par le jeu (1 = 100 %, au-dela = sature)
+        d["ffb"] = ff if -5 < ff < 5 else None
+        gx, gz = f32(p, 44), f32(p, 52)            # accG : lateral / longitudinal (g)
+        if -8 < gx < 8 and -8 < gz < 8:
+            d["gLat"], d["gLon"] = gx, gz
         lp = f32(g, 248)
         d["lapPct"] = lp if 0 <= lp <= 1 else None
         gear = i32(p, 16)
@@ -642,6 +647,8 @@ class R3E:
         d["tc"] = tc if tc >= 0 else None
         d["map"] = mp if mp >= 0 else None
         sf, sfp = f64(b, 320), f64(b, 328)                 # FFB : sortie / force colonne = multiplicateur FFB de la voiture / entree max
+        if -5 < sfp < 5:
+            d["ffb"] = sfp
         if abs(sf) > 0.05 and abs(sfp) > 0.02 and sf * sfp > 0:
             self.ffb_r = (getattr(self, "ffb_r", []) + [sfp / sf])[-15:]
         if getattr(self, "ffb_r", None):

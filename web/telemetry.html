@@ -57,6 +57,8 @@
   <a href="analyse.html" style="background:#e10600;color:#fff;padding:6px 12px;border-radius:8px">🔍 Analyse de pilotage</a>
   <select id="fCar"><option value="">Toutes les voitures</option></select>
   <label><button id="bImp">⬆ Importer un tour</button><input type="file" id="fImp" accept=".json" multiple hidden></label>
+  <label class="hint">Rotation volant <input id="iLock" type="number" min="180" max="1440" step="10" style="width:76px"> °</label>
+  <label class="hint">Largeur piste <input id="iTW" type="number" min="3" max="30" step="0.5" style="width:64px"> m</label>
   <span class="hint" id="info"></span>
 </header>
 <main>
@@ -76,7 +78,7 @@
       <div id="ctips"></div>
     </div>
     <div id="charts"><canvas id="cv"></canvas><div id="tip"></div></div>
-    <p class="hint">Les tours sont enregistrés tout seuls pendant que tu roules (tours complets uniquement). Coche jusqu'à 4 tours pour les superposer :
+    <p class="hint">Les tours (circuits) et les spéciales (rallye, 🏁) sont enregistrés tout seuls pendant que tu roules. Molette ou pincer sur la carte = zoom (piste à l'échelle), glisser = déplacer, double-clic = recadrer. Coche jusqu'à 6 tours (ou spéciales) pour les superposer :
       le premier coché sert de <b>référence</b> pour le delta. Tu peux cocher des tours de <b>sessions différentes</b> (même circuit) pour comparer tes trajectoires virage par virage. Molette = zoom, glisser = déplacer, double-clic = tout voir.
       ⬇ exporte un tour en fichier pour le partager (un pote l'importe avec « Importer un tour »).</p>
   </div>
@@ -89,7 +91,7 @@ if (RSIMAPI.needsSetup) location.href = "settings.html?first=1";
 const $ = id => document.getElementById(id);
 const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2200); };
 const post = (u, b) => fetch(u, { method: "POST", body: JSON.stringify(b || {}) }).then(r => r.json());
-const COLORS = ["#ffffff", "#e10600", "#ffd400", "#2fb7ff"];
+const COLORS = ["#ffffff", "#e10600", "#ffd400", "#2fb7ff", "#21e05d", "#ff7ae0"], MAXL = COLORS.length;
 const fmt = t => t == null ? "—" : Math.floor(t / 60) + ":" + (t % 60).toFixed(3).padStart(6, "0");
 let SESS = [], cur = null, sel = [], cache = {}, view = [0, 1];
 
@@ -108,8 +110,8 @@ function renderSessions() {
   list.forEach(s => {
     const el = document.createElement("div"); el.className = "sess" + (cur && cur.id === s.id ? " on" : "");
     const d = new Date(s.start * 1000);
-    el.innerHTML = `<b>${s.car || "?"}</b><small>${s.owner ? "👤 " + s.owner + " · " : ""}${s.track || s.game} · ${d.toLocaleDateString()} ${d.toLocaleTimeString().slice(0, 5)}
-      · ${s.laps.length} tour(s) · meilleur ${fmt(s.best)}</small>`;
+    el.innerHTML = `<b>${s.kind === "stage" ? "🏁 " : "🏎 "}${s.car || "?"}</b><small>${s.kind === "stage" ? "Spéciale · " : ""}${s.owner ? "👤 " + s.owner + " · " : ""}${s.track || s.game} · ${d.toLocaleDateString()} ${d.toLocaleTimeString().slice(0, 5)}
+      · ${s.laps.length} ${s.kind === "stage" ? "run(s)" : "tour(s)"} · meilleur ${fmt(s.best)}</small>`;
     el.onclick = () => { cur = s; renderSessions(); renderLaps(); };
     box.appendChild(el);
   });
@@ -122,7 +124,7 @@ function renderLaps() {
     <button class="sm dan" id="delS">Supprimer la session</button></div><table>${cur.laps.map(l => {
       const key = cur.id + "/" + l.file, i = sel.indexOf(key);
       return `<tr class="${l.time === best ? "best" : ""} ${l.valid ? "" : "inv"}"><td><input type="checkbox" data-k="${key}" ${i >= 0 ? "checked" : ""}>
-        ${i >= 0 ? `<span class="chip" style="background:${COLORS[i]}"></span>` : ""}</td><td>Tour ${l.n}${l.pit ? " (stand)" : ""}</td>
+        ${i >= 0 ? `<span class="chip" style="background:${COLORS[i]}"></span>` : ""}</td><td>${cur.kind === "stage" ? "Run " + l.n + (l.valid ? "" : " (incomplet)") : "Tour " + l.n + (l.pit ? " (stand)" : "")}</td>
         <td class="tm">${fmt(l.time)}</td><td>${best && l.time !== best ? "+" + (l.time - best).toFixed(3) : ""}</td>
         <td><button class="sm" data-x="${l.file}" title="Exporter / partager">⬇</button> <button class="sm dan" data-d="${l.file}" title="Supprimer">✕</button></td></tr>`;
     }).join("")}</table>`;
@@ -138,7 +140,7 @@ async function getLap(key) {
   return cache[key];
 }
 async function toggle(key, on) {
-  if (on) { if (sel.length >= 4) { toast("4 tours maximum"); renderLaps(); return; } sel.push(key); } else sel = sel.filter(k => k !== key);
+  if (on) { if (sel.length >= MAXL) { toast(MAXL + " tours maximum"); renderLaps(); return; } sel.push(key); } else sel = sel.filter(k => k !== key);
   await Promise.all(sel.map(getLap)); renderLaps(); draw();
 }
 async function exportLap(s, f) {
@@ -161,6 +163,9 @@ function prep(j) {
   for (let i = 1; i < n; i++) if (xs[i] < xs[i - 1]) xs[i] = xs[i - 1];       // monotone
   const t0 = c.t[0] || 0, out = { meta: j, len: j.len || c.d[n - 1] || 1000 };
   const chans = { t: c.t.map(v => (v || 0) - t0), spd: c.spd, thr: c.thr, brk: c.brk, gear: c.gear, rpm: c.rpm, str: c.str };
+  const has = k => c[k] && c[k].filter(v => v != null && v !== 0).length > n * 0.3;
+  out.has = {};
+  for (const k of ["ffb", "glat", "glon", "clu"]) if (has(k)) { chans[k] = c[k].map(v => v ?? 0); out.has[k] = 1; }
   if (c.px && c.pz && c.px.filter(v => v != null).length > n * 0.8) {          // position dans le monde du jeu : vue circuit
     const fill = a => { let last = a.find(v => v != null) ?? 0; return a.map(v => v == null ? last : (last = v)); };
     chans.px = fill(c.px); chans.pz = fill(c.pz);
@@ -175,6 +180,17 @@ function prep(j) {
     out[k] = dst;
   }
   out.t[N - 1] = j.time;
+  if (!out.has.glat && out.px) {                      // G lateral calcule depuis la trajectoire : v² x courbure
+    const g = new Float32Array(N), step = out.len / (N - 1);
+    for (let i = 4; i < N - 4; i++) {
+      const a1 = Math.atan2(out.pz[i] - out.pz[i - 4], out.px[i] - out.px[i - 4]), a2 = Math.atan2(out.pz[i + 4] - out.pz[i], out.px[i + 4] - out.px[i]);
+      let da = a2 - a1; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      const v = out.spd[i] / 3.6; g[i] = Math.max(-4, Math.min(4, v * v * da / (4 * step || 1) / 9.81));
+    }
+    const sm = new Float32Array(N); for (let i = 0; i < N; i++) { let a = 0, k = 0; for (let j2 = i - 3; j2 <= i + 3; j2++) if (j2 >= 0 && j2 < N) { a += g[j2]; k++; } sm[i] = a / k; }
+    out.glat = sm; out.has.glat = 2;
+  }
+  out.stage = j.kind === "stage";
   return out;
 }
 
@@ -186,13 +202,20 @@ const PLOTS = [
   { k: "brk", name: "Frein", h: 80, fmt: v => (v * 100).toFixed(0) + " %", min: 0, max: 1 },
   { k: "gear", name: "Rapport", h: 80, fmt: v => v.toFixed(0) },
   { k: "rpm", name: "Régime", h: 90, fmt: v => v.toFixed(0) },
-  { k: "str", name: "Volant", h: 90, fmt: v => v.toFixed(2) },
+  { k: "str", name: "Angle volant (°)", h: 110, fmt: v => v.toFixed(0) + "°", f: v => v * LOCK() / 2, zero: true },
+  { k: "ffb", name: "FFB du jeu (%) · au-delà de 100 % = saturé", h: 110, fmt: v => v.toFixed(0) + " %", f: v => Math.abs(v) * 100, min: 0, clip: 100, opt: 1 },
+  { k: "glat", name: "G latéral", h: 90, fmt: v => v.toFixed(2) + " g", zero: true, opt: 1 },
+  { k: "glon", name: "G longitudinal (freinage < 0)", h: 80, fmt: v => v.toFixed(2) + " g", zero: true, opt: 1 },
 ];
+const LOCK = () => +($("iLock").value || 540);
+const plotsOn = () => PLOTS.filter(p => !p.opt || laps.some(l => l.has && l.has[p.k]));
 const cv = $("cv"), ctx = cv.getContext("2d"); let hoverX = null, laps = [];
-function size() { const w = cv.clientWidth, h = PLOTS.reduce((a, p) => a + p.h + 18, 0) + 26, dpr = devicePixelRatio || 1;
+function size() { const w = cv.clientWidth, h = plotsOn().reduce((a, p) => a + p.h + 18, 0) + 26, dpr = devicePixelRatio || 1;
   cv.width = w * dpr; cv.height = h * dpr; cv.style.height = h + "px"; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return [w, h]; }
 function draw() {
   laps = sel.map(k => cache[k]).filter(Boolean);
+  TW = +$("iTW").value || (laps[0] && laps[0].stage ? 7 : 12);            // largeur par defaut : 12 m circuit, 7 m speciale
+  $("iTW").placeholder = String(laps[0] && laps[0].stage ? 7 : 12);
   corners = laps.length ? findCorners(laps[0]) : []; if (cSel >= corners.length) cSel = -1;
   const lg = $("legend");
   lg.innerHTML = laps.map((l, i) => `<span><span class="chip" style="background:${COLORS[i]}"></span> ${i === 0 ? "<b>Réf.</b> " : ""}${l.meta.car} · ${fmt(l.meta.time)}
@@ -204,17 +227,18 @@ function draw() {
   const X = i => L + ((i / (N - 1)) - v0) / (v1 - v0) * pw;
   const i0 = Math.max(0, Math.floor(v0 * (N - 1)) - 1), i1 = Math.min(N - 1, Math.ceil(v1 * (N - 1)) + 1);
   let y = 6;
-  for (const p of PLOTS) {
-    const series = laps.map(l => p.k === "delta" ? l.t.map((v, i) => v - ref.t[i]) : l[p.k]);
+  for (const p of plotsOn()) {
+    const series = laps.map(l => p.k === "delta" ? l.t.map((v, i) => v - ref.t[i]) : !l[p.k] ? new Float32Array(N) : p.f ? Array.from(l[p.k], p.f) : l[p.k]);
     let mn = p.min ?? Infinity, mx = p.max ?? -Infinity;
-    if (p.min == null) series.forEach(s => { for (let i = i0; i <= i1; i++) { mn = Math.min(mn, s[i]); mx = Math.max(mx, s[i]); } });
+    if (p.max == null) series.forEach(s => { for (let i = i0; i <= i1; i++) { mn = Math.min(mn, s[i]); mx = Math.max(mx, s[i]); } });
     if (p.k === "delta") { const m = Math.max(0.05, Math.abs(mn), Math.abs(mx)); mn = -m; mx = m; }
     if (mx - mn < 1e-6) { mx += 1; mn -= 1; }
     const pad = (mx - mn) * 0.06, Y = v => y + p.h - ((v - (mn - pad)) / ((mx + pad) - (mn - pad))) * p.h;
     ctx.fillStyle = "#0a0a0a"; ctx.fillRect(L, y, pw, p.h);
     ctx.strokeStyle = "#1d1d1d"; ctx.lineWidth = 1; ctx.beginPath();
     for (let g = 0; g <= 4; g++) { const yy = y + p.h * g / 4; ctx.moveTo(L, yy); ctx.lineTo(L + pw, yy); } ctx.stroke();
-    if (p.k === "delta") { ctx.strokeStyle = "#555"; ctx.beginPath(); ctx.moveTo(L, Y(0)); ctx.lineTo(L + pw, Y(0)); ctx.stroke(); }
+    if (p.k === "delta" || p.zero) { ctx.strokeStyle = "#555"; ctx.beginPath(); ctx.moveTo(L, Y(0)); ctx.lineTo(L + pw, Y(0)); ctx.stroke(); }
+    if (p.clip && mx + pad > p.clip) { ctx.strokeStyle = "#ff3b30"; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(L, Y(p.clip)); ctx.lineTo(L + pw, Y(p.clip)); ctx.stroke(); ctx.setLineDash([]); }
     ctx.fillStyle = "#a0a0a0"; ctx.font = "italic 700 13px Titillium Web, Rajdhani, sans-serif"; ctx.textAlign = "left"; ctx.fillText(p.name, L + 6, y + 13);
     ctx.textAlign = "right"; ctx.fillText(p.fmt(mx), L - 5, y + 10); ctx.fillText(p.fmt(mn), L - 5, y + p.h - 2);
     ctx.save(); ctx.beginPath(); ctx.rect(L, y, pw, p.h); ctx.clip();
@@ -234,7 +258,7 @@ function draw() {
     ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.moveTo(hoverX, 4); ctx.lineTo(hoverX, y - 14); ctx.stroke();
     tip.style.display = "block"; tip.style.left = Math.min(hoverX + 14, W - 220) + "px"; tip.style.top = "8px";
     tip.innerHTML = `<b>${Math.round(f * ref.len)} m</b><br>` + laps.map((l, li) => `<span class="chip" style="background:${COLORS[li]}"></span>
-      ${l.spd[i].toFixed(0)} km/h · G ${(l.thr[i] * 100).toFixed(0)}% · F ${(l.brk[i] * 100).toFixed(0)}% · R${l.gear[i].toFixed(0)}
+      ${l.spd[i].toFixed(0)} km/h · G ${(l.thr[i] * 100).toFixed(0)}% · F ${(l.brk[i] * 100).toFixed(0)}% · R${l.gear[i].toFixed(0)} · ${(l.str[i] * LOCK() / 2).toFixed(0)}°${l.ffb ? " · FFB " + Math.round(Math.abs(l.ffb[i]) * 100) + "%" : ""}
       ${li ? " · " + ((l.t[i] - ref.t[i]) > 0 ? "+" : "") + (l.t[i] - ref.t[i]).toFixed(3) + " s" : " · " + fmt(l.t[i])}`).join("<br>");
   } else tip.style.display = "none";
 }
@@ -254,7 +278,7 @@ addEventListener("resize", draw);
 
 
 /* ---------- trajectoires : vue du circuit, virage par virage, lignes exactes de chaque tour ---------- */
-const TW = 12, PURP = "#7b5cff", mv = $("mv"), mx = mv.getContext("2d");
+let TW = 12; const PURP = "#7b5cff", mv = $("mv"), mx = mv.getContext("2d");
 const CAR = new Image(); CAR.src = "img/car-top.png"; CAR.onload = () => drawMap && drawMap();
 let corners = [], cSel = -1, hoverI = null, play = null, MAPT = null, autoSel = false, zk = 1, pan = [0, 0];
 const hasXY = l => l && l.px;
@@ -303,25 +327,25 @@ function drawMap() {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   const c0 = corners[cSel], f0 = zoom ? Math.max(a, c0.ap - 8) : a, f1 = zoom ? Math.min(b, c0.ap + 8) : b;   // virage : cadre serre autour de la corde
   for (const l of ls) for (let i = f0; i <= f1; i++) { const [x, z] = rot(l.px[i], l.pz[i]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-  const pad = zoom ? 30 : 14, sc = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, z1 - z0), zoom ? 60 : 1e9) * (zoom ? zk : 1), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  const P = (x, z) => { const [u, v] = rot(x, z); return [W / 2 + (u - cx) * sc + (zoom ? pan[0] : 0), H / 2 - (v - cz) * sc + (zoom ? pan[1] : 0)]; };
+  const pad = zoom ? 30 : 14, sc = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, z1 - z0), zoom ? 60 : 1e9) * zk, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const P = (x, z) => { const [u, v] = rot(x, z); return [W / 2 + (u - cx) * sc + pan[0], H / 2 - (v - cz) * sc + pan[1]]; };
   MAPT = { P, sc };
   const path = (l, i0, i1) => { mx.beginPath(); for (let i = i0; i <= i1; i++) { const [X, Y] = P(l.px[i], l.pz[i]); i === i0 ? mx.moveTo(X, Y) : mx.lineTo(X, Y); } };
-  const e0 = zoom ? Math.max(0, a - 60) : 0, e1 = zoom ? Math.min(N - 1, b + 60) : N - 1, tw = Math.max(zoom ? 10 : 5, TW * sc);
+  const e0 = zoom ? Math.max(0, a - 60) : 0, e1 = zoom ? Math.min(N - 1, b + 60) : N - 1, tw = Math.max(3, TW * sc), big = TW * sc >= 8;          // piste a l'echelle (largeur reelle)
   mx.lineJoin = mx.lineCap = "round";                       // piste (ruban autour de la reference)
   path(ref, e0, e1); mx.strokeStyle = "#3b424c"; mx.lineWidth = tw + 4; mx.stroke(); mx.strokeStyle = "#1c2026"; mx.lineWidth = tw; mx.stroke();
-  $("zb").style.display = zoom ? "inline-flex" : "none"; mv.style.touchAction = zoom ? "none" : "pan-y";
-  if (zoom) {                                                // bords de piste (largeur reelle) pour juger l'ecart
+  $("zb").style.display = "inline-flex"; mv.style.touchAction = "none";
+  if (big) {                                                // bords de piste (largeur reelle) pour juger l'ecart
     mx.save(); mx.setLineDash([6, 6]); mx.strokeStyle = "rgba(255,255,255,.25)"; mx.lineWidth = 1;
     for (const sd of [-1, 1]) { mx.beginPath(); for (let i = e0; i <= e1; i++) { const j0 = Math.max(0, i - 1), j1 = Math.min(N - 1, i + 1), tx = ref.px[j1] - ref.px[j0], tz = ref.pz[j1] - ref.pz[j0], m = Math.hypot(tx, tz) || 1;
       const [X, Y] = P(ref.px[i] - tz / m * TW / 2 * sd, ref.pz[i] + tx / m * TW / 2 * sd); i === e0 ? mx.moveTo(X, Y) : mx.lineTo(X, Y); } mx.stroke(); }
     mx.restore(); }
-  const ped = $("pedC").checked && zoom;
+  const ped = $("pedC").checked && (zoom || zk > 2);
   laps.forEach((l, li) => { if (!hasXY(l)) return;
     if (ped) { path(l, a, b); mx.strokeStyle = COLORS[li]; mx.lineWidth = 3.5; mx.globalAlpha = 0.9; mx.stroke(); mx.globalAlpha = 1;
       mx.lineWidth = 1.6; for (let i = a; i < b; i++) { const [X1, Y1] = P(l.px[i], l.pz[i]), [X2, Y2] = P(l.px[i + 1], l.pz[i + 1]);
         mx.strokeStyle = pedCol(l, i); mx.beginPath(); mx.moveTo(X1, Y1); mx.lineTo(X2, Y2); mx.stroke(); } }
-    else { path(l, a, b); mx.strokeStyle = COLORS[li]; mx.lineWidth = zoom ? 2.5 : 1.6; mx.stroke(); }
+    else { path(l, a, b); mx.strokeStyle = COLORS[li]; mx.lineWidth = zoom || zk > 2 ? 2.5 : 1.6; mx.stroke(); }
   });
   const tag = (X, Y, t, bg, fg) => { mx.font = "700 11px sans-serif"; const w = mx.measureText(t).width + 10; mx.fillStyle = bg; mx.beginPath(); mx.roundRect(X - w / 2, Y - 9, w, 18, 9); mx.fill();
     mx.fillStyle = fg || "#fff"; mx.textAlign = "center"; mx.textBaseline = "middle"; mx.fillText(t, X, Y + 0.5); mx.textBaseline = "alphabetic"; };
@@ -380,8 +404,16 @@ function info(l, c) {
 }
 function tips() {
   const box = $("ctips"), c = corners[cSel];
-  if (!c) { box.innerHTML = corners.length ? `<div class="hint">Touche un numéro (ou V1, V2…) pour zoomer sur un virage. Le cercle autour du numéro a la couleur du tour <b>le plus rapide</b> dans ce virage.</div>`
-    : `<div class="hint">Aucun virage détecté sur ce tour.</div>`; return; }
+  if (!c) { if (!corners.length) { box.innerHTML = `<div class="hint">Aucun virage détecté sur ce tour.</div>`; return; }
+    const M = laps[0].len / (N - 1), m = i => i == null ? "—" : Math.round(i * M) + " m";
+    const rows = corners.map((c2, k) => { const I = laps.map(l => info(l, c2)), R0 = I[0], dts = I.map(x => x.dt), bst = dts.indexOf(Math.min(...dts));
+      return `<tr data-c="${k}" style="cursor:pointer"><td><b>V${k + 1}</b></td>${I.map((x, li) => `<td><span class="chip" style="background:${COLORS[li]}"></span>
+        ${x.bp == null ? "pas de frein" : m(x.bp) + (li && R0.bp != null ? ` <small class="${x.bp < R0.bp ? "lose" : "win"}">${x.bp === R0.bp ? "" : (x.bp < R0.bp ? "−" : "+") + Math.round(Math.abs(x.bp - R0.bp) * M) + " m"}</small>` : "")}
+        · ${Math.round(Math.max(...Array.from(laps[li].brk.slice(Math.max(0, c2.a - 25), x.ap + 1))) * 100)} %
+        · <b>${Math.round(x.vmin)}</b> km/h${laps.length > 1 ? ` · <span class="${li === bst ? "win" : "lose"}">${li === bst ? "⚡" : "+" + (x.dt - dts[bst]).toFixed(2)}</span>` : ""}</td>`).join("")}</tr>`; }).join("");
+    box.innerHTML = `<div class="ctip"><h4>Freinages et vitesses mini · virage par virage</h4><span class="hint">début du freinage (distance depuis le départ, écart vs réf.) · pression max · vitesse à la corde · temps dans le virage. Touche une ligne pour zoomer.</span>
+      <div style="overflow-x:auto"><table>${rows}</table></div></div>`;
+    box.querySelectorAll("tr[data-c]").forEach(t => t.onclick = () => pickCorner(+t.dataset.c)); return; }
   const ref = laps[0], M = ref.len / (N - 1), R = info(ref, c), n2 = v => v.toFixed(2).replace(".", ","), n1 = v => v.toFixed(1).replace(".", ",");
   let h = `<div class="ctip"><h4>Virage ${cSel + 1} · Réf. ${Math.round(R.vin)} → <b>${Math.round(R.vmin)}</b> → ${Math.round(R.vout)} km/h · ${n2(R.dt)} s</h4>
     <span class="hint">■ début du freinage · ● corde (vitesse mini) · ▲ retour plein gaz</span></div>`;
@@ -415,18 +447,21 @@ $("bPlay").onclick = () => {
   step();
 };
 $("pedC").onchange = drawMap;
-$("zP").onclick = () => { zk = Math.min(8, zk * 1.5); drawMap(); };
-$("zM").onclick = () => { zk = Math.max(0.4, zk / 1.5); if (zk <= 1) pan = [0, 0]; drawMap(); };
+$("zP").onclick = () => { zk = Math.min(cSel < 0 ? 60 : 8, zk * 1.5); pan = [pan[0] * 1.5, pan[1] * 1.5]; drawMap(); };
+$("zM").onclick = () => { zk = Math.max(0.4, zk / 1.5); pan = zk <= 1 ? [0, 0] : [pan[0] / 1.5, pan[1] / 1.5]; drawMap(); };
 const PTR = new Map(); let pinch = null, moved = false;           // un doigt = deplacer, deux doigts = zoomer
-mv.addEventListener("pointerdown", e => { if (cSel < 0) return; mv.setPointerCapture(e.pointerId); PTR.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
+mv.addEventListener("pointerdown", e => { mv.setPointerCapture(e.pointerId); PTR.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
   if (PTR.size === 2) { const [p, q] = [...PTR.values()]; pinch = { d: Math.hypot(p[0] - q[0], p[1] - q[1]), z: zk }; } });
 mv.addEventListener("pointermove", e => { if (!PTR.has(e.pointerId)) return; const o = PTR.get(e.pointerId); PTR.set(e.pointerId, [e.clientX, e.clientY]);
-  if (PTR.size === 2 && pinch) { const [p, q] = [...PTR.values()]; zk = Math.max(0.4, Math.min(8, pinch.z * Math.hypot(p[0] - q[0], p[1] - q[1]) / pinch.d)); }
+  if (PTR.size === 2 && pinch) { const [p, q] = [...PTR.values()]; zk = Math.max(0.4, Math.min(cSel < 0 ? 60 : 8, pinch.z * Math.hypot(p[0] - q[0], p[1] - q[1]) / pinch.d)); }
   else { pan[0] += e.clientX - o[0]; pan[1] += e.clientY - o[1]; } moved = true; drawMap(); });
 ["pointerup", "pointercancel"].forEach(t => mv.addEventListener(t, e => { PTR.delete(e.pointerId); if (PTR.size < 2) pinch = null; }));
-mv.addEventListener("wheel", e => { if (cSel < 0) return; e.preventDefault(); zk = Math.max(0.4, Math.min(8, zk * (e.deltaY > 0 ? 0.85 : 1.18))); drawMap(); }, { passive: false });
+mv.addEventListener("wheel", e => { e.preventDefault(); const r = mv.getBoundingClientRect(), k = e.deltaY > 0 ? 0.85 : 1.18, nz = Math.max(0.4, Math.min(cSel < 0 ? 60 : 8, zk * k)), f = nz / zk;
+  const ux = e.clientX - r.left - r.width / 2, uy = e.clientY - r.top - r.height / 2;            // zoom vers le curseur
+  pan = [ux - (ux - pan[0]) * f, uy - (uy - pan[1]) * f]; zk = nz; drawMap(); }, { passive: false });
+mv.addEventListener("dblclick", () => { zk = 1; pan = [0, 0]; drawMap(); });
 mv.addEventListener("click", e => {
-  if (cSel >= 0 || !MAPT || !laps.length || !hasXY(laps[0])) return;
+  if (moved || cSel >= 0 || !MAPT || !laps.length || !hasXY(laps[0])) return;
   const r = mv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, ref = laps[0];
   let best = -1, bd = 30; corners.forEach((c, k) => { const [X, Y] = MAPT.P(ref.px[c.ap], ref.pz[c.ap]), d = Math.hypot(X - x, Y - y); if (d < bd) { bd = d; best = k; } });
   if (best >= 0) pickCorner(best);
@@ -446,6 +481,11 @@ async function live() {
     $("info").textContent = f.connected ? "● enregistrement auto : " + f.game + " · " + f.car + (f.track ? " · " + f.track : "") : "Aucun jeu en cours";
   } catch (e) {}
 }
+(() => { let c = {}; try { c = JSON.parse(localStorage.getItem("rsimTele") || "{}"); } catch (e) {}
+  $("iLock").value = c.lock || 540; $("iTW").value = c.tw || ""; })();
+const saveT = () => { try { localStorage.setItem("rsimTele", JSON.stringify({ lock: +$("iLock").value, tw: +$("iTW").value || 0 })); } catch (e) {} };
+$("iLock").onchange = () => { saveT(); draw(); };
+$("iTW").onchange = () => { saveT(); draw(); };
 loadSessions().then(draw).then(autoPick); live(); setInterval(live, 3000); setInterval(loadSessions, 20000);
 </script>
 </body>

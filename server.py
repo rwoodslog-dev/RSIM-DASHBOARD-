@@ -892,10 +892,11 @@ def make_handler(st):
                     return self.send(200, analysis.compare(os.path.join(BASE, "telemetry"), a_, b_, float((q.get("lock") or ["540"])[0] or 540)))
                 except Exception as e:
                     return self.send(200, {"error": "Analyse impossible : %s" % e})
-            if p == "/api/tele/sessions":
-                return self.send(200, st.laps.sessions())
+            if p == "/api/tele/sessions":                 # tours (circuits) + speciales (rallye)
+                return self.send(200, st.laps.sessions() + st.laps.run_sessions())
             if p == "/api/tele/lap":
-                lap = st.laps.lap(qv(q, "s"), qv(q, "f"))
+                sid_ = qv(q, "s") or ""
+                lap = st.laps.run_lap(qv(q, "f") or "") if sid_.startswith("run-") else st.laps.lap(sid_, qv(q, "f"))
                 return self.send(200 if lap else 404, lap or {"error": "introuvable"})
             # ---- videos
             if p == "/api/capture":
