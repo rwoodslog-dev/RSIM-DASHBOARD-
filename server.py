@@ -1118,9 +1118,9 @@ def make_handler(st):
                 ren = {"on": "ingOn", "auto": "ingAuto", "pid": "ingPid"}
                 st.voice.save_cfg({ren[k_]: data[k_] for k_ in ren if k_ in data})
                 return self.send(200, st.ing.state() if getattr(st, "ing", None) else {})
-            if p == "/api/pithouse/export":                # {name, params, template} -> nouveau .mzpreset dans Pit House
+            if p == "/api/pithouse/export":                # {name, params, game} -> Bureau/ffb-RSIM/<nom>.mzpreset (a importer dans Pit House)
                 try:
-                    return self.send(200, pithouse.export(data.get("name"), data.get("params") or {}, data.get("template")))
+                    return self.send(200, pithouse.export(data.get("name"), data.get("params") or {}, data.get("game")))
                 except Exception as e:
                     return self.send(400, {"error": str(e)})
             if p == "/api/ffbstate":                       # {S?, sel?, on?, locked?, auto?, pos?, scale?}

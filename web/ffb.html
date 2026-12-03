@@ -60,7 +60,7 @@
   .tabs { display:flex; gap:4px; margin:0 0 10px; overflow-x:auto; }
   .tabs button { font:inherit; font-weight:800; color:#aab; background:none; border:0; border-bottom:3px solid transparent; padding:8px 10px; cursor:pointer; white-space:nowrap; }
   .tabs button.on { color:#ff7a00; border-color:#ff7a00; }
-  .pre { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px; align-items:center; padding:8px 0; border-top:1px solid #20242a; }
+  .pre { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; gap:8px; align-items:center; padding:8px 0; border-top:1px solid #20242a; }
   .pre small { display:block; color:#8a909a; }
   .pre button, .acts input { font:inherit; }
   .pre button { font-weight:800; border:0; padding:8px 11px; background:#22262d; color:#fff; cursor:pointer; }
@@ -96,7 +96,6 @@
 <header><a href="index.html?home">⌂ Menu</a><h1>Réglage FFB · Moza R12 V2</h1></header>
 <main>
   <div class="card" id="presets"></div>
-  <div class="card" id="phCard"></div>
   <div class="card" id="ovCard"></div>
   <div class="card">
     <h2>1 · Jeu et voiture</h2>
@@ -437,7 +436,6 @@ function out() {
     <div class="warn">Test simple : prends un virage rapide en appui. Si la force n'augmente plus alors que tu tournes plus (ça plafonne), baisse le gain du jeu de 5-10 %, pas Pit House.</div>`;
   $("outWhy").innerHTML = `<h2>Pourquoi ces réglages</h2><ul class="why">${o.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
     <p class="muted">Méthode : change une chose à la fois, fais 3-4 tours sur le même circuit, compare. Si c'est mieux, garde ; sinon reviens en arrière.</p>`;
-  if (!OV && PH) drawPH();
 }
 /* ---------- presets : nom + jeu, gardes sur le PC (ffb_presets.json), sinon dans le telephone ---------- */
 let PRE = [];
@@ -451,77 +449,50 @@ async function savePre(p, del) {
   catch (e) { PRE = del ? PRE.filter(x => x.id !== p.id) : PRE.filter(x => x.id !== p.id).concat([p]); try { localStorage.setItem("rsimFFBPresets", JSON.stringify(PRE)); } catch (er) {} }
   loadPre();
 }
+async function doExport(p) {
+  try { const j = await phExport(p); preMsg = `<div class="warn">✅ <b>${esc(j.file)}</b> créé dans <b>Bureau\\ffb-RSIM</b>. Pit House → préréglages → Importer.</div>`; }
+  catch (e) { preMsg = `<div class="warn">❌ Fichier Pit House non créé : ${esc(e.message === "Failed to fetch" ? "RSIM doit tourner sur le PC" : e.message)}</div>`; }
+  drawPre();
+}
 function drawPre() {
   const mine = PRE.filter(p => p.game === S.game), other = PRE.filter(p => p.game !== S.game);
-  const bi = BUILTIN.map(p => Object.assign({}, p, { game: S.game }));
   const it = p => `<div class="pre"><div><b>${esc(p.name)}</b><small>${esc(p.game)} · ${esc(CARS[p.car] || p.car)} · ${esc((FORCES[p.force] || [""])[0])}</small></div>
-    <button class="ld" data-l="${esc(p.id)}">Charger</button>${p.id.startsWith("b-") ? "<span></span>" : `<button data-d="${esc(p.id)}" aria-label="Supprimer ${esc(p.name)}">✕</button>`}</div>`;
-  $("presets").innerHTML = `<h2>Mes présets <small>· nom + jeu</small></h2>
-    ${mine.length ? mine.map(it).join("") : `<div class="muted">Pas encore de préset à toi pour ${esc(S.game)} : règle plus bas puis enregistre.</div>`}
-    <details ${mine.length ? "" : "open"}><summary class="muted">Présets RSIM tout faits (${bi.length})</summary>${bi.map(it).join("")}</details>
+    <button class="ld" data-l="${esc(p.id)}">Charger</button><button data-x="${esc(p.id)}" title="Créer le fichier .mzpreset sur le Bureau (dossier ffb-RSIM)">⬇ Pit House</button><button data-d="${esc(p.id)}" aria-label="Supprimer ${esc(p.name)}">✕</button></div>`;
+  $("presets").innerHTML = `<h2>Mes réglages <small>· créés dans RSIM</small></h2>
+    ${mine.length ? mine.map(it).join("") : `<div class="muted">Aucun réglage enregistré pour ${esc(S.game)} : règle plus bas puis enregistre.</div>`}
     ${other.length ? `<details><summary class="muted">Autres jeux (${other.length})</summary>${other.map(it).join("")}</details>` : ""}
+    ${preMsg}
+    <p class="muted">Enregistrer crée aussi le fichier <b>.mzpreset</b> dans <b>Bureau\\ffb-RSIM</b>. Dans Pit House : liste des préréglages → <b>Importer</b> → choisis le fichier.</p>
     <div class="acts"><input id="pName" placeholder="Nom du préset (ex. ${esc(S.game)} gravier)" maxlength="60"><button class="pri" id="pSave">💾 Enregistrer</button></div>`;
   $("pSave").onclick = () => { const n = $("pName").value.trim() || (S.game + " · " + CARS[S.car]);
     const ex = PRE.find(p => p.name === n && p.game === S.game);
-    savePre({ id: ex ? ex.id : "p" + Date.now(), name: n, game: S.game, car: S.car, force: S.force, method: S.method, f: S.f, p: S.p, at: Date.now() }); };
-  $("presets").querySelectorAll("[data-l]").forEach(x => x.onclick = () => { const p = PRE.find(q => q.id === x.dataset.l) || bi.find(q => q.id === x.dataset.l); if (!p) return;
+    const pr = { id: ex ? ex.id : "p" + Date.now(), name: n, game: S.game, car: S.car, force: S.force, method: S.method, f: S.f, p: S.p, at: Date.now() };
+    savePre(pr); doExport(pr); };
+  $("presets").querySelectorAll("[data-x]").forEach(x => x.onclick = () => { const p = PRE.find(q => q.id === x.dataset.x); if (p) doExport(p); });
+  $("presets").querySelectorAll("[data-l]").forEach(x => x.onclick = () => { const p = PRE.find(q => q.id === x.dataset.l); if (!p) return;
     Object.assign(S, { game: p.game, car: p.car, force: p.force, method: p.method || "neutre", f: Object.assign({}, p.f), p: Object.assign({}, p.p) }); save(); init(); });
   $("presets").querySelectorAll("[data-d]").forEach(x => x.onclick = () => { const p = PRE.find(q => q.id === x.dataset.d); if (p && confirm("Supprimer « " + p.name + " » ?")) savePre(p, true); });
 }
 $("guide").innerHTML = GUIDE.map(([n, what, feel, rng]) => `<details><summary>${esc(n)}</summary><p>${esc(what)}</p><p><span class="k">Ce que tu sens :</span> ${esc(feel)}</p><p class="muted">Repère R12 : ${esc(rng)}</p></details>`).join("");
 $("bReal").onclick = () => { S.f = {}; S.p = {}; save(); feels(); out(); };
-/* ---------- preréglages Pit House de ce PC : lire, comparer, exporter (fichiers .mzpreset) ---------- */
-const PHK = [  // cle du fichier Pit House, nom dans Pit House, valeur conseillee RSIM -> fichier, fichier -> affichage
-  ["gameForceFeedbackStrength", "Intensité du retour de force", o => o.intens, v => v + " %"],
-  ["maximumSteeringAngle", "Angle de braquage maximal", o => o.angle / 2, v => v * 2 + "°"],
-  ["maximumGameSteeringAngle", "Angle de braquage en jeu", o => o.angle / 2, v => v * 2 + "°"],
-  ["maximumTorque", "Limite maximale du couple", o => o.torque, v => v + " %"],
-  ["gameForceFeedbackReversal", "Inversion du retour de force", () => false, v => v ? "Activée" : "Désactivée"],
-  ["maximumSteeringSpeed", "Vitesse maximum du volant", o => o.spd, v => v + " %"],
-  ["mechanicalDamper", "Amortissement naturel", o => o.damp, v => v + " %"],
-  ["mechanicalFriction", "Friction naturelle", o => o.fric, v => v + " %"],
-  ["naturalInertiaV2", "Inertie naturelle", o => o.iner, v => v + " %"],
-  ["mechanicalSpringStrength", "Résistance mécanique du volant", o => o.resist, v => v + " %"],
-  ["speedDependentDamping", "Amortissement en fonction de la vitesse", o => o.sdd, v => v + " %"],
-  ["initialSpeedDependentDamping", "Point de départ (km/h)", o => o.sdds, v => v + " km/h"]
-];
-let PH = null, phSel = null, phMsg = "";
-async function loadPH() { try { PH = await (await fetch("api/pithouse/presets", { cache: "no-store" })).json(); } catch (e) { PH = { offline: 1, presets: [], dirs: [] }; } drawPH(); }
-function drawPH() {
-  const c = $("phCard"); if (!c || !PH) return;
-  if (PH.offline) { c.innerHTML = `<h2>Pit House sur ce PC</h2><div class="muted">Disponible quand RSIM tourne sur le PC.</div>`; return; }
-  if (!PH.dirs.length) { c.innerHTML = `<h2>Pit House sur ce PC</h2><div class="muted">Dossier « Documents\\MOZA Pit House\\Presets\\Motor » introuvable. Ouvre Pit House et enregistre un préréglage de base (disquette), puis <button id="phR">Actualiser</button></div>`; $("phR").onclick = loadPH; return; }
-  const o = compute(), p = PH.presets.find(x => x.file === phSel) || PH.presets[0];
-  if (p) phSel = p.file;
-  let cmp = "";
-  if (p) { const known = PHK.filter(k => k[0] in p.params), other = Object.keys(p.params).filter(k => !PHK.some(x => x[0] === k));
-    cmp = `<table class="t"><tr><th>Réglage Pit House</th><th>« ${esc(p.name)} »</th><th>Conseil RSIM</th></tr>${known.map(([k, n, f, d]) => { const mine = p.params[k], rs = f(o), diff = String(mine) !== String(rs);
-      return `<tr><td>${esc(n)}</td><td>${esc(d(mine))}</td><td class="${diff ? "ch" : ""}">${esc(d(rs))}${diff ? " ⟵" : ""}</td></tr>`; }).join("")}</table>
-      ${other.length ? `<details><summary class="muted">Autres réglages du fichier (${other.length}) : égaliseur, courbe, interpolation… à régler à la main pour l'instant</summary><div class="muted" style="font:12px monospace;word-break:break-all">${other.map(k => esc(k) + " = " + esc(JSON.stringify(p.params[k]))).join("<br>")}</div></details>` : ""}`; }
-  c.innerHTML = `<h2>Pit House sur ce PC <small>· ${PH.presets.length} préréglage(s)</small></h2>
-    ${PH.presets.length ? `<div class="acts"><select id="phS" style="flex:1;min-width:160px;padding:10px;background:#0b0c0f;color:#fff;border:1px solid #333">${PH.presets.map(x => `<option value="${esc(x.file)}" ${x.file === phSel ? "selected" : ""}>${esc(x.name)}${x.devices.length ? " · " + esc(x.devices.join(", ")) : ""}</option>`).join("")}</select><button id="phR">↻</button></div>${cmp}` : `<div class="muted">Aucun préréglage trouvé.</div>`}
-    <div class="acts"><input id="phN" maxlength="60" placeholder="Nom dans Pit House" value="${esc("RSIM " + S.game + " " + (CARS[S.car] || ""))}"><button class="pri" id="phX">⬆ Exporter vers Pit House</button></div>
-    <p class="muted">Crée un <b>nouveau</b> préréglage à partir de celui sélectionné (il n'est pas modifié), avec les valeurs du conseil RSIM. Ferme puis rouvre Pit House pour le voir dans la liste, puis vérifie l'égaliseur et la courbe.</p><div id="phOut">${phMsg}</div>`;
-  if ($("phS")) $("phS").onchange = e => { phSel = e.target.value; drawPH(); };
-  $("phR") && ($("phR").onclick = loadPH);
-  $("phX").onclick = async () => { const o2 = compute(), params = {}; PHK.forEach(([k, , f]) => params[k] = f(o2));
-    $("phOut").innerHTML = `<div class="muted">Export…</div>`;
-    try { const r = await fetch("api/pithouse/export", { method: "POST", body: JSON.stringify({ name: $("phN").value, params, template: phSel }) }), j = await r.json();
-      if (!r.ok) throw new Error(j.error || "erreur");
-      phMsg = `<div class="warn">✅ « ${esc(j.file)} » créé dans Pit House (modèle : ${esc(j.template)}). ${Object.keys(j.changed).length} valeur(s) changée(s). Redémarre Pit House pour le voir.</div>`; loadPH(); }
-    catch (e) { phMsg = `<div class="warn">❌ ${esc(e.message)}</div>`; drawPH(); } };
+/* ---------- export Pit House : fichier .mzpreset (meme format que l'export de Pit House) dans Bureau\\ffb-RSIM ---------- */
+function phParams(o) {
+  const p = { gameForceFeedbackStrength: o.intens, maximumSteeringAngle: o.angle / 2, maximumGameSteeringAngle: o.angle / 2,   // Pit House stocke la moitie de l'angle
+    maximumTorque: o.torque, gameForceFeedbackReversal: false, maximumSteeringSpeed: o.spd, mechanicalDamper: o.damp, mechanicalFriction: o.fric,
+    naturalInertiaV2: o.iner, mechanicalSpringStrength: o.resist, speedDependentDamping: o.sdd, initialSpeedDependentDamping: o.sdds,
+    setGameSpringValue: o.gSpring, setGameDampingValue: o.gDamp, setGameInertiaValue: o.gIner, setGameFrictionValue: o.gFric, safeDrivingEnabled: true };
+  o.eq.slice(0, 9).forEach((v, i) => p["roadGainV3_" + (i + 1)] = v);      // egaliseur 5 -> 80 Hz
+  p.equalizerAmp100 = o.eq[9];                                            // 100 Hz
+  return p;
 }
-/* ---------- presets RSIM tout faits (toujours dans la liste) ---------- */
-const BUILTIN = [
-  { id: "b-real", name: "RSIM · Réaliste", car: "gt3", force: "med", f: {}, p: {} },
-  { id: "b-detail", name: "RSIM · Détaillé (route + vibreurs)", car: "gt3", force: "med", f: { road: 1, kerb: 1, front: 1 }, p: {} },
-  { id: "b-comfort", name: "RSIM · Confort (longues sessions)", car: "gt3", force: "light", f: { weight: -1, kerb: -1, calm: 1 }, p: { tired: true } },
-  { id: "b-heavy", name: "RSIM · Lourd et posé", car: "gt3", force: "hard", f: { weight: 1, calm: 1, center: 1 }, p: {} },
-  { id: "b-proto", name: "RSIM · Proto / Hypercar", car: "proto", force: "med", f: { calm: 1 }, p: {} },
-  { id: "b-gravel", name: "RSIM · Rallye gravier", car: "rally", force: "med", f: { road: 1, rear: 1, calm: -1 }, p: {} },
-  { id: "b-tarmac", name: "RSIM · Rallye asphalte", car: "rally", force: "med", f: { front: 1, kerb: 1 }, p: {} },
-  { id: "b-drift", name: "RSIM · Drift", car: "drift", force: "med", f: { rear: 2, calm: -1, center: 1 }, p: {} }
-];
+async function phExport(pr) {
+  const keep = S; S = Object.assign({}, S, { game: pr.game, car: pr.car, force: pr.force, method: pr.method || "neutre", f: pr.f || {}, p: pr.p || {} });
+  const o = compute(); S = keep;
+  const r = await fetch("api/pithouse/export", { method: "POST", body: JSON.stringify({ name: pr.name, game: pr.game, params: phParams(o) }) }), j = await r.json();
+  if (!r.ok) throw new Error(j.error || "erreur");
+  return j;
+}
+let preMsg = "";
 /* ---------- overlay en jeu : meme calcul, version compacte, pilotee par les boutons du volant ---------- */
 function ovCard() {
   const c = $("ovCard"); if (!c) return;
@@ -566,9 +537,9 @@ async function poll() {
     else if (ch) { init(); } } } catch (e) {}
 }
 if (!GAMES.includes(S.game)) S.game = "ACC";
-function init() { setTimeout(drawPH); chips("cGame", GAMES, "game"); chips("cCar", CARS, "car"); chips("cForce", FORCES, "force"); chips("cMeth", METHODS, "method"); $("methTxt").textContent = METH_TXT[S.method] || METH_TXT.neutre; feels(); out(); drawPre(); }
+function init() { chips("cGame", GAMES, "game"); chips("cCar", CARS, "car"); chips("cForce", FORCES, "force"); chips("cMeth", METHODS, "method"); $("methTxt").textContent = METH_TXT[S.method] || METH_TXT.neutre; feels(); out(); drawPre(); }
 if (OV) { document.body.classList.add("ovm"); document.documentElement.style.setProperty("--k", String(parseFloat((location.search.match(/ov=([\d.]+)/) || [])[1]) || 1)); poll(); setInterval(poll, 400); }
-else { init(); loadPre(); ovCard(); loadPH(); poll(); setInterval(poll, 1500); }
+else { init(); loadPre(); ovCard(); poll(); setInterval(poll, 1500); }
 </script>
 </body>
 </html>
