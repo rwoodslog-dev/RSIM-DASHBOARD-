@@ -103,6 +103,8 @@
     <div class="lab">Jeu</div><div class="chips" id="cGame"></div>
     <div class="lab">Type de voiture</div><div class="chips" id="cCar"></div>
     <div class="lab">Force générale <small class="muted">(ce que tes bras encaissent)</small></div><div class="chips" id="cForce"></div>
+    <div class="lab">Méthode <small class="muted">(point de départ des réglages)</small></div><div class="chips" id="cMeth"></div>
+    <div class="muted" id="methTxt"></div>
   </div>
 
   <div class="card">
@@ -136,6 +138,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), r5 = v => Math.round(v /
 
 const GAMES = ["AC Rally", "ACC", "Le Mans Ultimate", "Assetto Corsa", "AC EVO", "AMS2", "RaceRoom"];
 const CARS = { gt3: "GT3 / GT4", proto: "Proto (LMH, LMP2)", rally: "Rallye", formula: "Monoplace", road: "Route", drift: "Drift" };
+const METHODS = { neutre: "Base neutre (FFB brut du jeu)", filtre: "Filtres légers RSIM" };
+const METH_TXT = {
+  neutre: "On part du signal brut du jeu : tous les filtres à 0, vitesse du volant 100, égaliseur plat (tout à 100 %), courbe linéaire, butée souple, même angle dans Pit House et dans le jeu. Ensuite on ajoute seulement ce qui manque, avec modération.",
+  filtre: "On part de filtres légers par type de voiture (amortissement, friction, égaliseur un peu coupé en haut) : plus posé et moins de grain, un peu moins de détail brut." };
 const FORCES = { light: ["Léger", 55], med: ["Moyen", 70], hard: ["Dur", 85], max: ["Très dur", 100] };
 /* sensations : -2..+2, 0 = realiste */
 const FEELS = [
@@ -156,7 +162,7 @@ const PROBS = [
   ["tired", "Bras fatigués / trop dur sur la durée", ""],
   ["vague", "Flou : je ne sens pas quand ça glisse", ""]
 ];
-let S = { game: "ACC", car: "gt3", force: "med", f: {}, p: {} };
+let S = { game: "ACC", car: "gt3", force: "med", method: "neutre", f: {}, p: {} };
 try { S = Object.assign(S, JSON.parse(localStorage.getItem("rsimFFB") || "{}")); } catch (e) {}
 const OV = /[?&]ov/.test(location.search);
 let FS = { v: -1 }, saveT = 0;
@@ -178,15 +184,17 @@ const BASE = {
   drift:   { angle: 900, spd: 100, damp: 5, fric: 5, iner: 100, sdd: 0, sdds: 0, sens: 8, eq: [100, 100, 100, 100, 90, 90, 80, 70, 60, 50] }
 };
 const LIN = [[10, 10], [30, 30], [50, 50], [73, 73], [100, 100]];
+const neutralBase = car => ({ angle: (BASE[car] || BASE.gt3).angle, spd: 100, damp: 0, fric: 0, iner: 100, sdd: 0, sdds: 0, sens: 10, interp: 0, eq: Array(10).fill(100) });
 function compute() {
-  const b = BASE[S.car] || BASE.gt3, why = [], o = {};
+  if (!METHODS[S.method]) S.method = "neutre";
+  const NEU = S.method === "neutre", b = NEU ? neutralBase(S.car) : Object.assign({ interp: 4 }, BASE[S.car] || BASE.gt3), why = [], o = { base: b };
   const W = fv("weight"), R = fv("road"), K = fv("kerb"), F = fv("front"), Rr = fv("rear"), C = fv("calm"), Ce = fv("center");
   o.angle = S.car === "drift" ? 1080 : 900; o.carAngle = b.angle;
-  o.stopForce = "Dure";
+  o.stopForce = NEU ? "Souple" : "Dure";
   o.intens = 100;
   o.torque = r5(clamp(FORCES[S.force][1] + W * 5 - (pb("tired") ? 10 : 0), 30, 100));
-  o.interp = clamp(4 + (pb("grain") ? 3 : 0) + (pb("jolt") ? 2 : 0) - (pb("vague") ? 2 : 0) - (R > 0 ? 1 : 0), 0, 10);
-  o.dead = pb("dead") ? 10 : 0;
+  o.interp = clamp(b.interp + (pb("grain") ? 3 : 0) + (pb("jolt") ? 2 : 0) - (pb("vague") ? 2 : 0) - (R > 0 ? 1 : 0), 0, 10);
+  o.dead = pb("dead") ? (NEU ? 2 : 10) : 0;
   o.spd = r5(clamp(b.spd + Rr * 10 - (pb("osc") ? 20 : 0) - C * 5, 20, 100));
   o.power = o.torque >= 90 ? "Complète" : "Prudente";
   o.damp = r5(clamp(b.damp + C * 5 + (pb("osc") ? 10 : 0) - F * 3 - (pb("vague") ? 5 : 0), 0, 60));
@@ -206,10 +214,12 @@ function compute() {
   eq[8] += K * 10 - (pb("grain") ? 25 : 0); eq[9] += -(pb("grain") ? 30 : 0) + R * 5;   // 80-100 Hz : grain / bruit
   if (pb("jolt")) { eq[1] -= 15; eq[5] -= 15; eq[8] -= 10; }
   o.eq = eq.map(v => r5(clamp(v, 0, 300)));
-  o.curve = pb("dead") ? [[10, 14], [30, 40], [50, 60], [73, 79], [100, 100]] : LIN;
-  o.curveName = pb("dead") ? "Bas relevé (ta courbe actuelle)" : "Linéaire (1er préréglage)";
+  o.curve = pb("dead") && !NEU ? [[10, 14], [30, 40], [50, 60], [73, 79], [100, 100]] : LIN;
+  o.curveName = pb("dead") && !NEU ? "Bas relevé (ta courbe actuelle)" : "Linéaire (1er préréglage)";
   o.handsOff = true;
-  why.push(`Point de départ « ${CARS[S.car]} » : filtres légers pour garder les infos de grip ; le jeu ramène l'angle ≈ ${b.angle}° pour ce type de voiture.`);
+  why.push(NEU ? `Base neutre : tu ressens le FFB brut du jeu (filtres à 0, égaliseur plat, courbe linéaire). Même angle dans Pit House et dans le jeu ; le jeu ramène ≈ ${b.angle}° pour ce type de voiture.`
+    : `Point de départ « ${CARS[S.car]} » : filtres légers pour garder les infos de grip ; le jeu ramène l'angle ≈ ${b.angle}° pour ce type de voiture.`);
+  if (NEU && pb("jolt")) why.push("ABS / vibreurs trop violents : on atténue leurs fréquences dans l'égaliseur plutôt que d'ajouter des filtres.");
   if (W) why.push(W > 0 ? "Volant plus lourd : limite de couple et inertie naturelle augmentées, 5 Hz relevé (le poids vient d'abord de là, pas de l'amortissement)." : "Volant plus léger : moins de couple et d'inertie.");
   if (R) why.push(R > 0 ? "Plus de route : sensibilité de l'égaliseur + bandes 25-60 Hz relevées." : "Route plus lisse : sensibilité et 25-60 Hz baissées.");
   if (K) why.push(K > 0 ? "Vibreurs plus marqués : bandes 10, 40 et 80 Hz (vibreurs à 80, 160 et 240 km/h) + effets du jeu." : "Vibreurs plus discrets : 10 / 40 / 80 Hz baissées.");
@@ -220,7 +230,7 @@ function compute() {
   if (pb("osc")) why.push("Oscillations : vitesse maximum du volant baissée, amortissement / inertie / amortissement en fonction de la vitesse relevés.");
   if (pb("clip")) why.push("Plafonnement : baisse le gain du JEU (pas Pit House), voir le tableau du jeu.");
   if (pb("jolt")) why.push("À-coups : interpolation relevée, bandes vibreurs (10, 40, 80 Hz) baissées.");
-  if (pb("dead")) why.push("Mort au centre : compensation de zone morte centrale à 10, friction +5, courbe avec le bas relevé.");
+  if (pb("dead")) why.push(NEU ? "Mort au centre : compensation de la zone morte centrale à 2 (un peu de consistance au milieu), courbe gardée linéaire." : "Mort au centre : compensation de zone morte centrale à 10, friction +5, courbe avec le bas relevé.");
   if (pb("grain")) why.push("Grésillement : interpolation relevée, 80-100 Hz coupées, sensibilité baissée.");
   if (pb("tired")) why.push("Bras fatigués : limite de couple baissée de 10 % — même ressenti, moins fort.");
   if (pb("vague")) why.push("Flou : moins de filtres (amortissement, friction, amortissement du jeu) et interpolation plus basse.");
@@ -310,12 +320,12 @@ function gameSet(o) {
 }
 /* ---------- guide : chaque reglage, ce que tu sens ---------- */
 const GUIDE = [
-  ["Angle de braquage maximal + Synchronisation", "Angle max de la base. Avec la synchronisation, le jeu le réduit à celui de chaque voiture.", "Si le jeu ne le fait pas : trop grand = direction lente, trop petit = hyper nerveux.", "900° + synchro. Angles réels : GT3 ≈ 480-540°, proto ≈ 400°, rallye ≈ 540°, monoplace ≈ 360°."],
-  ["Butée logicielle · Limite de la force", "Dureté de la butée en bout de course.", "Souple = butée molle ; Dure = arrêt net comme une vraie direction.", "Dure"],
+  ["Angle de braquage maximal + Synchronisation", "Angle max de la base. Avec la synchronisation, le jeu le réduit à celui de chaque voiture.", "Mets le même angle dans Pit House et dans le jeu (sauf jeux à angle imposé par la voiture, ex. Dirt Rally 2.0). Trop grand = direction lente, trop petit = hyper nerveux.", "900° + synchro. Angles réels : GT3 ≈ 480-540°, proto ≈ 400°, rallye ≈ 540°, monoplace ≈ 360°."],
+  ["Butée logicielle · Limite de la force", "Dureté de la butée en bout de course.", "Souple = protège les poignets et reste naturelle (drift) ; Dure = arrêt net.", "Souple (base neutre)"],
   ["Intensité du retour de force", "Part du signal du jeu que la base laisse passer.", "Laisse à 100 % : règle la force avec le gain du jeu et la limite de couple.", "100 %"],
   ["Limite maximale du couple de sortie", "La force max que la R12 a le droit de sortir (100 % ≈ 12 N·m, 85 % ≈ 10,2 N·m).", "LE réglage de force pour tes bras, sans toucher au message.", "55-100 % selon tes bras"],
   ["Interpolation du retour de force", "Lisse les pas du signal du jeu.", "Bas = détails nets mais peut grésiller ; haut = doux mais un peu flou.", "2-6"],
-  ["Compensation de la zone morte centrale", "Ajoute une petite force autour du centre.", "Remplit un centre « mort », mais fausse le ressenti s'il n'y en a pas besoin.", "0 (5-10 seulement si centre mort)"],
+  ["Compensation de la zone morte centrale", "Ajoute une petite force autour du centre.", "Remplit un centre « mort », mais fausse le ressenti s'il n'y en a pas besoin.", "0 (≈ 2 si le centre manque de consistance)"],
   ["Vitesse maximum du volant", "Vitesse à laquelle le volant peut tourner tout seul.", "Trop haut : contre-braquages violents, oscillations. Trop bas : glisse molle, en retard.", "50-70 % circuit, 100 % rallye / drift"],
   ["Puissance de sortie", "Prudente ou Complète.", "Prudente bride la puissance (plus sûr) ; Complète libère tout le couple.", "Complète si tu veux au-delà de ~90 %"],
   ["Amortissement naturel", "Freine les mouvements rapides du volant.", "Un peu = posé, stable. Trop = volant lourd et sourd, tu ne sens plus le grip.", "5-20 %"],
@@ -335,7 +345,7 @@ const GUIDE = [
 function chips(id, map, key) {
   const ent = Array.isArray(map) ? map.map(x => [x, x]) : Object.entries(map).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]);
   $(id).innerHTML = ent.map(([k, l]) => `<button class="chip ${S[key] === k ? "on" : ""}" data-k="${esc(k)}">${esc(l)}</button>`).join("");
-  $(id).querySelectorAll("button").forEach(b => b.onclick = () => { S[key] = b.dataset.k; save(); chips(id, map, key); out(); if (key === "game") drawPre(); });
+  $(id).querySelectorAll("button").forEach(b => b.onclick = () => { S[key] = b.dataset.k; save(); chips(id, map, key); if (key === "method") $("methTxt").textContent = METH_TXT[S.method]; out(); if (key === "game") drawPre(); });
 }
 const word = v => ["beaucoup moins", "un peu moins", "réaliste", "un peu plus", "beaucoup plus"][v + 2];
 function feels() {
@@ -381,7 +391,7 @@ function curveGraph(pts) {
   return `<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe de FFB">${g}</svg>`;
 }
 function out() {
-  const o = compute(), b = BASE[S.car] || BASE.gt3;
+  const o = compute(), b = o.base;
   const nm = v => (12 * v / 100).toFixed(1) + " N·m";
   const tabs = [["param", "Paramètres"], ["eq", "Égaliseur"], ["curve", "Courbe FFB"]];
   let body = "";
@@ -389,21 +399,21 @@ function out() {
     <div class="grp">Amplitude de braquage</div>
     ${slider("Angle de braquage maximal", o.angle, 1440, "°", false, "Le jeu ramène l'angle à celui de la voiture (≈ " + o.carAngle + "°).")}
     ${pick("Synchronisation de la butée / de l'angle", "Activée", false, "La butée suit l'angle donné par le jeu.")}
-    ${pick("Butée logicielle · Limite de la force", o.stopForce, false, "Butée franche, comme une vraie crémaillère.")}
+    ${pick("Butée logicielle · Limite de la force", o.stopForce, false, o.stopForce === "Souple" ? "Souple : protège les poignets, plus naturel (drift, contre-braquage)." : "Butée franche, comme une vraie crémaillère.")}
     ${pick("Limite du FFB en butée de direction", "Activée", false)}
     <div class="grp">Ressenti de conduite</div>
     ${slider("Intensité du retour de force", o.intens, 100, "%", false, "Laisse à 100 % : la force se règle avec le gain du jeu et la limite de couple.")}
     ${slider("Limite maximale du couple de sortie", o.torque, 100, "%", o.torque !== FORCES[S.force][1], "La force pour tes bras, sans changer le message.", nm(o.torque))}
     ${pick("Inversion du retour de force", "Désactivée", false)}
-    ${slider("Interpolation du retour de force", o.interp, 10, "", o.interp !== 4, "Bas = détails nets, haut = plus doux.")}
-    ${slider("Compensation de la zone morte centrale", o.dead, 10, "", o.dead !== 0, "0 avec une direct drive ; à monter seulement si le centre est mort.")}
-    ${slider("Vitesse maximum du volant", o.spd, 100, "%", o.spd !== b.spd, "Vitesse à laquelle le volant peut partir seul (contre-braquage).")}
+    ${slider("Interpolation du retour de force", o.interp, 10, "", o.interp !== b.interp, "Lisse légèrement le signal. Bas = détails nets, haut = plus doux.")}
+    ${slider("Compensation de la zone morte centrale", o.dead, 10, "", o.dead !== 0, "0 avec une direct drive ; ≈ 2 si le centre manque de consistance.")}
+    ${slider("Vitesse maximum du volant", o.spd, 100, "%", o.spd !== b.spd, "Monte si l'arrière décroche sans que le volant suive ; baisse si les réactions sont trop violentes.")}
     ${pick("Sécurité mains-libres", "Activée", false, "Si elle coupe à tort avec ta jante G29 : ajuste le Ratio d'inertie du volant.")}
     ${pick("Puissance de sortie", o.power, o.power === "Complète", "Prudente limite la puissance ; Complète donne tout le couple.")}
     <div class="grp">Effets de retour de force de la base</div>
-    ${slider("Amortissement naturel", o.damp, 100, "%", o.damp !== b.damp, "Posé ↔ détaillé.")}
-    ${slider("Friction naturelle", o.fric, 100, "%", o.fric !== b.fric, "Remplit le centre, colle le volant si trop haut.")}
-    ${slider("Inertie naturelle", o.iner, 500, "%", o.iner !== b.iner, "Masse du volant.")}
+    ${slider("Amortissement naturel", o.damp, 100, "%", o.damp !== b.damp, "Freine le volant dans les transitions rapides. Finition, avec modération.")}
+    ${slider("Friction naturelle", o.fric, 100, "%", o.fric !== b.fric, "Résistance constante : filtre les micro-infos. Finition, avec modération.")}
+    ${slider("Inertie naturelle", o.iner, 500, "%", o.iner !== b.iner, "Alourdit artificiellement le volant (100 % = rien d'ajouté).")}
     ${slider("Résistance mécanique du volant", o.resist, 100, "%", false, "Ressort artificiel : 0.")}
     ${slider("Amortissement en fonction de la vitesse", o.sdd, 100, "%", o.sdd !== b.sdd, "Stabilité à haute vitesse.")}
     ${slider("Point de départ de l'amortissement", o.sdds, 300, "km/h", false, o.sdd ? "" : "Sans effet à 0 %.")}
@@ -453,9 +463,9 @@ function drawPre() {
     <div class="acts"><input id="pName" placeholder="Nom du préset (ex. ${esc(S.game)} gravier)" maxlength="60"><button class="pri" id="pSave">💾 Enregistrer</button></div>`;
   $("pSave").onclick = () => { const n = $("pName").value.trim() || (S.game + " · " + CARS[S.car]);
     const ex = PRE.find(p => p.name === n && p.game === S.game);
-    savePre({ id: ex ? ex.id : "p" + Date.now(), name: n, game: S.game, car: S.car, force: S.force, f: S.f, p: S.p, at: Date.now() }); };
+    savePre({ id: ex ? ex.id : "p" + Date.now(), name: n, game: S.game, car: S.car, force: S.force, method: S.method, f: S.f, p: S.p, at: Date.now() }); };
   $("presets").querySelectorAll("[data-l]").forEach(x => x.onclick = () => { const p = PRE.find(q => q.id === x.dataset.l) || bi.find(q => q.id === x.dataset.l); if (!p) return;
-    Object.assign(S, { game: p.game, car: p.car, force: p.force, f: Object.assign({}, p.f), p: Object.assign({}, p.p) }); save(); init(); });
+    Object.assign(S, { game: p.game, car: p.car, force: p.force, method: p.method || "neutre", f: Object.assign({}, p.f), p: Object.assign({}, p.p) }); save(); init(); });
   $("presets").querySelectorAll("[data-d]").forEach(x => x.onclick = () => { const p = PRE.find(q => q.id === x.dataset.d); if (p && confirm("Supprimer « " + p.name + " » ?")) savePre(p, true); });
 }
 $("guide").innerHTML = GUIDE.map(([n, what, feel, rng]) => `<details><summary>${esc(n)}</summary><p>${esc(what)}</p><p><span class="k">Ce que tu sens :</span> ${esc(feel)}</p><p class="muted">Repère R12 : ${esc(rng)}</p></details>`).join("");
@@ -532,11 +542,11 @@ function ovCard() {
   $("oAuto").onchange = e => ffbPost({ auto: e.target.checked });
 }
 function ovRender() {
-  const sel = FS.sel || 0, o = compute(), b = BASE[S.car] || BASE.gt3;
+  const sel = FS.sel || 0, o = compute(), b = o.base;
   const dots = v => `<span class="dots">${[-2, -1, 0, 1, 2].map(i => `<i class="${i === v ? "on" : i === 0 ? "c" : ""}"></i>`).join("")}</span>`;
   const kv = (n, v, ch) => `<span>${esc(n)}</span><b class="${ch ? "ch" : ""}">${esc(v)}</b>`;
   const ph = [["Couple max", o.torque + " % · " + (12 * o.torque / 100).toFixed(1) + " N·m", o.torque !== FORCES[S.force][1]], ["Sensibilité route", o.sens, o.sens !== b.sens],
-    ["Interpolation", o.interp, o.interp !== 4], ["Amortissement nat.", o.damp + " %", o.damp !== b.damp], ["Friction nat.", o.fric + " %", o.fric !== b.fric],
+    ["Interpolation", o.interp, o.interp !== b.interp], ["Amortissement nat.", o.damp + " %", o.damp !== b.damp], ["Friction nat.", o.fric + " %", o.fric !== b.fric],
     ["Inertie nat.", o.iner + " %", o.iner !== b.iner], ["Vitesse max volant", o.spd + " %", o.spd !== b.spd], ["Amort. en vitesse", o.sdd + " %", o.sdd !== b.sdd],
   ];
   const eqc = o.eq.some((v, i) => v !== b.eq[i]);
@@ -550,13 +560,13 @@ function ovRender() {
 }
 async function poll() {
   try { const r = await fetch("api/ffbstate", { cache: "no-store" }); if (r.ok) { const j = await r.json(), ch = j.v !== FS.v; FS = j;
-    if (ch && j.S && typeof j.S === "object") S = Object.assign({ game: "ACC", car: "gt3", force: "med", f: {}, p: {} }, j.S);
+    if (ch && j.S && typeof j.S === "object") S = Object.assign({ game: "ACC", car: "gt3", force: "med", method: "neutre", f: {}, p: {} }, j.S);
     if (!j.S && !OV) ffbPost({ S });
     if (OV) { if (FS.auto !== false && GAMES.includes(FS.live)) S.game = FS.live; document.body.classList.toggle("unlock", FS.locked === false); ovRender(); }
     else if (ch) { init(); } } } catch (e) {}
 }
 if (!GAMES.includes(S.game)) S.game = "ACC";
-function init() { setTimeout(drawPH); chips("cGame", GAMES, "game"); chips("cCar", CARS, "car"); chips("cForce", FORCES, "force"); feels(); out(); drawPre(); }
+function init() { setTimeout(drawPH); chips("cGame", GAMES, "game"); chips("cCar", CARS, "car"); chips("cForce", FORCES, "force"); chips("cMeth", METHODS, "method"); $("methTxt").textContent = METH_TXT[S.method] || METH_TXT.neutre; feels(); out(); drawPre(); }
 if (OV) { document.body.classList.add("ovm"); document.documentElement.style.setProperty("--k", String(parseFloat((location.search.match(/ov=([\d.]+)/) || [])[1]) || 1)); poll(); setInterval(poll, 400); }
 else { init(); loadPre(); ovCard(); loadPH(); poll(); setInterval(poll, 1500); }
 </script>
