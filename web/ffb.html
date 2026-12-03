@@ -115,51 +115,65 @@ try { S = Object.assign(S, JSON.parse(localStorage.getItem("rsimFFB") || "{}"));
 const save = () => { try { localStorage.setItem("rsimFFB", JSON.stringify(S)); } catch (e) {} };
 const fv = k => S.f[k] || 0, pb = k => !!S.p[k];
 
-/* ---------- Pit House : point de depart realiste par type de voiture (R12 V2 = 12 Nm) ---------- */
+/* ---------- Pit House 1.4.x : point de depart realiste par type de voiture (R12 V2 = 12 Nm) ----------
+   egaliseur 10 bandes : 5, 10, 15, 25, 30, 40, 50, 60, 80, 100 Hz */
+const HZ = [["5 Hz", "volant, bosses"], ["10 Hz", "vibreurs lents"], ["15 Hz", "grip, appuis"], ["25 Hz", "route"], ["30 Hz", "ABS"],
+  ["40 Hz", "vibreurs 160"], ["50 Hz", "texture"], ["60 Hz", "herbe"], ["80 Hz", "vibreurs 240, sable"], ["100 Hz", "haute fréq."]];
 const BASE = {
-  gt3:     { angle: 540, spd: 50, damp: 15, fric: 5, iner: 120, sdd: 40, sdds: 180, road: 8, spring: 0, eq: [100, 100, 100, 100, 80, 60] },
-  proto:   { angle: 420, spd: 55, damp: 15, fric: 5, iner: 110, sdd: 50, sdds: 200, road: 7, spring: 0, eq: [100, 100, 100, 90, 70, 50] },
-  rally:   { angle: 540, spd: 70, damp: 10, fric: 3, iner: 100, sdd: 0, sdds: 0, road: 10, spring: 0, eq: [100, 100, 120, 110, 90, 70] },
-  formula: { angle: 360, spd: 60, damp: 15, fric: 3, iner: 100, sdd: 60, sdds: 200, road: 7, spring: 0, eq: [100, 100, 100, 90, 70, 50] },
-  road:    { angle: 900, spd: 40, damp: 20, fric: 10, iner: 150, sdd: 20, sdds: 120, road: 7, spring: 0, eq: [100, 100, 100, 100, 80, 60] },
-  drift:   { angle: 900, spd: 100, damp: 5, fric: 0, iner: 100, sdd: 0, sdds: 0, road: 8, spring: 0, eq: [100, 100, 110, 100, 80, 60] }
+  gt3:     { angle: 540, spd: 70, damp: 15, fric: 10, iner: 100, sdd: 25, sdds: 85, sens: 8, eq: [100, 100, 100, 95, 90, 85, 75, 65, 60, 50] },
+  proto:   { angle: 400, spd: 70, damp: 15, fric: 10, iner: 100, sdd: 35, sdds: 120, sens: 7, eq: [100, 100, 100, 90, 85, 80, 70, 60, 55, 45] },
+  rally:   { angle: 540, spd: 100, damp: 10, fric: 5, iner: 100, sdd: 0, sdds: 0, sens: 9, eq: [110, 100, 105, 110, 90, 100, 85, 80, 70, 55] },
+  formula: { angle: 360, spd: 70, damp: 15, fric: 5, iner: 100, sdd: 40, sdds: 150, sens: 7, eq: [100, 100, 100, 90, 85, 80, 70, 60, 55, 45] },
+  road:    { angle: 900, spd: 50, damp: 20, fric: 15, iner: 130, sdd: 20, sdds: 80, sens: 7, eq: [100, 100, 100, 95, 90, 85, 75, 65, 60, 50] },
+  drift:   { angle: 900, spd: 100, damp: 5, fric: 5, iner: 100, sdd: 0, sdds: 0, sens: 8, eq: [100, 100, 100, 100, 90, 90, 80, 70, 60, 50] }
 };
+const LIN = [[10, 10], [30, 30], [50, 50], [73, 73], [100, 100]];
 function compute() {
   const b = BASE[S.car] || BASE.gt3, why = [], o = {};
   const W = fv("weight"), R = fv("road"), K = fv("kerb"), F = fv("front"), Rr = fv("rear"), C = fv("calm"), Ce = fv("center");
-  o.angle = S.car === "drift" ? 1080 : 900; o.carAngle = b.angle; o.sync = true;   // le jeu reduit l'angle voiture par voiture (soft lock)
-  o.gameInt = 100;
+  o.angle = S.car === "drift" ? 1080 : 900; o.carAngle = b.angle;
+  o.stopForce = "Dure";
+  o.intens = 100;
   o.torque = r5(clamp(FORCES[S.force][1] + W * 5 - (pb("tired") ? 10 : 0), 30, 100));
-  o.spd = r5(clamp(b.spd + Rr * 10 - (pb("osc") ? 15 : 0) - C * 5, 20, 120));
+  o.interp = clamp(4 + (pb("grain") ? 3 : 0) + (pb("jolt") ? 2 : 0) - (pb("vague") ? 2 : 0) - (R > 0 ? 1 : 0), 0, 10);
+  o.dead = pb("dead") ? 10 : 0;
+  o.spd = r5(clamp(b.spd + Rr * 10 - (pb("osc") ? 20 : 0) - C * 5, 20, 100));
+  o.power = o.torque >= 90 ? "Complète" : "Prudente";
   o.damp = r5(clamp(b.damp + C * 5 + (pb("osc") ? 10 : 0) - F * 3 - (pb("vague") ? 5 : 0), 0, 60));
-  o.fric = clamp(b.fric + (pb("dead") ? 5 : 0) + (C > 0 ? 2 : 0) - (pb("vague") ? 3 : 0) - (F > 0 ? 2 : 0), 0, 30);
+  o.fric = r5(clamp(b.fric + (pb("dead") ? 5 : 0) + (C > 0 ? 5 : 0) - (pb("vague") ? 5 : 0) - (F > 0 ? 5 : 0), 0, 40));
   o.iner = r5(clamp(b.iner + W * 15 + C * 10 + (pb("osc") ? 20 : 0) - F * 10, 100, 250));
-  o.sdd = r5(clamp(b.sdd + (pb("osc") ? 15 : 0) + C * 5, 0, 100)); o.sdds = b.sdds || (o.sdd ? 150 : 0);
-  o.road = clamp(Math.round(b.road + R * 1.5 - (pb("grain") ? 2 : 0)), 0, 10);
-  o.spring = clamp(Ce > 0 && /Rally|RaceRoom/.test(S.game) ? Ce * 5 : 0, 0, 20);
+  o.resist = 0;
+  o.sdd = r5(clamp(b.sdd + (pb("osc") ? 15 : 0) + C * 5, 0, 100)); o.sdds = o.sdd ? (b.sdds || 85) : 0;
+  o.gSpring = Ce < 0 ? 50 : 100; o.gDamp = r5(clamp(100 - (pb("vague") ? 20 : 0) + (pb("osc") ? 0 : 0), 0, 100)); o.gIner = 100; o.gFric = 100;
+  o.sens = clamp(Math.round(b.sens + R * 1 - (pb("grain") ? 2 : 0)), 0, 10);
   const eq = b.eq.slice();
-  eq[0] += W * 10; eq[1] += F * 10 + W * 5;                 // 10-15 Hz : poids, transferts de charge, perte de grip
-  eq[2] += R * 15; eq[3] += R * 10 + K * 15;                // 25-40 Hz : texture route, vibreurs
-  eq[4] += R * 5 - (pb("grain") ? 25 : 0); eq[5] += -(pb("grain") ? 30 : 0) + R * 5;   // 50-100 Hz : grain, bruit
-  if (pb("jolt")) { eq[2] -= 10; eq[3] -= 15; }
-  o.eq = eq.map(v => r5(clamp(v, 0, 200)));
-  o.curve = pb("dead") ? "Linéaire, avec le 1er point un peu relevé (≈ +5 %)" : "Linéaire";
+  eq[0] += W * 10 + R * 5;                                   // 5 Hz : poids du volant, grosses bosses
+  eq[1] += K * 15;                                           // 10 Hz : vibreurs lents
+  eq[2] += F * 10 + W * 5;                                   // 15 Hz : appuis, perte de grip
+  eq[3] += R * 15;                                           // 25 Hz : texture de route
+  eq[5] += K * 15 + R * 5;                                   // 40 Hz : vibreurs a vitesse moyenne
+  eq[6] += R * 10; eq[7] += R * 10;                          // 50-60 Hz : texture fine, herbe
+  eq[8] += K * 10 - (pb("grain") ? 25 : 0); eq[9] += -(pb("grain") ? 30 : 0) + R * 5;   // 80-100 Hz : grain / bruit
+  if (pb("jolt")) { eq[1] -= 15; eq[5] -= 15; eq[8] -= 10; }
+  o.eq = eq.map(v => r5(clamp(v, 0, 300)));
+  o.curve = pb("dead") ? [[10, 14], [30, 40], [50, 60], [73, 79], [100, 100]] : LIN;
+  o.curveName = pb("dead") ? "Bas relevé (ta courbe actuelle)" : "Linéaire (1er préréglage)";
   o.handsOff = true;
-  // explications
-  why.push(`Point de départ « ${CARS[S.car]} » : filtres légers pour garder les infos de grip ; angle réel de la voiture ≈ ${b.angle}° (géré par le jeu).`);
-  if (W) why.push(W > 0 ? "Volant plus lourd : couple max et inertie augmentés (le poids vient d'abord de là, pas de l'amortissement)." : "Volant plus léger : moins de couple max et d'inertie.");
-  if (R) why.push(R > 0 ? "Plus de détails route : Sensibilité route + bandes 25-40 Hz relevées." : "Route plus lisse : Sensibilité route et 25-40 Hz baissées.");
-  if (K) why.push(K > 0 ? "Vibreurs plus marqués : bande 40 Hz + effets vibreurs du jeu." : "Vibreurs plus discrets : 40 Hz et effets du jeu baissés.");
-  if (F > 0) why.push("Perte d'avant plus nette : moins d'amortissement / friction / inertie (ils masquent l'allègement du volant) et 15 Hz relevé.");
-  if (Rr) why.push(Rr > 0 ? "Glisse arrière plus vive : vitesse max du volant relevée (il peut contre-braquer plus vite)." : "Glisse arrière plus douce : vitesse max du volant baissée.");
-  if (C) why.push(C > 0 ? "Plus posé : amortissement + inertie relevés (au prix d'un peu de détail)." : "Plus vif : amortissement baissé (si ça oscille, remonte-le).");
-  if (pb("osc")) why.push("Oscillations : vitesse max du volant baissée, amortissement / inertie / amortissement selon la vitesse relevés.");
-  if (pb("clip")) why.push("Plafonnement : c'est le gain du JEU qu'il faut baisser (pas Pit House), voir le tableau du jeu.");
-  if (pb("jolt")) why.push("À-coups : bandes 25-40 Hz baissées, et lissage / effets du jeu réduits.");
-  if (pb("dead")) why.push("Mort au centre : un peu de friction et un début de courbe relevé ; force minimum du jeu à 0-3 %.");
-  if (pb("grain")) why.push("Grésillement : bandes 50-100 Hz coupées, Sensibilité route baissée.");
-  if (pb("tired")) why.push("Bras fatigués : couple max baissé de 10 % — le ressenti reste le même, juste moins fort.");
-  if (pb("vague")) why.push("Flou : moins de filtres (amortissement, friction) et vérifie que rien ne plafonne.");
+  why.push(`Point de départ « ${CARS[S.car]} » : filtres légers pour garder les infos de grip ; le jeu ramène l'angle ≈ ${b.angle}° pour ce type de voiture.`);
+  if (W) why.push(W > 0 ? "Volant plus lourd : limite de couple et inertie naturelle augmentées, 5 Hz relevé (le poids vient d'abord de là, pas de l'amortissement)." : "Volant plus léger : moins de couple et d'inertie.");
+  if (R) why.push(R > 0 ? "Plus de route : sensibilité de l'égaliseur + bandes 25-60 Hz relevées." : "Route plus lisse : sensibilité et 25-60 Hz baissées.");
+  if (K) why.push(K > 0 ? "Vibreurs plus marqués : bandes 10, 40 et 80 Hz (vibreurs à 80, 160 et 240 km/h) + effets du jeu." : "Vibreurs plus discrets : 10 / 40 / 80 Hz baissées.");
+  if (F > 0) why.push("Perte d'avant plus nette : moins d'amortissement / friction / inertie naturels (ils masquent l'allègement) et 15 Hz relevé.");
+  if (Rr) why.push(Rr > 0 ? "Glisse arrière plus vive : vitesse maximum du volant relevée." : "Glisse arrière plus douce : vitesse maximum du volant baissée.");
+  if (C) why.push(C > 0 ? "Plus posé : amortissement + inertie naturels relevés (un peu moins de détail)." : "Plus vif : amortissement naturel baissé (si ça oscille, remonte-le).");
+  if (Ce < 0) why.push("Centre plus libre : Ressort du jeu baissé à 50 %.");
+  if (pb("osc")) why.push("Oscillations : vitesse maximum du volant baissée, amortissement / inertie / amortissement en fonction de la vitesse relevés.");
+  if (pb("clip")) why.push("Plafonnement : baisse le gain du JEU (pas Pit House), voir le tableau du jeu.");
+  if (pb("jolt")) why.push("À-coups : interpolation relevée, bandes vibreurs (10, 40, 80 Hz) baissées.");
+  if (pb("dead")) why.push("Mort au centre : compensation de zone morte centrale à 10, friction +5, courbe avec le bas relevé.");
+  if (pb("grain")) why.push("Grésillement : interpolation relevée, 80-100 Hz coupées, sensibilité baissée.");
+  if (pb("tired")) why.push("Bras fatigués : limite de couple baissée de 10 % — même ressenti, moins fort.");
+  if (pb("vague")) why.push("Flou : moins de filtres (amortissement, friction, amortissement du jeu) et interpolation plus basse.");
   o.game = gameSet(o); o.why = why;
   return o;
 }
@@ -226,21 +240,26 @@ function gameSet(o) {
 }
 /* ---------- guide : chaque reglage, ce que tu sens ---------- */
 const GUIDE = [
-  ["Angle de rotation + Synchrone", "Angle max de la base. Avec Synchrone, le jeu le réduit à celui de chaque voiture (soft lock).", "Si le jeu ne le fait pas : trop grand = direction lente, trop petit = hyper nerveux.", "Base à 900° + Synchrone. Angles réels : GT3 ≈ 480-540°, proto 360-420°, rallye ≈ 540°, monoplace ≈ 360°."],
-  ["Intensité FFB du jeu", "Part du signal du jeu que la base laisse passer.", "Laisse à 100 % : règle la force avec le gain du jeu et le couple max.", "100 %"],
-  ["Couple max (Maximum output torque)", "La force max que la R12 a le droit de sortir (100 % = 12 Nm).", "C'est LE réglage de force pour tes bras, sans toucher au message.", "55-100 % selon tes bras."],
-  ["Vitesse max du volant", "Limite la vitesse à laquelle le volant peut tourner tout seul.", "Trop haut : contre-braquages violents, oscillations. Trop bas : glisse de l'arrière molle, en retard.", "40-70 % (drift / rallye plus haut)."],
-  ["Amortissement (Damper / Natural Damping)", "Freine les mouvements rapides du volant.", "Un peu = posé, stable. Trop = volant lourd et sourd, tu ne sens plus le grip.", "5-25 %"],
-  ["Friction (Natural Friction)", "Résistance constante, comme une crémaillère.", "Un peu remplit le centre. Trop = volant collant, détails effacés.", "0-10 %"],
-  ["Inertie (Natural Inertia)", "Ajoute de la masse au volant.", "Plus = volant lourd à lancer, plus « vraie voiture ». Trop = mou, en retard.", "100-150 %"],
-  ["Amortissement selon la vitesse", "Plus d'amortissement quand ça roule vite.", "Stabilise à haute vitesse sans alourdir les épingles.", "GT / proto 40-60 % dès ~180 km/h, rallye 0."],
-  ["Sensibilité route", "Quantité de détails de surface transmis.", "Haut = tu sens chaque raccord. Trop = fatigue, grésillement.", "7-10"],
-  ["Ressort (Spring)", "Force artificielle qui ramène au centre.", "Faux ressenti : le vrai retour au centre vient du jeu. Seulement si le jeu n'en donne pas.", "0 %"],
-  ["Égaliseur 10 / 15 Hz", "Basses fréquences : transferts de charge, poids, perte d'adhérence.", "C'est là que se lit le grip. À ne pas couper.", "100-120 %"],
-  ["Égaliseur 25 / 40 Hz", "Moyennes : texture de la route, vibreurs, bosses.", "Haut = route vivante. Trop = à-coups.", "90-130 %"],
-  ["Égaliseur 50 / 100 Hz", "Hautes : grain, moteur, bruit numérique.", "Trop = grésillement « électrique ». Souvent à baisser.", "40-80 %"],
-  ["Courbe FFB de la base", "Comment la force du jeu est transformée.", "Linéaire = réaliste. Début relevé = remplit le centre mais écrase les nuances.", "Linéaire"],
-  ["Protection mains libres", "Coupe la force si tu lâches le volant.", "Sécurité : garde-la.", "Activée"]
+  ["Angle de braquage maximal + Synchronisation", "Angle max de la base. Avec la synchronisation, le jeu le réduit à celui de chaque voiture.", "Si le jeu ne le fait pas : trop grand = direction lente, trop petit = hyper nerveux.", "900° + synchro. Angles réels : GT3 ≈ 480-540°, proto ≈ 400°, rallye ≈ 540°, monoplace ≈ 360°."],
+  ["Butée logicielle · Limite de la force", "Dureté de la butée en bout de course.", "Souple = butée molle ; Dure = arrêt net comme une vraie direction.", "Dure"],
+  ["Intensité du retour de force", "Part du signal du jeu que la base laisse passer.", "Laisse à 100 % : règle la force avec le gain du jeu et la limite de couple.", "100 %"],
+  ["Limite maximale du couple de sortie", "La force max que la R12 a le droit de sortir (100 % ≈ 12 N·m, 85 % ≈ 10,2 N·m).", "LE réglage de force pour tes bras, sans toucher au message.", "55-100 % selon tes bras"],
+  ["Interpolation du retour de force", "Lisse les pas du signal du jeu.", "Bas = détails nets mais peut grésiller ; haut = doux mais un peu flou.", "2-6"],
+  ["Compensation de la zone morte centrale", "Ajoute une petite force autour du centre.", "Remplit un centre « mort », mais fausse le ressenti s'il n'y en a pas besoin.", "0 (5-10 seulement si centre mort)"],
+  ["Vitesse maximum du volant", "Vitesse à laquelle le volant peut tourner tout seul.", "Trop haut : contre-braquages violents, oscillations. Trop bas : glisse molle, en retard.", "50-70 % circuit, 100 % rallye / drift"],
+  ["Puissance de sortie", "Prudente ou Complète.", "Prudente bride la puissance (plus sûr) ; Complète libère tout le couple.", "Complète si tu veux au-delà de ~90 %"],
+  ["Amortissement naturel", "Freine les mouvements rapides du volant.", "Un peu = posé, stable. Trop = volant lourd et sourd, tu ne sens plus le grip.", "5-20 %"],
+  ["Friction naturelle", "Résistance constante, comme une crémaillère.", "Un peu remplit le centre. Trop = volant collant, détails effacés.", "5-15 %"],
+  ["Inertie naturelle", "Ajoute de la masse au volant.", "Plus = volant lourd à lancer, plus « vraie voiture ». Trop = mou, en retard.", "100-150 %"],
+  ["Résistance mécanique du volant", "Ressort artificiel de la base.", "Faux ressenti : le vrai retour au centre vient du jeu.", "0 %"],
+  ["Amortissement en fonction de la vitesse + Point de départ", "Ajoute de l'amortissement au-dessus d'une vitesse.", "Stabilise à haute vitesse sans alourdir les épingles.", "GT 20-40 % dès 85-120 km/h, rallye 0"],
+  ["Effets du jeu (ressort, amortissement, inertie, friction)", "Dosage des effets « classiques » envoyés par le jeu.", "À 100 % le jeu décide ; baisse l'amortissement du jeu si le volant est sourd, le ressort si le centre est trop fort.", "100 %"],
+  ["Égaliseur · Réglage de la sensibilité", "Le niveau général des détails (0-10).", "Haut = route vivante ; trop = fatigue, grésillement.", "7-9"],
+  ["Égaliseur 5 / 10 / 15 Hz", "Basses : poids du volant, grosses bosses, vibreurs lents, appuis, perte de grip.", "C'est là que se lit le grip : ne pas couper.", "100-120 %"],
+  ["Égaliseur 25 / 30 / 40 Hz", "Moyennes : texture de route, ABS (30 Hz), vibreurs à ~160 km/h (40 Hz).", "Haut = route vivante ; trop = à-coups.", "85-120 %"],
+  ["Égaliseur 50 / 60 / 80 / 100 Hz", "Hautes : texture fine, herbe, sable, vibreurs très rapides, bruit.", "Trop = grésillement « électrique ». Souvent à baisser.", "45-80 %"],
+  ["Courbe de FFB", "Transforme le signal du jeu avant sortie.", "Linéaire = réaliste. Bas relevé = remplit le centre mais écrase les nuances.", "Linéaire (sauf centre mort)"],
+  ["Sécurité mains-libres + Ratio d'inertie", "Coupe la force si tu lâches le volant.", "Sécurité : garde-la. Avec une jante tierce (G29) elle peut se déclencher à tort : ajuste le ratio.", "Activée"]
 ];
 
 function chips(id, map, key) {
@@ -258,27 +277,43 @@ function feels() {
   $("probs").querySelectorAll("input").forEach(i => i.onchange = () => { S.p[i.dataset.k] = i.checked; save(); out(); });
 }
 function out() {
-  const o = compute(), b = BASE[S.car], ch = (v, d) => v !== d ? "v ch" : "v";
-  const rows = [
-    ["Angle de rotation", o.angle + "°", "Synchrone : activé", "Le jeu ramène l'angle à celui de la voiture (≈ " + o.carAngle + "° pour une " + CARS[S.car] + ").", "v"],
-    ["Intensité FFB du jeu", o.gameInt + " %", "", "Laisse à 100 %.", "v"],
-    ["Couple max", o.torque + " %", "≈ " + (12 * o.torque / 100).toFixed(1) + " Nm", "La force pour tes bras.", ch(o.torque, FORCES[S.force][1])],
-    ["Vitesse max du volant", o.spd + " %", "", "Vivacité des contre-braquages.", ch(o.spd, b.spd)],
-    ["Amortissement", o.damp + " %", "", "Posé ↔ détaillé.", ch(o.damp, b.damp)],
-    ["Friction", o.fric + " %", "", "Remplit le centre.", ch(o.fric, b.fric)],
-    ["Inertie naturelle", o.iner + " %", "", "Masse du volant.", ch(o.iner, b.iner)],
-    ["Amort. selon la vitesse", o.sdd + " %", o.sdd ? "à partir de " + o.sdds + " km/h" : "", "Stabilité à haute vitesse.", ch(o.sdd, b.sdd)],
-    ["Sensibilité route", String(o.road), "", "Détails de surface.", ch(o.road, b.road)],
-    ["Ressort", o.spring + " %", "", "Artificiel : 0 sauf besoin.", ch(o.spring, 0)],
-    ["Courbe FFB", o.curve, "", "", o.curve !== "Linéaire" ? "v ch" : "v"],
-    ["Protection mains libres", "Activée", "", "", "v"]
-  ];
-  const HZ = [["10 Hz", "poids"], ["15 Hz", "grip"], ["25 Hz", "route"], ["40 Hz", "vibreurs"], ["50 Hz", "grain"], ["100 Hz", "bruit"]];
-  $("outPH").innerHTML = `<h2>Pit House · base R12 V2 <small>· en orange : ce qui change par rapport au départ réaliste</small></h2>
-    <table>${rows.map(([n, v, x, f, c]) => `<tr><td><div class="n">${esc(n)}</div>${x ? `<div class="w">${esc(x)}</div>` : ""}<div class="f">${esc(f)}</div></td><td class="${c}">${esc(v)}</td></tr>`).join("")}</table>
-    <div class="lab">Égaliseur FFB (FFB Effect Equalizer)</div>
-    <div class="eq">${o.eq.map((v, i) => `<div><small>${HZ[i][0]}</small><b style="color:${v !== b.eq[i] ? "#ffb000" : "#fff"}">${v}</b><i>${HZ[i][1]}</i></div>`).join("")}</div>
-    <p class="muted">Dans Pit House : ferme le jeu, règle, puis relance le jeu. Selon ta version de Pit House, l'amortissement, la friction et l'inertie s'appellent « Natural Damping / Friction / Inertia » (onglet avancé).</p>`;
+  const o = compute(), b = BASE[S.car] || BASE.gt3, B = (v, d) => v !== d ? "v ch" : "v";
+  const sec = t => `<tr><td colspan="2" style="color:#e10600;font-weight:900;text-transform:uppercase;font-size:12.5px;padding-top:14px">${esc(t)}</td></tr>`;
+  const row = (n, v, x, f, c) => `<tr><td><div class="n">${esc(n)}</div>${x ? `<div class="w">${esc(x)}</div>` : ""}${f ? `<div class="f">${esc(f)}</div>` : ""}</td><td class="${c || "v"}">${esc(v)}</td></tr>`;
+  const nm = v => (12 * v / 100).toFixed(1) + " N·m";
+  $("outPH").innerHTML = `<h2>Pit House · R12 Base <small>· onglet « Réglages des paramètres » · en orange : ce qui change par rapport au départ réaliste</small></h2>
+    <table>
+    ${sec("Amplitude de braquage")}
+    ${row("Angle de braquage maximal", o.angle + "°", "", "Le jeu ramène l'angle à celui de la voiture (≈ " + o.carAngle + "°).")}
+    ${row("Synchronisation de la butée / de l'angle", "Activée", "", "La butée suit l'angle donné par le jeu.")}
+    ${row("Butée logicielle · Limite de la force", o.stopForce, "", "Butée franche, comme une vraie crémaillère.")}
+    ${row("Limite du FFB en butée de direction", "Activée", "", "")}
+    ${sec("Ressenti de conduite")}
+    ${row("Intensité du retour de force", o.intens + " %", "", "Laisse à 100 % : la force se règle avec le gain du jeu et la limite de couple.")}
+    ${row("Limite maximale du couple de sortie", o.torque + " %", "= " + nm(o.torque) + " max", "La force pour tes bras, sans changer le message.", B(o.torque, FORCES[S.force][1]))}
+    ${row("Inversion du retour de force", "Désactivée", "", "")}
+    ${row("Interpolation du retour de force", String(o.interp), "", "Lisse le signal du jeu : bas = plus de détail, haut = plus doux.", B(o.interp, 4))}
+    ${row("Compensation de la zone morte centrale", String(o.dead), "", "0 avec une direct drive ; à monter seulement si le centre est mort.", B(o.dead, 0))}
+    ${row("Vitesse maximum du volant", o.spd + " %", "", "Vitesse à laquelle le volant peut partir seul (contre-braquage).", B(o.spd, b.spd))}
+    ${row("Sécurité mains-libres", "Activée", "", "Si elle coupe à tort avec ta jante G29 : ajuste le Ratio d'inertie du volant.")}
+    ${row("Puissance de sortie", o.power, "", "Prudente limite la puissance ; Complète donne tout le couple.", o.power === "Complète" ? "v ch" : "v")}
+    ${sec("Effets de retour de force de la base")}
+    ${row("Amortissement naturel", o.damp + " %", "", "Posé ↔ détaillé.", B(o.damp, b.damp))}
+    ${row("Friction naturelle", o.fric + " %", "", "Remplit le centre, colle le volant si trop haut.", B(o.fric, b.fric))}
+    ${row("Inertie naturelle", o.iner + " %", "", "Masse du volant.", B(o.iner, b.iner))}
+    ${row("Résistance mécanique du volant", o.resist + " %", "", "Ressort artificiel : 0.")}
+    ${row("Amortissement en fonction de la vitesse", o.sdd + " %", o.sdd ? "Point de départ : " + o.sdds + " km/h" : "Point de départ : sans effet", "Stabilité à haute vitesse.", B(o.sdd, b.sdd))}
+    ${sec("Effets de retour de force du jeu")}
+    ${row("Ressort du jeu", o.gSpring + " %", "", "Ressort envoyé par le jeu.", B(o.gSpring, 100))}
+    ${row("Amortissement du jeu", o.gDamp + " %", "", "Amortissement envoyé par le jeu.", B(o.gDamp, 100))}
+    ${row("Inertie du jeu", o.gIner + " %", "", "")}
+    ${row("Friction du jeu", o.gFric + " %", "", "")}
+    </table>
+    <div class="lab">Égaliseur d'effet FFB · Réglage de la sensibilité : <span style="color:${o.sens !== b.sens ? "#ffb000" : "#fff"}">${o.sens}</span></div>
+    <div class="eq" style="grid-template-columns:repeat(5,1fr)">${o.eq.map((v, i) => `<div><small>${HZ[i][0]}</small><b style="color:${v !== b.eq[i] ? "#ffb000" : "#fff"}">${v}</b><i>${HZ[i][1]}</i></div>`).join("")}</div>
+    <div class="lab">Courbe de FFB · ${esc(o.curveName)}</div>
+    <div class="muted">Points (signal du jeu → sortie) : ${o.curve.map(([x, y]) => x + " → " + y).join(" · ")}</div>
+    <p class="muted">Enregistre ensuite comme préréglage du jeu (icône disquette en haut) et garde « Charger automatiquement le préréglage » coché : Pit House le recharge à chaque lancement du jeu.</p>`;
   const g = o.game;
   $("outGame").innerHTML = `<h2>${esc(S.game)} · réglages dans le jeu</h2>
     <table>${g.list.map(([n, v, f, c]) => `<tr><td><div class="n">${esc(n)}</div>${f ? `<div class="f">${esc(f)}</div>` : ""}</td><td class="${c ? "v ch" : "v"}">${esc(v)}</td></tr>`).join("")}</table>
