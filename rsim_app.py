@@ -218,6 +218,56 @@ def main():
             threading.Thread(target=ov_clickthrough, args=("RSIM Notes", c.get("locked", True)), daemon=True).start()
     server.APP["overlay"] = overlay
 
+    FO = {"w": None, "cfg": {}}                # overlay FFB : reglages FFB par-dessus le jeu (ffb.html?ov)
+
+    def ffb_moved(x, y):
+        try:
+            if not FO["cfg"].get("locked"):
+                server.ffb_state_set(server.APP["st"], {"pos": "custom", "x": x, "y": y}, quiet=True)
+        except Exception:
+            pass
+
+    def ffbov(c):
+        old, FO["cfg"] = FO["cfg"], c
+        w = FO["w"]
+        if not c.get("on"):
+            if w:
+                FO["w"] = None
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
+            return
+        k = float(c.get("scale") or 1)
+        ww, hh = int(360 * k), int(700 * k)
+        x, y = ov_place(c, ww, hh)
+        if not w:
+            kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=True, transparent=True,
+                      background_color="#000000", resizable=False, focus=False)
+            url = URL.rsplit("/", 1)[0] + "/ffb.html?ov=%s" % k
+            try:
+                w = webview.create_window("RSIM FFB", url, **kw)
+            except TypeError:
+                kw.pop("focus", None)
+                w = webview.create_window("RSIM FFB", url, **kw)
+            FO["w"] = w
+            try:
+                w.events.moved += ffb_moved
+            except Exception:
+                pass
+            w.events.shown += lambda: threading.Thread(target=ov_clickthrough, args=("RSIM FFB", c.get("locked", True)), daemon=True).start()
+            return
+        try:
+            if old.get("scale") != c.get("scale"):
+                w.resize(ww, hh)
+            if (old.get("pos"), old.get("scale")) != (c.get("pos"), c.get("scale")) and c.get("pos") != "custom":
+                w.move(x, y)
+        except Exception:
+            pass
+        if old.get("locked") != c.get("locked"):
+            threading.Thread(target=ov_clickthrough, args=("RSIM FFB", c.get("locked", True)), daemon=True).start()
+    server.APP["ffbov"] = ffbov
+
     def fin():                             # fenetre principale fermee -> on arrete proprement (video sauvee, ffmpeg ferme)
         if not deja:
             try:
@@ -235,6 +285,8 @@ def main():
             if st:
                 if st.ov.get("on"):
                     overlay(dict(st.ov))
+                if st.ffbs.get("on"):
+                    ffbov(dict(st.ffbs))
                 return
             time.sleep(0.1)
     if not deja:

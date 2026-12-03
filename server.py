@@ -33,6 +33,7 @@ ASSIGN = os.path.join(BASE, "assignments.json")
 SEEN = os.path.join(BASE, "seen_cars.json")
 CTR_FILE = os.path.join(BASE, "compteurs.json")
 FFBP_FILE = os.path.join(BASE, "ffb_presets.json")   # presets FFB nommes (page Reglage FFB)
+FFBS_FILE = os.path.join(BASE, "ffb_state.json")     # reglage FFB en cours + overlay FFB (partage PC / telephone / overlay)
 LIVE_PATH = os.path.join(BASE, "live_pages.json")
 DASH_DIR = os.path.join(BASE, "dashboards")
 BB_DIR = os.path.join(BASE, "buttonboxes")      # button box fournies (modeles d'origine)
@@ -168,6 +169,8 @@ class State:
         self.voice = analysis.Voice(BASE)                # ta voix de copilote (presets enregistres au micro)
         self.pn.voice = self.voice
         self.ov = dict(OV_DEFAULT, **(load_json(OV_FILE, {}) or {}))   # overlay des notes au-dessus du jeu (RSIM.exe)
+        self.ffbs = dict(FFBS_DEFAULT, **(load_json(FFBS_FILE, {}) or {}))   # page FFB + overlay FFB en jeu
+        self.ffbs["v"] = 0
         self.cap = None
         self.hk = None
         # dash en direct : page 1 = dash principal ("auto" = selon jeu + voiture, sinon dash choisi et bloque) + pages ajoutees
@@ -280,6 +283,8 @@ class State:
         elif act in ("overlay", "overlay_lock"):              # notes par-dessus le jeu : afficher / verrouiller
             k = "on" if act == "overlay" else "locked"
             overlay_set(self, {k: not self.ov.get(k)})
+        elif act.startswith("ffb_"):                          # overlay FFB en jeu : afficher, choisir la sensation, +/-
+            ffb_action(self, act)
         elif act == "pn_learn":                               # apprentissage des pacenotes (ecoute du copilote du jeu)
             if self.pn.learn:
                 self.pn.learn_stop()
@@ -787,6 +792,8 @@ def make_handler(st):
                 return self.send(200, {"frame": fr, "seen": sorted(st.seen.values(), key=lambda x: -x["last"]),
                                        "assign": st.assign, "demo": st.demo is not None, "phoneUrl": st.phone_url,
                                        "mode": game_mode(fr.get("game")) if fr.get("connected") else ""})
+            if p == "/api/ffbstate":
+                return self.send(200, ffb_state_out(st))
             if p == "/api/ffbpresets":
                 l = load_json(FFBP_FILE, [])
                 return self.send(200, l if isinstance(l, list) else [])
@@ -1104,6 +1111,8 @@ def make_handler(st):
                 ren = {"on": "ingOn", "auto": "ingAuto", "pid": "ingPid"}
                 st.voice.save_cfg({ren[k_]: data[k_] for k_ in ren if k_ in data})
                 return self.send(200, st.ing.state() if getattr(st, "ing", None) else {})
+            if p == "/api/ffbstate":                       # {S?, sel?, on?, locked?, auto?, pos?, scale?}
+                return self.send(200, ffb_state_set(st, data))
             if p in ("/api/ffbpresets", "/api/ffbpresets/delete"):   # {id, name, game, car, force, f, p} | {id}
                 l = load_json(FFBP_FILE, [])
                 l = [x for x in (l if isinstance(l, list) else []) if isinstance(x, dict) and x.get("id") != data.get("id")]
@@ -1392,6 +1401,57 @@ def overlay_set(st, data):
         except Exception as e:
             print("  ! Overlay :", e)
     return dict(st.ov, app=bool(APP.get("overlay")))
+
+
+# ---- overlay FFB en jeu (fenetre RSIM FFB au-dessus du jeu, geree par rsim_app.py) + etat de la page Reglage FFB
+FFBS_DEFAULT = {"S": None, "sel": 0, "on": False, "locked": True, "auto": True, "pos": "topright", "scale": 1.0, "x": None, "y": None}
+FFB_FEELS = ("weight", "road", "kerb", "front", "rear", "calm", "center")
+FFB_GAME = {"Automobilista 2": "AMS2", "ACC / AC Rally": ""}
+
+
+def ffb_state_out(st):
+    fr = st.frame or {}
+    g = fr.get("game") or "" if fr.get("connected") else ""
+    return dict(st.ffbs, live=FFB_GAME.get(g, g), app=bool(APP.get("ffbov")))
+
+
+def ffb_state_set(st, data, quiet=False):
+    f = st.ffbs
+    if isinstance(data.get("S"), dict):
+        f["S"] = data["S"]
+    for k, typ in (("sel", int), ("on", bool), ("locked", bool), ("auto", bool), ("pos", str), ("scale", float), ("x", int), ("y", int)):
+        if k in data and data[k] is not None:
+            try:
+                f[k] = typ(data[k])
+            except (TypeError, ValueError):
+                pass
+    f["sel"] %= len(FFB_FEELS)
+    f["scale"] = max(0.6, min(2.0, f["scale"]))
+    f["v"] = f.get("v", 0) + 1
+    save_json(FFBS_FILE, {k: v for k, v in f.items() if k != "v"})
+    if not quiet and APP.get("ffbov") and any(k in data for k in ("on", "locked", "pos", "scale", "x", "y")):
+        try:
+            APP["ffbov"](dict(f))
+        except Exception as e:
+            print("  ! Overlay FFB :", e)
+    return ffb_state_out(st)
+
+
+def ffb_action(st, act):
+    f = st.ffbs
+    if act == "ffb_ov":
+        return ffb_state_set(st, {"on": not f.get("on")})
+    if act == "ffb_lock":
+        return ffb_state_set(st, {"locked": not f.get("locked")})
+    if act in ("ffb_next", "ffb_prev"):
+        return ffb_state_set(st, {"sel": f.get("sel", 0) + (1 if act == "ffb_next" else -1)})
+    if act in ("ffb_plus", "ffb_minus"):
+        S = dict(f.get("S") or {"game": "ACC", "car": "gt3", "force": "med", "f": {}, "p": {}})
+        fe = dict(S.get("f") or {})
+        k = FFB_FEELS[f.get("sel", 0) % len(FFB_FEELS)]
+        fe[k] = max(-2, min(2, int(fe.get(k) or 0) + (1 if act == "ffb_plus" else -1)))
+        S["f"] = fe
+        return ffb_state_set(st, {"S": S})
 
 
 # ---- modules : MODE RALLY / MODE GT3
