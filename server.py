@@ -1131,7 +1131,7 @@ def make_handler(st):
                 if p == "/api/ffbpresets":
                     if not str(data.get("name", "")).strip() or not data.get("game"):
                         return self.send(400, {"error": "Nom et jeu requis"})
-                    l.append({k_: data.get(k_) for k_ in ("id", "name", "game", "car", "force", "method", "f", "p", "at")})
+                    l.append({k_: data.get(k_) for k_ in ("id", "name", "game", "car", "force", "method", "f", "p", "eqMan", "curveMan", "at")})
                 save_json(FFBP_FILE, l)
                 return self.send(200, l)
             if p == "/api/ffbcal":                         # {pct} : le % FFB affiche par le jeu pour la voiture en cours -> calage
