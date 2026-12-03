@@ -54,7 +54,7 @@
   .sl .bar i { position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg,#ff5a00,#ff8a00); border-radius:3px; }
   .sl .bar b { position:absolute; top:50%; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; background:#3a2a1e; border:2px solid #ff7a00; box-shadow:0 0 8px rgba(255,122,0,.5); }
   .sl .f { grid-column:1 / -1; color:#8a909a; font-size:12.5px; }
-  .sl.tog .val, .sl.pick .val { min-width:0; }
+  .sl.tog .val, .sl.pick .val { min-width:0; white-space:nowrap; }
   .grp { margin:14px 0 2px; font:900 12.5px "Titillium Web", sans-serif; text-transform:uppercase; color:#ff7a00; letter-spacing:.4px; }
   .gr { width:100%; height:auto; display:block; background:#0b0c0f; border:1px solid #23272e; margin-top:6px; }
   .tabs { display:flex; gap:4px; margin:0 0 10px; overflow-x:auto; }
@@ -215,12 +215,18 @@ function gameSet(o) {
       add("Steer Linearity", "1.0", "Garde 1.0 : direction linéaire, comme en vrai.");
       break;
     case "Le Mans Ultimate":
-      add("Force feedback strength", gain + " %", "Force globale. Baisse si ça plafonne dans les gros appuis.", W || clip);
-      add("Force feedback smoothing", (jolt ? 3 : 1), "Lissage : 0-1 pour le détail, plus si ça secoue.", jolt);
-      add("Minimum torque", (dead ? 3 : 0) + " %", "0 % avec une direct drive.", dead);
-      add("Multiplicateur FFB de la voiture (garage)", "1.0", "Par voiture : à baisser si une voiture plafonne seule.");
-      add("Rotation", "Auto (Pit House synchrone)", "");
-      out.note = "LMU affiche un graphe FFB : vise des pics sous 90 % en virage rapide.";
+      add("Force Feedback Effects", "On", "Interrupteur général du FFB.");
+      add("Invert Force Feedback", "Off", "Jamais avec une Moza.");
+      add("Force Feedback Strength", clamp(r5(80 + W * 5 - (clip ? 10 : 0)), 40, 100) + " %", "Force globale du jeu. Ton couple max se règle dans Pit House ; baisse ici si ça plafonne dans les gros appuis.", W || clip);
+      add("Force Feedback Smoothing", jolt || pb("grain") ? 2 : 0, "Lissage : 0 avec une direct drive (tout le détail). 1-3 si ça grésille ou secoue.", jolt || pb("grain"));
+      add("Minimum Steering Torque", (dead ? 3 : 0) + " %", "Compense la zone morte des volants à courroie : 0 % avec une DD.", dead);
+      add("Logitech TrueForce", "Sans effet", "Réservé aux volants Logitech : ignoré par la Moza.");
+      add("Logitech TrueForce Engine Effects", "Sans effet", "Idem, Logitech uniquement.");
+      add("Collision Strength", clamp(r5(40 + K * 10 - (jolt ? 15 : 0)), 0, 100) + " %", "Choc des contacts et murs. 100 % sur une DD = coup de poignet violent : 30-50 % est plus sûr et réaliste.", true);
+      add("Steering Torque Sensitivity", "100 %", "100 % = linéaire (réaliste). La courbe se règle dans Pit House, pas ici.");
+      add("Use vendor specific Force Feedback", "On", "Laisse le jeu utiliser le pilote Moza. Si le FFB est absent ou bizarre, essaie Off.");
+      add("Multiplicateur FFB de la voiture (garage)", "1.0 ×", "Par voiture : à baisser seulement si une voiture plafonne seule.");
+      out.note = "LMU affiche un graphe FFB en piste : vise des pics sous 90 % en virage rapide.";
       break;
     case "Assetto Corsa":
       add("Gain", gain + " %", "Force globale (Content Manager : Gain).", W || clip);
