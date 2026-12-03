@@ -23,6 +23,7 @@ import ingenieur
 import shimport
 import devices
 import optimize
+import pithouse
 import analysis
 
 BASE = os.path.dirname(os.path.abspath(sys.argv[0] if getattr(sys, "frozen", False) else __file__))
@@ -794,6 +795,11 @@ def make_handler(st):
                                        "mode": game_mode(fr.get("game")) if fr.get("connected") else ""})
             if p == "/api/ffbstate":
                 return self.send(200, ffb_state_out(st))
+            if p == "/api/pithouse/presets":               # preréglages de base MOZA Pit House de ce PC
+                try:
+                    return self.send(200, pithouse.listing())
+                except Exception as e:
+                    return self.send(200, {"dirs": [], "presets": [], "error": str(e)})
             if p == "/api/ffbpresets":
                 l = load_json(FFBP_FILE, [])
                 return self.send(200, l if isinstance(l, list) else [])
@@ -1112,6 +1118,11 @@ def make_handler(st):
                 ren = {"on": "ingOn", "auto": "ingAuto", "pid": "ingPid"}
                 st.voice.save_cfg({ren[k_]: data[k_] for k_ in ren if k_ in data})
                 return self.send(200, st.ing.state() if getattr(st, "ing", None) else {})
+            if p == "/api/pithouse/export":                # {name, params, template} -> nouveau .mzpreset dans Pit House
+                try:
+                    return self.send(200, pithouse.export(data.get("name"), data.get("params") or {}, data.get("template")))
+                except Exception as e:
+                    return self.send(400, {"error": str(e)})
             if p == "/api/ffbstate":                       # {S?, sel?, on?, locked?, auto?, pos?, scale?}
                 return self.send(200, ffb_state_set(st, data))
             if p in ("/api/ffbpresets", "/api/ffbpresets/delete"):   # {id, name, game, car, force, f, p} | {id}

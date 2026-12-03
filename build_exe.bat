@@ -20,7 +20,7 @@ python -m PyInstaller --noconfirm --onefile --windowed --name RSIM --icon rsim.i
   --hidden-import xml.etree.ElementTree --hidden-import configparser --hidden-import uuid --hidden-import wave ^
   --hidden-import csv --hidden-import datetime --hidden-import random --hidden-import hashlib --hidden-import base64 ^
   --hidden-import struct --hidden-import http.client --hidden-import queue --hidden-import statistics ^
-  --hidden-import html --hidden-import mimetypes --hidden-import tempfile --hidden-import platform --hidden-import winreg ^
+  --hidden-import html --hidden-import mimetypes --hidden-import tempfile --hidden-import platform --hidden-import winreg --hidden-import zipfile ^
   rsim_app.py
 if not exist dist\RSIM.exe (
   echo ECHEC : regarde les messages au-dessus
