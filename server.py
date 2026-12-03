@@ -1438,6 +1438,8 @@ def ffb_state_set(st, data, quiet=False):
             except (TypeError, ValueError):
                 pass
     f["sel"] %= len(FFB_FEELS)
+    if f.get("pos") == "custom" and ((f.get("x") or 0) < -10000 or (f.get("y") or 0) < -10000):   # position perdue (fenetre minimisee)
+        f.update(pos="topright", x=None, y=None)
     f["scale"] = max(0.6, min(2.0, f["scale"]))
     f["v"] = f.get("v", 0) + 1
     save_json(FFBS_FILE, {k: v for k, v in f.items() if k != "v"})

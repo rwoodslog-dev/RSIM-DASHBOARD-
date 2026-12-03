@@ -151,7 +151,13 @@ def main():
         except Exception:
             sw, sh = 1920, 1080
         if c.get("pos") == "custom" and c.get("x") is not None:
-            return int(c["x"]), int(c["y"])
+            x, y = int(c["x"]), int(c["y"])
+            try:                                    # position encore visible sur un des ecrans ? (sinon : fenetre perdue, ex. -32000 = minimisee)
+                vis = any(s_.x - w + 60 <= x <= s_.x + s_.width - 60 and s_.y - 20 <= y <= s_.y + s_.height - 60 for s_ in webview.screens)
+            except Exception:
+                vis = -w + 60 <= x <= sw - 60 and -20 <= y <= sh - 60
+            if vis:
+                return x, y
         return {"top": ((sw - w) // 2, 40), "bottom": ((sw - w) // 2, sh - h - 90), "left": (30, (sh - h) // 3),
                 "right": (sw - w - 30, (sh - h) // 3), "topleft": (30, 40), "topright": (sw - w - 30, 40)}.get(c.get("pos"), ((sw - w) // 2, 40))
 
@@ -173,7 +179,7 @@ def main():
 
     def ov_moved(x, y):                         # deplacee a la main -> position gardee
         try:
-            if not OV["cfg"].get("locked"):
+            if not OV["cfg"].get("locked") and x > -10000 and y > -10000:     # -32000 = fenetre minimisee : on ignore
                 server.overlay_set(server.APP["st"], {"pos": "custom", "x": x, "y": y})
         except Exception:
             pass
@@ -222,7 +228,7 @@ def main():
 
     def ffb_moved(x, y):
         try:
-            if not FO["cfg"].get("locked"):
+            if not FO["cfg"].get("locked") and x > -10000 and y > -10000:
                 server.ffb_state_set(server.APP["st"], {"pos": "custom", "x": x, "y": y}, quiet=True)
         except Exception:
             pass
