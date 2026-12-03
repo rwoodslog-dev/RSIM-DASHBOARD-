@@ -32,6 +32,7 @@ CARS = os.path.join(BASE, "cars.json")
 ASSIGN = os.path.join(BASE, "assignments.json")
 SEEN = os.path.join(BASE, "seen_cars.json")
 CTR_FILE = os.path.join(BASE, "compteurs.json")
+FFBP_FILE = os.path.join(BASE, "ffb_presets.json")   # presets FFB nommes (page Reglage FFB)
 LIVE_PATH = os.path.join(BASE, "live_pages.json")
 DASH_DIR = os.path.join(BASE, "dashboards")
 BB_DIR = os.path.join(BASE, "buttonboxes")      # button box fournies (modeles d'origine)
@@ -786,6 +787,9 @@ def make_handler(st):
                 return self.send(200, {"frame": fr, "seen": sorted(st.seen.values(), key=lambda x: -x["last"]),
                                        "assign": st.assign, "demo": st.demo is not None, "phoneUrl": st.phone_url,
                                        "mode": game_mode(fr.get("game")) if fr.get("connected") else ""})
+            if p == "/api/ffbpresets":
+                l = load_json(FFBP_FILE, [])
+                return self.send(200, l if isinstance(l, list) else [])
             if p == "/api/cars/list":                      # voitures roulees + dash utilise (manuel / auto) : pages Dash Rally / Dash GT3
                 out = []
                 for v in sorted(st.seen.values(), key=lambda x: -x["last"]):
@@ -1100,6 +1104,15 @@ def make_handler(st):
                 ren = {"on": "ingOn", "auto": "ingAuto", "pid": "ingPid"}
                 st.voice.save_cfg({ren[k_]: data[k_] for k_ in ren if k_ in data})
                 return self.send(200, st.ing.state() if getattr(st, "ing", None) else {})
+            if p in ("/api/ffbpresets", "/api/ffbpresets/delete"):   # {id, name, game, car, force, f, p} | {id}
+                l = load_json(FFBP_FILE, [])
+                l = [x for x in (l if isinstance(l, list) else []) if isinstance(x, dict) and x.get("id") != data.get("id")]
+                if p == "/api/ffbpresets":
+                    if not str(data.get("name", "")).strip() or not data.get("game"):
+                        return self.send(400, {"error": "Nom et jeu requis"})
+                    l.append({k_: data.get(k_) for k_ in ("id", "name", "game", "car", "force", "f", "p", "at")})
+                save_json(FFBP_FILE, l)
+                return self.send(200, l)
             if p == "/api/ffbcal":                         # {pct} : le % FFB affiche par le jeu pour la voiture en cours -> calage
                 r = getattr(st, "ffb_ratio", None)
                 g = (st.frame or {}).get("game") or ""

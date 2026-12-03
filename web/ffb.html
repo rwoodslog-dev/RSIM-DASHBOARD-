@@ -46,12 +46,33 @@
   .acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
   .acts button { font:inherit; font-weight:800; padding:10px 14px; border:0; background:#22262d; color:#fff; cursor:pointer; }
   .acts button.pri { background:#e10600; }
+  .sl { display:grid; grid-template-columns:minmax(0,1fr) 62px; gap:4px 10px; align-items:center; padding:9px 0; border-top:1px solid #20242a; }
+  .sl .n { font-weight:700; font-size:14px; } .sl .n small { color:#8a909a; font-weight:600; margin-left:6px; }
+  .sl .val { justify-self:end; background:#0b0c0f; border:1px solid #33383f; padding:2px 8px; font:800 14px "Titillium Web", sans-serif; min-width:56px; text-align:right; }
+  .sl .val.ch { border-color:#ff7a00; color:#ffb000; }
+  .sl .bar { grid-column:1 / -1; position:relative; height:6px; background:#2a2e35; border-radius:3px; margin:6px 0 2px; }
+  .sl .bar i { position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg,#ff5a00,#ff8a00); border-radius:3px; }
+  .sl .bar b { position:absolute; top:50%; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; background:#3a2a1e; border:2px solid #ff7a00; box-shadow:0 0 8px rgba(255,122,0,.5); }
+  .sl .f { grid-column:1 / -1; color:#8a909a; font-size:12.5px; }
+  .sl.tog .val, .sl.pick .val { min-width:0; }
+  .grp { margin:14px 0 2px; font:900 12.5px "Titillium Web", sans-serif; text-transform:uppercase; color:#ff7a00; letter-spacing:.4px; }
+  .gr { width:100%; height:auto; display:block; background:#0b0c0f; border:1px solid #23272e; margin-top:6px; }
+  .tabs { display:flex; gap:4px; margin:0 0 10px; overflow-x:auto; }
+  .tabs button { font:inherit; font-weight:800; color:#aab; background:none; border:0; border-bottom:3px solid transparent; padding:8px 10px; cursor:pointer; white-space:nowrap; }
+  .tabs button.on { color:#ff7a00; border-color:#ff7a00; }
+  .pre { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px; align-items:center; padding:8px 0; border-top:1px solid #20242a; }
+  .pre small { display:block; color:#8a909a; }
+  .pre button, .acts input { font:inherit; }
+  .pre button { font-weight:800; border:0; padding:8px 11px; background:#22262d; color:#fff; cursor:pointer; }
+  .pre button.ld { background:#e10600; }
+  .acts input { flex:1; min-width:160px; padding:10px; background:#0b0c0f; color:#fff; border:1px solid #333; }
   .warn { background:#2a1d08; border:1px solid #5a3d0c; color:#ffd28a; padding:10px; font-size:13px; }
 </style>
 </head>
 <body class="ui">
 <header><a href="index.html?home">⌂ Menu</a><h1>Réglage FFB · Moza R12 V2</h1></header>
 <main>
+  <div class="card" id="presets"></div>
   <div class="card">
     <h2>1 · Jeu et voiture</h2>
     <div class="lab">Jeu</div><div class="chips" id="cGame"></div>
@@ -220,20 +241,34 @@ function gameSet(o) {
       add("Soft lock", "Activé", "");
       break;
     case "RaceRoom":
-      add("FFB Steering Force Multiplier (par voiture)", (r5(100 + W * 10 - (clip ? 15 : 0)) / 100).toFixed(2), "Force par voiture : RSIM l'affiche en grand quand tu la changes.", W || clip);
-      add("Steering force max input", "à caler", "Plus bas = plus de force mais plafonne plus vite. Ajuste jusqu'à ce que les gros appuis ne plafonnent plus.");
-      add("Minimum force", (dead ? 3 : 0) + " %", "", dead);
-      add("Vibration (route / vibreurs)", clamp(20 + R * 10 + K * 10, 0, 60) + " %", "Effets ajoutés.", R || K);
-      add("Rotation", "Auto · Pit House synchrone", "");
+      add("FFB Strength", "100 %", "Force finale envoyée au volant (0-150 %). La force se limite dans Pit House.", false);
+      add("FFB Minimum Force", (dead ? 3 : 0) + " %", "Relève les petites forces. 0 % avec une direct drive.", dead);
+      add("FFB Maximum Force", (clip ? 90 : 100) + " %", "Point de saturation (clipping) : baisse si ça plafonne.", clip);
+      add("Power Steering", W < 0 ? "All Cars" : "Realistic", "Realistic = direction assistée seulement si la vraie voiture en a ; All Cars = toutes assistées (plus léger, même pic de force).", W < 0);
+      add("Stationary Friction", (pb("osc") ? 70 : 100) + " %", "Résistance volant à l'arrêt ; baisse si le volant tremble à l'arrêt.", pb("osc"));
+      add("Smoothing", clamp(15 + (jolt ? 10 : 0) + (pb("grain") ? 10 : 0) - (pb("vague") ? 10 : 0), 0, 50) + " %", "Lisse les pics et vibrations hautes fréquences : 10-25 %.", jolt || pb("grain") || pb("vague"));
+      add("Gyro Damping", (pb("osc") ? 20 : 0) + " %", "Amortissement qui croît avec la vitesse : seulement si le volant oscille en ligne droite.", pb("osc"));
+      add("Gyro Effect", (fv("calm") > 0 ? 15 : 0) + " %", "Poids qui monte avec les g en virage, calme aussi les oscillations.", fv("calm") > 0);
+      add("Road Noise", clamp(50 + R * 15, 0, 100) + " %", "Bruit de route ajouté.", R);
+      add("Engine Vibrations / Gearshift", "faibles", "Effets ajoutés : à garder bas pour ne pas masquer le grip.");
+      add("Steering Rotation Mode (Setup Wizard)", "Auto", "La rotation suit chaque voiture ; Maximum Steering Rotation = angle Pit House (" + o.angle + "°).");
+      add("Steering Dead Zone", "0 %", "Pas de zone morte avec une direct drive.");
+      out.note = "Tes réglages FFB + / − par voiture s'affichent en grand sur le dash RSIM.";
       break;
-    case "AC Rally": case "AC EVO":
+    case "AC Rally":
+      add("Retour de force", clamp(r5(80 + W * 5 - (clip ? 10 : 0)), 30, 100), "Force globale du jeu (Commandes › Force de retour › Volant de course).", W || clip);
+      add("Force minimum", dead ? 3 : 0, "Relève les petites forces. 0 avec une direct drive.", dead);
+      add("Amortisseur", clamp(r5(40 + fv("calm") * 10 + (pb("osc") ? 10 : 0) - (pb("vague") ? 10 : 0) - fv("front") * 5), 0, 100), "Poids du volant selon la vitesse : lourd à basse vitesse, plus léger en roulant vite.", fv("calm") || pb("osc") || pb("vague") || fv("front"));
+      add("Verrouillage de la direction", o.angle, "Mets la même valeur que l'angle Pit House : le jeu applique ensuite l'angle de chaque voiture.");
+      out.note = "Pit House : garde « Synchronisation de la butée » activée.";
+      break;
+    case "AC EVO":
       add("Gain / Force FFB", gain + " %", "Force globale du jeu.", W || clip);
       add("Effets route", clamp(30 + R * 10, 0, 80) + " %", "Bosses, graviers, ornières.", R);
       add("Effets vibreurs / bords", clamp(30 + K * 10, 0, 80) + " %", "", K);
       add("Amortissement (jeu)", jolt ? "un peu plus" : "faible", "Pit House en ajoute déjà.", jolt);
       add("Force minimum", (dead ? 3 : 0) + " %", "", dead);
-      if (Ce > 0) add("Ressort / centrage", "un peu", "Si le jeu le propose.", true);
-      out.note = "AC Rally et AC EVO sont en accès anticipé : les noms des réglages peuvent différer un peu dans ton menu.";
+      out.note = "AC EVO : envoie-moi une capture de son menu FFB pour avoir les noms exacts.";
       break;
   }
   return out;
@@ -265,7 +300,7 @@ const GUIDE = [
 function chips(id, map, key) {
   const ent = Array.isArray(map) ? map.map(x => [x, x]) : Object.entries(map).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]);
   $(id).innerHTML = ent.map(([k, l]) => `<button class="chip ${S[key] === k ? "on" : ""}" data-k="${esc(k)}">${esc(l)}</button>`).join("");
-  $(id).querySelectorAll("button").forEach(b => b.onclick = () => { S[key] = b.dataset.k; save(); chips(id, map, key); out(); });
+  $(id).querySelectorAll("button").forEach(b => b.onclick = () => { S[key] = b.dataset.k; save(); chips(id, map, key); out(); if (key === "game") drawPre(); });
 }
 const word = v => ["beaucoup moins", "un peu moins", "réaliste", "un peu plus", "beaucoup plus"][v + 2];
 function feels() {
@@ -276,57 +311,120 @@ function feels() {
   $("probs").innerHTML = PROBS.map(([k, n, s]) => `<label class="pb"><input type="checkbox" data-k="${k}" ${pb(k) ? "checked" : ""}><div><b>${esc(n)}</b>${s ? "<small>" + esc(s) + "</small>" : ""}</div></label>`).join("");
   $("probs").querySelectorAll("input").forEach(i => i.onchange = () => { S.p[i.dataset.k] = i.checked; save(); out(); });
 }
+/* ---------- rendu facon Pit House : curseurs, graphe d'egaliseur, courbe ---------- */
+let TAB = "param";
+function slider(n, v, max, unit, changed, f, sub) {
+  const pct = clamp((parseFloat(v) || 0) / max * 100, 0, 100);
+  return `<div class="sl"><div class="n">${esc(n)}${sub ? `<small>${esc(sub)}</small>` : ""}</div><div class="val ${changed ? "ch" : ""}">${esc(v)}${unit ? `<span style="color:#777;font-size:11px"> ${unit}</span>` : ""}</div>
+    <div class="bar"><i style="width:${pct}%"></i><b style="left:${pct}%"></b></div>${f ? `<div class="f">${esc(f)}</div>` : ""}</div>`;
+}
+const pick = (n, v, changed, f) => `<div class="sl pick"><div class="n">${esc(n)}</div><div class="val ${changed ? "ch" : ""}">${esc(v)}</div>${f ? `<div class="f">${esc(f)}</div>` : ""}</div>`;
+function eqGraph(eq, base) {
+  const W = 640, H = 260, L = 46, R = 14, T = 14, B = 46, mx = 250, xs = i => L + (i + 1) * (W - L - R) / 11, ys = v => T + (H - T - B) * (1 - Math.min(v, mx) / mx);
+  const pts = [[L, ys(eq[0])]].concat(eq.map((v, i) => [xs(i), ys(v)]));
+  const path = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+  let g = "";
+  [0, 50, 100, 150, 200, 250].forEach(v => g += `<line x1="${L}" x2="${W - R}" y1="${ys(v)}" y2="${ys(v)}" stroke="#23272e" stroke-dasharray="3 4"/><text x="${L - 8}" y="${ys(v) + 4}" fill="#6b717b" font-size="11" text-anchor="end">${v}%</text>`);
+  eq.forEach((v, i) => g += `<line x1="${xs(i)}" x2="${xs(i)}" y1="${T}" y2="${H - B}" stroke="#1c1f25" stroke-width="10"/>`);
+  g += `<path d="${path} L ${xs(9)} ${H - B} L ${L} ${H - B} Z" fill="rgba(255,90,0,.12)"/><path d="${path}" fill="none" stroke="#ff6a00" stroke-width="3"/>`;
+  eq.forEach((v, i) => g += `<circle cx="${xs(i)}" cy="${ys(v)}" r="7" fill="#3a2a1e" stroke="${v !== base[i] ? "#ffb000" : "#ff6a00"}" stroke-width="2.5"/>
+    <text x="${xs(i)}" y="${ys(v) - 12}" fill="${v !== base[i] ? "#ffb000" : "#ddd"}" font-size="11.5" font-weight="700" text-anchor="middle">${v}</text>
+    <text x="${xs(i)}" y="${H - B + 16}" fill="#aab" font-size="11" text-anchor="middle">${HZ[i][0].replace(" ", "")}</text>
+    <text x="${xs(i)}" y="${H - B + 30}" fill="#6b717b" font-size="9.5" text-anchor="middle">${HZ[i][1].split(",")[0]}</text>`);
+  return `<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Égaliseur d'effet FFB">${g}</svg>`;
+}
+function curveGraph(pts) {
+  const W = 640, H = 300, L = 44, R = 16, T = 14, B = 40, xs = v => L + (W - L - R) * v / 100, ys = v => T + (H - T - B) * (1 - v / 100);
+  const all = [[0, 0]].concat(pts);
+  let g = "";
+  [0, 20, 40, 60, 80, 100].forEach(v => g += `<line x1="${L}" x2="${W - R}" y1="${ys(v)}" y2="${ys(v)}" stroke="#23272e" stroke-dasharray="3 4"/><text x="${L - 8}" y="${ys(v) + 4}" fill="#6b717b" font-size="11" text-anchor="end">${v}</text>
+    <text x="${xs(v)}" y="${H - B + 16}" fill="#6b717b" font-size="11" text-anchor="middle">${v}</text>`);
+  g += `<line x1="${xs(0)}" y1="${ys(0)}" x2="${xs(100)}" y2="${ys(100)}" stroke="#3a3f47" stroke-dasharray="5 5"/>`;
+  g += `<path d="${all.map((p, i) => (i ? "L" : "M") + xs(p[0]).toFixed(1) + " " + ys(p[1]).toFixed(1)).join(" ")}" fill="none" stroke="#ff6a00" stroke-width="3"/>`;
+  pts.forEach(p => g += `<circle cx="${xs(p[0])}" cy="${ys(p[1])}" r="7" fill="#3a2a1e" stroke="#ff6a00" stroke-width="2.5"/><text x="${xs(p[0]) + (p[0] > 85 ? -10 : 10)}" y="${ys(p[1]) + 18}" fill="#ddd" font-size="11" text-anchor="${p[0] > 85 ? "end" : "start"}">${p[0]}→${p[1]}</text>`);
+  g += `<text x="${(L + W - R) / 2}" y="${H - 6}" fill="#8a909a" font-size="11" text-anchor="middle">Signal FFB du jeu</text>`;
+  return `<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe de FFB">${g}</svg>`;
+}
 function out() {
-  const o = compute(), b = BASE[S.car] || BASE.gt3, B = (v, d) => v !== d ? "v ch" : "v";
-  const sec = t => `<tr><td colspan="2" style="color:#e10600;font-weight:900;text-transform:uppercase;font-size:12.5px;padding-top:14px">${esc(t)}</td></tr>`;
-  const row = (n, v, x, f, c) => `<tr><td><div class="n">${esc(n)}</div>${x ? `<div class="w">${esc(x)}</div>` : ""}${f ? `<div class="f">${esc(f)}</div>` : ""}</td><td class="${c || "v"}">${esc(v)}</td></tr>`;
+  const o = compute(), b = BASE[S.car] || BASE.gt3;
   const nm = v => (12 * v / 100).toFixed(1) + " N·m";
-  $("outPH").innerHTML = `<h2>Pit House · R12 Base <small>· onglet « Réglages des paramètres » · en orange : ce qui change par rapport au départ réaliste</small></h2>
-    <table>
-    ${sec("Amplitude de braquage")}
-    ${row("Angle de braquage maximal", o.angle + "°", "", "Le jeu ramène l'angle à celui de la voiture (≈ " + o.carAngle + "°).")}
-    ${row("Synchronisation de la butée / de l'angle", "Activée", "", "La butée suit l'angle donné par le jeu.")}
-    ${row("Butée logicielle · Limite de la force", o.stopForce, "", "Butée franche, comme une vraie crémaillère.")}
-    ${row("Limite du FFB en butée de direction", "Activée", "", "")}
-    ${sec("Ressenti de conduite")}
-    ${row("Intensité du retour de force", o.intens + " %", "", "Laisse à 100 % : la force se règle avec le gain du jeu et la limite de couple.")}
-    ${row("Limite maximale du couple de sortie", o.torque + " %", "= " + nm(o.torque) + " max", "La force pour tes bras, sans changer le message.", B(o.torque, FORCES[S.force][1]))}
-    ${row("Inversion du retour de force", "Désactivée", "", "")}
-    ${row("Interpolation du retour de force", String(o.interp), "", "Lisse le signal du jeu : bas = plus de détail, haut = plus doux.", B(o.interp, 4))}
-    ${row("Compensation de la zone morte centrale", String(o.dead), "", "0 avec une direct drive ; à monter seulement si le centre est mort.", B(o.dead, 0))}
-    ${row("Vitesse maximum du volant", o.spd + " %", "", "Vitesse à laquelle le volant peut partir seul (contre-braquage).", B(o.spd, b.spd))}
-    ${row("Sécurité mains-libres", "Activée", "", "Si elle coupe à tort avec ta jante G29 : ajuste le Ratio d'inertie du volant.")}
-    ${row("Puissance de sortie", o.power, "", "Prudente limite la puissance ; Complète donne tout le couple.", o.power === "Complète" ? "v ch" : "v")}
-    ${sec("Effets de retour de force de la base")}
-    ${row("Amortissement naturel", o.damp + " %", "", "Posé ↔ détaillé.", B(o.damp, b.damp))}
-    ${row("Friction naturelle", o.fric + " %", "", "Remplit le centre, colle le volant si trop haut.", B(o.fric, b.fric))}
-    ${row("Inertie naturelle", o.iner + " %", "", "Masse du volant.", B(o.iner, b.iner))}
-    ${row("Résistance mécanique du volant", o.resist + " %", "", "Ressort artificiel : 0.")}
-    ${row("Amortissement en fonction de la vitesse", o.sdd + " %", o.sdd ? "Point de départ : " + o.sdds + " km/h" : "Point de départ : sans effet", "Stabilité à haute vitesse.", B(o.sdd, b.sdd))}
-    ${sec("Effets de retour de force du jeu")}
-    ${row("Ressort du jeu", o.gSpring + " %", "", "Ressort envoyé par le jeu.", B(o.gSpring, 100))}
-    ${row("Amortissement du jeu", o.gDamp + " %", "", "Amortissement envoyé par le jeu.", B(o.gDamp, 100))}
-    ${row("Inertie du jeu", o.gIner + " %", "", "")}
-    ${row("Friction du jeu", o.gFric + " %", "", "")}
-    </table>
-    <div class="lab">Égaliseur d'effet FFB · Réglage de la sensibilité : <span style="color:${o.sens !== b.sens ? "#ffb000" : "#fff"}">${o.sens}</span></div>
-    <div class="eq" style="grid-template-columns:repeat(5,1fr)">${o.eq.map((v, i) => `<div><small>${HZ[i][0]}</small><b style="color:${v !== b.eq[i] ? "#ffb000" : "#fff"}">${v}</b><i>${HZ[i][1]}</i></div>`).join("")}</div>
-    <div class="lab">Courbe de FFB · ${esc(o.curveName)}</div>
-    <div class="muted">Points (signal du jeu → sortie) : ${o.curve.map(([x, y]) => x + " → " + y).join(" · ")}</div>
-    <p class="muted">Enregistre ensuite comme préréglage du jeu (icône disquette en haut) et garde « Charger automatiquement le préréglage » coché : Pit House le recharge à chaque lancement du jeu.</p>`;
+  const tabs = [["param", "Paramètres"], ["eq", "Égaliseur"], ["curve", "Courbe FFB"]];
+  let body = "";
+  if (TAB === "param") body = `
+    <div class="grp">Amplitude de braquage</div>
+    ${slider("Angle de braquage maximal", o.angle, 1440, "°", false, "Le jeu ramène l'angle à celui de la voiture (≈ " + o.carAngle + "°).")}
+    ${pick("Synchronisation de la butée / de l'angle", "Activée", false, "La butée suit l'angle donné par le jeu.")}
+    ${pick("Butée logicielle · Limite de la force", o.stopForce, false, "Butée franche, comme une vraie crémaillère.")}
+    ${pick("Limite du FFB en butée de direction", "Activée", false)}
+    <div class="grp">Ressenti de conduite</div>
+    ${slider("Intensité du retour de force", o.intens, 100, "%", false, "Laisse à 100 % : la force se règle avec le gain du jeu et la limite de couple.")}
+    ${slider("Limite maximale du couple de sortie", o.torque, 100, "%", o.torque !== FORCES[S.force][1], "La force pour tes bras, sans changer le message.", nm(o.torque))}
+    ${pick("Inversion du retour de force", "Désactivée", false)}
+    ${slider("Interpolation du retour de force", o.interp, 10, "", o.interp !== 4, "Bas = détails nets, haut = plus doux.")}
+    ${slider("Compensation de la zone morte centrale", o.dead, 10, "", o.dead !== 0, "0 avec une direct drive ; à monter seulement si le centre est mort.")}
+    ${slider("Vitesse maximum du volant", o.spd, 100, "%", o.spd !== b.spd, "Vitesse à laquelle le volant peut partir seul (contre-braquage).")}
+    ${pick("Sécurité mains-libres", "Activée", false, "Si elle coupe à tort avec ta jante G29 : ajuste le Ratio d'inertie du volant.")}
+    ${pick("Puissance de sortie", o.power, o.power === "Complète", "Prudente limite la puissance ; Complète donne tout le couple.")}
+    <div class="grp">Effets de retour de force de la base</div>
+    ${slider("Amortissement naturel", o.damp, 100, "%", o.damp !== b.damp, "Posé ↔ détaillé.")}
+    ${slider("Friction naturelle", o.fric, 100, "%", o.fric !== b.fric, "Remplit le centre, colle le volant si trop haut.")}
+    ${slider("Inertie naturelle", o.iner, 500, "%", o.iner !== b.iner, "Masse du volant.")}
+    ${slider("Résistance mécanique du volant", o.resist, 100, "%", false, "Ressort artificiel : 0.")}
+    ${slider("Amortissement en fonction de la vitesse", o.sdd, 100, "%", o.sdd !== b.sdd, "Stabilité à haute vitesse.")}
+    ${slider("Point de départ de l'amortissement", o.sdds, 300, "km/h", false, o.sdd ? "" : "Sans effet à 0 %.")}
+    <div class="grp">Effets de retour de force du jeu</div>
+    ${slider("Ressort du jeu", o.gSpring, 100, "%", o.gSpring !== 100)}
+    ${slider("Amortissement du jeu", o.gDamp, 100, "%", o.gDamp !== 100)}
+    ${slider("Inertie du jeu", o.gIner, 100, "%", false)}
+    ${slider("Friction du jeu", o.gFric, 100, "%", false)}`;
+  else if (TAB === "eq") body = `${slider("Réglage de la sensibilité", o.sens, 10, "", o.sens !== b.sens, "Niveau général des détails (0-10). Les bandes ci-dessous en mode personnalisé.")}
+    ${eqGraph(o.eq, b.eq)}<p class="muted">Basses (5-15 Hz) : poids et grip — moyennes (25-40 Hz) : route, ABS, vibreurs — hautes (50-100 Hz) : texture fine, herbe, bruit.</p>`;
+  else body = `<div class="muted">${esc(o.curveName)}</div>${curveGraph(o.curve)}<p class="muted">Diagonale pointillée = linéaire (réaliste). Au-dessus = petites forces amplifiées.</p>`;
+  $("outPH").innerHTML = `<h2>Pit House · R12 Base <small>· en orange : ce qui change par rapport au départ réaliste</small></h2>
+    <div class="tabs">${tabs.map(([k, l]) => `<button data-t="${k}" class="${TAB === k ? "on" : ""}">${l}</button>`).join("")}</div>${body}
+    <p class="muted">Enregistre dans Pit House comme préréglage du jeu (disquette en haut) et garde « Charger automatiquement le préréglage » coché.</p>`;
+  $("outPH").querySelectorAll("[data-t]").forEach(x => x.onclick = () => { TAB = x.dataset.t; out(); });
   const g = o.game;
   $("outGame").innerHTML = `<h2>${esc(S.game)} · réglages dans le jeu</h2>
-    <table>${g.list.map(([n, v, f, c]) => `<tr><td><div class="n">${esc(n)}</div>${f ? `<div class="f">${esc(f)}</div>` : ""}</td><td class="${c ? "v ch" : "v"}">${esc(v)}</td></tr>`).join("")}</table>
+    ${g.list.map(([n, v, f, c]) => { const num = parseFloat(v), isN = /^-?\d+(\.\d+)?\s*%?$/.test(String(v).trim());
+      return isN ? slider(n, num, /%/.test(String(v)) ? (S.game === "RaceRoom" && /Strength/.test(n) ? 150 : 100) : (num > 100 ? 1440 : 100), /%/.test(String(v)) ? "%" : "", c, f) : pick(n, v, c, f); }).join("")}
     ${g.note ? `<p class="muted">${esc(g.note)}</p>` : ""}
     <div class="warn">Test simple : prends un virage rapide en appui. Si la force n'augmente plus alors que tu tournes plus (ça plafonne), baisse le gain du jeu de 5-10 %, pas Pit House.</div>`;
   $("outWhy").innerHTML = `<h2>Pourquoi ces réglages</h2><ul class="why">${o.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
     <p class="muted">Méthode : change une chose à la fois, fais 3-4 tours sur le même circuit, compare. Si c'est mieux, garde ; sinon reviens en arrière.</p>`;
 }
+/* ---------- presets : nom + jeu, gardes sur le PC (ffb_presets.json), sinon dans le telephone ---------- */
+let PRE = [];
+async function loadPre() {
+  try { const r = await fetch("api/ffbpresets", { cache: "no-store" }); if (!r.ok) throw 0; PRE = await r.json(); }
+  catch (e) { try { PRE = JSON.parse(localStorage.getItem("rsimFFBPresets") || "[]"); } catch (er) { PRE = []; } }
+  drawPre();
+}
+async function savePre(p, del) {
+  try { const r = await fetch(del ? "api/ffbpresets/delete" : "api/ffbpresets", { method: "POST", body: JSON.stringify(del ? { id: p.id } : p) }); if (!r.ok) throw 0; }
+  catch (e) { PRE = del ? PRE.filter(x => x.id !== p.id) : PRE.filter(x => x.id !== p.id).concat([p]); try { localStorage.setItem("rsimFFBPresets", JSON.stringify(PRE)); } catch (er) {} }
+  loadPre();
+}
+function drawPre() {
+  const mine = PRE.filter(p => p.game === S.game), other = PRE.filter(p => p.game !== S.game);
+  const it = p => `<div class="pre"><div><b>${esc(p.name)}</b><small>${esc(p.game)} · ${esc(CARS[p.car] || p.car)} · ${esc((FORCES[p.force] || [""])[0])}</small></div>
+    <button class="ld" data-l="${esc(p.id)}">Charger</button><button data-d="${esc(p.id)}" aria-label="Supprimer ${esc(p.name)}">✕</button></div>`;
+  $("presets").innerHTML = `<h2>Mes présets <small>· nom + jeu</small></h2>
+    ${mine.length ? mine.map(it).join("") : `<div class="muted">Aucun préset pour ${esc(S.game)}.</div>`}
+    ${other.length ? `<details><summary class="muted">Autres jeux (${other.length})</summary>${other.map(it).join("")}</details>` : ""}
+    <div class="acts"><input id="pName" placeholder="Nom du préset (ex. ${esc(S.game)} gravier)" maxlength="60"><button class="pri" id="pSave">💾 Enregistrer</button></div>`;
+  $("pSave").onclick = () => { const n = $("pName").value.trim() || (S.game + " · " + CARS[S.car]);
+    const ex = PRE.find(p => p.name === n && p.game === S.game);
+    savePre({ id: ex ? ex.id : "p" + Date.now(), name: n, game: S.game, car: S.car, force: S.force, f: S.f, p: S.p, at: Date.now() }); };
+  $("presets").querySelectorAll("[data-l]").forEach(x => x.onclick = () => { const p = PRE.find(q => q.id === x.dataset.l); if (!p) return;
+    Object.assign(S, { game: p.game, car: p.car, force: p.force, f: Object.assign({}, p.f), p: Object.assign({}, p.p) }); save(); init(); });
+  $("presets").querySelectorAll("[data-d]").forEach(x => x.onclick = () => { const p = PRE.find(q => q.id === x.dataset.d); if (p && confirm("Supprimer « " + p.name + " » ?")) savePre(p, true); });
+}
 $("guide").innerHTML = GUIDE.map(([n, what, feel, rng]) => `<details><summary>${esc(n)}</summary><p>${esc(what)}</p><p><span class="k">Ce que tu sens :</span> ${esc(feel)}</p><p class="muted">Repère R12 : ${esc(rng)}</p></details>`).join("");
 $("bReal").onclick = () => { S.f = {}; S.p = {}; save(); feels(); out(); };
 if (!GAMES.includes(S.game)) S.game = "ACC";
-chips("cGame", GAMES, "game"); chips("cCar", CARS, "car"); chips("cForce", FORCES, "force");
-feels(); out();
+function init() { chips("cGame", GAMES, "game"); chips("cCar", CARS, "car"); chips("cForce", FORCES, "force"); feels(); out(); drawPre(); }
+init(); loadPre();
 </script>
 </body>
 </html>
