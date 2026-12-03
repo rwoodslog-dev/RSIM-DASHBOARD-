@@ -391,6 +391,29 @@ class State:
             print("  > Nouvelle voiture detectee : [%s] %s" % (game, car))
             save_json(SEEN, self.seen)
 
+    def r3e_ffb(self, d):
+        """% FFB RaceRoom : multiplicateur FFB de la voiture (UVM_FFB_MULTIPLIER du fichier CarSetups/<voiture>.uvm)
+        puis suivi en direct par le rapport sortie/force colonne du jeu (les +/- en roulant sont vus tout de suite)."""
+        name = r3e_car_name(d.get("carId"))
+        if name:
+            d["carName"] = name
+        car = d.get("car")
+        if car != getattr(self, "r3e_car", None):            # nouvelle voiture : base = valeur du fichier
+            self.r3e_car, self.r3e_k, self.r3e_n = car, None, 0
+            m = r3e_ffb_mult(name)
+            self.r3e_base = round(m * 100) if m else None
+            self.r3e_pct = self.r3e_base
+        r = d.get("ffbRatio")
+        if r:
+            self.ffb_ratio = r
+            self.r3e_n += 1
+            if self.r3e_k is None and self.r3e_n >= 20 and self.r3e_base:      # calage automatique sur la valeur du fichier
+                self.r3e_k = self.r3e_base / r
+            k = self.r3e_k or (self.ctr.get("ffbK") or {}).get("RaceRoom")
+            if k:
+                self.r3e_pct = int(round(r * k / 5.0) * 5)
+        d["ffbPct"] = self.r3e_pct
+
     def fuel_avg(self, d):
         """Conso / tour calculee si le jeu ne la donne pas."""
         fl = self.fuel_lap
@@ -432,10 +455,8 @@ class State:
         d["keysBlocked"] = (inputs.BLOCKED["exe"] or "le jeu") if now_ts() - inputs.BLOCKED["at"] < 15 else None
         d.update(connected=True, profile=prof, how=how, ts=now, page=self.ui["page"], dashRev=self.dash_rev, ctr=self.ctr)
         # niveaux reels si le jeu les donne, sinon ceux tenus par les boutons +/- de la box
-        if d.get("ffbRatio"):                                # RaceRoom : % FFB de la voiture (cale une fois : api/ffbcal)
-            self.ffb_ratio = d["ffbRatio"]
-            k = (self.ctr.get("ffbK") or {}).get(d.get("game") or "")
-            d["ffbPct"] = int(round(d["ffbRatio"] * k / 5.0) * 5) if k else None
+        if d.get("game") == "RaceRoom":                      # RaceRoom : % FFB de la voiture, tout seul pour chaque voiture
+            self.r3e_ffb(d)
         d["absLvl"] = d.get("abs") if d.get("abs") else self.ctr.get("abs")
         d["tcLvl"] = d.get("tc") if d.get("tc") else self.ctr.get("tc")
         d["wiper"] = self.ctr.get("wiper", 0)
@@ -1140,6 +1161,7 @@ def make_handler(st):
                 if not r or not data.get("pct"):
                     return self.send(400, {"error": "Roule quelques secondes (volant qui force) puis recommence"})
                 st.ctr.setdefault("ffbK", {})[g] = float(data["pct"]) / r
+                st.r3e_k, st.r3e_pct = float(data["pct"]) / r, int(float(data["pct"]))
                 save_json(CTR_FILE, st.ctr)
                 return self.send(200, {"ok": True})
             if p == "/api/ing/ask":                        # {text} : question tapee (test)
@@ -1419,6 +1441,39 @@ def overlay_set(st, data):
 FFBS_DEFAULT = {"S": None, "sel": 0, "on": False, "locked": True, "auto": True, "pos": "topright", "scale": 1.0, "x": None, "y": None}
 FFB_FEELS = ("weight", "road", "kerb", "front", "rear", "calm", "center")
 FFB_GAME = {"Automobilista 2": "AMS2", "ACC / AC Rally": ""}
+
+
+_R3E = {"cars": None, "uvm": {}}
+
+
+def r3e_car_name(cid):
+    """ID du modele RaceRoom -> nom de la voiture (r3e-data.json du jeu)."""
+    if cid is None or cid < 0:
+        return None
+    if _R3E["cars"] is None:
+        _R3E["cars"] = {}
+        try:
+            d = next((g[2] for g in steam_games() if g[0] == "211500"), "")
+            j = load_json(os.path.join(d, "Game", "GameData", "General", "r3e-data.json"), {}) if d else {}
+            _R3E["cars"] = {int(k): v.get("Name") for k, v in (j.get("cars") or {}).items() if isinstance(v, dict)}
+        except Exception as e:
+            print("  ! RaceRoom : liste des voitures illisible :", e)
+    return _R3E["cars"].get(int(cid))
+
+
+def r3e_ffb_mult(name):
+    """Multiplicateur FFB enregistre par le jeu pour cette voiture (1.0 si jamais change)."""
+    if not name:
+        return None
+    for docs in pithouse._docs():
+        f = os.path.join(docs, "My Games", "SimBin", "RaceRoom Racing Experience", "UserData", "CarSetups", name + ".uvm")
+        if os.path.isfile(f):
+            try:
+                m = re.search(r"UVM_FFB_MULTIPLIER\s*=\s*([\d.]+)", open(f, encoding="utf-8", errors="ignore").read())
+                return float(m.group(1)) if m else 1.0
+            except OSError:
+                return None
+    return 1.0
 
 
 def ffb_state_out(st):

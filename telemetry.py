@@ -100,7 +100,7 @@ def blank():
                 brakeT=[None] * 4, tyreWear=[None] * 4, lap=0, pos=0, cur=None, last=None, best=None,
                 delta=None, sessionLeft=None, inPit=False, paused=False,
                 track="", steer=None, lapPct=None, trackLen=None, exhaustT=None, lightsStage=0, blinkL=None, blinkR=None,
-                engineOn=None, posX=None, posZ=None, heading=None, ffb=None, gLat=None, gLon=None)
+                engineOn=None, posX=None, posZ=None, heading=None, ffb=None, gLat=None, gLon=None, carId=None)
 
 
 # ---------------------------------------------------------------- Assetto Corsa / ACC / AC Rally
@@ -609,9 +609,10 @@ class R3E:
             self.last_t, self.last_change = ticks, time.time()
         d = blank()
         d["game"] = "RaceRoom"
-        if d.get("car") != getattr(self, "car_prev", None):
+        d["car"] = "model_%d" % i32(b, 1268)              # R3E ne donne que l'ID du modele (nom : r3e-data.json, cote serveur)
+        d["carId"] = i32(b, 1268)
+        if d["car"] != getattr(self, "car_prev", None):    # nouvelle voiture : on repart de zero pour le rapport FFB
             self.ffb_r = []
-        d["car"] = "model_%d" % i32(b, 1268)              # R3E ne donne que l'ID du modele
         self.car_prev = d["car"]
         d["carClass"] = "class_%d" % i32(b, 1264)
         d["paused"] = bool(i32(b, 20) or i32(b, 24))
