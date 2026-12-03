@@ -196,11 +196,11 @@ function compute() {
   o.stopForce = NEU ? "Souple" : "Dure";
   o.intens = 100;
   o.torque = r5(clamp(FORCES[S.force][1] + W * 5 - (pb("tired") ? 10 : 0), 30, 100));
-  o.interp = clamp(b.interp + (pb("grain") ? 3 : 0) + (pb("jolt") ? 2 : 0) - (pb("vague") ? 2 : 0) - (R > 0 ? 1 : 0), 0, 10);
+  o.interp = clamp(b.interp + (pb("grain") ? 4 : 0) + (pb("jolt") ? 2 : 0) - (pb("vague") ? 2 : 0) - (R > 0 ? 1 : 0), 0, 10);
   o.dead = pb("dead") ? (NEU ? 2 : 10) : 0;
   o.spd = r5(clamp(b.spd + Rr * 10 - (pb("osc") ? 20 : 0) - C * 5, 20, 100));
   o.power = o.torque >= 90 ? "Complète" : "Prudente";
-  o.damp = r5(clamp(b.damp + C * 5 + (pb("osc") ? 10 : 0) - F * 3 - (pb("vague") ? 5 : 0), 0, 60));
+  o.damp = r5(clamp(b.damp + C * 5 + (pb("osc") ? 10 : 0) + (pb("grain") ? 5 : 0) - F * 3 - (pb("vague") ? 5 : 0), 0, 60));
   o.fric = r5(clamp(b.fric + (pb("dead") ? 5 : 0) + (C > 0 ? 5 : 0) - (pb("vague") ? 5 : 0) - (F > 0 ? 5 : 0), 0, 40));
   o.iner = r5(clamp(b.iner + W * 15 + C * 10 + (pb("osc") ? 20 : 0) - F * 10, 100, 250));
   o.resist = 0;
@@ -214,10 +214,12 @@ function compute() {
   eq[3] += R * 15;                                           // 25 Hz : texture de route
   eq[5] += K * 15 + R * 5;                                   // 40 Hz : vibreurs a vitesse moyenne
   eq[6] += R * 10; eq[7] += R * 10;                          // 50-60 Hz : texture fine, herbe
-  eq[8] += K * 10 - (pb("grain") ? 25 : 0); eq[9] += -(pb("grain") ? 30 : 0) + R * 5;   // 80-100 Hz : grain / bruit
+  eq[7] -= pb("grain") ? 10 : 0;
+  eq[8] += K * 10 - (pb("grain") ? 30 : 0); eq[9] += -(pb("grain") ? 50 : 0) + R * 5;   // 60-100 Hz : grain / bruit electrique
   if (pb("jolt")) { eq[1] -= 15; eq[5] -= 15; eq[8] -= 10; }
   o.eqAuto = eq.map(v => r5(clamp(v, 0, 300)));
   o.eq = Array.isArray(S.eqMan) && S.eqMan.length === 10 ? S.eqMan.slice() : o.eqAuto;        // egaliseur regle a la main (pas de 10 %)
+  if (S.eqMan && pb("grain")) { o.eq[7] = Math.min(o.eq[7], 90); o.eq[8] = Math.min(o.eq[8], 70); o.eq[9] = Math.min(o.eq[9], 50); o.eqCut = true; }   // le grésillement passe avant le réglage à la main
   o.curve = pb("dead") && !NEU ? [[10, 14], [30, 40], [50, 60], [73, 79], [100, 100]] : LIN;
   o.curveName = pb("dead") && !NEU ? "Bas relevé (ta courbe actuelle)" : "Linéaire (1er préréglage)";
   if (Array.isArray(S.curveMan) && S.curveMan.length === 5) { o.curve = S.curveMan.map((y, i) => [20 * (i + 1), y]); o.curveName = "Courbe réglée à la main"; }
@@ -236,7 +238,8 @@ function compute() {
   if (pb("clip")) why.push("Plafonnement : baisse le gain du JEU (pas Pit House), voir le tableau du jeu.");
   if (pb("jolt")) why.push("À-coups : interpolation relevée, bandes vibreurs (10, 40, 80 Hz) baissées.");
   if (pb("dead")) why.push(NEU ? "Mort au centre : compensation de la zone morte centrale à 2 (un peu de consistance au milieu), courbe gardée linéaire." : "Mort au centre : compensation de zone morte centrale à 10, friction +5, courbe avec le bas relevé.");
-  if (pb("grain")) why.push("Grésillement : interpolation relevée, 80-100 Hz coupées, sensibilité baissée.");
+  if (pb("grain")) why.push("Grésillement / vibration électrique : interpolation +4, 60-100 Hz coupées (100 Hz à 50 %), sensibilité −2, un peu d'amortissement naturel (+5), lissage et bruit de route du jeu baissés." + (o.eqCut ? " Ton égaliseur réglé à la main est plafonné à 90 / 70 / 50 % sur 60 / 80 / 100 Hz." : ""));
+  if (pb("grain")) why.push("Si ça vibre encore volant lâché ou voiture à l'arrêt, ce n'est pas le réglage : branche la base en USB direct sur le PC (pas de hub ni rallonge), alimentation sur une prise murale sans multiprise chargée, câble USB et câble d'alim bien éloignés, et vérifie le firmware dans Pit House.");
   if (pb("tired")) why.push("Bras fatigués : limite de couple baissée de 10 % — même ressenti, moins fort.");
   if (pb("vague")) why.push("Flou : moins de filtres (amortissement, friction, amortissement du jeu) et interpolation plus basse.");
   o.game = gameSet(o); o.why = why;
@@ -295,12 +298,12 @@ function gameSet(o) {
       add("FFB Minimum Force", (dead ? 3 : 0) + " %", "Relève les petites forces. 0 % avec une direct drive.", dead);
       add("FFB Maximum Force", (clip ? 90 : 100) + " %", "Point de saturation (clipping) : baisse si ça plafonne.", clip);
       add("Power Steering", W < 0 ? "All Cars" : "Realistic", "Realistic = direction assistée seulement si la vraie voiture en a ; All Cars = toutes assistées (plus léger, même pic de force).", W < 0);
-      add("Stationary Friction", (pb("osc") ? 70 : 100) + " %", "Résistance volant à l'arrêt ; baisse si le volant tremble à l'arrêt.", pb("osc"));
+      add("Stationary Friction", (pb("osc") || pb("grain") ? 60 : 100) + " %", "Résistance volant à l'arrêt ; baisse si le volant tremble ou vibre à l'arrêt.", pb("osc") || pb("grain"));
       add("Smoothing", clamp(15 + (jolt ? 10 : 0) + (pb("grain") ? 10 : 0) - (pb("vague") ? 10 : 0), 0, 50) + " %", "Lisse les pics et vibrations hautes fréquences : 10-25 %.", jolt || pb("grain") || pb("vague"));
       add("Gyro Damping", (pb("osc") ? 20 : 0) + " %", "Amortissement qui croît avec la vitesse : seulement si le volant oscille en ligne droite.", pb("osc"));
       add("Gyro Effect", (fv("calm") > 0 ? 15 : 0) + " %", "Poids qui monte avec les g en virage, calme aussi les oscillations.", fv("calm") > 0);
-      add("Road Noise", clamp(50 + R * 15, 0, 100) + " %", "Bruit de route ajouté.", R);
-      add("Engine Vibrations / Gearshift", "faibles", "Effets ajoutés : à garder bas pour ne pas masquer le grip.");
+      add("Road Noise", clamp(50 + R * 15 - (pb("grain") ? 30 : 0), 0, 100) + " %", "Bruit de route ajouté (vibration haute fréquence).", R || pb("grain"));
+      add("Engine Vibrations / Gearshift", pb("grain") ? "0 %" : "faibles", "Effets ajoutés : à garder bas pour ne pas masquer le grip (0 si ça vibre en continu).", pb("grain"));
       add("Steering Rotation Mode (Setup Wizard)", "Auto", "La rotation suit chaque voiture ; Maximum Steering Rotation = angle Pit House (" + o.angle + "°).");
       add("Steering Dead Zone", "0 %", "Pas de zone morte avec une direct drive.");
       out.note = "Tes réglages FFB + / − par voiture s'affichent en grand sur le dash RSIM.";
@@ -430,6 +433,7 @@ function out() {
   else if (TAB === "eq") body = `${slider("Réglage de la sensibilité", o.sens, 10, "", o.sens !== b.sens, "Niveau général des détails (0-10). Les bandes ci-dessous en mode personnalisé.")}
     ${eqGraph(o.eq, b.eq)}
     <div class="stp">${o.eq.map((v, i) => `<div><small>${HZ[i][0]}</small><button data-eq="${i}" data-s="10" aria-label="${HZ[i][0]} plus">+</button><b class="${S.eqMan ? "ch" : ""}">${v}</b><button data-eq="${i}" data-s="-10" aria-label="${HZ[i][0]} moins">−</button></div>`).join("")}</div>
+    ${o.eqCut ? `<div class="warn">« Ça grésille » est coché : 60 / 80 / 100 Hz sont plafonnés à 90 / 70 / 50 % même sur ton égaliseur réglé à la main.</div>` : ""}
     <div class="acts"><span class="muted" style="flex:1">${S.eqMan ? "Réglé à la main (pas de 10 %)." : "Calculé selon ton ressenti. Touche + / − pour régler à la main."}</span>${S.eqMan ? `<button id="eqAuto">↺ Revenir au calcul</button>` : ""}</div>
     <p class="muted">Basses (5-15 Hz) : poids et grip — moyennes (25-40 Hz) : route, ABS, vibreurs — hautes (50-100 Hz) : texture fine, herbe, bruit.</p>`;
   else { const cv = Array.isArray(S.curveMan) ? S.curveMan : [20, 40, 60, 80, 100];
