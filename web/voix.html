@@ -717,7 +717,7 @@ function viewTestIng() {
   };
 }
 /* ---------- ingenieur en course (PC) : activer, voix utilisee, ce qu'il a entendu ---------- */
-let ING_T = null;
+let ING_T = null, PROFS = null, FAVD = null;
 async function ingLive() {
   const c = $("ingLive"); if (!c) { clearTimeout(ING_T); return; }
   let S = null; try { const r = await fetch("api/ing", { cache: "no-store" }); S = r.ok ? await r.json() : null; } catch (e) {}
@@ -765,6 +765,11 @@ async function ingLive() {
         <label class="muted"><input type="checkbox" id="subD" ${SUB.data !== false ? "checked" : ""}> données</label>
         <button id="subL">${SUB.locked !== false ? "🔓 Le déplacer à la souris" : "🔒 Le verrouiller ici"}</button></div>` : ""}
       ${SUB.app === false ? '<div class="muted" style="color:#e0a030">S\'affiche avec l\'appli RSIM du PC (RSIM.exe).</div>' : ""}`) : ""}
+    ${box("📺", "Changer d'écran à la voix", `<div class="muted" style="font-size:13px">Dis « ${esc(S.wake || "ingénieur")} » puis : <b>page un… six</b>, <b>page suivante</b>, <b>dash auto</b>, <b>dash delta</b>, <b>dash voiture</b>, <b>dash classement</b>, <b>dash circuit</b>, <b>dash radar</b> (marche aussi avec « écran »).</div>
+      <div style="margin-top:8px"><b style="font-size:13.5px">Mes dashs à appeler</b> <span class="muted" style="font-size:12.5px">— « ${esc(S.wake || "ingénieur")}… dash <i>nom</i> » met ce dash en page 1</span></div>
+      <div id="dashFav" style="display:grid;gap:6px;margin-top:6px"></div>
+      <div class="row" style="gap:6px;margin-top:6px"><button id="dfAdd">＋ Ajouter un dash</button><button id="dfSave" class="pri">✓ Enregistrer la liste</button></div>
+      <div class="muted" style="font-size:12.5px;margin-top:4px">Nom = des mots français simples (ex : « dirt rally », « karting », « gt trois », « rallye »).</div>`)}
     ${box(SUB ? 4 : 3, "🔊 Essayer", `<div class="row" style="gap:8px;flex-wrap:wrap">
         <button id="tSay" class="pri">▶ Entendre un message de course</button>
         <button id="tBrief">▶ Entendre le briefing</button>
@@ -796,6 +801,21 @@ async function ingLive() {
   if ($("subOn")) $("subOn").onchange = () => sub({ on: $("subOn").checked });
   if ($("subPos")) { $("subPos").onchange = () => sub({ pos: $("subPos").value }); $("subSc").onchange = () => sub({ scale: +$("subSc").value });
     $("subH").onchange = () => sub({ hold: +$("subH").value }); $("subSz").onchange = () => sub({ size: $("subSz").value }); $("subD").onchange = () => sub({ data: $("subD").checked }); $("subL").onclick = () => sub({ locked: SUB.locked === false }); }
+  /* liste des dashs appelables a la voix */
+  if (FAVD === null) FAVD = (S.dashes || []).map(x => Object.assign({}, x));     /* brouillon garde entre les rafraichissements */
+  const FAV = FAVD;
+  const favDraw = async () => {
+    if (!PROFS) { try { PROFS = (await (await fetch("cars.json", { cache: "no-store" })).json()).profiles || []; } catch (e) { PROFS = []; } }
+    const opts = sel => '<option value="auto"' + (sel === "auto" ? " selected" : "") + '>🚗 Dash auto</option>' + PROFS.filter(p => p.id !== "custom:__live").map(p => `<option value="${esc(p.id)}" ${p.id === sel ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+    $("dashFav").innerHTML = FAV.length ? FAV.map((f, i) => `<div class="row" style="gap:6px"><input type="text" data-fs="${i}" value="${esc(f.say)}" placeholder="nom dit" style="width:150px">
+      <select data-fi="${i}" style="flex:1;min-width:0">${opts(f.id)}</select><button data-fx="${i}">✕</button></div>`).join("") : '<div class="muted">Aucun pour l\'instant.</div>';
+    $("dashFav").querySelectorAll("[data-fs]").forEach(i => i.oninput = () => FAV[+i.dataset.fs].say = i.value);
+    $("dashFav").querySelectorAll("[data-fi]").forEach(i => i.onchange = () => FAV[+i.dataset.fi].id = i.value);
+    $("dashFav").querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { FAV.splice(+b.dataset.fx, 1); favDraw(); });
+  };
+  favDraw();
+  $("dfAdd").onclick = () => { FAV.push({ say: "", id: "auto" }); favDraw(); };
+  $("dfSave").onclick = () => { const l = FAV.filter(f => f.say.trim()); FAVD = null; save({ dashes: l }); };
   $("ingAsk").onclick = () => fetch("api/ing/ask", { method: "POST", body: JSON.stringify({ text: $("ingQ").value }) });
   clearTimeout(ING_T); ING_T = setTimeout(ingLive, S.on || (S.tts && S.tts.install && S.tts.install.busy) ? 1500 : 5000);
 }

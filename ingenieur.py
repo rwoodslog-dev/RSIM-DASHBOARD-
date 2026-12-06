@@ -558,6 +558,19 @@ SPOT_KEYS = ("i_m_gauche", "i_m_droite", "i_m_gauche_droite", "i_m_trois_front",
              "i_m_double_g", "i_m_double_d", "i_m_toujours_la")
 
 
+DASH_WORDS = ("dash", "écran", "affiche")
+DASH_AUTO = {"delta": "auto:delta", "classement": "auto:board", "voiture": "auto:stats", "circuit": "auto:map", "carte": "auto:map", "radar": "auto:radar"}
+NUM_WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8, "neuf": 9, "dix": 10}
+
+
+def dash_phrases(favs):
+    """Phrases de commande d'ecran pour la reconnaissance vocale."""
+    out = {"page " + w for w in NUM_WORDS} | {"page suivante", "page précédente", "dash auto", "dash principal", "écran principal"}
+    for w in DASH_WORDS:
+        out |= {w + " " + n for n in DASH_AUTO} | {w + " " + f["say"] for f in favs}
+    return out
+
+
 class Watcher:
     """Messages automatiques : compare la trame a la precedente (meme regles que ING.watcher en JS)."""
 
@@ -675,6 +688,7 @@ class Engineer:
             self.coach = coach.Coach(base)                 # debrief / conseils de pilotage
         except Exception:
             self.coach = None
+        self.on_act = None                                 # server.State.action (changer d'ecran a la voix)
         self.macros = None                                 # macros.Macros (commandes vocales -> touches), branche par server.py
         self.texts = {x["key"]: x.get("text", "") for sec in ("words", "msgs", "links") for x in self.cat.get(sec, []) if isinstance(x, dict) and x.get("key")}
         try:
@@ -834,8 +848,37 @@ class Engineer:
         L["speaking"] = False
         return L
 
+    def dash_cmd(self, t):
+        """« page trois », « dash delta », « écran classement », « dash dirt rally » (liste perso) -> change l'ecran du dash."""
+        t = norm(t)
+        act = None
+        w = t.split()
+        if len(w) >= 2 and w[0] == "page":
+            n = NUM_WORDS.get(w[1]) or (int(w[1]) if w[1].isdigit() else None)
+            act = "page_set:%d" % n if n else "page_next" if w[1].startswith("suiv") else "page_prev" if w[1].startswith("prec") else None
+        elif w and w[0] in ("dash", "ecran", "affiche"):
+            name = " ".join(w[1:])
+            if name in ("auto", "principal"):
+                act = "page_set:1"
+            elif name in DASH_AUTO:
+                act = "page_ref:" + DASH_AUTO[name]
+            else:
+                fav = next((f for f in (self.voice.cfg.get("ingDashes") or []) if norm(f["say"]) == name), None)
+                if fav:
+                    act = "dash_auto" if fav["id"] == "auto" else "dash:" + fav["id"]
+        if not act or not getattr(self, "on_act", None):
+            return False
+        try:
+            self.on_act(act)
+        except Exception:
+            return False
+        self.say(["i_m_recu"], prio=4)
+        return True
+
     def ask(self, text):
         """Texte reconnu (ou tape) -> reponse dite. Renvoie la question comprise."""
+        if self.dash_cmd(text):                              # aussi depuis le champ « Lui demander »
+            return "dash"
         qid = self.match(text)
         keys = answer(qid, self.D, self.st) if qid else ["i_m_pas_compris"]
         if qid == "coach":                                   # debrief : ou je perds du temps, virage par virage
@@ -1010,6 +1053,7 @@ class Engineer:
         vosk.SetLogLevel(-1)
         phrases = {s.lower() for q in self.cat.get("questions", []) for s in q.get("says", [])}
         wk = self.wake_raw()
+        phrases |= dash_phrases(self.voice.cfg.get("ingDashes") or [])
         grammar = sorted(phrases | {wk} | {wk + " " + s for s in phrases})        # « ingénieur chrono » dit d'une traite
         if self.macros:                                                                         # « tc plus deux », « démarrage »...
             mg = set(self.macros.grammar())
@@ -1077,6 +1121,8 @@ class Engineer:
         if self.WAKE in t:
             rest = t.split(self.WAKE, 1)[1].strip()
             self.heard = text
+            if rest and self.dash_cmd(rest):
+                return
             if rest and self.match(rest):
                 self.ask(rest)
             else:
@@ -1085,7 +1131,8 @@ class Engineer:
         if now < self.armed:
             self.heard = text
             self.armed = 0
-            self.ask(t)
+            if not self.dash_cmd(t):
+                self.ask(t)
 
     def state(self):
         st = self.status
@@ -1104,5 +1151,5 @@ class Engineer:
         return {"on": bool(self.voice.cfg.get("ingOn")), "auto": bool(self.voice.cfg.get("ingAuto", True)), "pid": self.pid(),
                 "listening": self.on and bool(self.rec) and not (self.mic and self.mic.err), "status": st, "heard": self.heard,
                 "muted": self.st["muted"], "mics": mics, "mic": self.voice.cfg.get("micName", ""), "micUsed": getattr(self.mic, "used", ""),
-                "voiceMode": self.mode(), "wake": self.wake_raw(), "brief": bool(self.voice.cfg.get("ingBrief", True)), "briefItems": dict(BRIEF_DEFAULT, **(self.voice.cfg.get("ingBriefItems") or {})),
+                "voiceMode": self.mode(), "wake": self.wake_raw(), "dashes": self.voice.cfg.get("ingDashes") or [], "brief": bool(self.voice.cfg.get("ingBrief", True)), "briefItems": dict(BRIEF_DEFAULT, **(self.voice.cfg.get("ingBriefItems") or {})),
                 "briefLabels": BRIEF_ITEMS, "briefText": self.ses.get("text", ""), "session": self.D.get("sessionName") or "", "tts": self.tts.state() if self.tts else {"available": False}}

@@ -1754,6 +1754,9 @@ class Voice:
             self.cfg.setdefault("start", {}).update({str(g)[:40]: max(-3.0, min(3.0, float(v))) for g, v in data["start"].items()})
         if isinstance(data.get("ingBriefItems"), dict):                  # briefing : quelles infos dire
             self.cfg["ingBriefItems"] = {str(k)[:20]: bool(v) for k, v in data["ingBriefItems"].items()}
+        if isinstance(data.get("ingDashes"), list):                     # dashs a appeler a la voix : [{say, id}]
+            self.cfg["ingDashes"] = [{"say": " ".join(str(x.get("say") or "").lower().split())[:40], "id": str(x.get("id") or "")[:120]}
+                                     for x in data["ingDashes"][:30] if isinstance(x, dict) and x.get("say") and x.get("id")]
         if "ingWake" in data:
             self.cfg["ingWake"] = " ".join(str(data["ingWake"] or "").lower().split())[:30]
         for k in ("ingOn", "ingAuto", "ingBrief"):                      # ingenieur en direct

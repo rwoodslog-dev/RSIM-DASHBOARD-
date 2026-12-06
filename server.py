@@ -328,6 +328,14 @@ class State:
                 save_json(CTR_FILE, self.ctr)
             except (IndexError, ValueError):
                 pass
+        elif act.startswith("page_set:"):                     # aller a la page N (commande vocale, sans retour)
+            self.ui["page"] = max(0, int(act[9:]) - 1) % self.pages_of(cur)
+        elif act.startswith("page_ref:"):                     # aller a la page qui montre ce dash (ex : auto:delta), ajoutee si besoin
+            ref, pages = act[9:], self.live.get("pages", [])
+            if ref not in pages:
+                self.set_live(pages=pages + [ref])
+                pages = self.live.get("pages", [])
+            self.ui["page"] = (pages.index(ref) + 1) % self.pages_of(cur)
         elif act.startswith("page:"):                         # aller a la page N ; re-appui sur le meme bouton = retour page 1
             want = max(0, int(act[5:]) - 1) % self.pages_of(cur)
             self.ui["page"] = 0 if self.ui["page"] == want and want else want
@@ -1167,7 +1175,7 @@ def make_handler(st):
                 j = st.pn.set_clip(data.get("k", ""), int(data.get("id") or 0), wav if wav[:4] == b"RIFF" else b"")
                 return self.send(200 if j else 400, dict(j, key=data.get("k")) if j else {"error": "Enregistrement refusé"})
             if p == "/api/ing":                            # {on, auto, pid}
-                ren = {"on": "ingOn", "auto": "ingAuto", "brief": "ingBrief", "briefItems": "ingBriefItems", "pid": "ingPid", "mic": "micName", "voice": "ingVoice", "ttsVoice": "ttsVoice", "ttsRate": "ttsRate", "engine": "ttsEngine", "piper": "ttsPiper", "radio": "ttsRadio", "wake": "ingWake"}
+                ren = {"on": "ingOn", "auto": "ingAuto", "brief": "ingBrief", "briefItems": "ingBriefItems", "pid": "ingPid", "mic": "micName", "voice": "ingVoice", "ttsVoice": "ttsVoice", "ttsRate": "ttsRate", "engine": "ttsEngine", "piper": "ttsPiper", "radio": "ttsRadio", "wake": "ingWake", "dashes": "ingDashes"}
                 st.voice.save_cfg({ren[k_]: data[k_] for k_ in ren if k_ in data})
                 if getattr(st, "ing", None) and st.ing.tts and any(k_ in data for k_ in ("ttsVoice", "ttsRate", "engine", "piper", "radio")):
                     c_ = st.voice.cfg
@@ -1185,7 +1193,7 @@ def make_handler(st):
                     st.ing.brief(force=True)
                 if data.get("ttsTest") and getattr(st, "ing", None) and st.ing.tts:     # essai de la voix Windows
                     st.ing.tts.say(str(data["ttsTest"])[:200])
-                if ("mic" in data or "wake" in data) and getattr(st, "ing", None):          # autre micro / autre mot d'appel : on relance l'ecoute
+                if ("mic" in data or "wake" in data or "dashes" in data) and getattr(st, "ing", None):          # autre micro / autre mot d'appel : on relance l'ecoute
                     st.ing.stop()
                     st.ing.retry = 0.0
                 return self.send(200, st.ing.state() if getattr(st, "ing", None) else {})
@@ -1889,6 +1897,7 @@ def main():
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
     st.ing.macros = st.macros
+    st.ing.on_act = st.action                       # « Tom… dash delta / page trois / dash dirt rally »
     st.hk = inputs.Hotkeys(st.action)
     st.apply_hotkeys()
     if not st.cap.ffmpeg:
