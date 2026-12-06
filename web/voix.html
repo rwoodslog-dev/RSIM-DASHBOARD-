@@ -725,68 +725,70 @@ async function ingLive() {
   if (!$("ingLive")) return;
   if (c.contains(document.activeElement) && (/SELECT/.test(document.activeElement.tagName) || (document.activeElement.tagName === "INPUT" && document.activeElement.type === "text"))) { clearTimeout(ING_T); ING_T = setTimeout(ingLive, 1500); return; }   /* pas de rafraichissement pendant la saisie */
   if (!S || S.status === "indisponible") { c.innerHTML = '<b>Ingénieur en course</b><div class="muted">Disponible quand cette page est ouverte depuis le PC (RSIM à jour).</div>'; return; }
-  const P = DATA.presets || [];
-  c.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>🎧 Ingénieur en course</b>
-      <div class="muted">${S.on ? (S.listening ? "<b style='color:#2fd06b'>● j'écoute</b> · dis « Ingénieur… » puis ta question" : esc(S.status || "prêt")) : "Désactivé"}${S.heard ? " · entendu : « " + esc(S.heard) + " »" : ""}</div></div>
+  const P = DATA.presets || [], T = S.tts || {}, VM = S.voiceMode || "auto";
+  const box = (n, title, body) => `<div style="margin-top:10px;padding:10px 12px;border:1px solid #333;border-radius:10px"><div style="font-weight:800;margin-bottom:6px"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#e10600;text-align:center;line-height:22px;font-size:12px;margin-right:6px">${n}</span>${title}</div>${body}</div>`;
+  const opt = (v, ic, t, d, rec) => `<button data-vm="${v}" style="flex:1;min-width:180px;text-align:left;text-transform:none;letter-spacing:0;font-weight:400;padding:10px;border-radius:10px;border:2px solid ${VM === v ? "#e10600" : "#333"};background:${VM === v ? "#2a0f0e" : "#15171c"}">
+      <div style="font-size:18px">${ic}</div><b>${t}</b>${rec ? ' <span style="font-size:11px;background:#e10600;padding:1px 6px;border-radius:8px">conseillé</span>' : ""}<div class="muted" style="font-size:12.5px;margin-top:3px;font-weight:400">${d}</div></button>`;
+  const pv = T.pvoices || [], curP = pv.find(v => v.id === T.pvoice) || {};
+  const synthSel = `<select id="ingSyn"><optgroup label="Voix naturelles (conseillé)">${pv.map(v => `<option value="p:${v.id}" ${T.engine === "piper" && v.id === T.pvoice ? "selected" : ""}>${esc(v.name.replace(" (naturelle)", ""))}${v.ready ? "" : " — à télécharger"}</option>`).join("")}</optgroup>
+      <optgroup label="Voix Windows (robotiques)"><option value="w:" ${T.engine !== "piper" && !T.voice ? "selected" : ""}>Windows · voix française par défaut</option>${(T.voices || []).filter(v => /^fr/i.test(v.lang)).map(v => `<option value="w:${esc(v.name)}" ${T.engine !== "piper" && v.name === T.voice ? "selected" : ""}>Windows · ${esc(v.name.replace(/^Microsoft /, "").replace(/ Desktop.*$/, ""))}</option>`).join("")}</optgroup></select>`;
+  const needDl = T.engine === "piper" && !curP.ready;
+  c.innerHTML = `<div class="row" style="justify-content:space-between"><div><b style="font-size:17px">🎧 Ingénieur en course</b>
+      <div class="muted">${S.on ? (S.listening ? "<b style='color:#2fd06b'>● j'écoute</b> · dis « Ingénieur… » puis ta question" : esc(S.status || "prêt")) : "Désactivé"}${S.heard ? " · entendu : « " + esc(S.heard) + " »" : ""}</div>
+      <label class="muted"><input type="checkbox" id="ingAuto" ${S.auto ? "checked" : ""}> il parle tout seul (drapeaux, essence, écarts, fin de séance…)</label></div>
       <button id="ingOn" class="${S.on ? "pri" : ""}" style="font-size:16px;padding:12px 16px">${S.on ? "● Activé" : "Activer"}</button></div>
-    <div class="row" style="margin-top:8px"><label class="muted">Voix :</label><select id="ingPid">${P.length ? P.map(p => `<option value="${esc(p.id)}" ${p.id === S.pid ? "selected" : ""}>${esc(p.name)}</option>`).join("") : '<option value="">— crée d\'abord ta voix ci-dessous —</option>'}</select>
-      <label class="muted"><input type="checkbox" id="ingAuto" ${S.auto ? "checked" : ""}> messages automatiques</label></div>
-    <div style="margin-top:8px;padding:8px 10px;border:1px solid #333;border-radius:8px">
-      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><label><input type="checkbox" id="ingBrief" ${S.brief !== false ? "checked" : ""}> <b>📋 Briefing en début de séance</b></label>
-        <span class="muted">${S.session ? "séance détectée : <b>" + esc(S.session) + "</b>" : "essais · qualif · course · hotlap · contre-la-montre · trackday · spéciale"}</span>
-        <button id="ingBT">▶ Écouter le briefing</button></div>
-      ${S.brief !== false ? `<div class="row" style="flex-wrap:wrap;gap:4px 12px;margin-top:6px">${Object.entries(S.briefLabels || {}).map(([k, l]) => `<label class="muted"><input type="checkbox" data-bi="${k}" ${(S.briefItems || {})[k] ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>` : ""}
-      ${S.briefText ? `<div class="muted" style="margin-top:6px">Dernier : « ${esc(S.briefText)} »</div>` : ""}
-      <div class="muted" style="margin-top:4px;font-size:12.5px">Dit avec la voix Windows (rien à enregistrer). Demande aussi « Ingénieur… briefing » en roulant.</div></div>
-    ${SUB ? `<div style="margin-top:8px;padding:8px 10px;border:1px solid #333;border-radius:8px;border-left:4px solid #e10600">
-      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><label><input type="checkbox" id="subOn" ${SUB.on ? "checked" : ""}> <b>📻 Overlay radio en jeu</b> <span class="muted">(sous-titres + données quand l'ingénieur parle)</span></label>
-        <button id="subT">▶ Tester</button></div>
+    ${box(1, "Quelle voix entend-on ?", `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:stretch">
+        ${opt("mine", "🎙", "Ma voix", "Uniquement tes enregistrements. Ce que tu n'as pas enregistré n'est pas dit.")}
+        ${opt("auto", "🎙 + 🗣", "Ma voix + synthèse", "Tes enregistrements, et la voix de synthèse pour tout le reste.", true)}
+        ${opt("tts", "🗣", "Synthèse seulement", "Rien à enregistrer : tout est dit par la voix de synthèse.")}</div>
+      <div style="display:grid;gap:8px;margin-top:10px">
+        ${VM !== "tts" ? `<div class="row" style="gap:8px;align-items:center"><span class="muted" style="width:150px">🎙 Mon enregistrement</span><select id="ingPid">${P.length ? P.map(p => `<option value="${esc(p.id)}" ${p.id === S.pid ? "selected" : ""}>${esc(p.name)}</option>`).join("") : '<option value="">— enregistre d\'abord ta voix plus bas —</option>'}</select></div>` : ""}
+        ${T.available ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span class="muted" style="width:150px">🗣 Voix de synthèse</span>${synthSel}
+          ${needDl ? `<button id="ingPI" class="pri" ${T.install && T.install.busy ? "disabled" : ""}>⬇ Télécharger cette voix (≈ 90 Mo, une fois)</button>` : ""}
+          ${VM === "mine" ? '<span class="muted" style="font-size:12.5px">(sert seulement au briefing)</span>' : ""}</div>
+        ${T.install && T.install.msg ? `<div class="muted">${esc(T.install.msg)}${T.install.busy ? " " + (T.install.pct || 0) + " %" : ""}</div>` : ""}
+        <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span class="muted" style="width:150px">Vitesse</span><span class="muted">lente</span><input type="range" id="ingTR" min="-5" max="5" step="1" value="${esc(T.rate || 0)}" style="width:140px"><span class="muted">rapide</span>
+          <label class="muted" style="margin-left:14px"><input type="checkbox" id="ingRadio" ${T.radio ? "checked" : ""}> 📻 son « radio de stand »</label></div>` : `<div class="muted">Voix de synthèse : disponible quand la page est ouverte dans RSIM sur le PC.</div>`}
+        ${T.err ? `<div class="muted" style="color:#e0a030">${esc(T.err)}</div>` : ""}</div>`)}
+    ${box(2, "Briefing en début de séance", `<label><input type="checkbox" id="ingBrief" ${S.brief !== false ? "checked" : ""}> Il annonce la séance au départ <span class="muted">(${S.session ? "séance détectée : <b>" + esc(S.session) + "</b>" : "essais, qualif, course, hotlap, contre-la-montre, trackday, spéciale"})</span></label>
+      ${S.brief !== false ? `<div class="row" style="flex-wrap:wrap;gap:4px 12px;margin-top:6px"><span class="muted">Ce qu'il dit :</span>${Object.entries(S.briefLabels || {}).map(([k, l]) => `<label class="muted"><input type="checkbox" data-bi="${k}" ${(S.briefItems || {})[k] ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>` : ""}
+      ${S.briefText ? `<div class="muted" style="margin-top:6px">Dernier briefing : « ${esc(S.briefText)} »</div>` : ""}`)}
+    ${SUB ? box(3, "Sous-titres à l'écran (overlay radio)", `<label><input type="checkbox" id="subOn" ${SUB.on ? "checked" : ""}> Afficher ce que dit l'ingénieur par-dessus le jeu, avec les données utiles</label>
       ${SUB.on ? `<div class="row" style="flex-wrap:wrap;gap:6px 12px;margin-top:6px;align-items:center">
         <label class="muted">Position <select id="subPos">${[["topleft", "Haut gauche"], ["bottom", "En bas"], ["top", "En haut"], ["topright", "Haut droite"], ["left", "Gauche"], ["right", "Droite"], ["custom", "Où je l'ai mis"]].map(([v, l]) => `<option value="${v}" ${SUB.pos === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label class="muted">Format <select id="subSz"><option value="compact" ${SUB.size !== "large" ? "selected" : ""}>Compact</option><option value="large" ${SUB.size === "large" ? "selected" : ""}>Large</option></select></label>
         <label class="muted">Taille <select id="subSc">${[0.7, 0.85, 1, 1.2, 1.5].map(v => `<option value="${v}" ${Math.abs((SUB.scale || 1) - v) < 0.01 ? "selected" : ""}>${Math.round(v * 100)} %</option>`).join("")}</select></label>
         <label class="muted">Reste affiché <select id="subH">${[2, 4, 6, 10].map(v => `<option value="${v}" ${(SUB.hold || 4) === v ? "selected" : ""}>${v} s</option>`).join("")}</select></label>
-        <label class="muted"><input type="checkbox" id="subD" ${SUB.data !== false ? "checked" : ""}> données (essence, écarts, chronos…)</label>
-        <button id="subL">${SUB.locked !== false ? "🔓 Déplacer" : "🔒 Verrouiller"}</button></div>` : ""}
-      ${SUB.app === false ? '<div class="muted" style="color:#e0a030">L\'overlay s\'ouvre avec l\'appli RSIM du PC (RSIM.exe).</div>' : ""}</div>` : ""}
-    <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px;align-items:center"><label class="muted">Il parle avec :</label>
-      <select id="ingVM"><option value="auto" ${S.voiceMode === "auto" ? "selected" : ""}>Ma voix + voix Windows pour ce qui n'est pas enregistré</option>
-        <option value="mine" ${S.voiceMode === "mine" ? "selected" : ""}>Ma voix seulement</option>
-        <option value="tts" ${S.voiceMode === "tts" ? "selected" : ""}>Voix Windows seulement (rien à enregistrer)</option></select>
-      ${S.tts && S.tts.available ? `<select id="ingTV"><option value="">Voix française par défaut</option>${(S.tts.voices || []).map(v => `<option value="${esc(v.name)}" ${v.name === S.tts.voice ? "selected" : ""}>${esc(v.name)} (${esc(v.lang)})</option>`).join("")}</select>
-      <label class="muted">débit <input type="range" id="ingTR" min="-5" max="5" step="1" value="${esc(S.tts.rate || 0)}" style="width:90px;vertical-align:middle"></label>
-      <button id="ingTT">▶ Essai</button>` : `<span class="muted">voix Windows indisponible ici</span>`}</div>
-    ${S.tts && S.tts.available ? `<div style="margin-top:8px;padding:8px 10px;border:1px solid #333;border-radius:8px">
-      <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><b>🗣 Voix de synthèse :</b>
-        <select id="ingEng"><option value="windows" ${S.tts.engine !== "piper" ? "selected" : ""}>Windows (robotique, rien à installer)</option>
-          <option value="piper" ${S.tts.engine === "piper" ? "selected" : ""}>Naturelle hors-ligne (voix neuronale)</option></select>
-        ${S.tts.engine === "piper" ? `<select id="ingPV">${(S.tts.pvoices || []).map(v => `<option value="${v.id}" ${v.id === S.tts.pvoice ? "selected" : ""}>${esc(v.name)}${v.ready ? "" : " · à télécharger"}</option>`).join("")}</select>
-          ${((S.tts.pvoices || []).find(v => v.id === S.tts.pvoice) || {}).ready ? "" : `<button id="ingPI" class="pri" ${S.tts.install && S.tts.install.busy ? "disabled" : ""}>⬇ Télécharger (≈ 90 Mo, une fois)</button>`}` : ""}
-        <label class="muted"><input type="checkbox" id="ingRadio" ${S.tts.radio ? "checked" : ""}> 📻 effet radio d'équipe</label></div>
-      ${S.tts.install && S.tts.install.msg ? `<div class="muted" style="margin-top:4px">${esc(S.tts.install.msg)}${S.tts.install.busy ? " " + (S.tts.install.pct || 0) + " %" : ""}</div>` : ""}
-      <div class="muted" style="margin-top:4px;font-size:12.5px">La voix naturelle (Piper) tourne sur ton PC, sans internet après le téléchargement. Le débit ci-dessus règle aussi sa vitesse. L'effet radio ajoute le grésillement façon radio de stand.</div></div>` : ""}
-    ${S.tts && S.tts.err ? `<div class="muted" style="color:#e0a030">${esc(S.tts.err)}</div>` : ""}
-    <details style="margin-top:8px"><summary class="muted">💬 Tout ce que tu peux lui demander (${(RSIMING.cat && RSIMING.cat.questions || []).length} questions)</summary>
-      <div style="columns:2;column-gap:24px;margin-top:6px;font-size:13.5px">${((RSIMING.cat && RSIMING.cat.questions) || []).map(q => `<div style="break-inside:avoid;margin-bottom:4px"><b>${esc(q.text)}</b><br><span class="muted">« ${esc((q.says || []).slice(0, 3).join(" » · « "))} »</span></div>`).join("")}</div></details>
-    <div class="row" style="margin-top:8px"><input type="text" id="ingQ" placeholder="tester : combien de tours il reste" style="flex:1"><button id="ingAsk">▶ Demander (jeu en cours)</button></div>
-    <div class="row" style="margin-top:8px"><label class="muted">Micro :</label><select id="ingMic"><option value="">Automatique (évite le micro mains libres Bluetooth)</option>${(S.mics || []).map(m => `<option value="${esc(m)}" ${m === S.mic ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
-    <div class="muted" style="margin-top:6px">${S.micUsed ? "Micro utilisé : " + esc(S.micUsed) + ". " : ""}Ne choisis pas le micro du casque Bluetooth : Windows passerait le casque en mode téléphone et couperait le son du jeu. Prends un micro de webcam / USB / PC.</div>`;
+        <label class="muted"><input type="checkbox" id="subD" ${SUB.data !== false ? "checked" : ""}> données</label>
+        <button id="subL">${SUB.locked !== false ? "🔓 Le déplacer à la souris" : "🔒 Le verrouiller ici"}</button></div>` : ""}
+      ${SUB.app === false ? '<div class="muted" style="color:#e0a030">S\'affiche avec l\'appli RSIM du PC (RSIM.exe).</div>' : ""}`) : ""}
+    ${box(SUB ? 4 : 3, "🔊 Essayer", `<div class="row" style="gap:8px;flex-wrap:wrap">
+        <button id="tSay" class="pri">▶ Entendre un message de course</button>
+        <button id="tBrief">▶ Entendre le briefing</button>
+        ${SUB && SUB.on ? `<button id="tSub">▶ Montrer un message dans l'overlay</button>` : ""}</div>
+      <div class="muted" style="font-size:12.5px;margin-top:4px">Avec les réglages ci-dessus, exactement comme en piste.</div>
+      <div class="row" style="margin-top:8px"><input type="text" id="ingQ" placeholder="Pose-lui une question, ex : combien de tours il reste" style="flex:1"><button id="ingAsk">▶ Lui demander</button></div>
+      <details style="margin-top:6px"><summary class="muted">💬 Tout ce que tu peux lui demander (${(RSIMING.cat && RSIMING.cat.questions || []).length} questions)</summary>
+        <div style="columns:2;column-gap:24px;margin-top:6px;font-size:13.5px">${((RSIMING.cat && RSIMING.cat.questions) || []).map(q => `<div style="break-inside:avoid;margin-bottom:4px"><b>${esc(q.text)}</b><br><span class="muted">« ${esc((q.says || []).slice(0, 3).join(" » · « "))} »</span></div>`).join("")}</div></details>`)}
+    ${box(SUB ? 5 : 4, "🎤 Micro", `<select id="ingMic"><option value="">Automatique (évite le micro mains libres Bluetooth)</option>${(S.mics || []).map(m => `<option value="${esc(m)}" ${m === S.mic ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
+      <div class="muted" style="margin-top:6px;font-size:12.5px">${S.micUsed ? "Micro utilisé : " + esc(S.micUsed) + ". " : ""}Évite le micro du casque Bluetooth : Windows couperait le son du jeu.</div>`)}`;
   const save = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => ingLive());
-  $("ingOn").onclick = () => save({ on: !S.on, pid: $("ingPid").value });
-  $("ingPid").onchange = () => save({ pid: $("ingPid").value });
+  const ping = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => setTimeout(ingLive, 500));
+  $("ingOn").onclick = () => save({ on: !S.on, pid: $("ingPid") ? $("ingPid").value : S.pid });
+  if ($("ingPid")) $("ingPid").onchange = () => save({ pid: $("ingPid").value });
   $("ingAuto").onchange = () => save({ auto: $("ingAuto").checked });
+  c.querySelectorAll("[data-vm]").forEach(b => b.onclick = () => save({ voice: b.dataset.vm }));
+  if ($("ingSyn")) $("ingSyn").onchange = () => { const v = $("ingSyn").value; save(v[0] === "p" ? { engine: "piper", piper: v.slice(2) } : { engine: "windows", ttsVoice: v.slice(2) }); };
+  if ($("ingTR")) { $("ingTR").onchange = () => save({ ttsRate: +$("ingTR").value }); $("ingRadio").onchange = () => save({ radio: $("ingRadio").checked }); }
+  if ($("ingPI")) $("ingPI").onclick = () => save({ install: 1, piper: T.pvoice });
   $("ingBrief").onchange = () => save({ brief: $("ingBrief").checked });
-  $("ingBT").onclick = () => fetch("api/ing", { method: "POST", body: JSON.stringify({ briefTest: 1 }) }).then(() => setTimeout(ingLive, 400));
   c.querySelectorAll("[data-bi]").forEach(i => i.onchange = () => { const o = {}; c.querySelectorAll("[data-bi]").forEach(x => o[x.dataset.bi] = x.checked); save({ briefItems: o }); });
   $("ingMic").onchange = () => save({ mic: $("ingMic").value });
-  $("ingVM").onchange = () => save({ voice: $("ingVM").value });
-  if ($("ingTV")) { $("ingTV").onchange = () => save({ ttsVoice: $("ingTV").value }); $("ingTR").onchange = () => save({ ttsRate: +$("ingTR").value });
-    $("ingTT").onclick = () => fetch("api/ing", { method: "POST", body: JSON.stringify({ ttsTest: "Salut, ici ton ingénieur. Il te reste huit tours, tu es en position trois." }) }); }
-  if ($("ingEng")) { $("ingEng").onchange = () => save({ engine: $("ingEng").value }); $("ingRadio").onchange = () => save({ radio: $("ingRadio").checked }); }
-  if ($("ingPV")) $("ingPV").onchange = () => save({ piper: $("ingPV").value });
-  if ($("ingPI")) $("ingPI").onclick = () => save({ install: 1, piper: $("ingPV").value });
+  $("tSay").onclick = () => ping({ sample: 1 });
+  $("tBrief").onclick = () => ping({ briefTest: 1 });
+  if ($("tSub")) $("tSub").onclick = () => ping({ subTest: 1 });
   const sub = b => fetch("api/sub", { method: "POST", body: JSON.stringify(b) }).then(() => ingLive());
-  if ($("subOn")) { $("subOn").onchange = () => sub({ on: $("subOn").checked }); $("subT").onclick = () => fetch("api/ing", { method: "POST", body: JSON.stringify({ subTest: 1 }) }); }
+  if ($("subOn")) $("subOn").onchange = () => sub({ on: $("subOn").checked });
   if ($("subPos")) { $("subPos").onchange = () => sub({ pos: $("subPos").value }); $("subSc").onchange = () => sub({ scale: +$("subSc").value });
     $("subH").onchange = () => sub({ hold: +$("subH").value }); $("subSz").onchange = () => sub({ size: $("subSz").value }); $("subD").onchange = () => sub({ data: $("subD").checked }); $("subL").onclick = () => sub({ locked: SUB.locked === false }); }
   $("ingAsk").onclick = () => fetch("api/ing/ask", { method: "POST", body: JSON.stringify({ text: $("ingQ").value }) });

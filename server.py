@@ -1176,6 +1176,8 @@ def make_handler(st):
                     st.voice.save_cfg({"ttsEngine": "piper", "ttsPiper": vid_})
                     st.ing.tts.set(engine="piper", pvoice=vid_)
                     st.ing.tts.install(vid_)
+                if data.get("sample") and getattr(st, "ing", None):          # « entendre un message de course » avec la voix choisie
+                    st.ing.say(["i_m_bon_rythme"], prio=4)
                 if data.get("subTest") and getattr(st, "ing", None):         # essai de l'overlay radio
                     st.ing.say(["#Box ce tour, on remet de l'essence. Tu es en position 4, la voiture devant est à 1,2 seconde."], prio=4)
                 if data.get("briefTest") and getattr(st, "ing", None):        # rejouer le briefing de la seance en cours
