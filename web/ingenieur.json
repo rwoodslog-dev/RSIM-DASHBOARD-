@@ -2463,6 +2463,24 @@
    ]
   },
   {
+   "id": "coach",
+   "text": "Débrief : où je perds du temps et quoi corriger",
+   "says": [
+    "débrief",
+    "debrief",
+    "fais moi le débrief",
+    "conseils",
+    "donne moi des conseils",
+    "où je perds du temps",
+    "comment je m'améliore",
+    "comment m'améliorer",
+    "amélioration",
+    "aide moi",
+    "coaching",
+    "analyse mon tour"
+   ]
+  },
+  {
    "id": "trendahead",
    "text": "Je reviens sur celui devant ?",
    "says": [

@@ -1754,6 +1754,8 @@ class Voice:
             self.cfg.setdefault("start", {}).update({str(g)[:40]: max(-3.0, min(3.0, float(v))) for g, v in data["start"].items()})
         if isinstance(data.get("ingBriefItems"), dict):                  # briefing : quelles infos dire
             self.cfg["ingBriefItems"] = {str(k)[:20]: bool(v) for k, v in data["ingBriefItems"].items()}
+        if "ingWake" in data:
+            self.cfg["ingWake"] = " ".join(str(data["ingWake"] or "").lower().split())[:30]
         for k in ("ingOn", "ingAuto", "ingBrief"):                      # ingenieur en direct
             if k in data:
                 self.cfg[k] = bool(data[k])

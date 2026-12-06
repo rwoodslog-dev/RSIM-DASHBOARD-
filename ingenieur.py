@@ -649,7 +649,12 @@ class Watcher:
 
 
 class Engineer:
-    WAKE = "ingenieur"
+    @property
+    def WAKE(self):                                       # mot pour appeler l'ingenieur (choisi dans le menu, « ingénieur » par defaut)
+        return norm(self.voice.cfg.get("ingWake") or "ingénieur") or "ingenieur"
+
+    def wake_raw(self):
+        return (self.voice.cfg.get("ingWake") or "ingénieur").strip().lower()
 
     def __init__(self, base, voice, mic=None, learner=None):
         self.base, self.voice, self.mic, self.learner = base, voice, mic, learner
@@ -661,6 +666,11 @@ class Engineer:
         self.retry, self.busy = 0.0, False                 # prochain essai de demarrage ; installation en cours
         self.q = queue.Queue(maxsize=400)
         self.rec = None
+        try:
+            import coach
+            self.coach = coach.Coach(base)                 # debrief / conseils de pilotage
+        except Exception:
+            self.coach = None
         self.macros = None                                 # macros.Macros (commandes vocales -> touches), branche par server.py
         self.texts = {x["key"]: x.get("text", "") for sec in ("words", "msgs", "links") for x in self.cat.get(sec, []) if isinstance(x, dict) and x.get("key")}
         try:
@@ -803,6 +813,8 @@ class Engineer:
         """Texte reconnu (ou tape) -> reponse dite. Renvoie la question comprise."""
         qid = self.match(text)
         keys = answer(qid, self.D, self.st) if qid else ["i_m_pas_compris"]
+        if qid == "coach":                                   # debrief : ou je perds du temps, virage par virage
+            keys = ["#" + (self.coach.advice() if self.coach else "Coach indisponible")]
         if qid == "mute":
             self.say(keys, prio=4)
             self.st["muted"] = True
@@ -818,6 +830,11 @@ class Engineer:
         """Chaque trame : messages automatiques + ecoute du micro tant que l'ingenieur est active."""
         self.D = d
         self._track(d)
+        if self.coach:
+            try:
+                self.coach.feed(d)
+            except Exception:
+                pass
         pid = self.pid()
         macro_on = bool(self.macros and self.macros.enabled())      # l'ecoute sert aussi aux macros, meme sans voix d'ingenieur
         if (not self.can_speak() and not macro_on) or not d.get("connected", True):
@@ -964,10 +981,11 @@ class Engineer:
             return self._fail("Pas de micro : seuls les messages automatiques marchent")
         vosk.SetLogLevel(-1)
         phrases = {s.lower() for q in self.cat.get("questions", []) for s in q.get("says", [])}
-        grammar = sorted(phrases | {"ingénieur"} | {"ingénieur " + s for s in phrases})        # « ingénieur chrono » dit d'une traite
+        wk = self.wake_raw()
+        grammar = sorted(phrases | {wk} | {wk + " " + s for s in phrases})        # « ingénieur chrono » dit d'une traite
         if self.macros:                                                                         # « tc plus deux », « démarrage »...
             mg = set(self.macros.grammar())
-            grammar = sorted(set(grammar) | mg | {"ingénieur " + s for s in mg})
+            grammar = sorted(set(grammar) | mg | {wk + " " + s for s in mg})
         try:
             self.rec = vosk.KaldiRecognizer(vosk.Model(md), 16000, json.dumps(grammar + ["[unk]"], ensure_ascii=False))
         except Exception as e:
@@ -1058,5 +1076,5 @@ class Engineer:
         return {"on": bool(self.voice.cfg.get("ingOn")), "auto": bool(self.voice.cfg.get("ingAuto", True)), "pid": self.pid(),
                 "listening": self.on and bool(self.rec) and not (self.mic and self.mic.err), "status": st, "heard": self.heard,
                 "muted": self.st["muted"], "mics": mics, "mic": self.voice.cfg.get("micName", ""), "micUsed": getattr(self.mic, "used", ""),
-                "voiceMode": self.mode(), "brief": bool(self.voice.cfg.get("ingBrief", True)), "briefItems": dict(BRIEF_DEFAULT, **(self.voice.cfg.get("ingBriefItems") or {})),
+                "voiceMode": self.mode(), "wake": self.wake_raw(), "brief": bool(self.voice.cfg.get("ingBrief", True)), "briefItems": dict(BRIEF_DEFAULT, **(self.voice.cfg.get("ingBriefItems") or {})),
                 "briefLabels": BRIEF_ITEMS, "briefText": self.ses.get("text", ""), "session": self.D.get("sessionName") or "", "tts": self.tts.state() if self.tts else {"available": False}}
