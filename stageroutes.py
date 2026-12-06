@@ -192,6 +192,33 @@ class StageRoutes:
             return {"pts": L["route"], "name": track, "len": L.get("len"), "src": "enregistré en roulant"}
         return {"pts": None}
 
+    def _dist(self, name, x, z):
+        pts = self.mem.get(name)
+        if not pts or x is None or z is None:
+            return 1e9
+        return math.sqrt(min((p[0] - x) ** 2 + (p[1] - z) ** 2 for p in pts[::2]))
+
+    def _by_position(self, track, x, z):
+        """Le nom du jeu (traduit) ne colle pas toujours au site (ex. « Alsace Foret » du jeu = « Alsace Foret de Munster ») :
+        on prend la speciale qui passe sous la voiture, meme pays, le nom le plus proche en priorite."""
+        names = self._names()
+        if not names or x is None:
+            return None
+        en = to_en(track)
+        country = en.split()[0] if en else ""
+        pool = [n for n in names if norm(n).split()[:1] == [country]] or names
+        words = set(en.split())
+        cand = []
+        for n in pool:
+            if not self.route(n):
+                continue
+            d = self._dist(n, x, z)
+            if d <= 40:
+                w = set(norm(n).split())
+                st = self.mem[n][0]
+                cand.append((-len(words & w) / max(1, len(words | w)), math.hypot(st[0] - x, st[1] - z), d, n))
+        return min(cand)[3] if cand else None
+
     def get(self, game, track, x=None, z=None):
         """Trace pour la speciale en cours, sans bloquer : {"pts", "name", "len"} | {"pending": True} | {"pts": None}."""
         if not track or not re.search(r"rally|dirt|wrc|beamng", game or "", re.I):
@@ -201,22 +228,38 @@ class StageRoutes:
         key = track
         name, t = self.match_cache.get(key, (None, 0))
         if name and name in self.mem:
-            return self._out(name)
+            if x is None or self._dist(name, x, z) <= 60:     # la voiture est bien sur ce trace
+                return self._out(name)
+            if key not in self.busy and time.time() - t > 5:  # pas sur ce trace : on cherche la bonne speciale avec la position
+                self._start(key, track, x, z, by_pos=True)
+            lo = self._local_out(game, track)
+            return lo if lo["pts"] else {"pending": True}
         if key in self.busy:
             lo = self._local_out(game, track)
             return lo if lo["pts"] else {"pending": True}
-        if key in self.match_cache and not name and time.time() - t < 600:
+        if key in self.match_cache and not name and time.time() - t < (30 if x is not None else 600):
             return self._local_out(game, track)              # speciale inconnue du site : celle enregistree en roulant
+        self._start(key, track, x, z)
+        return {"pending": True}
+
+    def _start(self, key, track, x, z, by_pos=False):
         self.busy.add(key)
 
         def work():
             try:
-                n = self.match(track, x, z)
+                n = None if by_pos else self.match(track, x, z)
+                if n and self.route(n) and x is not None and self._dist(n, x, z) > 60:
+                    n = None                                  # le nom colle mais pas l'endroit
+                if not n:
+                    n = self._by_position(track, x, z)
+                if n:
+                    print("  > Tracé spéciale : %s -> %s (acrdaily.com)" % (track, n))
                 self.match_cache[key] = (n if n and self.route(n) else None, time.time())
+            except Exception as e:
+                print("  ! Tracé spéciale :", e)
             finally:
                 self.busy.discard(key)
         threading.Thread(target=work, daemon=True).start()
-        return {"pending": True}
 
     def _out(self, name):
         pts = self.mem[name]

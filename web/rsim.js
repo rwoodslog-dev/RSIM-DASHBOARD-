@@ -790,10 +790,10 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       }
       SR.set = SR.set || (j => { SR.pts = j.pts; SR.name = j.name; SR.cum = [0]; SR.i = 0;
         for (let i = 1; i < j.pts.length; i++) SR.cum.push(SR.cum[i - 1] + Math.hypot(j.pts[i][0] - j.pts[i - 1][0], j.pts[i][1] - j.pts[i - 1][1])); });
-      if (d.track && !SR.busy && (key !== SR.key || !SR.pts) && (!SR.at || performance.now() - SR.at > 4000)) {
+      if (d.track && !SR.busy && (key !== SR.key || !SR.pts || SR.chk !== key) && (!SR.at || performance.now() - SR.at > 4000)) {   // re-verifie une fois apres le cache
         SR.busy = true; SR.at = performance.now();
         fetch("api/trackmap?game=" + encodeURIComponent(d.game || "") + "&track=" + encodeURIComponent(d.track)).then(r => r.json()).then(j => {
-          SR.key = key;
+          SR.key = key; if (!j.pending) SR.chk = key;
           if (j.stage && j.pts) { SR.set(j); try { localStorage.setItem("sr:" + key, JSON.stringify({ pts: j.pts, name: j.name })); } catch (e) { } }
           else { const p2 = (j.pts || []).filter(Boolean); if (p2.length > 20) SR.set({ pts: p2, name: "" }); else SR.pts = null; }
         }).catch(() => { }).finally(() => { SR.busy = false; });
