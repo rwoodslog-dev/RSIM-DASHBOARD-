@@ -141,7 +141,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), r5 = v => Math.round(v /
 
 const GAMES = ["AC Rally", "EA WRC", "DiRT Rally 2.0", "ACC", "Le Mans Ultimate", "Assetto Corsa", "AC EVO", "AMS2", "RaceRoom", "BeamNG.drive"];
 const RALLY_G = ["AC Rally", "EA WRC", "DiRT Rally 2.0"];
-const CARS = { gt3: "GT3 / GT4", proto: "Proto (LMH, LMP2)", rally: "Rallye", formula: "Monoplace", road: "Route", drift: "Drift" };
+const CARS = { gt3: "GT3 / GT4", proto: "Proto (LMH, LMP2)", rally: "Rallye", formula: "Monoplace", road: "Route", drift: "Drift", kart: "Karting" };
 const METHODS = { neutre: "Base neutre (FFB brut du jeu)", filtre: "Filtres légers RSIM" };
 const METH_TXT = {
   neutre: "On part du signal brut du jeu : tous les filtres à 0, vitesse du volant 100, égaliseur plat (tout à 100 %), courbe linéaire, butée souple, même angle dans Pit House et dans le jeu. Ensuite on ajoute seulement ce qui manque, avec modération.",
@@ -185,7 +185,9 @@ const BASE = {
   rally:   { angle: 540, spd: 100, damp: 10, fric: 5, iner: 100, sdd: 0, sdds: 0, sens: 9, eq: [110, 100, 105, 110, 90, 100, 85, 80, 70, 55] },
   formula: { angle: 360, spd: 70, damp: 15, fric: 5, iner: 100, sdd: 40, sdds: 150, sens: 7, eq: [100, 100, 100, 90, 85, 80, 70, 60, 55, 45] },
   road:    { angle: 900, spd: 50, damp: 20, fric: 15, iner: 130, sdd: 20, sdds: 80, sens: 7, eq: [100, 100, 100, 95, 90, 85, 75, 65, 60, 50] },
-  drift:   { angle: 900, spd: 100, damp: 5, fric: 5, iner: 100, sdd: 0, sdds: 0, sens: 8, eq: [100, 100, 100, 100, 90, 90, 80, 70, 60, 50] }
+  drift:   { angle: 900, spd: 100, damp: 5, fric: 5, iner: 100, sdd: 0, sdds: 0, sens: 8, eq: [100, 100, 100, 100, 90, 90, 80, 70, 60, 50] },
+  // karting : direction directe sans assistance (≈ 200-270° de butée a butée), tres reactive, vibrations moteur / chassis bien presentes
+  kart:    { angle: 240, spd: 90, damp: 5, fric: 5, iner: 100, sdd: 30, sdds: 140, sens: 10, eq: [100, 100, 100, 95, 95, 100, 100, 95, 90, 80] }
 };
 const LIN = [[10, 10], [30, 30], [50, 50], [73, 73], [100, 100]];
 const neutralBase = car => ({ angle: (BASE[car] || BASE.gt3).angle, spd: 100, damp: 0, fric: 0, iner: 100, sdd: 0, sdds: 0, sens: 10, interp: 0, eq: Array(10).fill(100) });
@@ -249,7 +251,7 @@ function compute() {
 /* ---------- reglages du jeu ---------- */
 function gameSet(o) {
   const W = fv("weight"), R = fv("road"), K = fv("kerb"), Ce = fv("center"), clip = pb("clip"), jolt = pb("jolt"), dead = pb("dead");
-  const gain = r5(clamp({ gt3: 70, proto: 65, rally: 60, formula: 65, road: 65, drift: 55 }[S.car] + W * 5 - (clip ? 10 : 0), 30, 100));
+  const gain = r5(clamp({ gt3: 70, proto: 65, rally: 60, formula: 65, road: 65, drift: 55, kart: 60 }[S.car] + W * 5 - (clip ? 10 : 0), 30, 100));
   const out = { list: [], note: "" }, F5 = () => fv("front") * 5;
   const add = (n, v, f, changed) => out.list.push([n, v, f, changed]);
   switch (S.game) {
