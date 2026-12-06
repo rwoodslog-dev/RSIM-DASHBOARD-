@@ -722,6 +722,7 @@ async function ingLive() {
   const c = $("ingLive"); if (!c) { clearTimeout(ING_T); return; }
   let S = null; try { const r = await fetch("api/ing", { cache: "no-store" }); S = r.ok ? await r.json() : null; } catch (e) {}
   if (!$("ingLive")) return;
+  if (c.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) { clearTimeout(ING_T); ING_T = setTimeout(ingLive, 1500); return; }   /* pas de rafraichissement pendant la saisie */
   if (!S || S.status === "indisponible") { c.innerHTML = '<b>Ingénieur en course</b><div class="muted">Disponible quand cette page est ouverte depuis le PC (RSIM à jour).</div>'; return; }
   const P = DATA.presets || [];
   c.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>🎧 Ingénieur en course</b>
@@ -729,6 +730,16 @@ async function ingLive() {
       <button id="ingOn" class="${S.on ? "pri" : ""}" style="font-size:16px;padding:12px 16px">${S.on ? "● Activé" : "Activer"}</button></div>
     <div class="row" style="margin-top:8px"><label class="muted">Voix :</label><select id="ingPid">${P.length ? P.map(p => `<option value="${esc(p.id)}" ${p.id === S.pid ? "selected" : ""}>${esc(p.name)}</option>`).join("") : '<option value="">— crée d\'abord ta voix ci-dessous —</option>'}</select>
       <label class="muted"><input type="checkbox" id="ingAuto" ${S.auto ? "checked" : ""}> messages automatiques</label></div>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px;align-items:center"><label class="muted">Il parle avec :</label>
+      <select id="ingVM"><option value="auto" ${S.voiceMode === "auto" ? "selected" : ""}>Ma voix + voix Windows pour ce qui n'est pas enregistré</option>
+        <option value="mine" ${S.voiceMode === "mine" ? "selected" : ""}>Ma voix seulement</option>
+        <option value="tts" ${S.voiceMode === "tts" ? "selected" : ""}>Voix Windows seulement (rien à enregistrer)</option></select>
+      ${S.tts && S.tts.available ? `<select id="ingTV"><option value="">Voix française par défaut</option>${(S.tts.voices || []).map(v => `<option value="${esc(v.name)}" ${v.name === S.tts.voice ? "selected" : ""}>${esc(v.name)} (${esc(v.lang)})</option>`).join("")}</select>
+      <label class="muted">débit <input type="range" id="ingTR" min="-5" max="5" step="1" value="${esc(S.tts.rate || 0)}" style="width:90px;vertical-align:middle"></label>
+      <button id="ingTT">▶ Essai</button>` : `<span class="muted">voix Windows indisponible ici</span>`}</div>
+    ${S.tts && S.tts.err ? `<div class="muted" style="color:#e0a030">${esc(S.tts.err)}</div>` : ""}
+    <details style="margin-top:8px"><summary class="muted">💬 Tout ce que tu peux lui demander (${(RSIMING.cat && RSIMING.cat.questions || []).length} questions)</summary>
+      <div style="columns:2;column-gap:24px;margin-top:6px;font-size:13.5px">${((RSIMING.cat && RSIMING.cat.questions) || []).map(q => `<div style="break-inside:avoid;margin-bottom:4px"><b>${esc(q.text)}</b><br><span class="muted">« ${esc((q.says || []).slice(0, 3).join(" » · « "))} »</span></div>`).join("")}</div></details>
     <div class="row" style="margin-top:8px"><input type="text" id="ingQ" placeholder="tester : combien de tours il reste" style="flex:1"><button id="ingAsk">▶ Demander (jeu en cours)</button></div>
     <div class="row" style="margin-top:8px"><label class="muted">Micro :</label><select id="ingMic"><option value="">Automatique (évite le micro mains libres Bluetooth)</option>${(S.mics || []).map(m => `<option value="${esc(m)}" ${m === S.mic ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
     <div class="muted" style="margin-top:6px">${S.micUsed ? "Micro utilisé : " + esc(S.micUsed) + ". " : ""}Ne choisis pas le micro du casque Bluetooth : Windows passerait le casque en mode téléphone et couperait le son du jeu. Prends un micro de webcam / USB / PC.</div>`;
@@ -737,6 +748,9 @@ async function ingLive() {
   $("ingPid").onchange = () => save({ pid: $("ingPid").value });
   $("ingAuto").onchange = () => save({ auto: $("ingAuto").checked });
   $("ingMic").onchange = () => save({ mic: $("ingMic").value });
+  $("ingVM").onchange = () => save({ voice: $("ingVM").value });
+  if ($("ingTV")) { $("ingTV").onchange = () => save({ ttsVoice: $("ingTV").value }); $("ingTR").onchange = () => save({ ttsRate: +$("ingTR").value });
+    $("ingTT").onclick = () => fetch("api/ing", { method: "POST", body: JSON.stringify({ ttsTest: "Salut, ici ton ingénieur. Il te reste huit tours, tu es en position trois." }) }); }
   $("ingAsk").onclick = () => fetch("api/ing/ask", { method: "POST", body: JSON.stringify({ text: $("ingQ").value }) });
   clearTimeout(ING_T); ING_T = setTimeout(ingLive, S.on ? 1500 : 5000);
 }

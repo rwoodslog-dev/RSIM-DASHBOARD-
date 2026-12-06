@@ -68,6 +68,21 @@ def avg(a, i, j):
 
 
 WHL = ["i_l_avg", "i_l_avd", "i_l_arg", "i_l_ard"]
+# voix de synthese : textes ajustes (« P » -> « en position ») et variantes pour des reponses plus naturelles
+TTS_FIX = {"i_u_p": "en position", "i_u_kmh": "kilomètres-heure", "i_u_psi": "PSI", "i_u_ips": "images par seconde"}
+TTS_ALT = {
+    "i_m_pas_compris": ["Pas compris, tu peux répéter ?", "Désolé, j'ai pas saisi. Répète.", "J'ai mal entendu, redis-moi."],
+    "i_m_recu": ["Reçu.", "Bien reçu.", "OK, compris."],
+    "i_m_pas_dispo": ["Je n'ai pas cette info dans ce jeu.", "Le jeu ne me donne pas cette info.", "Cette info n'est pas disponible ici."],
+    "i_m_tete": ["Tu es en tête !", "Tu mènes la course, continue !", "P1, personne devant toi !"],
+    "i_l_il_te_reste": ["Il te reste", "Encore", "Il reste"],
+    "i_m_fuel_ok": ["Tu as assez d'essence jusqu'à l'arrivée.", "L'essence est bonne, tu finis sans problème.", "Pas de souci pour l'essence."],
+    "i_m_de_rien": ["De rien, je suis là pour ça.", "Avec plaisir.", "Pas de quoi, concentre-toi."],
+    "i_m_salut": ["Salut, je t'écoute.", "Je suis là, vas-y.", "Oui, je t'écoute."],
+    "i_m_bon_rythme": ["Bon rythme, continue comme ça.", "Tu tournes bien, garde ce rythme.", "C'est régulier, c'est bien."],
+    "i_m_rythme_baisse": ["Ton rythme baisse un peu, reste concentré.", "Tu perds un peu de temps, applique-toi.", "Petit coup de mou, reprends le rythme."],
+    "i_m_point": ["Je te fais le point.", "Voilà le point.", "Le point de la course."],
+}
 
 
 def wheels(a, fmt):
@@ -221,6 +236,87 @@ def answer(qid, D, st=None):
             if a != NA:
                 out += a
         return out if len(out) > 1 else NA
+    st = st or {}
+    if qid == "lapsdone":
+        n = g("lapsDone") if g("lapsDone") is not None else (g("lap") - 1 if g("lap") else None)
+        return ["i_l_tu_as_fait"] + num(n) + pl(n, "i_u_tour", "i_u_tours") if n is not None else NA
+    if qid == "fuelneed":                                  # litres a remettre pour finir (+ 1 tour de marge)
+        pt, L = g("fuelPerLap") or 0, I["left"]
+        if not pt or L is None or g("fuel") is None:
+            return NA
+        need = (L + 1) * pt - g("fuel")
+        if need <= 0:
+            return ["i_m_fuel_ok"]
+        return ["i_l_il_faut_mettre"] + num(math.ceil(need)) + pl(need, "i_u_litre", "i_u_litres") + ["i_l_pour_finir"]
+    if qid == "pitwindow":                                 # quand rentrer pour l'essence
+        fl = I["fuelLaps"]
+        if fl is None:
+            return NA
+        if I["left"] is not None and fl >= I["left"] + 0.3:
+            return ["i_m_fuel_ok"]
+        out = ["i_l_tu_peux_tenir"] + num(max(0, math.floor(fl))) + pl(fl, "i_u_tour", "i_u_tours")
+        return out + (["i_l_rentre_au_tour"] + num(g("lap") + max(0, math.floor(fl) - 1)) if g("lap") else [])
+    if qid == "avg":                                       # moyenne des derniers tours valides
+        L = [t for t in (st.get("laps") or [])[-5:] if t and t > 0]
+        return ["i_l_ta_moyenne"] + tm(sum(L) / len(L)) if len(L) >= 2 else NA
+    if qid == "vsprev":                                    # dernier tour vs celui d'avant
+        L = [t for t in (st.get("laps") or []) if t and t > 0]
+        if len(L) < 2:
+            return NA
+        d = L[-1] - L[-2]
+        return (["i_l_plus_rapide_que"] if d < 0 else ["i_l_plus_lent_que"]) + gap(d)
+    if qid == "pace":                                      # « comment je m'en sors ? »
+        L = [t for t in (st.get("laps") or []) if t and t > 0]
+        out = []
+        if len(L) >= 3:
+            out = ["i_m_bon_rythme"] if L[-1] <= sum(L[-3:]) / 3 + 0.15 else ["i_m_rythme_baisse"]
+        for q in ("pos", "delta"):
+            a = answer(q, D, st)
+            if a != NA:
+                out += a
+        return out or NA
+    if qid in ("trendahead", "trendbehind"):               # l'ecart devant / derriere bouge depuis le tour d'avant ?
+        k = "gapAhead" if qid == "trendahead" else "gapBehind"
+        now, was = I[k], (st.get("gapsLap") or {}).get(k)
+        if now is None or was is None:
+            return answer("ahead" if qid == "trendahead" else "behind", D, st)
+        d = now - was
+        if abs(d) < 0.1:
+            return ["i_m_ecart_stable"] + gap(now)
+        if qid == "trendahead":
+            return (["i_l_tu_reviens"] if d < 0 else ["i_l_il_seloigne"]) + gap(d) + ["i_l_en_un_tour"]
+        return (["i_l_il_revient"] if d < 0 else ["i_l_tu_tenfuis"]) + gap(d) + ["i_l_en_un_tour"]
+    if qid == "clock":
+        t = time.localtime()
+        return ["i_l_il_est"] + num(t.tm_hour, True) + pl(t.tm_hour, "i_u_heure", "i_u_heures") + (num(t.tm_min, True) if t.tm_min else [])
+    if qid == "cars":
+        return ["i_l_vous_etes"] + num(I["n"]) + ["i_u_voitures"] if I["n"] else NA
+    if qid == "fps":
+        return ["i_l_fps"] + num(g("fps")) + ["i_u_ips"] if g("fps") else NA
+    if qid == "ffb":
+        return ["i_l_ffb"] + num(g("ffbPct")) + ["i_u_pct"] if g("ffbPct") is not None else NA
+    if qid == "topspeed":
+        return ["i_l_vmax"] + num(st.get("top")) + ["i_u_kmh"] if st.get("top") else NA
+    if qid == "map":
+        v = g("map")
+        return ["i_l_carto"] + num(v) if v is not None else NA
+    if qid == "session":
+        n = norm(g("sessionName") or g("session") or "")
+        if not n:
+            return NA
+        return ["i_m_session_course" if "race" in n or "course" in n else "i_m_session_qualif" if "qual" in n else "i_m_session_essais"
+                if "prac" in n or "essai" in n or "warm" in n else "#Session : " + str(g("sessionName") or g("session"))]
+    if qid == "trackname":
+        return ["#Tu es sur " + g("track")] if g("track") else NA
+    if qid == "carname":
+        n = g("carName") or g("car")
+        return ["#Tu pilotes la " + n] if n and not str(n).startswith("model_") else NA
+    if qid == "thanks":
+        return ["i_m_de_rien"]
+    if qid == "hello":
+        return ["i_m_salut"]
+    if qid == "help":
+        return ["i_m_aide"]
     if qid == "repeat":
         return (st or {}).get("lastSaid") or ["i_m_pas_compris"]
     if qid == "mute":
@@ -340,6 +436,14 @@ class Engineer:
         self.q = queue.Queue(maxsize=400)
         self.rec = None
         self.macros = None                                 # macros.Macros (commandes vocales -> touches), branche par server.py
+        self.texts = {x["key"]: x.get("text", "") for sec in ("words", "msgs", "links") for x in self.cat.get(sec, []) if isinstance(x, dict) and x.get("key")}
+        try:
+            import tts
+            self.tts = tts.TTS()
+            self.tts.set(voice.cfg.get("ttsVoice") or None, voice.cfg.get("ttsRate", 0))
+        except Exception:
+            self.tts = None
+        self.track = {"lap": None, "laps": [], "top": 0.0, "topLap": 0.0}
 
     def _load(self):
         try:
@@ -363,6 +467,56 @@ class Engineer:
         lst = [p for p in self.voice.listing() if p.get("kind") == "ing"]
         return lst[0]["id"] if lst else None
 
+    def mode(self):
+        """auto = ta voix, et la voix Windows pour ce que tu n'as pas enregistre ; mine = ta voix seulement ; tts = voix Windows seulement."""
+        m = self.voice.cfg.get("ingVoice", "auto")
+        return m if m in ("auto", "mine", "tts") else "auto"
+
+    def can_speak(self):
+        return bool(self.pid()) or (self.mode() != "mine" and bool(self.tts) and self.tts.available() and self.voice.cfg.get("ingOn"))
+
+    def to_text(self, keys):
+        """Cles -> phrase naturelle pour la voix de synthese (variantes au hasard, ponctuation)."""
+        import random
+        out = []
+        for k in keys:
+            if k.startswith("#"):
+                t = k[1:]
+            else:
+                alt = TTS_ALT.get(k)
+                t = random.choice(alt) if alt else TTS_FIX.get(k, self.texts.get(k) or (k[3:] if k.startswith("i_x") else ""))
+            t = t.strip()
+            if not t:
+                continue
+            seg = t[0].isupper() or k in ("i_l_environ", "i_l_rentre_au_tour", "i_l_avec")     # debut d'un morceau de phrase
+            if out and seg and not out[-1].endswith((".", "!", "?", ",", ":")):
+                out[-1] += ","
+            if out and out[-1].endswith(",") and len(t) > 1 and t[0].isupper() and not t.split()[0].isupper():
+                t = t[0].lower() + t[1:]                               # « …, tu reprends » (sigles gardes : TC, ABS)
+            out.append(t)
+        s = " ".join(out).replace(" ,", ",")
+        return s + ("" if s.endswith((".", "!", "?")) else ".")
+
+    def has_voice(self, pid, keys):
+        """Toutes les cles ont un enregistrement (mot ou phrase) dans ta voix ? (meme parcours que Voice.clips)"""
+        if any(k.startswith("#") for k in keys):
+            return False
+        from analysis import phrase_key
+        d, i, n = self.voice.pdir(pid), 0, len(keys)
+        while i < n:
+            for j in range(n, i + 1, -1):
+                if os.path.isfile(os.path.join(d, phrase_key(keys[i:j]) + ".wav")):
+                    i = j
+                    break
+            else:
+                if not os.path.isfile(os.path.join(d, keys[i] + ".wav")):
+                    return False
+                i += 1
+        return True
+
+    def speaking(self):
+        return self.voice.playing or bool(self.tts and self.tts.speaking)
+
     def match(self, text):
         t, best, bl = norm(text), None, 0
         for q in self.cat.get("questions", []):
@@ -374,15 +528,21 @@ class Engineer:
 
     def say(self, keys, pid=None, prio=2):
         pid = pid or self.pid()
-        if not pid or not keys:
+        if not keys:
             return 0
         if self.st["muted"] and prio < 4 and keys[0] not in ("i_m_reparle",):
             return 0
         self.st["lastSaid"] = keys
-        n = self.voice.say(pid, keys)
-        if not n:
-            self.heard = "(aucun enregistrement de ta voix pour : %s)" % " ".join(keys[:6])
-        return n
+        m = self.mode()
+        if pid and m != "tts" and (m == "mine" or self.has_voice(pid, keys)):
+            n = self.voice.say(pid, keys)
+            if n or m == "mine":
+                if not n:
+                    self.heard = "(aucun enregistrement de ta voix pour : %s)" % " ".join(k for k in keys[:6] if not k.startswith("#"))
+                return n
+        if m != "mine" and self.tts and self.tts.say(self.to_text(keys)):      # voix Windows (secours / choix)
+            return 1
+        return 0
 
     def ask(self, text):
         """Texte reconnu (ou tape) -> reponse dite. Renvoie la question comprise."""
@@ -402,9 +562,10 @@ class Engineer:
     def tick(self, d):
         """Chaque trame : messages automatiques + ecoute du micro tant que l'ingenieur est active."""
         self.D = d
+        self._track(d)
         pid = self.pid()
         macro_on = bool(self.macros and self.macros.enabled())      # l'ecoute sert aussi aux macros, meme sans voix d'ingenieur
-        if (not pid and not macro_on) or not d.get("connected", True):
+        if (not self.can_speak() and not macro_on) or not d.get("connected", True):
             if self.on:
                 self.stop()
             return
@@ -413,8 +574,24 @@ class Engineer:
         if self.voice.cfg.get("ingAuto", True):
             msgs = sorted(self.watch(d), key=lambda m: -m[0])
             for prio, keys in msgs[:2]:
-                if prio >= 3 or not self.voice.playing:
+                if prio >= 3 or not self.speaking():
                     self.say(keys, pid, prio)
+
+    def _track(self, d):
+        """Historique pour les questions : temps des tours, vitesse de pointe, ecarts au tour precedent."""
+        T, lap = self.track, d.get("lap")
+        sp = d.get("speed") or 0
+        T["topLap"] = max(T["topLap"], sp)
+        if lap != T["lap"]:
+            if T["lap"] is not None and lap and (d.get("last") or 0) > 0 and (not T["laps"] or T["laps"][-1] != d["last"]):
+                T["laps"] = (T["laps"] + [d["last"]])[-20:]
+            if T["lap"] is not None and (lap or 0) < (T["lap"] or 0):      # nouvelle session
+                T["laps"], T["top"] = [], 0.0
+            I = info(d)
+            self.st["gapsLap"] = {"gapAhead": I["gapAhead"], "gapBehind": I["gapBehind"]}
+            T["lap"], T["topLap"] = lap, sp
+        T["top"] = max(T["top"], T["topLap"])
+        self.st["laps"], self.st["top"] = T["laps"], round(T["top"])
 
     def model_dir(self):
         tools = os.path.join(self.base, "tools")
@@ -515,7 +692,7 @@ class Engineer:
                 buf, fmt = self.q.get(timeout=0.5)
             except queue.Empty:
                 continue
-            if self.voice.playing:                     # on ne s'ecoute pas soi-meme (haut-parleurs)
+            if self.speaking():                        # on ne s'ecoute pas soi-meme (haut-parleurs)
                 continue
             try:
                 if rec.AcceptWaveform(Learner.to16k(buf, fmt)):
@@ -554,8 +731,8 @@ class Engineer:
         st = self.status
         if self.mic and self.mic.err and self.on:
             st = "Micro indisponible : %s" % self.mic.err
-        elif self.voice.cfg.get("ingOn") and not self.pid():
-            st = "Aucune voix d'ingénieur : enregistre ta voix (mode GT3) puis choisis-la ci-dessous"
+        elif self.voice.cfg.get("ingOn") and not self.pid() and not self.can_speak():
+            st = "Aucune voix d'ingénieur : enregistre ta voix (mode GT3) ou choisis la voix Windows ci-dessous"
         if time.time() > getattr(self, "mics_t", 0):                          # liste des micros : rafraichie toutes les 10 s
             try:
                 from capture import list_mics
@@ -566,4 +743,5 @@ class Engineer:
         mics = getattr(self, "mics_l", [])
         return {"on": bool(self.voice.cfg.get("ingOn")), "auto": bool(self.voice.cfg.get("ingAuto", True)), "pid": self.pid(),
                 "listening": self.on and bool(self.rec) and not (self.mic and self.mic.err), "status": st, "heard": self.heard,
-                "muted": self.st["muted"], "mics": mics, "mic": self.voice.cfg.get("micName", ""), "micUsed": getattr(self.mic, "used", "")}
+                "muted": self.st["muted"], "mics": mics, "mic": self.voice.cfg.get("micName", ""), "micUsed": getattr(self.mic, "used", ""),
+                "voiceMode": self.mode(), "tts": self.tts.state() if self.tts else {"available": False}}

@@ -1757,6 +1757,12 @@ class Voice:
                 self.cfg[k] = bool(data[k])
         if "micName" in data:
             self.cfg["micName"] = str(data["micName"] or "")[:80]
+        if data.get("ingVoice") in ("auto", "mine", "tts"):                 # voix de l'ingenieur : la tienne / Windows / les deux
+            self.cfg["ingVoice"] = data["ingVoice"]
+        if "ttsVoice" in data:
+            self.cfg["ttsVoice"] = str(data["ttsVoice"] or "")[:80]
+        if "ttsRate" in data:
+            self.cfg["ttsRate"] = max(-10, min(10, int(data["ttsRate"] or 0)))
         if "ingPid" in data:
             self.cfg["ingPid"] = self._id(data["ingPid"]) if data["ingPid"] else ""
         for k in ("on", "lead", "minlead", "gap", "rate"):

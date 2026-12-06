@@ -36,6 +36,8 @@
     return { me, ah, bh, left, fuelLaps, bestRace, n: D.numCars || b.length || null,
       gapAhead: me && me.i != null && i > 0 ? me.i : null, gapBehind: bh && bh.i != null ? bh.i : null, gapLeader: me && me.g != null && i > 0 ? me.g : null };
   }
+  const WHL = ["i_l_avg", "i_l_avd", "i_l_arg", "i_l_ard"];
+  const wheels = (a, fmt) => a && a.length >= 4 && a.slice(0, 4).every(v => v != null) ? a.slice(0, 4).reduce((o, v, k) => o.concat([WHL[k]], fmt(v)), []) : null;
   const avg = (a, i, j) => a && a[i] != null && a[j] != null ? (a[i] + a[j]) / 2 : null;
   const NA = ["i_m_pas_dispo"];
 
@@ -64,12 +66,12 @@
         if (m >= 0.3) return ["i_m_fuel_ok", "i_l_avec"].concat(num(Math.max(1, Math.floor(m)) ), pl(m, "i_u_tour", "i_u_tours"), ["i_l_de_marge"]);
         if (m >= 0) return ["i_m_fuel_juste"];
         return ["i_m_fuel_manque", "i_l_il_manque"].concat(num(Math.ceil(-m * (D.fuelPerLap || 0))), ["i_u_litres"]); }
-      case "tyret": { const f = avg(D.tyreT, 0, 1), r = avg(D.tyreT, 2, 3); if (f == null) return NA;
-        return ["i_l_pneus_avant"].concat(num(f), ["i_u_degres", "i_l_arriere"], num(r), ["i_u_degres"]); }
-      case "tyrep": { const f = avg(D.tyreP, 0, 1), r = avg(D.tyreP, 2, 3); if (f == null) return NA; const u = f > 10 ? "i_u_psi" : "i_u_bar";
-        return ["i_l_pressions_avant"].concat(dec(f), ["i_l_arriere"], dec(r), [u]); }
-      case "wear": { const w = (D.tyreWear || []).filter(v => v != null); if (!w.length) return NA; const v = Math.max(...w); const p = v <= 1 ? v * 100 : v;
-        return ["i_l_usure_max"].concat(num(p), ["i_u_pct"]); }
+      case "tyret": { const w = wheels(D.tyreT, num); return w ? ["i_l_temp"].concat(w, ["i_u_degres"]) : NA; }
+      case "tyrep": { const w = wheels(D.tyreP, dec); return w ? ["i_l_pressions"].concat(w, [D.tyreP[0] > 10 ? "i_u_psi" : "i_u_bar"]) : NA; }
+      case "wear": { const w = wheels(D.tyreWear, v => num(Math.max(0, v <= 1 ? (1 - v) * 100 : 100 - v)).concat(["i_u_pct"])); return w ? ["i_l_usure"].concat(w) : NA; }
+      case "delta": return D.delta != null ? [D.delta < 0 ? "i_l_tu_reprends" : "i_l_tu_perds"].concat(gap(D.delta)) : NA;
+      case "dmg": { const v = [D.dmgEngine, D.dmgTrans, D.dmgAero]; if (v.every(x => x == null)) return NA; if (v.every(x => !(x >= 2))) return ["i_m_aucun_degat"];
+        return ["i_l_moteur", "i_l_transmission", "i_l_aero"].reduce((o, k, i) => v[i] == null ? o : o.concat([k], num(v[i]), ["i_u_pct"]), []); }
       case "brakes": { const f = avg(D.brakeT, 0, 1), r = avg(D.brakeT, 2, 3); if (f == null) return NA;
         return ["i_l_freins_avant"].concat(num(f), ["i_u_degres", "i_l_arriere"], num(r), ["i_u_degres"]); }
       case "engine": if (D.water == null) return NA; return ["i_l_eau"].concat(num(D.water), ["i_u_degres"], D.oil != null ? ["i_l_huile"].concat(num(D.oil), ["i_u_degres"]) : []);
@@ -84,6 +86,31 @@
         return m >= 1000 ? ["i_l_il_reste"].concat(dec(m / 1000), ["i_u_km"]) : ["i_l_il_reste"].concat(num(Math.round(m / 10) * 10), ["i_u_metres"]); }
       case "progress": return D.lapPct != null ? ["i_l_tu_as_fait"].concat(num(D.lapPct * 100), ["i_u_pct"]) : NA;
       case "speed": return D.speed != null ? ["i_l_vitesse"].concat(num(D.speed), ["i_u_kmh"]) : NA;
+      /* --- questions ajoutees (meme logique que ingenieur.py) --- */
+      case "lapsdone": { const n = D.lapsDone != null ? D.lapsDone : D.lap ? D.lap - 1 : null; return n != null ? ["i_l_tu_as_fait"].concat(num(n), pl(n, "i_u_tour", "i_u_tours")) : NA; }
+      case "fuelneed": { const pt = D.fuelPerLap || 0; if (!pt || I.left == null || D.fuel == null) return NA; const need = (I.left + 1) * pt - D.fuel;
+        return need <= 0 ? ["i_m_fuel_ok"] : ["i_l_il_faut_mettre"].concat(num(Math.ceil(need)), pl(need, "i_u_litre", "i_u_litres"), ["i_l_pour_finir"]); }
+      case "pitwindow": { const fl = I.fuelLaps; if (fl == null) return NA; if (I.left != null && fl >= I.left + 0.3) return ["i_m_fuel_ok"];
+        return ["i_l_tu_peux_tenir"].concat(num(Math.max(0, Math.floor(fl))), pl(fl, "i_u_tour", "i_u_tours"), D.lap ? ["i_l_rentre_au_tour"].concat(num(D.lap + Math.max(0, Math.floor(fl) - 1))) : []); }
+      case "avg": { const L = ((st && st.laps) || []).slice(-5).filter(t => t > 0); return L.length >= 2 ? ["i_l_ta_moyenne"].concat(time(L.reduce((a, b) => a + b, 0) / L.length)) : NA; }
+      case "vsprev": { const L = ((st && st.laps) || []).filter(t => t > 0); if (L.length < 2) return NA; const d = L[L.length - 1] - L[L.length - 2];
+        return [d < 0 ? "i_l_plus_rapide_que" : "i_l_plus_lent_que"].concat(gap(d)); }
+      case "pace": { const out = []; ["pos", "delta"].forEach(q => { const a = answer(q, D, st); if (a !== NA) out.push(...a); }); return out.length ? out : NA; }
+      case "trendahead": return answer("ahead", D, st);
+      case "trendbehind": return answer("behind", D, st);
+      case "clock": { const t = new Date(), h = t.getHours(), m = t.getMinutes(); return ["i_l_il_est"].concat(num(h, true), pl(h, "i_u_heure", "i_u_heures"), m ? num(m, true) : []); }
+      case "cars": return I.n ? ["i_l_vous_etes"].concat(num(I.n), ["i_u_voitures"]) : NA;
+      case "fps": return D.fps ? ["i_l_fps"].concat(num(D.fps), ["i_u_ips"]) : NA;
+      case "ffb": return D.ffbPct != null ? ["i_l_ffb"].concat(num(D.ffbPct), ["i_u_pct"]) : NA;
+      case "topspeed": return st && st.top ? ["i_l_vmax"].concat(num(st.top), ["i_u_kmh"]) : NA;
+      case "map": return D.map != null ? ["i_l_carto"].concat(num(D.map)) : NA;
+      case "session": { const n = norm(D.sessionName || D.session || ""); if (!n) return NA;
+        return [/race|course/.test(n) ? "i_m_session_course" : /qual/.test(n) ? "i_m_session_qualif" : "i_m_session_essais"]; }
+      case "trackname": return D.track ? ["#Tu es sur " + D.track] : NA;
+      case "carname": { const n = D.carName || D.car; return n && !/^model_/.test(n) ? ["#Tu pilotes la " + n] : NA; }
+      case "thanks": return ["i_m_de_rien"];
+      case "hello": return ["i_m_salut"];
+      case "help": return ["i_m_aide"];
       case "repeat": return st && st.lastSaid ? st.lastSaid : ["i_m_pas_compris"];
       case "mute": return ["i_m_silence"];
       case "unmute": return ["i_m_reparle"];

@@ -1144,8 +1144,12 @@ def make_handler(st):
                 j = st.pn.set_clip(data.get("k", ""), int(data.get("id") or 0), wav if wav[:4] == b"RIFF" else b"")
                 return self.send(200 if j else 400, dict(j, key=data.get("k")) if j else {"error": "Enregistrement refusé"})
             if p == "/api/ing":                            # {on, auto, pid}
-                ren = {"on": "ingOn", "auto": "ingAuto", "pid": "ingPid", "mic": "micName"}
+                ren = {"on": "ingOn", "auto": "ingAuto", "pid": "ingPid", "mic": "micName", "voice": "ingVoice", "ttsVoice": "ttsVoice", "ttsRate": "ttsRate"}
                 st.voice.save_cfg({ren[k_]: data[k_] for k_ in ren if k_ in data})
+                if getattr(st, "ing", None) and st.ing.tts and ("ttsVoice" in data or "ttsRate" in data):
+                    st.ing.tts.set(st.voice.cfg.get("ttsVoice"), st.voice.cfg.get("ttsRate", 0))
+                if data.get("ttsTest") and getattr(st, "ing", None) and st.ing.tts:     # essai de la voix Windows
+                    st.ing.tts.say(str(data["ttsTest"])[:200])
                 if "mic" in data and getattr(st, "ing", None):          # autre micro : on relance l'ecoute
                     st.ing.stop()
                     st.ing.retry = 0.0
