@@ -35,6 +35,7 @@ ASSIGN = os.path.join(BASE, "assignments.json")
 SEEN = os.path.join(BASE, "seen_cars.json")
 CTR_FILE = os.path.join(BASE, "compteurs.json")
 FFBP_FILE = os.path.join(BASE, "ffb_presets.json")   # presets FFB nommes (page Reglage FFB)
+SUB_FILE = os.path.join(BASE, "radio_overlay.json")   # overlay radio de l'ingenieur (sous-titres + donnees)
 FFBS_FILE = os.path.join(BASE, "ffb_state.json")     # reglage FFB en cours + overlay FFB (partage PC / telephone / overlay)
 LIVE_PATH = os.path.join(BASE, "live_pages.json")
 DASH_DIR = os.path.join(BASE, "dashboards")
@@ -175,6 +176,7 @@ class State:
         self.voice = analysis.Voice(BASE)                # ta voix de copilote (presets enregistres au micro)
         self.pn.voice = self.voice
         self.ov = dict(OV_DEFAULT, **(load_json(OV_FILE, {}) or {}))   # overlay des notes au-dessus du jeu (RSIM.exe)
+        self.subs = dict(SUB_DEFAULT, **(load_json(SUB_FILE, {}) or {}))      # overlay radio ingenieur
         self.ffbs = dict(FFBS_DEFAULT, **(load_json(FFBS_FILE, {}) or {}))   # page FFB + overlay FFB en jeu
         self.ffbs["v"] = 0
         self.cap = None
@@ -832,6 +834,8 @@ def make_handler(st):
                 return self.send(200, {"frame": fr, "seen": sorted(st.seen.values(), key=lambda x: -x["last"]),
                                        "assign": st.assign, "demo": st.demo is not None, "phoneUrl": st.phone_url,
                                        "mode": game_mode(fr.get("game")) if fr.get("connected") else ""})
+            if p == "/api/sub":                            # overlay radio : reglages + phrase en cours + donnees
+                return self.send(200, sub_out(st))
             if p == "/api/ffbstate":
                 return self.send(200, ffb_state_out(st))
             if p == "/api/pithouse/presets":               # preréglages de base MOZA Pit House de ce PC
@@ -1172,6 +1176,8 @@ def make_handler(st):
                     st.voice.save_cfg({"ttsEngine": "piper", "ttsPiper": vid_})
                     st.ing.tts.set(engine="piper", pvoice=vid_)
                     st.ing.tts.install(vid_)
+                if data.get("subTest") and getattr(st, "ing", None):         # essai de l'overlay radio
+                    st.ing.say(["#Box ce tour, on remet de l'essence. Tu es en position 4, la voiture devant est à 1,2 seconde."], prio=4)
                 if data.get("briefTest") and getattr(st, "ing", None):        # rejouer le briefing de la seance en cours
                     st.ing.brief(force=True)
                 if data.get("ttsTest") and getattr(st, "ing", None) and st.ing.tts:     # essai de la voix Windows
@@ -1185,6 +1191,8 @@ def make_handler(st):
                     return self.send(200, pithouse.export(data.get("name"), data.get("params") or {}, data.get("game")))
                 except Exception as e:
                     return self.send(400, {"error": str(e)})
+            if p == "/api/sub":                            # {on?, locked?, pos?, scale?, data?, hold?, x?, y?}
+                return self.send(200, sub_set(st, data))
             if p == "/api/ffbstate":                       # {S?, sel?, on?, locked?, auto?, pos?, scale?}
                 return self.send(200, ffb_state_set(st, data))
             if p in ("/api/ffbpresets", "/api/ffbpresets/delete"):   # {id, name, game, car, force, f, p} | {id}
@@ -1501,6 +1509,41 @@ def overlay_set(st, data):
 
 
 # ---- overlay FFB en jeu (fenetre RSIM FFB au-dessus du jeu, geree par rsim_app.py) + etat de la page Reglage FFB
+SUB_DEFAULT = {"on": False, "locked": True, "pos": "bottom", "scale": 1.0, "x": None, "y": None, "data": True, "hold": 4, "theme": "racing"}
+SUB_KEYS = ("pos", "lap", "lapsTotal", "lapsLeft", "numCars", "fuel", "fuelLaps", "fuelPerLap", "gapAhead", "gapBehind", "last", "best", "delta",
+            "airT", "roadT", "sessionName", "sessionLeft", "tyreT", "tyreP", "brakeT", "speed", "track", "car", "carName", "game", "connected", "flag")
+
+
+def sub_out(st):
+    ing = getattr(st, "ing", None)
+    f = st.frame or {}
+    return {"cfg": dict(st.subs, app=bool(APP.get("subov"))), "msg": ing.subtitle() if ing else {"id": 0, "text": ""},
+            "d": {k: f.get(k) for k in SUB_KEYS if f.get(k) is not None}}
+
+
+def sub_set(st, data):
+    c = st.subs
+    for k in ("on", "locked", "data"):
+        if k in data:
+            c[k] = bool(data[k])
+    if data.get("pos") in ("top", "bottom", "left", "right", "topleft", "topright", "custom"):
+        c["pos"] = data["pos"]
+    for k in ("x", "y"):
+        if k in data and data[k] is not None:
+            c[k] = int(data[k])
+    if "scale" in data:
+        c["scale"] = max(0.6, min(2.0, float(data["scale"] or 1)))
+    if "hold" in data:
+        c["hold"] = max(1, min(15, int(data["hold"] or 4)))
+    save_json(SUB_FILE, c)
+    if APP.get("subov") and any(k in data for k in ("on", "locked", "pos", "scale", "x", "y")) and not data.get("quiet"):
+        try:
+            APP["subov"](dict(c))
+        except Exception as e:
+            print("  ! Overlay radio :", e)
+    return sub_out(st)
+
+
 FFBS_DEFAULT = {"S": None, "sel": 0, "on": False, "locked": True, "auto": True, "pos": "topright", "scale": 1.0, "x": None, "y": None}
 FFB_FEELS = ("weight", "road", "kerb", "front", "rear", "calm", "center")
 FFB_GAME = {"Automobilista 2": "AMS2", "ACC / AC Rally": ""}

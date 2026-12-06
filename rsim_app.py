@@ -274,6 +274,56 @@ def main():
             threading.Thread(target=ov_clickthrough, args=("RSIM FFB", c.get("locked", True)), daemon=True).start()
     server.APP["ffbov"] = ffbov
 
+    SO = {"w": None, "cfg": {}}                # overlay radio : sous-titres de l'ingenieur + donnees (sub.html)
+
+    def sub_moved(x, y):
+        try:
+            if not SO["cfg"].get("locked") and x > -10000 and y > -10000:
+                server.sub_set(server.APP["st"], {"pos": "custom", "x": x, "y": y, "quiet": True})
+        except Exception:
+            pass
+
+    def subov(c):
+        old, SO["cfg"] = SO["cfg"], c
+        w = SO["w"]
+        if not c.get("on"):
+            if w:
+                SO["w"] = None
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
+            return
+        k = float(c.get("scale") or 1)
+        ww, hh = int(880 * k), int(230 * k)
+        x, y = ov_place(c, ww, hh)
+        if not w:
+            kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=True, transparent=True,
+                      background_color="#000000", resizable=False, focus=False)
+            url = URL.rsplit("/", 1)[0] + "/sub.html?k=%s" % k
+            try:
+                w = webview.create_window("RSIM Radio", url, **kw)
+            except TypeError:
+                kw.pop("focus", None)
+                w = webview.create_window("RSIM Radio", url, **kw)
+            SO["w"] = w
+            try:
+                w.events.moved += sub_moved
+            except Exception:
+                pass
+            w.events.shown += lambda: threading.Thread(target=ov_clickthrough, args=("RSIM Radio", c.get("locked", True)), daemon=True).start()
+            return
+        try:
+            if old.get("scale") != c.get("scale"):
+                w.resize(ww, hh)
+            if (old.get("pos"), old.get("scale")) != (c.get("pos"), c.get("scale")) and c.get("pos") != "custom":
+                w.move(x, y)
+        except Exception:
+            pass
+        if old.get("locked") != c.get("locked"):
+            threading.Thread(target=ov_clickthrough, args=("RSIM Radio", c.get("locked", True)), daemon=True).start()
+    server.APP["subov"] = subov
+
     def fin():                             # fenetre principale fermee -> on arrete proprement (video sauvee, ffmpeg ferme)
         if not deja:
             try:
@@ -293,6 +343,8 @@ def main():
                     overlay(dict(st.ov))
                 if st.ffbs.get("on"):
                     ffbov(dict(st.ffbs))
+                if getattr(st, "subs", {}).get("on"):
+                    subov(dict(st.subs))
                 return
             time.sleep(0.1)
     if not deja:

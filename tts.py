@@ -130,6 +130,7 @@ class TTS:
         self.rate = 1             # -10..10 (SAPI)
         self.err = ""
         self.speaking = False
+        self.cur, self.cur_id = "", 0      # phrase en train d'etre dite (sous-titres)
         self.q = queue.Queue(maxsize=20)
         self.lock = threading.Lock()
         self.base = base or os.getcwd()
@@ -301,6 +302,7 @@ class TTS:
             with self.lock:
                 try:
                     self.speaking = True
+                    self.cur, self.cur_id = t, self.cur_id + 1
                     wav = None
                     if self.engine == "piper" and self.piper_ready():
                         try:

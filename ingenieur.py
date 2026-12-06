@@ -610,6 +610,7 @@ class Engineer:
         except Exception:
             self.mem = {}
         self.fuel_at = None
+        self.sub = {"id": 0, "text": "", "t": 0, "prio": 0}
 
     def _load(self):
         try:
@@ -704,17 +705,30 @@ class Engineer:
             return 0
         self.st["lastSaid"] = keys
         m = self.mode()
+        txt = self.to_text(keys)                     # meme phrase pour la voix et pour le sous-titre (overlay radio)
+        n = 0
         if any(k.startswith("#") for k in keys) and self.tts and self.tts.available():     # phrase libre (briefing...) : voix Windows
-            return 1 if self.tts.say(self.to_text(keys)) else 0
-        if pid and m != "tts" and (m == "mine" or self.has_voice(pid, keys)):
+            n = 1 if self.tts.say(txt) else 0
+        elif pid and m != "tts" and (m == "mine" or self.has_voice(pid, keys)):
             n = self.voice.say(pid, keys)
-            if n or m == "mine":
-                if not n:
-                    self.heard = "(aucun enregistrement de ta voix pour : %s)" % " ".join(k for k in keys[:6] if not k.startswith("#"))
-                return n
-        if m != "mine" and self.tts and self.tts.say(self.to_text(keys)):      # voix Windows (secours / choix)
-            return 1
-        return 0
+            if not n and m == "mine":
+                self.heard = "(aucun enregistrement de ta voix pour : %s)" % " ".join(k for k in keys[:6] if not k.startswith("#"))
+            if not n and m != "mine" and self.tts and self.tts.say(txt):
+                n = 1
+        elif m != "mine" and self.tts and self.tts.say(txt):      # voix Windows (secours / choix)
+            n = 1
+        if n:
+            self.sub = {"id": self.sub["id"] + 1, "text": txt, "t": time.time(), "prio": prio}
+        return n
+
+    def subtitle(self):
+        """Pour l'overlay radio : phrase en cours (ou derniere) + parle-t-il ?"""
+        S = dict(self.sub)
+        if self.tts and self.tts.speaking and self.tts.cur:
+            S["text"], S["id"] = self.tts.cur, self.tts.cur_id
+        S["speaking"] = self.speaking()
+        S["age"] = round(time.time() - S["t"], 1) if S["t"] else None
+        return S
 
     def ask(self, text):
         """Texte reconnu (ou tape) -> reponse dite. Renvoie la question comprise."""

@@ -721,6 +721,7 @@ let ING_T = null;
 async function ingLive() {
   const c = $("ingLive"); if (!c) { clearTimeout(ING_T); return; }
   let S = null; try { const r = await fetch("api/ing", { cache: "no-store" }); S = r.ok ? await r.json() : null; } catch (e) {}
+  let SUB = null; try { const r = await fetch("api/sub", { cache: "no-store" }); SUB = r.ok ? (await r.json()).cfg : null; } catch (e) {}
   if (!$("ingLive")) return;
   if (c.contains(document.activeElement) && (/SELECT/.test(document.activeElement.tagName) || (document.activeElement.tagName === "INPUT" && document.activeElement.type === "text"))) { clearTimeout(ING_T); ING_T = setTimeout(ingLive, 1500); return; }   /* pas de rafraichissement pendant la saisie */
   if (!S || S.status === "indisponible") { c.innerHTML = '<b>Ingénieur en course</b><div class="muted">Disponible quand cette page est ouverte depuis le PC (RSIM à jour).</div>'; return; }
@@ -737,6 +738,16 @@ async function ingLive() {
       ${S.brief !== false ? `<div class="row" style="flex-wrap:wrap;gap:4px 12px;margin-top:6px">${Object.entries(S.briefLabels || {}).map(([k, l]) => `<label class="muted"><input type="checkbox" data-bi="${k}" ${(S.briefItems || {})[k] ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>` : ""}
       ${S.briefText ? `<div class="muted" style="margin-top:6px">Dernier : « ${esc(S.briefText)} »</div>` : ""}
       <div class="muted" style="margin-top:4px;font-size:12.5px">Dit avec la voix Windows (rien à enregistrer). Demande aussi « Ingénieur… briefing » en roulant.</div></div>
+    ${SUB ? `<div style="margin-top:8px;padding:8px 10px;border:1px solid #333;border-radius:8px;border-left:4px solid #e10600">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><label><input type="checkbox" id="subOn" ${SUB.on ? "checked" : ""}> <b>📻 Overlay radio en jeu</b> <span class="muted">(sous-titres + données quand l'ingénieur parle)</span></label>
+        <button id="subT">▶ Tester</button></div>
+      ${SUB.on ? `<div class="row" style="flex-wrap:wrap;gap:6px 12px;margin-top:6px;align-items:center">
+        <label class="muted">Position <select id="subPos">${[["bottom", "En bas"], ["top", "En haut"], ["topleft", "Haut gauche"], ["topright", "Haut droite"], ["left", "Gauche"], ["right", "Droite"], ["custom", "Où je l'ai mis"]].map(([v, l]) => `<option value="${v}" ${SUB.pos === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="muted">Taille <select id="subSc">${[0.7, 0.85, 1, 1.2, 1.5].map(v => `<option value="${v}" ${Math.abs((SUB.scale || 1) - v) < 0.01 ? "selected" : ""}>${Math.round(v * 100)} %</option>`).join("")}</select></label>
+        <label class="muted">Reste affiché <select id="subH">${[2, 4, 6, 10].map(v => `<option value="${v}" ${(SUB.hold || 4) === v ? "selected" : ""}>${v} s</option>`).join("")}</select></label>
+        <label class="muted"><input type="checkbox" id="subD" ${SUB.data !== false ? "checked" : ""}> données (essence, écarts, chronos…)</label>
+        <button id="subL">${SUB.locked !== false ? "🔓 Déplacer" : "🔒 Verrouiller"}</button></div>` : ""}
+      ${SUB.app === false ? '<div class="muted" style="color:#e0a030">L\'overlay s\'ouvre avec l\'appli RSIM du PC (RSIM.exe).</div>' : ""}</div>` : ""}
     <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px;align-items:center"><label class="muted">Il parle avec :</label>
       <select id="ingVM"><option value="auto" ${S.voiceMode === "auto" ? "selected" : ""}>Ma voix + voix Windows pour ce qui n'est pas enregistré</option>
         <option value="mine" ${S.voiceMode === "mine" ? "selected" : ""}>Ma voix seulement</option>
@@ -773,6 +784,10 @@ async function ingLive() {
   if ($("ingEng")) { $("ingEng").onchange = () => save({ engine: $("ingEng").value }); $("ingRadio").onchange = () => save({ radio: $("ingRadio").checked }); }
   if ($("ingPV")) $("ingPV").onchange = () => save({ piper: $("ingPV").value });
   if ($("ingPI")) $("ingPI").onclick = () => save({ install: 1, piper: $("ingPV").value });
+  const sub = b => fetch("api/sub", { method: "POST", body: JSON.stringify(b) }).then(() => ingLive());
+  if ($("subOn")) { $("subOn").onchange = () => sub({ on: $("subOn").checked }); $("subT").onclick = () => fetch("api/ing", { method: "POST", body: JSON.stringify({ subTest: 1 }) }); }
+  if ($("subPos")) { $("subPos").onchange = () => sub({ pos: $("subPos").value }); $("subSc").onchange = () => sub({ scale: +$("subSc").value });
+    $("subH").onchange = () => sub({ hold: +$("subH").value }); $("subD").onchange = () => sub({ data: $("subD").checked }); $("subL").onclick = () => sub({ locked: SUB.locked === false }); }
   $("ingAsk").onclick = () => fetch("api/ing/ask", { method: "POST", body: JSON.stringify({ text: $("ingQ").value }) });
   clearTimeout(ING_T); ING_T = setTimeout(ingLive, S.on || (S.tts && S.tts.install && S.tts.install.busy) ? 1500 : 5000);
 }

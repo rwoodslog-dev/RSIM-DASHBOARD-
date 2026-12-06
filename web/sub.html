@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSIM Radio</title>
+<style>
+  /* overlay radio de l'ingenieur : sous-titres + donnees, theme racing rouge / noir / damier */
+  html, body { margin:0; height:100%; background:transparent; overflow:hidden; font-family:"Titillium Web","Segoe UI",Roboto,sans-serif; color:#fff; user-select:none; }
+  #wrap { position:absolute; left:0; right:0; bottom:0; padding:calc(6px * var(--k)); display:flex; justify-content:center; }
+  #box { position:relative; width:100%; max-width:calc(860px * var(--k)); background:linear-gradient(100deg, rgba(8,8,10,.94) 0%, rgba(18,18,22,.92) 70%, rgba(30,6,6,.9) 100%);
+    border-radius:calc(6px * var(--k)); overflow:hidden; box-shadow:0 calc(6px * var(--k)) calc(24px * var(--k)) rgba(0,0,0,.6);
+    border-left:calc(7px * var(--k)) solid #e10600; opacity:0; transform:translateY(calc(18px * var(--k))) skewX(-4deg);
+    transition:opacity .25s ease, transform .3s cubic-bezier(.2,.9,.3,1.2); }
+  #box.on { opacity:1; transform:translateY(0) skewX(-4deg); }
+  #box > * { transform:skewX(4deg); }
+  /* bande damier en haut + drapeau a droite */
+  #chk { position:absolute; left:0; right:0; top:0; height:calc(7px * var(--k)); transform:none;
+    background:repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / calc(14px * var(--k)) calc(14px * var(--k)); opacity:.85; }
+  #flag { position:absolute; right:0; top:0; bottom:0; width:calc(90px * var(--k)); transform:none; opacity:.16;
+    background:repeating-conic-gradient(#fff 0 25%, transparent 0 50%) 0 0 / calc(22px * var(--k)) calc(22px * var(--k));
+    -webkit-mask-image:linear-gradient(90deg, transparent, #000); mask-image:linear-gradient(90deg, transparent, #000); }
+  #hd { display:flex; align-items:center; gap:calc(10px * var(--k)); padding:calc(13px * var(--k)) calc(16px * var(--k)) 0; }
+  #tag { display:flex; align-items:center; gap:calc(8px * var(--k)); background:#e10600; padding:calc(3px * var(--k)) calc(10px * var(--k));
+    font:italic 900 calc(14px * var(--k))/1 "Titillium Web","Segoe UI",sans-serif; letter-spacing:.08em; text-transform:uppercase; clip-path:polygon(0 0, 100% 0, 92% 100%, 0 100%); padding-right:calc(18px * var(--k)); }
+  #eq { display:flex; align-items:flex-end; gap:calc(2px * var(--k)); height:calc(14px * var(--k)); }
+  #eq i { width:calc(3px * var(--k)); background:#fff; height:30%; border-radius:1px; }
+  .talk #eq i { animation:eq .5s ease-in-out infinite alternate; } .talk #eq i:nth-child(2) { animation-delay:.15s } .talk #eq i:nth-child(3) { animation-delay:.3s } .talk #eq i:nth-child(4) { animation-delay:.05s }
+  @keyframes eq { from { height:20% } to { height:100% } }
+  #ses { color:#bbb; font:600 calc(13px * var(--k)) "Titillium Web","Segoe UI",sans-serif; text-transform:uppercase; letter-spacing:.06em; }
+  #txt { padding:calc(6px * var(--k)) calc(110px * var(--k)) calc(4px * var(--k)) calc(16px * var(--k)); font:italic 800 calc(27px * var(--k))/1.18 "Titillium Web","Segoe UI",sans-serif;
+    text-shadow:0 2px 6px rgba(0,0,0,.8); min-height:calc(34px * var(--k)); }
+  #txt .c { display:inline-block; width:calc(3px * var(--k)); height:.9em; background:#e10600; margin-left:3px; vertical-align:-.1em; animation:bl .6s steps(1) infinite; }
+  @keyframes bl { 50% { opacity:0 } }
+  #chips { display:flex; flex-wrap:wrap; gap:calc(8px * var(--k)); padding:calc(6px * var(--k)) calc(16px * var(--k)) calc(12px * var(--k)); }
+  .ch { display:flex; flex-direction:column; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-bottom:calc(2px * var(--k)) solid #e10600;
+    padding:calc(3px * var(--k)) calc(10px * var(--k)); border-radius:calc(4px * var(--k)); min-width:calc(70px * var(--k)); }
+  .ch small { font:700 calc(10.5px * var(--k)) "Titillium Web","Segoe UI",sans-serif; color:#aaa; text-transform:uppercase; letter-spacing:.07em; }
+  .ch b { font:italic 900 calc(20px * var(--k))/1.1 "Titillium Web","Segoe UI",sans-serif; } .ch b.g { color:#21e05d } .ch b.r { color:#ff4b3e } .ch b.y { color:#ffc531 }
+  /* deverrouille : cadre visible pour placer l'overlay */
+  body.edit #box { opacity:1; transform:none; outline:2px dashed #e10600; } body.edit #box > * { transform:none; }
+  body.edit #txt:empty::before { content:"Overlay radio — glisse-moi où tu veux, puis verrouille dans le menu Ingénieur"; color:#ccc; font-size:.7em; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="box"><div id="chk"></div><div id="flag"></div>
+  <div id="hd"><div id="tag"><span id="eq"><i></i><i></i><i></i><i></i></span>Radio · Ingénieur</div><span id="ses"></span></div>
+  <div id="txt"></div><div id="chips"></div></div></div>
+<script>
+"use strict";
+const Q = new URLSearchParams(location.search), K = +(Q.get("k") || 1);
+document.documentElement.style.setProperty("--k", K);
+const $ = id => document.getElementById(id);
+const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const tm = s => { if (!(s > 0)) return "–"; const m = Math.floor(s / 60); return m + ":" + (s - m * 60).toFixed(3).padStart(6, "0"); };
+const gp = s => s == null ? "–" : (s >= 0 ? "+" : "−") + Math.abs(s).toFixed(1) + " s";
+const n0 = v => v == null ? "–" : Math.round(v);
+let CUR = "", SHOWN = 0, T0 = 0, LAST = 0, CHIPS = [];
+/* quelles donnees afficher selon ce que dit l'ingenieur */
+function pick(t, d) {
+  const x = t.toLowerCase(), C = [];
+  const add = (l, v, cls) => { if (v != null && v !== "–" && C.length < 6) C.push([l, v, cls || ""]); };
+  if (/essence|litre|carbur|conso|box|stands/.test(x)) { add("Essence", d.fuel != null ? d.fuel.toFixed(1) + " L" : null); add("Tours d'essence", d.fuelLaps != null ? d.fuelLaps.toFixed(1) : null, d.fuelLaps != null && d.lapsLeft != null ? (d.fuelLaps >= d.lapsLeft ? "g" : "r") : "");
+    add("Conso / tour", d.fuelPerLap ? d.fuelPerLap.toFixed(2) + " L" : null); }
+  if (/position|place|p un|podium|tête|passe|gagnes|perds/.test(x)) add("Position", d.pos ? "P" + d.pos + (d.numCars ? " / " + d.numCars : "") : null);
+  if (/écart|devant|derrière|revient|éloigne|t'enfuis|reviens/.test(x)) { add("Devant", d.gapAhead != null ? gp(d.gapAhead) : null, "y"); add("Derrière", d.gapBehind != null ? gp(d.gapBehind) : null, "y"); }
+  if (/tour|chrono|meilleur|rythme|record|temps/.test(x) && !/tours? d'essence/.test(x)) { add("Dernier", d.last ? tm(d.last) : null); add("Meilleur", d.best ? tm(d.best) : null, "g");
+    add("Delta", d.delta != null ? (d.delta >= 0 ? "+" : "−") + Math.abs(d.delta).toFixed(2) : null, d.delta != null ? (d.delta <= 0 ? "g" : "r") : ""); }
+  if (/pneu/.test(x) && d.tyreT) add("Pneus °C", d.tyreT.map(n0).join(" · "));
+  if (/pression/.test(x) && d.tyreP) add("Pressions", d.tyreP.map(v => v == null ? "–" : v.toFixed(2)).join(" · "));
+  if (/frein/.test(x) && d.brakeT) add("Freins °C", d.brakeT.map(n0).join(" · "));
+  if (/degré|température|air|piste|météo|pluie/.test(x)) { add("Air", d.airT != null ? n0(d.airT) + "°" : null); add("Piste", d.roadT != null ? n0(d.roadT) + "°" : null); }
+  if (/pilote|voiture|séance|course|qualif|essais|briefing/.test(x)) add("Pilotes", d.numCars);
+  if (/minute|temps restant|fin de|séance/.test(x) && d.sessionLeft) add("Temps restant", Math.floor(d.sessionLeft / 60) + ":" + String(Math.floor(d.sessionLeft % 60)).padStart(2, "0"));
+  if (/tours?\b/.test(x) && d.lapsLeft != null) add("Tours restants", d.lapsLeft);
+  if (!C.length) { add("Position", d.pos ? "P" + d.pos : null); add("Tour", d.lap ? d.lap + (d.lapsTotal ? " / " + d.lapsTotal : "") : null); add("Essence", d.fuel ? d.fuel.toFixed(1) + " L" : null); }
+  return C;
+}
+async function poll() {
+  let r = null; try { r = await (await fetch("api/sub", { cache: "no-store" })).json(); } catch (e) {}
+  if (r) {
+    const c = r.cfg || {}, m = r.msg || {}, d = r.d || {};
+    document.body.classList.toggle("edit", c.locked === false);
+    const txt = m.text || "", now = Date.now();
+    if (txt && txt !== CUR && (m.speaking || (m.age != null && m.age < 2))) { CUR = txt; SHOWN = 0; T0 = now; LAST = now; CHIPS = c.data !== false ? pick(txt, d) : []; }
+    if (m.speaking) LAST = now;
+    const hold = (c.hold || 4) * 1000, vis = CUR && (m.speaking || now - LAST < hold || now - T0 < CUR.length / 16 * 1000 + hold);
+    $("box").classList.toggle("on", !!vis);
+    document.body.classList.toggle("talk", !!m.speaking);
+    $("ses").textContent = [d.sessionName, d.track].filter(Boolean).join(" · ");
+    if (CHIPS.length && vis) { const fresh = c.data !== false ? pick(CUR, d) : []; if (fresh.length) CHIPS = fresh; }
+    $("chips").innerHTML = CHIPS.map(([l, v, k]) => `<div class="ch"><small>${esc(l)}</small><b class="${k}">${esc(v)}</b></div>`).join("");
+    $("chips").style.display = CHIPS.length ? "" : "none";
+    if (!vis && !CUR) $("txt").innerHTML = "";
+  }
+  setTimeout(poll, 200);
+}
+/* texte qui s'ecrit au rythme de la voix (~15 caracteres / s) */
+function type() {
+  if (CUR) { const want = Math.min(CUR.length, Math.floor((Date.now() - T0) / 1000 * 16) + 1);
+    if (want !== SHOWN) { SHOWN = want; $("txt").innerHTML = esc(CUR.slice(0, SHOWN)) + (SHOWN < CUR.length ? '<span class="c"></span>' : ""); } }
+  requestAnimationFrame(type);
+}
+poll(); type();
+</script>
+</body>
+</html>
