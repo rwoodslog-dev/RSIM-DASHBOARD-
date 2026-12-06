@@ -609,7 +609,7 @@ def telemetry_hint():
     """Pour la banniere : (jeu en administrateur dont la memoire partagee est refusee, jeu lance mais sans telemetrie depuis 10 s)."""
     g = idle_proc_game()
     blocked = (g or "Le jeu") if time.time() - telemetry.MEM_DENIED["at"] < 5 and not inputs.is_admin() else None
-    return blocked, (g if g and NODATA["since"] and time.time() - NODATA["since"] > 10 else None)
+    return blocked, (g if g and NODATA["since"] and time.time() - NODATA["since"] > 45 else None)   # menus / chargement : pas d'alerte trop tot
 
 
 def idle_imgs(folder):
@@ -668,7 +668,7 @@ def source_loop(st):
                 if cur is None:
                     g = idle_proc_game()
                     NODATA["since"] = (NODATA["since"] or time.time()) if g else 0.0
-                    if g and time.time() - NODATA["since"] > 10 and NODATA["warned"] != g:
+                    if g and time.time() - NODATA["since"] > 45 and NODATA["warned"] != g:
                         NODATA["warned"] = g
                         print("  ! %s est lance mais RSIM n'a aucune telemetrie : %s" % (g, "il tourne en administrateur -> relance RSIM en administrateur"
                               if telemetry_hint()[0] else "active la memoire partagee / l'UDP du jeu (voir README : LMU = plugin, AMS2 = Project CARS 2, BeamNG = OutGauge port 4444, DiRT Rally 2.0 = UDP 20777 extradata 3)"))
@@ -1203,8 +1203,11 @@ def make_handler(st):
                 j = st.pn.set_clip(data.get("k", ""), int(data.get("id") or 0), wav if wav[:4] == b"RIFF" else b"")
                 return self.send(200 if j else 400, dict(j, key=data.get("k")) if j else {"error": "Enregistrement refusé"})
             if p == "/api/ing":                            # {on, auto, pid}
-                ren = {"on": "ingOn", "auto": "ingAuto", "brief": "ingBrief", "briefItems": "ingBriefItems", "pid": "ingPid", "mic": "micName", "voice": "ingVoice", "ttsVoice": "ttsVoice", "ttsRate": "ttsRate", "engine": "ttsEngine", "piper": "ttsPiper", "radio": "ttsRadio", "wake": "ingWake", "dashes": "ingDashes"}
+                ren = {"on": "ingOn", "auto": "ingAuto", "brief": "ingBrief", "briefItems": "ingBriefItems", "pid": "ingPid", "mic": "micName", "voice": "ingVoice", "ttsVoice": "ttsVoice", "ttsRate": "ttsRate", "engine": "ttsEngine", "piper": "ttsPiper", "radio": "ttsRadio", "wake": "ingWake", "dashes": "ingDashes", "volume": "ingVolume"}
                 st.voice.save_cfg({ren[k_]: data[k_] for k_ in ren if k_ in data})
+                if "volume" in data:
+                    import tts as _tts
+                    _tts.VOL[0] = float(st.voice.cfg.get("ingVolume", 1.0))
                 if getattr(st, "ing", None) and st.ing.tts and any(k_ in data for k_ in ("ttsVoice", "ttsRate", "engine", "piper", "radio")):
                     c_ = st.voice.cfg
                     st.ing.tts.set(c_.get("ttsVoice"), c_.get("ttsRate", 0), c_.get("ttsEngine"), c_.get("ttsPiper"), c_.get("ttsRadio", False))

@@ -273,6 +273,9 @@ UE = "ScalabilityGroups"
 WRCA = "/Script/WRC.OptionsAdvancedGraphicsSettings"
 GAMES = {
     "Assetto Corsa Rally": {
+        # le jeu garde ses graphismes dans sa sauvegarde (PlayerDataSaveSlot.sav) et reecrit ce fichier en quittant :
+        # RSIM donne donc les valeurs a regler a la main dans Options > Graphismes (verifie le 06/12 : ini ecrase au lancement)
+        "manual": True,
         "files": {"ini": [os.path.join(LA, "acr", "Saved", "Config", "Windows", "GameUserSettings.ini")]},
         "procs": ("acr", "rally"),
         "rules": [("ini", "ini", (UE, "sg.ViewDistanceQuality"), [1, 2, 3, 3], "Distance de vue"),
@@ -523,7 +526,15 @@ def game_plan(name, tier, mode="bal", hz=0):
                      "new": new, "change": not _same(cur, new)})
     if not rows:
         return {"error": "Format du fichier non reconnu : rien n'est modifié."}
-    return {"rows": rows, "files": [f for f in files.values() if f], "res": "", "backups": game_backups(name)}
+    if GAMES[name].get("manual"):                       # a regler dans le menu du jeu : valeurs lisibles
+        for r in rows:
+            if r["file"] == "ini" and str(r["loc"][1]).startswith("sg."):
+                r["show"] = ["Bas", "Moyen", "Élevé", "Épique", "Cinématique"][max(0, min(4, int(_num(r["new"]) or 0)))]
+            elif "FrameRateLimit" in str(r["loc"]):
+                r["show"] = "Illimité" if float(r["new"]) == 0 else "%d i/s" % float(r["new"])
+            elif str(r["new"]) in ("False", "True"):
+                r["show"] = "Activé" if r["new"] == "True" else "Désactivé"
+    return {"rows": rows, "files": [f for f in files.values() if f], "res": "", "backups": game_backups(name), "manual": bool(GAMES[name].get("manual"))}
 
 
 def _gbk_dir(name):
@@ -536,6 +547,8 @@ def game_backups(name):
 
 
 def game_apply(name, tier, mode="bal", hz=0):
+    if GAMES[name].get("manual"):
+        return {"ok": False, "error": "Ce jeu réécrit ses réglages au lancement : règle les valeurs affichées dans son menu Options > Graphismes."}
     if game_running(name):
         return {"ok": False, "error": "Ferme le jeu d'abord : il réécrit ses réglages en quittant."}
     plan = game_plan(name, tier, mode, hz)

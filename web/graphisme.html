@@ -90,6 +90,12 @@ async function load() {
   $("msg").textContent = "";
   if (j.error || g.error) { $("plan").innerHTML = `<span class="err">✕ ${esc(j.error || g.error)}</span>`; $("apply").disabled = true; $("restore").disabled = true; $("bk").innerHTML = ""; return; }
   const rows = g.rows || [], n = rows.filter(r => r.change).length;
+  if (g.manual) {                                          // jeu qui ecrase ses fichiers : valeurs a regler dans son menu
+    $("plan").innerHTML = `<div class="warn" style="margin:0 0 8px">${esc(S.game)} réécrit ses réglages à chaque lancement : RSIM ne peut pas les changer à ta place.
+      Règle ces valeurs dans le jeu, menu <b>Options › Graphismes</b> :</div>
+      <table><tr><th>Réglage</th><th>À mettre</th></tr>${rows.map(r => `<tr><td>${esc(r.label.replace(/ \(0 = aucune\)/, ""))}</td><td class="ch">${esc(r.show || r.new)}</td></tr>`).join("")}</table>`;
+    $("apply").disabled = true; $("restore").disabled = true; $("bk").innerHTML = ""; return;
+  }
   $("plan").innerHTML = `<table><tr><th>Réglage</th><th>Actuel</th><th>RSIM</th></tr>${rows.map(r => `<tr><td>${esc(r.label)}</td><td class="n">${esc(r.cur)}</td>
     <td class="${r.change ? "ch" : "same"}">${esc(r.new)}${r.change ? "" : " ✓"}</td></tr>`).join("")}</table>
     <div class="muted" style="margin-top:6px">${n ? n + " réglage(s) à changer" : "Tout est déjà réglé comme ça ✓"}${g.res ? " · " + esc(g.res) : ""}</div>

@@ -122,8 +122,39 @@ def wav_dur(path):
         return None
 
 
+VOL = [1.0]          # volume de l'ingenieur (0.2 .. 3.0), regle dans le menu Ingenieur
+
+
+def gain(path, vol=None):
+    """Copie du wav avec le volume applique (limiteur doux pour ne pas saturer). Retourne le chemin a jouer."""
+    vol = VOL[0] if vol is None else vol
+    if not path or abs(vol - 1.0) < 0.03:
+        return path
+    try:
+        import array
+        with wave.open(path, "rb") as w:
+            p = w.getparams()
+            if p.sampwidth != 2:
+                return path
+            a = array.array("h", w.readframes(p.nframes))
+        for i in range(len(a)):
+            v = a[i] * vol
+            if v > 24000 or v < -24000:                       # au-dela : compression douce jusqu'a 32767
+                s_ = 1 if v > 0 else -1
+                v = s_ * (24000 + 8767 * math.tanh((abs(v) - 24000) / 8767))
+            a[i] = int(v)
+        out = os.path.join(tempfile.gettempdir(), "rsim_vol_%s" % os.path.basename(path))
+        with wave.open(out, "wb") as w:
+            w.setparams(p)
+            w.writeframes(a.tobytes())
+        return out
+    except Exception:
+        return path
+
+
 def play_now(path):
     """Joue tout de suite (coupe ce qui se dit) : annonces du spotter."""
+    path = gain(path)
     if sys.platform == "win32":
         import winsound
         winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
@@ -133,6 +164,7 @@ def play_now(path):
 
 
 def play_wav(path):
+    path = gain(path)
     if sys.platform == "win32":
         import winsound
         winsound.PlaySound(path, winsound.SND_FILENAME)
@@ -411,7 +443,7 @@ class TTS:
                             self.err, self.pp = "Voix naturelle : %s" % e, None
                     if wav is None and self.engine == "piper" and not self.male_sapi():
                         continue                               # voix naturelle en panne et pas de voix Windows d'homme : on se tait plutot qu'une voix de femme
-                    if wav is None and (self.radio or self.engine == "piper"):
+                    if wav is None and (self.radio or self.engine == "piper" or abs(VOL[0] - 1.0) > 0.03):   # volume regle : on passe par un wav
                         wav = self._sapi_wav(t)
                     if wav:
                         if self.radio:

@@ -218,7 +218,7 @@ function loop(ts) {
     if (waiting && !asked) spinner(ctx, vw, vh, t, pcLost);
     keysBanner(pcLost ? "" : frame.keysBlocked ? "⚠ Touches bloquées : " + frame.keysBlocked + " tourne en administrateur."
     : frame.memBlocked ? "⚠ " + frame.memBlocked + " tourne en administrateur : RSIM ne peut pas lire sa télémétrie."
-    : frame.noData ? "⚠ " + frame.noData + " est lancé mais RSIM ne reçoit aucune télémétrie : active la mémoire partagée du jeu." : "", !frame.noData || frame.keysBlocked || frame.memBlocked);
+    : frame.noData ? "⏳ " + frame.noData + " : pas encore de télémétrie. Normal dans les menus — elle arrive dès que tu roules (sinon : active la télémétrie du jeu)." : "", !frame.noData || frame.keysBlocked || frame.memBlocked);
     if (!waiting && (frame.fps || frame.fpsStatus) && v.kind === "custom" && (/box/i.test(v.dsh.category || "") || /^bb/i.test(v.dsh.id || ""))) fpsBadge(ctx, vw, frame.fps, frame.fpsLow, frame.fpsStatus);
   }
   requestAnimationFrame(loop);

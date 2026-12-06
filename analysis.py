@@ -1772,6 +1772,11 @@ class Voice:
             self.cfg["ttsPiper"] = str(data["ttsPiper"] or "tom")[:20]
         if "ttsRadio" in data:
             self.cfg["ttsRadio"] = bool(data["ttsRadio"])
+        if "ingVolume" in data:
+            try:
+                self.cfg["ingVolume"] = max(0.2, min(3.0, float(data["ingVolume"])))
+            except (TypeError, ValueError):
+                pass
         if "ttsVoice" in data:
             self.cfg["ttsVoice"] = str(data["ttsVoice"] or "")[:80]
         if "ttsRate" in data:
@@ -1826,7 +1831,7 @@ class Voice:
         files = self.clips(pid, keys)
         if files:
             try:
-                self.q.put_nowait((files, int(self.cfg.get("gap", 20)), float(self.cfg.get("rate", 1.0))))
+                self.q.put_nowait((files, int(self.cfg.get("gap", 20)), float(self.cfg.get("rate", 1.0)), float(self.cfg.get("ingVolume", 1.0))))
             except queue.Full:
                 pass
         return len(files)
@@ -1977,7 +1982,9 @@ class Voice:
     def _work(self):
         tmp = os.path.join(tempfile.gettempdir(), "rsim_voix.wav")
         while True:
-            files, gap, rate = self.q.get()
+            item = self.q.get()
+            files, gap, rate = item[:3]
+            vol = item[3] if len(item) > 3 else 1.0              # ingenieur : volume regle dans son menu
             data = self.join(files, gap, rate)
             if not data:
                 continue
@@ -1986,7 +1993,11 @@ class Voice:
                 import winsound
                 with open(tmp, "wb") as f:
                     f.write(data)
-                winsound.PlaySound(tmp, winsound.SND_FILENAME | winsound.SND_NODEFAULT)   # bloquant : les notes s'enchainent
+                play = tmp
+                if abs(vol - 1.0) > 0.03:
+                    import tts as _tts
+                    play = _tts.gain(tmp, vol)
+                winsound.PlaySound(play, winsound.SND_FILENAME | winsound.SND_NODEFAULT)   # bloquant : les notes s'enchainent
             except Exception:
                 time.sleep(0.2)                         # pas sous Windows (tests) : on ne joue rien
             self.playing = False

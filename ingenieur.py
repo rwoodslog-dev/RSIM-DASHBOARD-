@@ -566,7 +566,8 @@ NUM_WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "
 
 GAMES_VOICE = {        # cle : (noms dits, nom affiche)
     "raceroom": (("raceroom", "race room", "rid room", "r three e"), "RaceRoom"),
-    "acr": (("assetto corsa rally", "assetto rally", "a c r", "acr"), "Assetto Corsa Rally"),
+    "acr": (("assetto corsa rally", "assetto corsa rallye", "assetto rally", "assetto rallye", "a c r", "acr", "rallye", "le rallye", "jeu de rallye",
+             "a c rallye", "corsa rallye", "corsa rally"), "Assetto Corsa Rally"),
     "ac": (("assetto corsa", "a c", "content manager"), "Assetto Corsa"),
     "acc": (("assetto corsa competizione", "a c c", "acc"), "ACC"),
     "evo": (("assetto corsa evo", "a c evo", "evo"), "AC EVO"),
@@ -719,6 +720,7 @@ class Engineer:
         try:
             import tts
             self.tts = tts.TTS(base)
+            tts.VOL[0] = float(voice.cfg.get("ingVolume", 1.0) or 1.0)
             self.tts.set(voice.cfg.get("ttsVoice") or None, voice.cfg.get("ttsRate", 0), voice.cfg.get("ttsEngine"),
                          voice.cfg.get("ttsPiper"), voice.cfg.get("ttsRadio", False))
         except Exception:
@@ -883,7 +885,18 @@ class Engineer:
         op = "open" if verb in [norm(x) for x in GAME_OPEN] else "close" if verb in [norm(x) for x in GAME_CLOSE] else None
         if not op:
             return False
+        name = re.sub(r"^(le|la|les|l|du|de)\s+", "", name)
         key = next((k for k, (names, _) in GAMES_VOICE.items() if name in [norm(n) for n in names]), None)
+        if not key:                                    # mots manquants ou mal entendus : le jeu dont on reconnait le plus de mots
+            tw = set(name.replace("rallye", "rally").split())
+            best = (0, 0, None)
+            for k, (names, _) in GAMES_VOICE.items():
+                for n in names:
+                    aw = set(norm(n).replace("rallye", "rally").split())
+                    hit = len(tw & aw)
+                    if hit and (hit / len(aw), hit) > best[:2]:
+                        best = (hit / len(aw), hit, k)
+            key = best[2] if best[0] >= 0.5 else None
         if not key or not getattr(self, "on_act", None):
             if op:
                 self.say(["i_m_jeu_inconnu"], prio=4)
@@ -1178,6 +1191,7 @@ class Engineer:
         if self.WAKE in t:
             rest = t.split(self.WAKE, 1)[1].strip()
             self.heard = text
+            print("  > Ingénieur entend :", text)
             if rest and (self.dash_cmd(rest) or self.game_cmd(rest)):
                 return
             if rest and self.match(rest):
@@ -1208,5 +1222,5 @@ class Engineer:
         return {"on": bool(self.voice.cfg.get("ingOn")), "auto": bool(self.voice.cfg.get("ingAuto", True)), "pid": self.pid(),
                 "listening": self.on and bool(self.rec) and not (self.mic and self.mic.err), "status": st, "heard": self.heard,
                 "muted": self.st["muted"], "mics": mics, "mic": self.voice.cfg.get("micName", ""), "micUsed": getattr(self.mic, "used", ""),
-                "voiceMode": self.mode(), "wake": self.wake_raw(), "dashes": self.voice.cfg.get("ingDashes") or [], "brief": bool(self.voice.cfg.get("ingBrief", True)), "briefItems": dict(BRIEF_DEFAULT, **(self.voice.cfg.get("ingBriefItems") or {})),
+                "voiceMode": self.mode(), "wake": self.wake_raw(), "volume": float(self.voice.cfg.get("ingVolume", 1.0) or 1.0), "dashes": self.voice.cfg.get("ingDashes") or [], "brief": bool(self.voice.cfg.get("ingBrief", True)), "briefItems": dict(BRIEF_DEFAULT, **(self.voice.cfg.get("ingBriefItems") or {})),
                 "briefLabels": BRIEF_ITEMS, "briefText": self.ses.get("text", ""), "session": self.D.get("sessionName") or "", "tts": self.tts.state() if self.tts else {"available": False}}
