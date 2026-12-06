@@ -582,7 +582,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   }
 
   /* ---- rendu des widgets ---- */
-  const roadCol = col => !col || /^#e8edf2$/i.test(col) ? "#7a828d" : col;   // route en gris (l'ancien blanc par defaut devient gris)
+  const roadCol = col => !col || /^#(e8edf2|7a828d)$/i.test(col) ? "#3a4049" : col;   // trace en gris fonce (anciens blanc / gris clair -> gris fonce)   // route en gris (l'ancien blanc par defaut devient gris)
   const R = {
     rect(c, w, d, t) { const r = rule(w, d, null, t); frame(c, w, r && r.bg ? r.bg : w.bg); },
 
@@ -770,18 +770,13 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         c.beginPath(); c.moveTo(L[0][0], L[0][1]); for (const q of L) c.lineTo(q[0], q[1]); for (let k = Rr.length - 1; k >= 0; k--) c.lineTo(Rr[k][0], Rr[k][1]);
         c.closePath(); c.fillStyle = col; c.fill(); };
       const past = idx.filter(i => i <= bi), fut = idx.filter(i => i >= bi);
-      ribbon(idx, RW * 1.5, "#1f242b");
-      ribbon(past, RW, w.doneColor || "#3a4049");
-      ribbon(fut, RW, roadCol(w.color));                                                              // route devant : gris clair
+      ribbon(idx, RW, roadCol(w.color));                                                              // un seul trace gris fonce
       if (w.line) ribbon(fut.slice(0, Math.max(2, Math.round(fut.length * 0.35))), RW * 0.16, w.acc || "#ff5a14");   // trait optionnel
-      const fade = c.createLinearGradient(0, Math.max(w.y, hor), 0, Math.max(w.y, hor) + w.h * 0.22);      // le loin se fond dans le fond
-      fade.addColorStop(0, w.bg || "#0c0e11"); fade.addColorStop(1, "rgba(12,14,17,0)");
-      c.fillStyle = fade; c.fillRect(w.x, Math.max(w.y, hor) - 2, w.w, w.h * 0.22 + 2);
       if (G.stage) { const e = proj(pts[n - 1]); if (e) { const s2 = Math.max(6, 260 / e[2]); c.fillStyle = "#fff"; c.fillRect(e[0] - s2, e[1] - s2 * 2, s2 * 2, s2 * 2);
         c.fillStyle = "#000"; c.fillRect(e[0] - s2, e[1] - s2 * 2, s2, s2); c.fillRect(e[0], e[1] - s2, s2, s2); } }
       const me = proj([x, z]);
       if (me) { const s2 = w.h * 0.035; c.translate(me[0], me[1]); c.beginPath(); c.moveTo(0, -s2 * 1.3); c.lineTo(s2, s2 * 0.8); c.lineTo(0, s2 * 0.35); c.lineTo(-s2, s2 * 0.8); c.closePath();
-        c.fillStyle = w.acc || "#ff5a14"; c.fill(); c.lineWidth = 3; c.strokeStyle = "#fff"; c.stroke(); }
+        c.fillStyle = w.arrow || "#e10600"; c.fill(); }                                   // fleche rouge simple
       c.restore();
       const total = G.cum[n - 1] || 0, done = G.cum[bi] || 0, fs = Math.max(16, Math.min(34, w.h * 0.06));
       c.fillStyle = "rgba(0,0,0,.55)"; c.fillRect(w.x, w.y + w.h - fs * 1.7, w.w, fs * 1.7);
@@ -836,18 +831,17 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       const road = (a, b, lw, col) => { c.beginPath(); c.lineWidth = lw; c.strokeStyle = col; let on = false;
         for (let i = a; i <= b; i++) { const s2 = S(pts[i]); if (!on) { c.moveTo(s2[0], s2[1]); on = true; } else c.lineTo(s2[0], s2[1]); } c.stroke(); };
       const RW = gps ? Math.max(10, k * (+w.roadW || 9)) : (w.trackW || 10);
-      road(0, pts.length - 1, RW + 6, "#1f242b");
-      road(0, bi, RW, w.doneColor || "#3a4049");                               // deja parcouru
-      road(bi, pts.length - 1, RW, roadCol(w.color));                         // devant
+      road(0, pts.length - 1, RW, roadCol(w.color));                         // un seul trace gris fonce
       if (gps && w.line) road(bi, Math.min(pts.length - 1, bi + 60), RW * 0.35, w.acc || "#ff5a14");   // trait optionnel
       const st = S(pts[0]), en = S(pts[pts.length - 1]);
       c.fillStyle = "#21e05d"; c.beginPath(); c.arc(st[0], st[1], 8, 0, 7); c.fill();
       c.fillStyle = "#fff"; c.fillRect(en[0] - 9, en[1] - 9, 18, 18); c.fillStyle = "#000"; c.fillRect(en[0] - 9, en[1] - 9, 9, 9); c.fillRect(en[0], en[1], 9, 9);
       if (x != null) {                                                          // la voiture
-        const me = S([x, z]); c.translate(me[0], me[1]);
-        if (gps) { c.beginPath(); c.moveTo(0, -18); c.lineTo(12, 14); c.lineTo(0, 7); c.lineTo(-12, 14); c.closePath(); }
-        else { c.beginPath(); c.arc(0, 0, 11, 0, 7); }
-        c.fillStyle = w.acc || "#ff5a14"; c.fill(); c.lineWidth = 3; c.strokeStyle = "#fff"; c.stroke();
+        const me = S([x, z]), nx = S(pts[Math.min(pts.length - 1, bi + 6)]), pv = S(pts[Math.max(0, bi - 2)]);
+        c.translate(me[0], me[1]);
+        if (!gps) c.rotate(Math.atan2(nx[1] - pv[1], nx[0] - pv[0]) + Math.PI / 2);          // vue entiere : fleche dans le sens de la route
+        c.beginPath(); c.moveTo(0, -18); c.lineTo(12, 14); c.lineTo(0, 7); c.lineTo(-12, 14); c.closePath();
+        c.fillStyle = w.arrow || "#e10600"; c.fill();
       }
       c.restore();
       const left = Math.max(0, total - done), fs = Math.max(16, Math.min(34, w.h * 0.075));
