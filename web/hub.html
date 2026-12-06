@@ -50,6 +50,12 @@
   .mp .pg2 canvas { width:130px; flex:none; background:#000; border-radius:6px; aspect-ratio:20/9; }
   .mp .pg2 .t { flex:1; min-width:0; } .mp .pg2 .t b { display:block; font-size:15px; overflow-wrap:anywhere; } .mp .pg2 .t small { color:var(--m); font-size:12px; }
   .mp .pg2 .ic { display:flex; flex-direction:column; gap:4px; flex:none; } .mp .pg2 .ic button { width:34px; height:28px; padding:0; font-size:14px; }
+  .cg { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; margin-bottom:10px; }
+  .cg .cc { background:var(--p); border:1px solid var(--b); border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+  .cg .cc.now { border-color:#21e05d; box-shadow:0 0 0 1px #21e05d inset; }
+  .cg .cc canvas { width:100%; background:#000; border-radius:6px; aspect-ratio:20/9; cursor:pointer; }
+  .cg .cc b { font-size:14px; overflow-wrap:anywhere; } .cg .cc small { color:var(--m); font-size:12px; }
+  .cg .cc .row2 { display:flex; gap:6px; } .cg .cc .row2 button { flex:1; padding:7px 4px; font-size:12.5px; }
   .mp .bA { display:inline-block; background:#21e05d; color:#000; font:900 11px sans-serif; padding:1px 6px; border-radius:3px; margin-right:4px; }
   .mp .bF { display:inline-block; background:#ffd400; color:#000; font:900 11px sans-serif; padding:1px 6px; border-radius:3px; margin-right:4px; }
   .mp .seg { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; }
@@ -112,7 +118,6 @@
   <nav>
     <button data-s="devices">Appareils</button>
     <button data-s="dashes" class="on">Mes dashs</button>
-    <button data-s="cars">Voitures</button>
     <button data-s="idle">Écran d'attente</button>
     <button data-s="pc">PC & jeux</button>
   </nav>
@@ -121,6 +126,7 @@
 <main>
   <section id="s-dashes" class="on">
     <div class="mp" id="mp"></div>
+    <div class="mp"><div class="hh" id="carsH" style="margin-top:18px">Mes voitures <b>· le dash de la page 1 pour chaque voiture (touche l'image pour changer)</b></div><div class="cg" id="carsG"></div></div>
     <details class="shimp" style="margin:16px 0"><summary style="cursor:pointer;color:var(--m)">⬆ Importer des dashs SimHub (ils arrivent dans la bibliothèque)</summary>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0">
       <label class="pri" id="shDrop" style="cursor:pointer;padding:9px 14px;border-radius:10px;border:1px dashed #666;background:#1b1b1b">⬆ Choisir des fichiers <small style="color:var(--m)">(ou glisser-déposer, plusieurs à la fois)</small>
@@ -214,7 +220,8 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === "s-" + b.dataset.s));
 });
 
-{ const h = (location.hash || "").slice(1), b = h && document.querySelector('nav button[data-s="' + h + '"]'); if (b) b.click(); }   // index.html#devices / #cars
+{ const h = (location.hash || "").slice(1).replace(/^cars$/, "dashes"), b = h && document.querySelector('nav button[data-s="' + h + '"]'); if (b) b.click();
+  if (location.hash === "#cars") setTimeout(() => { const c = document.getElementById("carsH"); if (c) c.scrollIntoView(); }, 600); }   // index.html#devices / #cars
 
 /* ---------- dashboards ---------- */
 function drawThumb(cv, p, d, t) {
@@ -252,7 +259,11 @@ function card(p) {
   const act = document.createElement("div"); act.className = "act";
   const btn = (txt, cls, fn, box) => { const b = document.createElement("button"); b.textContent = txt; if (cls) b.className = cls; b.onclick = fn; (box || act).appendChild(b); return b; };
   const pn = p.name.replace(/^[★🎛▤] /, ""), ex = LIVE.extra || [];
-  if (LIBMODE === "main") {
+  if (LIBMODE.startsWith("car:")) {
+    const [g, c] = LIBMODE.slice(4).split("|"), curA = (state.assign || {})[g + "|" + c] === p.id;
+    if (curA) btn("✓ DÉJÀ POUR CETTE VOITURE", "big done", () => {});
+    else btn("CHOISIR POUR " + c.toUpperCase().slice(0, 26), "big pri", async () => { await post("api/assign", { game: g, car: c, profile: p.id }); closeLib(); toast("« " + pn + " » pour " + c); state = await (await fetch("api/state")).json(); renderSeen(); });
+  } else if (LIBMODE === "main") {
     if (cur) btn("✓ DÉJÀ EN PAGE 1", "big done", () => {});
     else btn("CHOISIR POUR LA PAGE 1", "big pri", async () => { await post("api/action", { action: "dash:" + p.id }); closeLib(); toast("« " + pn + " » en page 1"); loadLive(); });
   } else {
@@ -324,7 +335,7 @@ const nameOf = r => r === "auto" ? "🚗 Dash auto (jeu + voiture)" : ((profiles
 async function loadLive() { LIVE = await (await fetch("api/live")).json(); renderLive(); render(); }
 async function saveLive(b) { LIVE = await post("api/live", b); renderLive(); render(); }
 let LIBMODE = "add", lthumbs = [];
-function openLib(m) { LIBMODE = m; $("libT").textContent = m === "main" ? "DASH DE LA PAGE 1" : "AJOUTER UNE PAGE"; render(); $("libM").classList.add("on"); $("libM").scrollTop = 0; document.body.style.overflow = "hidden"; }
+function openLib(m) { LIBMODE = m; $("libT").textContent = m === "main" ? "DASH DE LA PAGE 1" : m.startsWith("car:") ? "DASH POUR " + m.split("|")[1].toUpperCase() : "AJOUTER UNE PAGE"; render(); $("libM").classList.add("on"); $("libM").scrollTop = 0; document.body.style.overflow = "hidden"; }
 function closeLib() { $("libM").classList.remove("on"); document.body.style.overflow = ""; }
 $("libX").onclick = closeLib;
 function renderLive() {
@@ -349,7 +360,7 @@ function renderLive() {
     <button class="addp" id="addP">＋ AJOUTER UNE PAGE</button>
     <div class="hh" style="margin-top:16px">Présets <b>· remplace tes pages en 1 touche</b></div>
     <div class="seg pre"><button data-pre="rally">🌲 PRÉSET RALLY<br><small>1 Auto · 2 Delta · 3 Voiture</small></button><button data-pre="gt3">🏁 PRÉSET GT3<br><small>1 Auto · 2 Delta · 3 Voiture · 4 Circuit · 5 Classement · 6 Radar</small></button></div>
-    <div class="tip">Page 1 en <b>Auto</b> : RSIM met tout seul le bon dash pour chaque voiture (réglable par voiture dans l'onglet Voitures). Les autres pages s'affichent en glissant ← → ou avec les boutons volume du téléphone.</div>`;
+    <div class="tip">Page 1 en <b>Auto</b> : RSIM met tout seul le bon dash pour chaque voiture (réglable par voiture dans « Mes voitures » ci-dessous). Les autres pages s'affichent en glissant ← → ou avec les boutons volume du téléphone.</div>`;
   lthumbs = [];
   const put = (id, p, isAuto) => { const cv = $(id); if (!cv) return; if (!p) { const c = cv.getContext("2d"); c.fillStyle = "#000"; c.fillRect(0, 0, 1000, 450);
       c.fillStyle = isAuto ? "#21e05d" : "#666"; c.font = "italic 900 120px Titillium Web, sans-serif"; c.textAlign = "center"; c.fillText(isAuto ? "AUTO" : "?", 500, 270); return; }
@@ -372,19 +383,30 @@ function renderLive() {
 }
 
 /* ---------- voitures ---------- */
-function renderSeen() {
-  const tb = $("seen"); tb.innerHTML = "";
-  if (!state.seen || !state.seen.length) { tb.innerHTML = '<tr><td colspan="4" style="color:var(--m)">Roule avec une voiture pour qu\'elle apparaisse ici.</td></tr>'; return; }
-  state.seen.forEach(s => {
-    const tr = document.createElement("tr"), key = s.game + "|" + s.car;
-    tr.innerHTML = `<td>${s.game}</td><td><code>${s.car}</code></td><td>${s.cls || ""}</td><td></td>`;
-    const sel = document.createElement("select");
-    sel.innerHTML = '<option value="">(automatique)</option>' + profiles.map(p => `<option value="${p.id}">${p.name}</option>`).join("");
-    sel.value = state.assign[key] || "";
-    sel.onchange = async () => { await post("api/assign", { game: s.game, car: s.car, profile: sel.value }); toast("Enregistré"); };
-    tr.lastChild.appendChild(sel); tb.appendChild(tr);
-  });
+let CARS = [], cthumbs = [];
+async function loadCars() { try { CARS = await (await fetch("api/cars/list", { cache: "no-store" })).json(); } catch (e) { CARS = []; } renderSeen(); }
+function renderSeen() {                                   /* voitures roulees : vignette du dash utilise, toucher = choisir dans la bibliotheque */
+  const box = $("carsG"); if (!box) return;
+  cthumbs = [];
+  const f = state.frame || {}, A = state.assign || {};
+  const list = CARS.length ? CARS : (state.seen || []);
+  if (!list.length) { box.innerHTML = '<div style="color:var(--m)">Roule avec une voiture : elle apparaît ici, avec son dash.</div>'; return; }
+  const pOf = id => profiles.find(x => x.id === id) || (/^custom:/.test(id || "") && customs[id.slice(7)] ? { id, family: "custom", name: customs[id.slice(7)].name } : null);
+  box.innerHTML = list.slice(0, 60).map((v, i) => { const k = v.game + "|" + v.car, man = A[k], pid = man || v.dash || v.autoDash, p = pOf(pid);
+    return `<div class="cc ${f.connected && f.game === v.game && f.car === v.car ? "now" : ""}"><canvas data-ci="${i}" width="1000" height="450" title="Changer le dash"></canvas>
+      <div><b>${esc(v.car)}</b><br><small>${esc(v.game)}${v.cls ? " · " + esc(v.cls) : ""}</small></div>
+      <small>${man ? '<span class="bF">CHOISI</span>' : '<span class="bA">AUTO</span>'}${esc(p ? p.name.replace(/^[★🎛▤] /, "") : pid || "dash par défaut")}</small>
+      <div class="row2"><button class="pri" data-cc="${i}">Changer</button>${man ? `<button data-ca="${i}">↺ Auto</button>` : ""}</div></div>`; }).join("");
+  list.slice(0, 60).forEach((v, i) => { const pid = A[v.game + "|" + v.car] || v.dash || v.autoDash, p = pOf(pid), cv = box.querySelector(`[data-ci="${i}"]`);
+    if (p && cv) { const asp = p.family === "custom" && customs[p.id.slice(7)] && customs[p.id.slice(7)].w ? [customs[p.id.slice(7)].w, customs[p.id.slice(7)].h] : RSIM.ASPECT && RSIM.ASPECT[p.family];
+      if (asp) { cv.width = asp[0]; cv.height = asp[1]; } cthumbs.push([cv, p]); } });
+  const pick = i => { const v = list[i]; openLib("car:" + v.game + "|" + v.car); };
+  box.querySelectorAll("[data-cc]").forEach(b => b.onclick = () => pick(+b.dataset.cc));
+  box.querySelectorAll("[data-ci]").forEach(b => b.onclick = () => pick(+b.dataset.ci));
+  box.querySelectorAll("[data-ca]").forEach(b => b.onclick = async () => { const v = list[+b.dataset.ca]; await post("api/assign", { game: v.game, car: v.car, profile: "" });
+    toast("Auto pour " + v.car); state = await (await fetch("api/state")).json(); loadCars(); });
 }
+const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 /* ---------- etat en direct ---------- */
 let seenSig = "";
@@ -396,7 +418,7 @@ async function refresh() {
     : `<span class="dot"></span>Aucun jeu détecté${demo ? " (mode démo)" : ""}<br>Téléphone : ${state.phoneUrl || ""}`;
   $("url").textContent = state.phoneUrl || location.host;
   const sig = JSON.stringify([f.liveMain, f.dashRev, (state.seen || []).length, state.assign]);
-  if (sig !== seenSig) { seenSig = sig; loadLive(); }
+  if (sig !== seenSig) { seenSig = sig; loadLive(); loadCars(); }
 }
 async function binds() {
   const j = await (await fetch("api/bindings")).json();
@@ -406,7 +428,11 @@ async function binds() {
     : '<p style="color:var(--m)">Aucun bouton configuré.</p>';
 }
 let lastA = 0;
-function anim(ts) { if (ts - lastA > 400) { lastA = ts; const t = ts / 1000; thumbs.forEach(([cv, p]) => drawThumb(cv, p, sample, t)); lthumbs.forEach(([cv, p]) => drawThumb(cv, p, sample, t)); } requestAnimationFrame(anim); }
+const vis = cv => { if (!cv.isConnected || !cv.offsetParent) return false; const r = cv.getBoundingClientRect(); return r.bottom > -50 && r.top < innerHeight + 50; };   /* seulement les vignettes a l'ecran */
+const drawn = new WeakSet();
+function anim(ts) { if (ts - lastA > 400) { lastA = ts; const t = ts / 1000;
+  [thumbs, lthumbs, cthumbs].forEach(L => L.forEach(([cv, p]) => { if (vis(cv) || !drawn.has(cv) && vis(cv)) { drawThumb(cv, p, sample, t); drawn.add(cv); } })); }
+  requestAnimationFrame(anim); }
 load().then(() => { loadLive(); refresh(); binds(); setInterval(refresh, 1500); requestAnimationFrame(anim); });
 </script>
 <script>

@@ -20,19 +20,12 @@
 <div class="ui-user" style="padding-top:calc(16px + env(safe-area-inset-top))"><span class="ui-logo" style="margin-right:8px">RSIM</span><span id="pilot" style="flex:1" title="Touche pour changer ton nom et ton numéro"></span><span id="status"><span class="ui-dot"></span>…</span></div>
 <div class="ui-band" id="sugg" style="display:none"></div>
 <div class="ui-wrap">
-  <div class="ui-mods">
-    <a class="ui-tile" id="tRally" href="live.html" data-pre="rally" style="--c:var(--ui-blue)"><img src="img/rally.jpg" alt="" style="object-position:40% 40%">
-      <span class="ui-tag" id="gRally">RALLY</span><div class="tx"><h2>Mode Rally</h2><p>1 Dash de la voiture · 2 Delta · 3 Voiture</p></div></a>
-    <a class="ui-tile" id="tGt3" href="live.html" data-pre="gt3" style="--c:var(--ui-violet)"><img src="img/gt3.jpg" alt="" style="object-position:50% 62%">
-      <span class="ui-tag violet" id="gGt3">GT3</span><div class="tx"><h2>Mode GT3</h2><p>1 Dash · 2 Delta · 3 Voiture · 4 Circuit · 5 Classement · 6 Radar</p></div></a>
-  </div>
-  <a class="ui-go" id="bGo" href="live.html" data-pre="auto">▶ LANCER DASH AUTO<small id="goSub">le dash de ta voiture et de ton jeu, tout seul</small></a>
-  <a class="ui-go dark" href="custom.html">✚ DASH PERSONNALISÉ<small>tu choisis tes pages : dashs, button box…</small></a>
+  <a class="ui-go" id="bGo" href="live.html">▶ LANCER LE DASH<small id="goSub">le dash de ta voiture, tout seul · tes pages 2-6 en glissant</small></a>
+  <a class="ui-tile" href="hub.html#dashes" style="--c:var(--ui-violet);display:block;margin-bottom:10px"><img src="img/gt3-dash.jpg" alt="" style="object-position:40% 40%">
+    <span class="ui-tag violet" id="gPages">MES DASHS</span><div class="tx"><h2>Mes dashs</h2><p>Mes pages · dash de chaque voiture (en images) · bibliothèque et import SimHub</p></div></a>
   <div class="ui-g2">
     <a class="ui-tile sm" href="settings.html"><img src="img/reglages.jpg" alt="" style="object-position:50% 50%"><span class="ui-tag green" id="gVer" style="display:none"></span><div class="tx"><h2>Réglages</h2><p>PC et mises à jour</p></div></a>
     <a class="ui-tile sm" href="hub.html#devices"><img src="img/telecommande.jpg" alt=""><div class="tx"><h2>Gérer les écrans</h2><p>Dash, button box… par écran</p></div></a>
-    <a class="ui-tile sm" href="cars.html?m=rally"><img src="img/rally-dash.jpg" alt="" style="object-position:50% 50%"><div class="tx"><h2>Dash par voiture</h2><p>Quel dash pour quelle voiture</p></div></a>
-    <a class="ui-tile sm" href="hub.html#dashes"><img src="img/gt3-dash.jpg" alt="" style="object-position:40% 40%"><div class="tx"><h2>Mes dashs</h2><p>Importer, créer, SimHub</p></div></a>
     <a class="ui-tile sm" href="pacenotes.html"><img src="img/rally.jpg" alt="" style="object-position:40% 40%"><div class="tx"><h2>Notes rallye</h2><p>Ta reco au micro, ta voix (AC Rally)</p></div></a>
     <a class="ui-tile sm" href="voix.html?kind=ing"><img src="img/ingenieur.jpg" alt="" style="object-position:75% 40%"><div class="tx"><h2>Ingénieur</h2><p>Ta voix d'ingénieur, tous les jeux</p></div></a>
     <a class="ui-tile sm" href="telemetry.html"><img src="img/telemetrie.jpg" alt="" style="object-position:60% 40%"><div class="tx"><h2>Télémétrie</h2><p>Circuits et spéciales : trajectoires, freinages, FFB</p></div></a>
@@ -66,14 +59,11 @@ async function poll() {
     const ctl = new AbortController(); setTimeout(() => ctl.abort(), 2500);
     const j = await (await fetch("api/state", { signal: ctl.signal, cache: "no-store" })).json();
     const f = j.frame || {}, gm = j.mode || RSIMAPI.modeOfGame(f.connected && f.game), sg = $("sugg");
-    sg.style.display = gm && !j.offline ? "flex" : "none";
+    sg.style.display = "none";                                  /* le jeu detecte s'affiche dans le bouton LANCER LE DASH */
     if (gm && !j.offline) { sg.className = "ui-band" + (gm === "rally" ? " blue" : ""); sg.style.background = gm === "gt3" ? "var(--ui-violet)" : "";
       sg.innerHTML = `<span>${esc(f.game)}${f.car ? " · " + esc(f.car) : ""} détecté</span><a href="live.html">LANCER LE DASH ›</a>`; }
-    $("goSub").textContent = f.connected && f.car ? f.game + " · " + f.car : "le dash de ta voiture et de ton jeu, tout seul";
+    $("goSub").textContent = f.connected && f.car ? f.game + " · " + (f.carName || f.car) : "le dash de ta voiture, tout seul · tes pages 2-6 en glissant";
     if (j.offline) { st.innerHTML = `<span class="ui-dot"></span>Démo · <a href="settings.html" style="color:#7fb2ff">connecter le PC</a>`; return; }
-    $("gRally").textContent = gm === "rally" && f.connected ? "EN JEU" + (f.track ? " · " + f.track : "") : "RALLY";
-    $("gGt3").textContent = gm === "gt3" && f.connected ? "EN JEU" + (f.track ? " · " + f.track : "") : "GT3";
-    $("tRally").classList.toggle("sel", gm === "rally"); $("tGt3").classList.toggle("sel", gm === "gt3");
     st.innerHTML = f.connected ? `<span class="ui-dot on"></span>PC · ${esc(f.game)}` : `<span class="ui-dot warn"></span>PC · en attente d'un jeu`;
   } catch (e) {
     st.innerHTML = `<span class="ui-dot"></span>PC injoignable · <a href="settings.html" style="color:#7fb2ff">vérifier</a>`;
@@ -87,13 +77,8 @@ async function last() {                              /* dernieres speciales roul
         <span class="tm">${fmt(c.bestTime)}</span><span class="g">${d == null ? "" : d < 0.0005 ? "best" : "+" + d.toFixed(1)}</span></a>`; }).join("");
     $("lastN").textContent = ss.length + " spéciale" + (ss.length > 1 ? "s" : ""); $("last").style.display = ""; } catch (e) {}
 }
-/* Mode Rally / Mode GT3 = preset de pages ; Dash auto = juste le dash de la voiture */
-const PRESETS = { rally: ["auto:delta", "auto:stats"], gt3: ["auto:delta", "auto:stats", "auto:map", "auto:board", "auto:radar"], auto: [] };
-document.querySelectorAll("[data-pre]").forEach(a => a.onclick = async e => {
-  e.preventDefault();
-  try { await fetch("api/live", { method: "POST", body: JSON.stringify({ main: "auto", pages: PRESETS[a.dataset.pre] }) }); } catch (er) {}
-  location.href = "live.html";
-});
+fetch("api/live", { cache: "no-store" }).then(r => r.json()).then(L => { const n = (L.extra || L.pages || []).length;
+  $("gPages").textContent = "PAGE 1 " + (L.main === "auto" ? "AUTO" : "FIXE") + (n ? " + " + n + " PAGE" + (n > 1 ? "S" : "") : ""); }).catch(() => {});
 poll(); setInterval(poll, 3000);
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(v => { if (!v) return;
   $("ver").textContent = "RSIM · version n° " + v.build + " · mises à jour ›"; $("gVer").textContent = "N° " + v.build; $("gVer").style.display = ""; }).catch(() => {});
