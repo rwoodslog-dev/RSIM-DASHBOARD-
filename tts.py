@@ -22,9 +22,10 @@ PS = r"""
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Speech
 $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
-$fr = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -like 'fr*' } | Select-Object -First 1
+$fr = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -like 'fr*' -and $_.VoiceInfo.Gender -eq 'Male' } | Select-Object -First 1
+if (-not $fr) { $fr = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -like 'fr*' } | Select-Object -First 1 }
 if ($fr) { $s.SelectVoice($fr.VoiceInfo.Name) }
-[Console]::Out.WriteLine('VOICES:' + (($s.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name + '|' + $_.VoiceInfo.Culture.Name }) -join ';'))
+[Console]::Out.WriteLine('VOICES:' + (($s.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name + '|' + $_.VoiceInfo.Culture.Name + '|' + $_.VoiceInfo.Gender }) -join ';'))
 [Console]::Out.Flush()
 while ($true) {
   $l = [Console]::In.ReadLine()
@@ -45,7 +46,7 @@ PIPER_ZIP = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/pip
 HF = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
 PIPER_VOICES = {                       # id : (nom affiche, chemin, locuteur)
     "tom": ("Tom · homme (naturelle)", "fr/fr_FR/tom/medium/fr_FR-tom-medium", None),
-    "siwis": ("Siwis · femme (naturelle)", "fr/fr_FR/siwis/medium/fr_FR-siwis-medium", None),
+    "gilles": ("Gilles · homme (naturelle)", "fr/fr_FR/gilles/low/fr_FR-gilles-low", None),
 }
 
 
@@ -160,7 +161,7 @@ class TTS:
             self.p.stdin.flush()
             line = self.p.stdout.readline().strip()
             if line.startswith("VOICES:"):
-                self.voices = [tuple(v.split("|", 1)) for v in line[7:].split(";") if "|" in v]
+                self.voices = [tuple((v.split("|") + ["", ""])[:3]) for v in line[7:].split(";") if "|" in v]
             if self.voice:
                 self._send("VOICE:" + self.voice)
             self._send("RATE:%d" % self.rate)
@@ -309,6 +310,9 @@ class TTS:
                 break
         return f if os.path.isfile(f) else None
 
+    def male_sapi(self):
+        return any(g == "Male" and l.lower().startswith("fr") for n, l, g in self.voices)
+
     def _cleanup(self):
         try:
             for f in sorted(glob.glob(os.path.join(self.tmp, "*.wav")))[:-6]:
@@ -335,6 +339,8 @@ class TTS:
                                     self.pvoice = pv
                         except Exception as e:
                             self.err, self.pp = "Voix naturelle : %s" % e, None
+                    if wav is None and self.engine == "piper" and not self.male_sapi():
+                        continue                               # voix naturelle en panne et pas de voix Windows d'homme : on se tait plutot qu'une voix de femme
                     if wav is None and (self.radio or self.engine == "piper"):
                         wav = self._sapi_wav(t)
                     if wav:
@@ -358,7 +364,7 @@ class TTS:
     def state(self):
         if sys.platform == "win32" and not self.voices and not self.err:
             threading.Thread(target=lambda: self.lock.acquire() and (self._start(), self.lock.release()), daemon=True).start()
-        return {"available": self.available(), "voices": [{"name": n, "lang": l} for n, l in self.voices], "voice": self.voice,
+        return {"available": self.available(), "voices": [{"name": n, "lang": l, "gender": g} for n, l, g in self.voices], "voice": self.voice,
                 "rate": self.rate, "err": self.err, "speaking": self.speaking, "engine": self.engine, "radio": self.radio,
                 "pvoice": self.pvoice, "pvoices": [{"id": k, "name": v[0], "ready": self.piper_ready(k)} for k, v in PIPER_VOICES.items()],
                 "install": dict(self.inst)}
