@@ -51,6 +51,7 @@
   body.cmp .ch small { font-size:calc(8.5px * var(--k)); } body.cmp .ch b { font-size:calc(12.5px * var(--k)); }
   body.cmp #txt { font-size:calc(15px * var(--k)); line-height:1.22; padding:calc(4px * var(--k)) calc(14px * var(--k)) calc(8px * var(--k)) calc(10px * var(--k)); min-height:0; }
   /* deverrouille : cadre visible pour placer l'overlay */
+  body.idle #txt { opacity:.55; } body.idle #box { opacity:.9; }
   body.edit #box { opacity:1; transform:none; outline:2px dashed #e10600; } body.edit #box > * { transform:none; }
   body.edit #txt:empty::before { content:"Overlay radio — glisse-moi où tu veux, puis verrouille dans le menu Ingénieur"; color:#ccc; font-size:.7em; }
 </style>
@@ -100,11 +101,13 @@ async function poll() {
     if (txt && m.speaking && m.id !== CID) { CID = m.id; CUR = txt; SHOWN = 0; T0 = now - (m.elapsed || 0) * 1000; LAST = now; CPS = m.dur ? Math.max(8, txt.length / Math.max(0.4, m.dur * 0.92)) : 15;
       CHIPS = c.data !== false ? pick(txt, d) : []; }
     if (m.speaking) LAST = now;
-    const hold = (c.hold || 4) * 1000, vis = CUR && (m.speaking || now - LAST < hold);
+    const hold = (c.hold || 4) * 1000, live = CUR && (m.speaking || now - LAST < hold), vis = live || c.always;   // « toujours affiché » : reste en place entre deux messages
+    document.body.classList.toggle("idle", !!(c.always && !live));
+    if (c.always && !live) { CHIPS = c.data !== false ? pick("", d) : []; if (!CUR) $("txt").textContent = d.connected ? "📻 Radio ingénieur" : "📻 En attente du jeu"; }
     $("box").classList.toggle("on", !!vis);
     document.body.classList.toggle("talk", !!m.speaking);
     $("ses").textContent = [d.sessionName, d.track].filter(Boolean).join(" · ");
-    if (CHIPS.length && vis) { const fresh = c.data !== false ? pick(CUR, d) : []; if (fresh.length) CHIPS = fresh; }
+    if (CHIPS.length && live) { const fresh = c.data !== false ? pick(CUR, d) : []; if (fresh.length) CHIPS = fresh; }
     $("chips").innerHTML = (document.body.classList.contains("cmp") ? CHIPS.slice(0, 2) : CHIPS).map(([l, v, k]) => `<div class="ch"><small>${esc(l)}</small><b class="${k}">${esc(v)}</b></div>`).join("");
     $("chips").style.display = CHIPS.length ? "" : "none";
     if (!vis && !CUR) $("txt").innerHTML = "";

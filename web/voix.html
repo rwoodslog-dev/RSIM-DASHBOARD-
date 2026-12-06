@@ -828,6 +828,7 @@ async function ingLive() {
         <label class="muted">Position <select id="subPos">${[["topleft", "Haut gauche"], ["bottom", "En bas"], ["top", "En haut"], ["topright", "Haut droite"], ["left", "Gauche"], ["right", "Droite"], ["custom", "Où je l'ai mis"]].map(([v, l]) => `<option value="${v}" ${SUB.pos === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label class="muted">Format <select id="subSz"><option value="compact" ${SUB.size !== "large" ? "selected" : ""}>Compact</option><option value="large" ${SUB.size === "large" ? "selected" : ""}>Large</option></select></label>
         <label class="muted">Taille <select id="subSc">${[0.7, 0.85, 1, 1.2, 1.5].map(v => `<option value="${v}" ${Math.abs((SUB.scale || 1) - v) < 0.01 ? "selected" : ""}>${Math.round(v * 100)} %</option>`).join("")}</select></label>
+        <label class="muted"><input type="checkbox" id="subA" ${SUB.always ? "checked" : ""}> toujours affiché</label>
         <label class="muted">Reste affiché <select id="subH">${[2, 4, 6, 10].map(v => `<option value="${v}" ${(SUB.hold || 4) === v ? "selected" : ""}>${v} s</option>`).join("")}</select></label>
         <label class="muted"><input type="checkbox" id="subD" ${SUB.data !== false ? "checked" : ""}> données</label>
         <button id="subL">${SUB.locked !== false ? "🔓 Le déplacer à la souris" : "🔒 Le verrouiller ici"}</button></div>` : ""}
@@ -869,7 +870,7 @@ async function ingLive() {
   const sub = b => fetch("api/sub", { method: "POST", body: JSON.stringify(b) }).then(() => ingLive());
   if ($("subOn")) $("subOn").onchange = () => sub({ on: $("subOn").checked });
   if ($("subPos")) { $("subPos").onchange = () => sub({ pos: $("subPos").value }); $("subSc").onchange = () => sub({ scale: +$("subSc").value });
-    $("subH").onchange = () => sub({ hold: +$("subH").value }); $("subSz").onchange = () => sub({ size: $("subSz").value }); $("subD").onchange = () => sub({ data: $("subD").checked }); $("subL").onclick = () => sub({ locked: SUB.locked === false }); }
+    $("subH").onchange = () => sub({ hold: +$("subH").value }); $("subSz").onchange = () => sub({ size: $("subSz").value }); $("subD").onchange = () => sub({ data: $("subD").checked }); $("subA").onchange = () => sub({ always: $("subA").checked }); $("subL").onclick = () => sub({ locked: SUB.locked === false }); }
   /* liste des dashs appelables a la voix */
   if (FAVD === null) FAVD = (S.dashes || []).map(x => Object.assign({}, x));     /* brouillon garde entre les rafraichissements */
   const FAV = FAVD;
