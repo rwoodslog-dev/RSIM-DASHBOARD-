@@ -39,6 +39,27 @@ LMU_GFX = [
 LMU_AUTO_FPS = [45, 60, 75, 90]
 
 
+# ------------------------------------------------------------------ modes (comme les reglages FFB : on choisit ce qu'on veut)
+MODES = {
+    "perf": ("Performance", "FPS max, au détriment de la qualité"),
+    "bal": ("Équilibré", "FPS et qualité 50/50"),
+    "qual": ("Qualité", "La plus belle image que ton PC tient"),
+    "eco": ("Éco", "Graphismes légers + FPS bloqués à 60 : PC plus frais et silencieux"),
+}
+
+
+def mode_level(tier, mode):
+    """Niveau de detail 1..4 selon la carte graphique (tier 1..4) et le mode choisi."""
+    t = max(1, min(4, int(tier or 2)))
+    return {"perf": max(1, t - 1), "qual": min(4, t + 1), "eco": max(1, t - 1)}.get(mode, t)
+
+
+def fps_cap(mode, hz):
+    """Limite d'images : 0 = illimite."""
+    hz = int(hz or 0) or 144
+    return {"perf": 0, "bal": min(hz, 120), "qual": min(hz, 90), "eco": 60}.get(mode, min(hz, 120))
+
+
 def lmu_dir(sims):
     s = next((x for x in sims if x.get("name") == "Le Mans Ultimate" and x.get("dir")), None)
     return s["dir"] if s else None
@@ -71,21 +92,22 @@ def _num(v):
         return v
 
 
-def lmu_plan(d, tier):
+def lmu_plan(d, tier, mode="bal", hz=0):
     p = _paths(d)
     if not (os.path.isfile(p["ini"]) and os.path.isfile(p["json"])):
         return {"error": "Fichiers de réglages LMU introuvables (lance LMU une fois)."}
     ini = _read_ini(p["ini"])
     js = json.load(open(p["json"], encoding="utf-8")).get("Graphic Options", {})
-    t = max(1, min(4, tier)) - 1
+    t = mode_level(tier, mode) - 1
     rows = []
     for src, key, vals, label in LMU_GFX:
         cur = _num(ini.get(key)) if src == "ini" else js.get(key)
         new = vals[t]
         rows.append({"src": src, "key": key, "label": label, "cur": cur, "new": new, "change": cur != new})
     cur = js.get("Auto Detail Framerate")
+    af = {"perf": LMU_AUTO_FPS[min(3, t + 1)], "eco": 0, "qual": LMU_AUTO_FPS[max(0, t - 1)]}.get(mode, LMU_AUTO_FPS[t])
     rows.append({"src": "json", "key": "Auto Detail Framerate", "label": "Baisse auto des détails sous (FPS)", "cur": cur,
-                 "new": LMU_AUTO_FPS[t], "change": cur != LMU_AUTO_FPS[t]})
+                 "new": af, "change": cur != af})
     return {"rows": rows, "res": "%sx%s @ %s Hz" % (ini.get("VideoResW"), ini.get("VideoResH"), ini.get("VideoRefreshRate")),
             "backups": lmu_backups(d)}
 
@@ -105,10 +127,10 @@ def lmu_backups(d):
     return sorted(os.listdir(b), reverse=True)[:10] if os.path.isdir(b) else []
 
 
-def lmu_apply_gfx(d, tier):
+def lmu_apply_gfx(d, tier, mode="bal", hz=0):
     if lmu_running():
         return {"ok": False, "error": "Ferme LMU d'abord : le jeu réécrit ses réglages en quittant."}
-    plan = lmu_plan(d, tier)
+    plan = lmu_plan(d, tier, mode, hz)
     if "error" in plan:
         return {"ok": False, "error": plan["error"]}
     p = _paths(d)
@@ -264,7 +286,7 @@ GAMES = {
                   ("ini", "ini", (UE, "sg.ShadingQuality"), [1, 2, 2, 3], "Ombrage des matériaux"),
                   ("ini", "ini", (UE, "sg.LandscapeQuality"), [1, 2, 3, 3], "Terrain"),
                   ("ini", "ini", ("/Script/dmengine.DMGameUserSettings", "bUseVSync"), ["False"] * 4, "Synchro verticale"),
-                  ("ini", "ini", ("/Script/dmengine.DMGameUserSettings", "FrameRateLimit"), ["60.000000", "90.000000", "120.000000", "0.000000"], "Limite d'images (0 = aucune)")]},
+                  ("ini", "ini", ("/Script/dmengine.DMGameUserSettings", "FrameRateLimit"), ["@fps"] * 4, "Limite d'images (0 = aucune)")]},
     "Assetto Corsa Competizione": {
         "files": {"ini": [os.path.join(LA, "AC2", "Saved", "Config", "WindowsNoEditor", "GameUserSettings.ini")],
                   "json": [os.path.join(DOCS, "Assetto Corsa Competizione", "Config", "menuSettings.json")]},
@@ -323,7 +345,37 @@ GAMES = {
                   ("xml", "tag", "shaderQuality", [1, 2, 2, 2], "Qualité shaders"),
                   ("xml", "tag", "allowedContactShadows", [4, 8, 16, 32], "Ombres de contact (voitures)"),
                   ("xml", "tag", "sharpeningFactor", ["0.50000000"] * 4, "Netteté de l'image"),
-                  ("xml", "tag", "enableFXAA", ["false"] * 4, "FXAA (flou)")]},
+                  ("xml", "tag", "enableFXAA", ["false"] * 4, "FXAA (flou)"),
+                  ("xml", "tag", "lodDetailLevel", [1, 2, 2, 3], "Niveau de détail (LOD)"),
+                  ("xml", "tag", "lodTrackLevel", [1, 2, 2, 3], "Détail du circuit"),
+                  ("xml", "tag", "particleDetailLevel", [0, 1, 2, 2], "Particules"),
+                  ("xml", "tag", "enableSunRays", ["false", "true", "true", "true"], "Rayons du soleil"),
+                  ("xml", "tag", "enableBloom", ["false", "true", "true", "true"], "Halo lumineux (bloom)"),
+                  ("xml", "tag", "allowDynamicReflections", ["false", "true", "true", "true"], "Reflets dynamiques")]},
+    "DiRT Rally 2.0": {
+        "files": {"xml": [os.path.join(DOCS, "My Games", "DiRT Rally 2.0", "hardwaresettings", "hardware_settings_config.xml")]},
+        "procs": ("dirtrally2",),
+        "rules": [("xml", "el", ("resolution", "vsync"), [0, 0, 0, 0], "Synchro verticale"),
+                  ("xml", "el", ("resolution", "multisampling"), ["off", "2xmsaa", "4xmsaa", "8xmsaa"], "Anticrénelage MSAA"),
+                  ("xml", "el", ("textures", "quality"), [1, 2, 3, 3], "Textures"),
+                  ("xml", "el", ("anisotropic", "target"), [4, 8, 16, 16], "Filtrage anisotrope"),
+                  ("xml", "el", ("shadows", "size"), [1024, 2048, 3072, 4096], "Taille des ombres"),
+                  ("xml", "el", ("shadows", "maskQuality"), [0, 1, 2, 2], "Qualité des ombres"),
+                  ("xml", "el", ("weather", "quality"), [0, 1, 1, 2], "Météo"),
+                  ("xml", "el", ("crowd", "detail"), [1, 2, 3, 4], "Spectateurs"),
+                  ("xml", "el", ("vehicles", "lodQuality"), [1, 2, 3, 3], "Détail voitures"),
+                  ("xml", "el", ("vehicles", "textureQuality"), [1, 2, 3, 3], "Textures voitures"),
+                  ("xml", "el", ("trees", "lod"), [0.8, 1.0, 1.2, 1.5], "Détail des arbres"),
+                  ("xml", "el", ("objects", "lod"), [0.8, 1.0, 1.02, 1.5], "Détail des objets"),
+                  ("xml", "el", ("envmap", "facesPerFrame"), [1, 2, 3, 6], "Reflets : faces par image"),
+                  ("xml", "el", ("envmap", "size"), [256, 512, 1024, 1024], "Reflets : taille"),
+                  ("xml", "el", ("mirrors", "width"), [384, 512, 768, 768], "Rétros : largeur"),
+                  ("xml", "el", ("mirrors", "height"), [128, 170, 256, 256], "Rétros : hauteur"),
+                  ("xml", "el", ("dynamic_ambient_occ", "enabled"), ["false", "true", "true", "true"], "Occlusion ambiante"),
+                  ("xml", "el", ("screenspace_reflections", "enabled"), ["false", "false", "true", "true"], "Reflets écran (SSR)"),
+                  ("xml", "el", ("night_lighting", "shadowSize"), [512, 1024, 2048, 2048], "Ombres de nuit"),
+                  ("xml", "el", ("motion_blur", "enabled"), ["false"] * 4, "Flou de mouvement"),
+                  ("xml", "el", ("god_rays", "enabled"), ["false", "true", "true", "true"], "Rayons de lumière")]},
 }
 
 
@@ -366,6 +418,10 @@ def _xattr_re(prop, attr):
     return re.compile(r'(<prop\s+name="%s"[^>]*?\s%s=")([^"]*)(")' % (re.escape(prop), re.escape(attr)))
 
 
+def _xel_re(tag, attr):
+    return re.compile(r'(<%s\b[^>]*?\s%s=")([^"]*)(")' % (re.escape(tag), re.escape(attr)))
+
+
 def _xtag_re(tag):
     return re.compile(r"(<%s(?:\s[^>]*)?>)([^<]*)(</%s>)" % (re.escape(tag), re.escape(tag)))
 
@@ -381,7 +437,7 @@ def _get(fmt, txt, loc):
             return o
         except Exception:
             return None
-    m = (_xattr_re(*loc) if fmt == "attr" else _xtag_re(loc)).search(txt)
+    m = (_xattr_re(*loc) if fmt == "attr" else _xel_re(*loc) if fmt == "el" else _xtag_re(loc)).search(txt)
     return m.group(2) if m else None
 
 
@@ -390,6 +446,8 @@ def _set(fmt, txt, loc, val):
         return _ini_set(txt, loc[0], loc[1], val)
     if fmt == "attr":
         return _xattr_re(*loc).sub(lambda m: m.group(1) + str(val) + m.group(3), txt, count=1)
+    if fmt == "el":
+        return _xel_re(*loc).sub(lambda m: m.group(1) + str(val) + m.group(3), txt, count=1)
     if fmt == "tag":
         return _xtag_re(loc).sub(lambda m: m.group(1) + str(val) + m.group(3), txt, count=1)
     return txt
@@ -412,11 +470,11 @@ def _read(f):
     return raw.decode(enc, errors="ignore"), enc
 
 
-def game_plan(name, tier):
+def game_plan(name, tier, mode="bal", hz=0):
     files = game_files(name)
     if not any(files.values()):
         return {"error": "Fichier de réglages introuvable (lance le jeu une fois)."}
-    t = max(1, min(4, tier)) - 1
+    t = mode_level(tier, mode) - 1
     txts = {k: _read(f)[0] for k, f in files.items() if f}
     rows = []
     for fk, fmt, loc, vals, label in GAMES[name]["rules"]:
@@ -425,8 +483,11 @@ def game_plan(name, tier):
         cur = _get(fmt, txts[fk], loc)
         if cur is None:
             continue                                  # reglage absent : on n'invente rien
+        new = vals[t]
+        if new == "@fps":                              # limite d'images selon le mode et l'ecran
+            new = "%.6f" % fps_cap(mode, hz)
         rows.append({"file": fk, "fmt": fmt, "loc": loc, "label": label, "cur": _num(cur) if not isinstance(cur, bool) else cur,
-                     "new": vals[t], "change": not _same(cur, vals[t])})
+                     "new": new, "change": not _same(cur, new)})
     if not rows:
         return {"error": "Format du fichier non reconnu : rien n'est modifié."}
     return {"rows": rows, "files": [f for f in files.values() if f], "res": "", "backups": game_backups(name)}
@@ -441,10 +502,10 @@ def game_backups(name):
     return sorted(os.listdir(d), reverse=True)[:10] if os.path.isdir(d) else []
 
 
-def game_apply(name, tier):
+def game_apply(name, tier, mode="bal", hz=0):
     if game_running(name):
         return {"ok": False, "error": "Ferme le jeu d'abord : il réécrit ses réglages en quittant."}
-    plan = game_plan(name, tier)
+    plan = game_plan(name, tier, mode, hz)
     if "error" in plan:
         return {"ok": False, "error": plan["error"]}
     files = game_files(name)

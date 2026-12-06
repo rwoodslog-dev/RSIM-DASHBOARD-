@@ -18,7 +18,7 @@ SIMS = [("Assetto Corsa Rally", r"assetto corsa rally", "bbg_acr"), ("Assetto Co
         ("Assetto Corsa Competizione", r"assetto corsa competizione", "bbg_acc"), ("Assetto Corsa", r"^assetto corsa$", "bbg_ac"),
         ("Le Mans Ultimate", r"le mans ultimate", "bbg_lmu"), ("Automobilista 2", r"automobilista 2", "bbg_ams2"),
         ("RaceRoom", r"raceroom", "bbg_r3e"), ("iRacing", r"iracing", None), ("rFactor 2", r"rfactor 2", None),
-        ("EA SPORTS WRC", r"\bwrc\b", None), ("F1", r"^f1", None), ("BeamNG.drive", r"beamng", None)]
+        ("DiRT Rally 2.0", r"dirt rally 2", None), ("EA SPORTS WRC", r"\bwrc\b", None), ("F1", r"^f1", None), ("BeamNG.drive", r"beamng", None)]
 
 
 def box_for_game(game):

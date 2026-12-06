@@ -213,8 +213,9 @@ function loop(ts) {
     // "en jeu" = voiture chargee ET moteur tourne / voiture qui roule ; on garde 4 s de marge pour ne pas clignoter
     if (!waiting && frame.car && ((frame.rpm || 0) > 50 || (frame.speed || 0) > 1)) IDL.liveAt = t;
     const inGame = !waiting && !!frame.car && t - (IDL.liveAt || -99) < 4;
-    if (!inGame && !isBox && !PLACE) idleShow(ctx, vw, vh, t, pcLost ? "" : (frame.connected && frame.car ? frame.game : ""));
-    if (waiting) spinner(ctx, vw, vh, t, pcLost);
+    const asked = !pcLost && !frame.connected && frame.dashShow;      // dash demande a l'ingenieur : visible meme sans jeu
+    if (!inGame && !isBox && !PLACE && !asked) idleShow(ctx, vw, vh, t, pcLost ? "" : (frame.connected && frame.car ? frame.game : ""));
+    if (waiting && !asked) spinner(ctx, vw, vh, t, pcLost);
     keysBanner(pcLost ? "" : frame.keysBlocked ? "⚠ Touches bloquées : " + frame.keysBlocked + " tourne en administrateur."
     : frame.memBlocked ? "⚠ " + frame.memBlocked + " tourne en administrateur : RSIM ne peut pas lire sa télémétrie."
     : frame.noData ? "⚠ " + frame.noData + " est lancé mais RSIM ne reçoit aucune télémétrie : active la mémoire partagée du jeu." : "", !frame.noData || frame.keysBlocked || frame.memBlocked);

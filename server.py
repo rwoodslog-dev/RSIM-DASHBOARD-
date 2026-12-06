@@ -330,9 +330,11 @@ class State:
             except (IndexError, ValueError):
                 pass
         elif act.startswith("page_set:"):                     # aller a la page N (commande vocale, sans retour)
+            self.ui["shownAt"] = time.time()                   # affiche le dash meme sans jeu lance
             self.ui["page"] = max(0, int(act[9:]) - 1) % self.pages_of(cur)
         elif act.startswith("page_ref:"):                     # aller a la page qui montre ce dash (ex : auto:delta), ajoutee si besoin
             ref, pages = act[9:], self.live.get("pages", [])
+            self.ui["shownAt"] = time.time()
             if ref not in pages:
                 self.set_live(pages=pages + [ref])
                 pages = self.live.get("pages", [])
@@ -438,6 +440,7 @@ class State:
             with self.lock:
                 self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "liveMain": self.live.get("main"),
                               "dashRev": self.dash_rev, "autoProfile": self.ui.get("lastAuto"),
+                              "dashShow": time.time() - self.ui.get("shownAt", 0) < 900,     # dash demande a la voix : visible sans jeu (15 min)
                               "keysBlocked": (inputs.BLOCKED["exe"] or "le jeu") if now_ts() - inputs.BLOCKED["at"] < 15 else None}
                 self.frame["memBlocked"], self.frame["noData"] = telemetry_hint()
                 if self.cap:
@@ -771,23 +774,26 @@ def make_handler(st):
                         st.sims = []
                 return self.send(200, {"devices": st.devs.listing(), "phoneUrl": st.phone_url, "sims": st.sims, "game": st.last_game,
                                        "roles": devices.ROLE_NAMES})
-            if p == "/api/optimize":                       # reglages auto d'un jeu : apercu
+            if p == "/api/optimize":                       # reglages auto d'un jeu : apercu (?game=&mode=perf|bal|qual|eco)
                 if not hasattr(st, "sims"):
                     st.sims = devices.installed_sims(steam_games())
-                gname = (parse_qs(urlparse(self.path).query).get("game") or ["Le Mans Ultimate"])[0]
+                q = parse_qs(urlparse(self.path).query)
+                gname = (q.get("game") or ["Le Mans Ultimate"])[0]
+                mode = (q.get("mode") or ["bal"])[0]
+                pc = devices.pc_scan()
+                info = {"tier": pc.get("tier", 2), "gpu": pc.get("gpu"), "pc": pc, "mode": mode, "level": optimize.mode_level(pc.get("tier", 2), mode),
+                        "modes": optimize.MODES, "games": ["Le Mans Ultimate"] + list(optimize.GAMES)}
                 if gname != "Le Mans Ultimate":
                     if gname not in optimize.GAMES:
-                        return self.send(200, {"error": "Réglages auto pas encore disponibles pour ce jeu"})
-                    pc = devices.pc_scan()
-                    return self.send(200, {"tier": pc.get("tier", 2), "gpu": pc.get("gpu"), "running": optimize.game_running(gname),
-                                           "gfx": optimize.game_plan(gname, pc.get("tier", 2)), "keys": None})
+                        return self.send(200, dict(info, error="Réglages auto pas encore disponibles pour ce jeu"))
+                    return self.send(200, dict(info, running=optimize.game_running(gname),
+                                               gfx=optimize.game_plan(gname, pc.get("tier", 2), mode, pc.get("hz")), keys=None))
                 d = optimize.lmu_dir(st.sims)
                 if not d:
-                    return self.send(200, {"error": "Le Mans Ultimate introuvable dans Steam"})
-                pc = devices.pc_scan()
+                    return self.send(200, dict(info, error="Le Mans Ultimate introuvable dans Steam"))
                 box = st.dashes.get("bbg_lmu") or {}
-                return self.send(200, {"tier": pc.get("tier", 2), "gpu": pc.get("gpu"), "running": optimize.lmu_running(),
-                                       "gfx": optimize.lmu_plan(d, pc.get("tier", 2)), "keys": optimize.lmu_keys_plan(d, box)})
+                return self.send(200, dict(info, running=optimize.lmu_running(),
+                                           gfx=optimize.lmu_plan(d, pc.get("tier", 2), mode, pc.get("hz")), keys=optimize.lmu_keys_plan(d, box)))
             if p == "/api/pcscan":
                 force = "force" in urlparse(self.path).query
                 if not hasattr(st, "sims"):
@@ -1024,7 +1030,8 @@ def make_handler(st):
                         if gname not in optimize.GAMES:
                             r = {"ok": False, "error": "jeu non pris en charge"}
                         elif b.get("do") == "gfx":
-                            r = optimize.game_apply(gname, devices.pc_scan().get("tier", 2))
+                            pc = devices.pc_scan()
+                            r = optimize.game_apply(gname, pc.get("tier", 2), b.get("mode") or "bal", pc.get("hz"))
                         elif b.get("do") == "restore":
                             r = optimize.game_restore(gname, b.get("backup"))
                         else:
@@ -1041,7 +1048,8 @@ def make_handler(st):
                     return self.send(200, {"ok": False, "error": "Le Mans Ultimate introuvable"})
                 try:
                     if b.get("do") == "gfx":
-                        r = optimize.lmu_apply_gfx(d, devices.pc_scan().get("tier", 2))
+                        pc = devices.pc_scan()
+                        r = optimize.lmu_apply_gfx(d, pc.get("tier", 2), b.get("mode") or "bal", pc.get("hz"))
                     elif b.get("do") == "keys":
                         box = json.loads(json.dumps(st.dashes.get("bbg_lmu") or {}))
                         r, box = optimize.lmu_keys_apply(d, box)
