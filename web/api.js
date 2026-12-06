@@ -101,19 +101,19 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
   /* style F : barre du haut RSIM + sous-menu du module sur les pages interieures (les dashs ne changent pas) */
   const PG = (location.pathname.match(/([a-z]+)\.html/) || [])[1] || "";
   if (/^(analyse|buttons|ffb|hub|montage|pacenotes|photos|settings|telemetry|videos|voix)$/.test(PG)) {
-    document.write('<link rel="stylesheet" href="rsim-ui.css"><link rel="stylesheet" href="skin-f.css">');
+    document.write('<link rel="stylesheet" href="rsim-ui.css"><link rel="stylesheet" href="skin-f.css"><link rel="stylesheet" href="theme.css">');   // theme.css en dernier : style de l'accueil partout
     addEventListener("DOMContentLoaded", () => {
       const md = (PG === "pacenotes" || PG === "analyse") ? "rally" : PG === "telemetry" ? "gt3" : PG === "voix" ? (mode || "rally") : "";
-      const acc = md === "gt3" ? "#8b3dff" : md === "rally" ? "#1f6bff" : "#e10600";
+      const acc = "#E10600";                                                          // noir / blanc / rouge partout
       const back = document.querySelector('header > a[href^="index.html"], header > a[href^="mode.html"], header > a.homeb');      /* un seul bouton : retour */
       if (back && !md && PG !== "hub") back.setAttribute("href", "index.html?home");                               /* pages generales : retour a l'accueil */
-      if (back) { back.textContent = "‹ RETOUR"; back.classList.add("ui-back"); back.style.setProperty("background", acc, "important"); }
-      if (PG === "ffb" && back) { const a = document.createElement("a"); a.href = "buttons.html"; a.textContent = "BOUTONS DU VOLANT ›"; a.className = "ui-back";
-        a.style.cssText = "background:#2a2d33 !important;margin-left:auto"; back.parentNode.appendChild(a); }
+      if (back) { back.textContent = "‹ Retour"; back.classList.add("ui-back"); }
+      if (PG === "ffb" && back) { const a = document.createElement("a"); a.href = "buttons.html"; a.textContent = "Boutons du volant ›"; a.className = "ui-back";
+        a.style.cssText = "margin-left:auto"; back.parentNode.appendChild(a); }
       if (PG === "buttons" && back) back.setAttribute("href", "index.html?home");
       const IMG = { pacenotes: "notes", voix: md === "gt3" ? "ingenieur" : "voix", analyse: "temps", telemetry: "telemetrie", settings: "reglages", hub: "dashs",
         ffb: "ffb", buttons: "ffb", videos: "galerie", photos: "galerie", montage: "galerie" }[PG], hd = document.querySelector("header");
-      if (IMG && hd) { hd.style.setProperty("background", `linear-gradient(90deg, rgba(23,25,29,.96) 0%, rgba(23,25,29,.75) 45%, rgba(23,25,29,.35) 100%), url(img/${IMG}.jpg) 70% 40% / cover`, "important");
+      if (false && IMG && hd) { hd.style.setProperty("background", `linear-gradient(90deg, rgba(23,25,29,.96) 0%, rgba(23,25,29,.75) 45%, rgba(23,25,29,.35) 100%), url(img/${IMG}.jpg) 70% 40% / cover`, "important");
         hd.style.setProperty("min-height", "96px"); hd.style.setProperty("align-items", "flex-end"); }
     });
   }
