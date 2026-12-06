@@ -1,0 +1,97 @@
+{
+ "id": "gps_rally",
+ "name": "GPS Rallye",
+ "category": "GPS",
+ "mode": "rally",
+ "w": 1600,
+ "h": 900,
+ "note": "Spéciale en 3D (vrais tracés AC Rally, sinon enregistrée en roulant). Réglages de la carte : appui long > Modifier > touche la carte.",
+ "pages": [
+  {
+   "name": "GPS",
+   "bg": "#000",
+   "widgets": [
+    {
+     "id": "bg",
+     "type": "panel",
+     "x": 0,
+     "y": 0,
+     "w": 1600,
+     "h": 900,
+     "style": "carbonDiag"
+    },
+    {
+     "id": "b1",
+     "type": "rect",
+     "x": 30,
+     "y": 30,
+     "w": 500,
+     "h": 520,
+     "bg": "#101317",
+     "radius": 14
+    },
+    {
+     "id": "g1",
+     "type": "gear7",
+     "x": 80,
+     "y": 55,
+     "w": 400,
+     "h": 470,
+     "color": "#ff2a1a",
+     "bg": "#0a0a0a",
+     "radius": 10
+    },
+    {
+     "id": "b2",
+     "type": "rect",
+     "x": 30,
+     "y": 570,
+     "w": 500,
+     "h": 300,
+     "bg": "#101317",
+     "radius": 14
+    },
+    {
+     "id": "v2",
+     "type": "value",
+     "fit": true,
+     "x": 30,
+     "y": 570,
+     "w": 500,
+     "h": 300,
+     "field": "speed",
+     "label": "KM/H",
+     "labelSize": 30,
+     "labelFont": "Roboto Condensed",
+     "labelColor": "#9aa3ad",
+     "labelAlign": "center",
+     "align": "center",
+     "font": "Share Tech Mono",
+     "size": 165,
+     "color": "#ffffff",
+     "decimals": 0,
+     "format": "num"
+    },
+    {
+     "id": "gps1",
+     "type": "gps",
+     "x": 560,
+     "y": 30,
+     "w": 1010,
+     "h": 840,
+     "font": "Rajdhani",
+     "bg": "#0c0e11",
+     "radius": 14,
+     "view": "3d",
+     "zoom": 1,
+     "range": 300,
+     "tilt": 1,
+     "roadW": 8,
+     "color": "#e8edf2",
+     "acc": "#ff5a14",
+     "doneColor": "#3a4049"
+    }
+   ]
+  }
+ ]
+}

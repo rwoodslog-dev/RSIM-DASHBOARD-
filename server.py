@@ -189,7 +189,7 @@ class State:
 
     # ---- dashboards personnalises (dossier dashboards/)
     def load_dashes(self):
-        self.dashes = {}
+        self.dashes, self.builtin = {}, set()
         # d'abord les modeles fournis, puis tes versions modifiees (meme id = remplace)
         for folder in (BB_DIR, DASH_DIR):
             if not os.path.isdir(folder):
@@ -198,6 +198,8 @@ class State:
                 if fn.endswith(".json"):
                     dsh = load_json(os.path.join(folder, fn), None)
                     if dsh and dsh.get("id") and not (folder == BB_DIR and dsh["id"] in OLD_BB):
+                        if folder == BB_DIR:
+                            self.builtin.add(dsh["id"])
                         self.dashes[dsh["id"]] = dsh
 
     def save_dash(self, dsh):
@@ -228,7 +230,8 @@ class State:
         for dsh in self.dashes.values():
             prof.append({"id": "custom:" + dsh["id"], "name": ("🎛 " if dsh.get("category") == "Button box" else "▤ " if dsh.get("type") == "multi" else "★ ") + dsh.get("name", dsh["id"]),
                          "family": "custom", "cat": dsh.get("category", "Mes dashboards perso"),
-                         "aspect": "16:9" if dsh.get("w") == 1600 else None, "games": [], "match": dsh.get("match", [])})
+                         "aspect": "16:9" if dsh.get("w") == 1600 else None, "games": [], "match": dsh.get("match", []),
+                         "builtin": dsh["id"] in getattr(self, "builtin", ()), "mode": dsh.get("mode")})
         return prof
 
     # ---- dash en direct (pages)
@@ -504,6 +507,10 @@ class State:
         except Exception as e:
             print("  ! Enregistrement run :", e)
         if game_mode(d.get("game")) == "rally":
+            try:
+                self.routes.record(d)                        # speciale inconnue : tracé gardé pour la prochaine fois
+            except Exception:
+                pass
             try:
                 self.pn.feed(d, now)                         # distance dans la speciale + prochaines notes (d["pn"])
             except Exception as e:

@@ -247,7 +247,8 @@ function catalog() {
 const LAB = { x: "X", y: "Y", w: "Largeur", h: "Hauteur", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
   font: "Police", size: "Taille du texte", color: "Couleur", bg: "Fond", radius: "Arrondi", decimals: "Décimales", format: "Format", align: "Alignement",
   bold: "Gras", border: "Bordure", borderW: "Épaisseur bordure", count: "Nombre", key: "Touche", act: "Action", style: "Style", min: "Min", max: "Max",
-  opacity: "Opacité (0-1)", suffix: "Suffixe", prefix: "Préfixe", onColor: "Couleur allumé", v: "Seuil", op: "Condition", shape: "Forme", mode: "Sens", icon: "Icône" };
+  opacity: "Opacité (0-1)", suffix: "Suffixe", prefix: "Préfixe", onColor: "Couleur allumé", v: "Seuil", op: "Condition", shape: "Forme", mode: "Sens", icon: "Icône",
+  view: "Vue de la carte", zoom: "Zoom", range: "Distance affichée (m)", tilt: "Hauteur caméra 3D", roadW: "Largeur de route (m)", acc: "Couleur trajectoire", doneColor: "Couleur déjà roulé", showName: "Nom de la spéciale" };
 const SKIP = ["id", "type", "rules", "showIf", "zones", "zone1", "zone2", "zoneColor1", "zoneColor2", "dyf"];
 function style() {
   const w = cur(); if (!w) return;
@@ -260,6 +261,7 @@ function style() {
     if (k === "font") return `<select data-k="font">${(RSIMC.FONT_LIST || []).map(f => `<option ${f === v ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>`;
     if (k === "icon" && RSIMC.ICON_LIST) return `<select data-k="icon">${RSIMC.ICON_LIST.concat(["dot", "text"]).map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
     if (k === "look") return `<select data-k="look">${["led", "lcd", "vfd", "amber", "white", "green", "dot"].map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
+    if (k === "view") return `<select data-k="view">${[["3d", "3D suivie"], ["2d", "2D suivie"], ["full", "Entière (vue du dessus)"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "fit") return `<select data-k="fit">${["contain", "cover", "stretch"].map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
     if (k === "align" || k === "labelAlign") return `<select data-k="${k}">${["left", "center", "right"].map(a => `<option ${a === v ? "selected" : ""}>${a}</option>`).join("")}</select>`;
     if (typeof v === "boolean") return `<input type="checkbox" data-k="${k}" ${v ? "checked" : ""}>`;

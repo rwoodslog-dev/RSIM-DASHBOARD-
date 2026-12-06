@@ -41,6 +41,8 @@ class StageRoutes:
         self.dir = folder
         self.lock = threading.Lock()
         self.mem, self.names, self.names_at, self.busy, self.match_cache, self.fail_at = {}, None, 0, set(), {}, {}
+        self.rec_key, self.rec, self.rec_len, self.rec_saved = None, [], 0.0, 0.0     # trace enregistre en roulant (speciale inconnue)
+        self.local = {}
 
     # ---------- liste des speciales connues du site
     def _names(self):
@@ -129,18 +131,82 @@ class StageRoutes:
                 cand.append((-len(words & set(norm(n).split())), dmin, n))
         return min(cand)[2] if cand else None
 
+    # ---------- speciales qu'aucune base ne connait : enregistrees en roulant, reutilisees la fois suivante
+    def _lfile(self, game, track):
+        return os.path.join(self.dir, "_roule", re.sub(r"[^a-z0-9]+", "_", norm(game + " " + track)) + ".json")
+
+    def local_get(self, game, track):
+        k = (game, track)
+        if k not in self.local:
+            try:
+                self.local[k] = json.load(open(self._lfile(game, track), encoding="utf-8"))
+            except Exception:
+                self.local[k] = None
+        return self.local[k]
+
+    def record(self, d):
+        """Appele a chaque trame en rallye : garde la trajectoire (un point tous les 4 m)."""
+        game, track, x, z = d.get("game") or "", d.get("track") or "", d.get("posX"), d.get("posZ")
+        if not track or x is None or z is None:
+            return
+        key = (game, track)
+        if key != self.rec_key:
+            self._save_rec()
+            self.rec_key, self.rec, self.rec_len, self.rec_saved = key, [], 0.0, 0.0
+        if (d.get("speed") or 0) < 3:
+            return
+        if self.rec:
+            lx, lz = self.rec[-1]
+            dd = math.hypot(x - lx, z - lz)
+            if dd > 80:                                   # restart / teleport : on repart de zero
+                self._save_rec()
+                self.rec, self.rec_len, self.rec_saved = [], 0.0, 0.0
+            elif dd < 4:
+                return
+            else:
+                self.rec_len += dd
+        self.rec.append([round(x, 1), round(z, 1)])
+        if self.rec_len - self.rec_saved > 500:          # sauvegarde au fur et a mesure (crash du jeu...)
+            self._save_rec()
+
+    def _save_rec(self):
+        if not self.rec_key or self.rec_len < 300:
+            return
+        game, track = self.rec_key
+        old = self.local_get(game, track)
+        if old and old.get("len", 0) >= self.rec_len:
+            return
+        data = {"game": game, "track": track, "route": self.rec, "len": round(self.rec_len), "at": int(time.time()), "src": "enregistré en roulant"}
+        try:
+            f = self._lfile(game, track)
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            json.dump(data, open(f, "w", encoding="utf-8"), separators=(",", ":"))
+            self.local[(game, track)] = data
+            self.rec_saved = self.rec_len
+        except OSError:
+            pass
+
+    def _local_out(self, game, track):
+        L = self.local_get(game, track)
+        if L and len(L.get("route") or []) > 20:
+            return {"pts": L["route"], "name": track, "len": L.get("len"), "src": "enregistré en roulant"}
+        return {"pts": None}
+
     def get(self, game, track, x=None, z=None):
         """Trace pour la speciale en cours, sans bloquer : {"pts", "name", "len"} | {"pending": True} | {"pts": None}."""
-        if not track or not re.search(r"rally", game or "", re.I) or re.search(r"dirt|wrc", game or "", re.I):
+        if not track or not re.search(r"rally|dirt|wrc|beamng", game or "", re.I):
             return {"pts": None}
+        if not re.search(r"rally", game or "", re.I) or re.search(r"dirt|wrc", game or "", re.I):
+            return self._local_out(game, track)              # autres jeux de rallye : traces enregistres en roulant
         key = track
         name, t = self.match_cache.get(key, (None, 0))
         if name and name in self.mem:
             return self._out(name)
         if key in self.busy:
-            return {"pending": True}
+            lo = self._local_out(game, track)
+            return lo if lo["pts"] else {"pending": True}
         if key in self.match_cache and not name and time.time() - t < 600:
-            return {"pts": None}                         # speciale inconnue du site : on reessaie dans 10 min
+            return self._local_out(game, track)              # speciale inconnue du site : celle enregistree en roulant
         self.busy.add(key)
 
         def work():

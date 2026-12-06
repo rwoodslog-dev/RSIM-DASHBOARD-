@@ -311,8 +311,9 @@ const SHGAMES = ["Tous les jeux", "AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR",
 function groups() {
   /* bibliotheque simplifiee : Ce jeu / RSIM / Mes créations / Button box / SimHub (sous-titres par jeu) */
   const box = p => p.cat === "Button box" || /^custom:(bb|bbg)_/.test(p.id);
-  const mine = profiles.filter(p => p.family === "custom" && !box(p)), bb = profiles.filter(box);
-  const rs = profiles.filter(p => p.family !== "simhub" && p.family !== "custom" && !box(p)), sh = profiles.filter(p => p.family === "simhub");
+  const rsimOwn = p => p.family === "custom" && p.builtin && p.cat === "GPS";          // dashs fournis par RSIM (GPS rallye / circuit)
+  const mine = profiles.filter(p => p.family === "custom" && !box(p) && !rsimOwn(p)), bb = profiles.filter(box);
+  const rs = profiles.filter(p => (p.family !== "simhub" && p.family !== "custom" && !box(p)) || rsimOwn(p)), sh = profiles.filter(p => p.family === "simhub");
   const cats = CATS.filter(c => rs.some(p => (p.cat || "Génériques") === c));
   rs.forEach(p => { const c = p.cat || "Génériques"; if (!cats.includes(c)) cats.push(c); });
   const gs = SHGAMES.filter(g => sh.some(p => (p.game || "Autres") === g));
