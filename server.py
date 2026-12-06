@@ -438,6 +438,7 @@ class State:
         self.last_game = d["game"]
         try:
             telemetry.norm_session(d)                    # essais / qualif / course / hotlap / contre-la-montre / trackday / speciale
+            telemetry.SPOT.update(d)                     # spotter : voiture a gauche / a droite / trois de front
         except Exception:
             pass
         auto, how_auto = self.resolve(d["game"], d["car"], d["carClass"], no_multi=True)

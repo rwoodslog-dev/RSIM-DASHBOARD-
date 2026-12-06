@@ -854,6 +854,66 @@ def norm_session(d):
     return d
 
 
+class Spotter:
+    """« Voiture a gauche / a droite / trois de front » calcule avec les positions des voitures (comme le radar).
+    Sert pour tous les jeux qui donnent les x / z des concurrents (RaceRoom, LMU, AMS2, AC/ACC...)."""
+
+    def __init__(self):
+        self.h, self.px, self.pz, self.cand, self.n, self.cur, self.clear_t = None, None, None, "", 0, "", 0.0
+
+    def update(self, d):
+        if d.get("spot"):                                  # le jeu le donne deja
+            return d
+        rows, mx, mz = d.get("board") or [], d.get("posX"), d.get("posZ")
+        me = next((r for r in rows if r.get("me")), None)
+        if mx is None and me:
+            mx, mz = me.get("x"), me.get("z")
+        if mx is None or mz is None or not rows or (d.get("speed") or 0) < 15 or d.get("inPit"):
+            self.cur = ""
+            d["spot"] = ""
+            return d
+        h = d.get("heading")
+        if h is None:
+            if self.px is not None and (mx - self.px) ** 2 + (mz - self.pz) ** 2 > 0.25:
+                self.h = math.atan2(mx - self.px, mz - self.pz)
+                self.px, self.pz = mx, mz
+            elif self.px is None:
+                self.px, self.pz = mx, mz
+            h = self.h
+        if h is None:
+            d["spot"] = self.cur
+            return d
+        cs, sn = math.cos(h), math.sin(h)
+        left = right = False
+        for r in rows:
+            if r.get("me") or r.get("x") is None or r.get("pit"):
+                continue
+            dx, dz = r["x"] - mx, r["z"] - mz
+            fwd, lat = dx * sn + dz * cs, dx * cs - dz * sn
+            if abs(fwd) < 5.2 and 1.2 < abs(lat) < 6.5:          # roues dans roues, a cote
+                if lat < 0:
+                    left = True
+                else:
+                    right = True
+        new = "both" if left and right else "left" if left else "right" if right else ""
+        now = time.time()
+        if new == self.cand:
+            self.n += 1
+        else:
+            self.cand, self.n = new, 1
+        if new and self.n >= 2:                             # 2 trames d'affilee : pas de fausse alerte
+            self.cur, self.clear_t = new, now
+        elif not new and self.cur and now - self.clear_t > 0.6:   # degage depuis 0,6 s
+            self.cur = ""
+        elif new:
+            self.clear_t = now
+        d["spot"] = self.cur
+        return d
+
+
+SPOT = Spotter()
+
+
 # ---------------------------------------------------------------- jeux en UDP (EA WRC, DiRT Rally 1/2, BeamNG)
 import json as _json
 import os as _os
