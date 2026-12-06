@@ -114,6 +114,14 @@ def radio_fx(src, dst):
     return True
 
 
+def wav_dur(path):
+    try:
+        with wave.open(path, "rb") as w:
+            return w.getnframes() / float(w.getframerate())
+    except Exception:
+        return None
+
+
 def play_now(path):
     """Joue tout de suite (coupe ce qui se dit) : annonces du spotter."""
     if sys.platform == "win32":
@@ -140,7 +148,7 @@ class TTS:
         self.rate = 1             # -10..10 (SAPI)
         self.err = ""
         self.speaking = False
-        self.cur, self.cur_id = "", 0      # phrase en train d'etre dite (sous-titres)
+        self.cur, self.cur_id, self.cur_dur, self.cur_t, self.playing = "", 0, None, 0.0, False   # phrase en train d'etre dite (sous-titres)
         self.q = queue.Queue(maxsize=20)
         self.lock = threading.Lock()
         self.base = base or os.getcwd()
@@ -380,13 +388,15 @@ class TTS:
     def spot_file(self, key):
         return (getattr(self, "spot", None) or {}).get(key)
 
+    def _on_air(self, text, dur):
+        self.cur, self.cur_id, self.cur_dur, self.cur_t, self.playing = text, self.cur_id + 1, dur, time.time(), True
+
     def _worker(self):
         while True:
             t = self.q.get()
             with self.lock:
                 try:
                     self.speaking = True
-                    self.cur, self.cur_id = t, self.cur_id + 1
                     wav = None
                     if self.engine == "piper" and self.piper_ready():
                         try:
@@ -408,9 +418,14 @@ class TTS:
                             r = wav[:-4] + "_radio.wav"
                             if radio_fx(wav, r):
                                 wav = r
-                        play_wav(wav)
+                        self._on_air(t, wav_dur(wav))                  # sous-titre affiche au moment exact ou ca parle
+                        try:
+                            play_wav(wav)
+                        finally:
+                            self.playing = False
                         self._cleanup()
                     elif self._start():
+                        self._on_air(t, None)
                         self._send(t)
                         while True:                            # attend la fin de la phrase (on ne s'ecoute pas soi-meme)
                             l = self.p.stdout.readline()
@@ -419,7 +434,7 @@ class TTS:
                 except Exception as e:
                     self.err, self.p = "Voix Windows : %s" % e, None
                 finally:
-                    self.speaking = False
+                    self.speaking = self.playing = False
 
     def state(self):
         if sys.platform == "win32" and not self.voices and not self.err:

@@ -68,7 +68,7 @@ const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&am
 const tm = s => { if (!(s > 0)) return "–"; const m = Math.floor(s / 60); return m + ":" + (s - m * 60).toFixed(3).padStart(6, "0"); };
 const gp = s => s == null ? "–" : (s >= 0 ? "+" : "−") + Math.abs(s).toFixed(1) + " s";
 const n0 = v => v == null ? "–" : Math.round(v);
-let CUR = "", SHOWN = 0, T0 = 0, LAST = 0, CHIPS = [];
+let CUR = "", CID = "", SHOWN = 0, T0 = 0, LAST = 0, CHIPS = [], CPS = 15;
 /* quelles donnees afficher selon ce que dit l'ingenieur */
 function pick(t, d) {
   const x = t.toLowerCase(), C = [];
@@ -97,9 +97,10 @@ async function poll() {
     const cmp = c.size !== "large"; document.body.classList.toggle("cmp", cmp);
     if (cmp && $("chips").parentNode !== $("hd")) { $("chipsC").replaceWith($("chips")); }
     const txt = m.text || "", now = Date.now();
-    if (txt && txt !== CUR && (m.speaking || (m.age != null && m.age < 2))) { CUR = txt; SHOWN = 0; T0 = now; LAST = now; CHIPS = c.data !== false ? pick(txt, d) : []; }
+    if (txt && m.speaking && m.id !== CID) { CID = m.id; CUR = txt; SHOWN = 0; T0 = now - (m.elapsed || 0) * 1000; LAST = now; CPS = m.dur ? Math.max(8, txt.length / Math.max(0.4, m.dur * 0.92)) : 15;
+      CHIPS = c.data !== false ? pick(txt, d) : []; }
     if (m.speaking) LAST = now;
-    const hold = (c.hold || 4) * 1000, vis = CUR && (m.speaking || now - LAST < hold || now - T0 < CUR.length / 16 * 1000 + hold);
+    const hold = (c.hold || 4) * 1000, vis = CUR && (m.speaking || now - LAST < hold);
     $("box").classList.toggle("on", !!vis);
     document.body.classList.toggle("talk", !!m.speaking);
     $("ses").textContent = [d.sessionName, d.track].filter(Boolean).join(" · ");
@@ -108,11 +109,11 @@ async function poll() {
     $("chips").style.display = CHIPS.length ? "" : "none";
     if (!vis && !CUR) $("txt").innerHTML = "";
   }
-  setTimeout(poll, 200);
+  setTimeout(poll, 100);
 }
 /* texte qui s'ecrit au rythme de la voix (~15 caracteres / s) */
 function type() {
-  if (CUR) { const want = Math.min(CUR.length, Math.floor((Date.now() - T0) / 1000 * 16) + 1);
+  if (CUR) { const want = Math.min(CUR.length, Math.floor((Date.now() - T0) / 1000 * CPS) + 1);
     if (want !== SHOWN) { SHOWN = want; $("txt").innerHTML = esc(CUR.slice(0, SHOWN)) + (SHOWN < CUR.length ? '<span class="c"></span>' : ""); } }
   requestAnimationFrame(type);
 }

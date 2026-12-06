@@ -794,35 +794,45 @@ class Engineer:
             if not f and m != "mine" and self.tts:
                 f = self.tts.spot_file(keys[0])
             if f:
-                from tts import play_now
+                from tts import play_now, wav_dur
                 play_now(f)
-                self.sub = {"id": self.sub["id"] + 1, "text": self.texts.get(keys[0], ""), "t": time.time(), "prio": prio}
+                self.sub = {"id": self.sub["id"] + 1, "text": self.texts.get(keys[0], ""), "t": time.time(), "prio": prio, "spot": wav_dur(f) or 1.0, "start": time.time()}
                 return 1
         self.st["lastSaid"] = keys
         txt = self.to_text(keys)                     # meme phrase pour la voix et pour le sous-titre (overlay radio)
-        n = 0
+        n, own = 0, False
         if any(k.startswith("#") for k in keys) and self.tts and self.tts.available():     # phrase libre (briefing...) : voix Windows
             n = 1 if self.tts.say(txt) else 0
         elif pid and m != "tts" and (m == "mine" or self.has_voice(pid, keys)):
             n = self.voice.say(pid, keys)
+            own = bool(n)
             if not n and m == "mine":
                 self.heard = "(aucun enregistrement de ta voix pour : %s)" % " ".join(k for k in keys[:6] if not k.startswith("#"))
             if not n and m != "mine" and self.tts and self.tts.say(txt):
                 n = 1
         elif m != "mine" and self.tts and self.tts.say(txt):      # voix Windows (secours / choix)
             n = 1
-        if n:
-            self.sub = {"id": self.sub["id"] + 1, "text": txt, "t": time.time(), "prio": prio}
+        if n and own:                                     # ta voix : sous-titre affiche quand le son demarre (voir subtitle)
+            self.sub = {"id": self.sub["id"] + 1, "text": txt, "t": time.time(), "prio": prio, "own": True}
         return n
 
     def subtitle(self):
-        """Pour l'overlay radio : phrase en cours (ou derniere) + parle-t-il ?"""
-        S = dict(self.sub)
-        if self.tts and self.tts.speaking and self.tts.cur:
-            S["text"], S["id"] = self.tts.cur, self.tts.cur_id
-        S["speaking"] = self.speaking()
-        S["age"] = round(time.time() - S["t"], 1) if S["t"] else None
-        return S
+        """Overlay radio : la phrase n'est donnee QU'AU MOMENT ou elle est dite (meme debut, meme duree que le son)."""
+        now, S, T = time.time(), self.sub, self.tts
+        out = None
+        if S.get("spot") and now - S["start"] < S["spot"] + 0.2:                          # annonce du spotter
+            out = {"id": "s%d" % S["id"], "text": S["text"], "elapsed": now - S["start"], "dur": S["spot"], "speaking": True}
+        elif T and T.playing and T.cur:                                                   # voix de synthese
+            out = {"id": "t%d" % T.cur_id, "text": T.cur, "elapsed": now - T.cur_t, "dur": T.cur_dur, "speaking": True}
+        elif S.get("own") and self.voice.playing:                                         # ta voix
+            S.setdefault("start", now)
+            out = {"id": "v%d" % S["id"], "text": S["text"], "elapsed": now - S["start"], "dur": None, "speaking": True}
+        if out:
+            self.sub_last = dict(out, speaking=False)
+            return out
+        L = dict(getattr(self, "sub_last", None) or {"id": "", "text": ""})
+        L["speaking"] = False
+        return L
 
     def ask(self, text):
         """Texte reconnu (ou tape) -> reponse dite. Renvoie la question comprise."""
