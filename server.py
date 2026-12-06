@@ -465,6 +465,9 @@ class State:
         tt = d.get("tyreT") or []
         if any(isinstance(v, (int, float)) and v > 200 for v in tt):   # certains jeux (AC Rally) donnent les pneus en Kelvin
             d["tyreT"] = [round(v - 273.15, 1) if isinstance(v, (int, float)) and v > 200 else v for v in tt]
+        for k_ in ("water", "oil"):                                  # idem eau / huile (jamais > 200 °C en vrai)
+            if isinstance(d.get(k_), (int, float)) and d[k_] > 200:
+                d[k_] = round(d[k_] - 273.15, 1)
         if d.get("posX") is None:                       # position de ta voiture : prise dans le classement si le jeu ne la donne pas a part (AMS2...)
             me = next((r for r in d.get("board") or [] if r.get("me") and r.get("x") is not None), None)
             if me:
