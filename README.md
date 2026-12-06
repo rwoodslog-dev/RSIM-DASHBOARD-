@@ -10,6 +10,9 @@ Aucune dépendance : Python 3 suffit.
 | **Le Mans Ultimate** | activer le plugin de mémoire partagée (voir plus bas) |
 | Automobilista 2 | Options > Système > Mémoire partagée : **Project CARS 2** |
 | RaceRoom | rien |
+| **EA WRC** | rien : RSIM ajoute la sortie UDP « rsim » (port 20790) dans `Documents\My Games\WRC\telemetry\config.json` (copie : `config_avant_rsim.json`) |
+| DiRT Rally / **DiRT Rally 2.0** | `hardware_settings_config.xml` : `<udp enabled="true" port="20777" extradata="3" />` |
+| **BeamNG.drive** | Options › Autres : OutGauge activé, 127.0.0.1 port 4444 (+ MotionSim port 4567 pour la trajectoire) |
 
 AC EVO n'est pas encore géré (son format de mémoire partagée est différent).
 

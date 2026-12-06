@@ -1,7 +1,7 @@
 """RSIM Dash - lecture de la telemetrie (memoire partagee Windows).
 
 Jeux : Assetto Corsa / ACC / AC Rally (meme format), Le Mans Ultimate (plugin rF2),
-Automobilista 2 (format Project CARS 2), RaceRoom ($R3E v3.x) + source DEMO.
+Automobilista 2 (format Project CARS 2), RaceRoom ($R3E v3.x), EA WRC / DiRT Rally / BeamNG (UDP) + source DEMO.
 Les offsets ont ete calcules a partir des headers officiels (voir README).
 Ne cree JAMAIS de mapping : OpenFileMappingW uniquement (sinon on peut casser le jeu).
 """
@@ -777,4 +777,278 @@ class Demo:
         return d
 
 
-ADAPTERS = [LMUNative, AcFamily, LMU, AMS2, R3E]
+# ---------------------------------------------------------------- jeux en UDP (EA WRC, DiRT Rally 1/2, BeamNG)
+import json as _json
+import os as _os
+import socket as _socket
+
+
+class UdpGame:
+    """Base : un port UDP ecoute en permanence (bind une seule fois), jeu 'present' tant que des paquets arrivent."""
+    PORT, LABEL = 0, ""
+
+    def __init__(self):
+        self.sock, self.bind_err, self.last_pkt, self.pkt = None, 0.0, 0.0, None
+
+    def _bind(self):
+        if self.sock or time.time() - self.bind_err < 30:
+            return self.sock is not None
+        try:
+            s = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM)
+            s.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
+            s.bind(("0.0.0.0", self.PORT))
+            s.setblocking(False)
+            self.sock = s
+        except OSError as e:
+            self.bind_err = time.time()
+            print("  ! UDP %d (%s) deja pris : %s" % (self.PORT, self.LABEL, e))
+        return self.sock is not None
+
+    def _drain(self):
+        got = None
+        while True:
+            try:
+                b, _ = self.sock.recvfrom(4096)
+            except (BlockingIOError, OSError):
+                break
+            if self.accept(b):
+                got = b
+        if got is not None:
+            self.pkt, self.last_pkt = got, time.time()
+
+    def accept(self, b):
+        return True
+
+    def open(self):
+        if not self._bind():
+            return False
+        self._drain()
+        return time.time() - self.last_pkt < 2
+
+    def close(self):
+        pass                                     # le port reste ecoute (detection du prochain lancement)
+
+    def alive(self):
+        if self.sock:
+            self._drain()
+        return time.time() - self.last_pkt < 4
+
+
+def _glatlon(ax, ay, az, left, fwd):
+    """Acceleration monde (m/s2) -> G lateral / longitudinal dans le repere voiture."""
+    g = 9.81
+    lat = -(ax * left[0] + ay * left[1] + az * left[2]) / g
+    lon = (ax * fwd[0] + ay * fwd[1] + az * fwd[2]) / g
+    return round(lat, 3), round(lon, 3)
+
+
+# EA WRC : structure perso "rsim" (fichier udp/rsim.json cree par RSIM dans Documents\My Games\WRC\telemetry)
+WRC_CHANNELS = [
+    ("packet_uid", "Q"), ("game_total_time", "f"), ("stage_current_time", "f"), ("vehicle_gear_index", "B"),
+    ("vehicle_gear_index_neutral", "B"), ("vehicle_gear_index_reverse", "B"), ("vehicle_gear_maximum", "B"),
+    ("vehicle_speed", "f"), ("vehicle_position_x", "f"), ("vehicle_position_y", "f"), ("vehicle_position_z", "f"),
+    ("vehicle_acceleration_x", "f"), ("vehicle_acceleration_y", "f"), ("vehicle_acceleration_z", "f"),
+    ("vehicle_left_direction_x", "f"), ("vehicle_left_direction_y", "f"), ("vehicle_left_direction_z", "f"),
+    ("vehicle_forward_direction_x", "f"), ("vehicle_forward_direction_y", "f"), ("vehicle_forward_direction_z", "f"),
+    ("vehicle_brake_temperature_bl", "f"), ("vehicle_brake_temperature_br", "f"), ("vehicle_brake_temperature_fl", "f"),
+    ("vehicle_brake_temperature_fr", "f"), ("vehicle_engine_rpm_max", "f"), ("vehicle_engine_rpm_idle", "f"),
+    ("vehicle_engine_rpm_current", "f"), ("vehicle_throttle", "f"), ("vehicle_brake", "f"), ("vehicle_clutch", "f"),
+    ("vehicle_steering", "f"), ("vehicle_handbrake", "f"), ("shiftlights_fraction", "f"), ("shiftlights_rpm_end", "f"),
+    ("stage_current_distance", "d"), ("stage_length", "d"), ("stage_progress", "f"), ("stage_previous_split_time", "f"),
+    ("stage_result_time", "f"), ("stage_result_status", "B"), ("vehicle_tyre_state_bl", "B"), ("vehicle_tyre_state_br", "B"),
+    ("vehicle_tyre_state_fl", "B"), ("vehicle_tyre_state_fr", "B"), ("game_mode", "B"), ("vehicle_id", "H"),
+    ("vehicle_class_id", "H"), ("location_id", "H"), ("route_id", "H"),
+]
+WRC_FMT = "<" + "".join(t for _, t in WRC_CHANNELS)
+WRC_SIZE = struct.calcsize(WRC_FMT)
+WRC_PORT = 20790
+
+
+def wrc_dir():
+    return _os.path.join(_os.path.expanduser("~"), "Documents", "My Games", "WRC", "telemetry")
+
+
+def wrc_setup():
+    """Cree udp/rsim.json et l'active dans config.json (port 20790), sans toucher aux autres sorties (SimHub...).
+    Retourne un texte d'etat. A faire jeu ferme (le jeu lit config.json au demarrage)."""
+    base = wrc_dir()
+    cfg_p = _os.path.join(base, "config.json")
+    if not _os.path.isfile(cfg_p):
+        return "EA WRC : dossier telemetry introuvable (lance le jeu une fois)"
+    _os.makedirs(_os.path.join(base, "udp"), exist_ok=True)
+    st = {"versions": {"schema": 1, "data": 3}, "id": "rsim", "header": {"channels": []},
+          "packets": [{"id": "session_update", "channels": [c for c, _ in WRC_CHANNELS]}]}
+    with open(_os.path.join(base, "udp", "rsim.json"), "w", encoding="utf-8", newline="\r\n") as f:
+        _json.dump(st, f, indent="\t")
+    with open(cfg_p, "r", encoding="utf-8-sig") as f:
+        cfg = _json.load(f)
+    pk = cfg.setdefault("udp", {}).setdefault("packets", [])
+    pk[:] = [p for p in pk if p.get("structure") != "rsim"]
+    pk.append({"structure": "rsim", "packet": "session_update", "ip": "127.0.0.1", "port": WRC_PORT, "frequencyHz": 60, "bEnabled": True})
+    with open(cfg_p, "w", encoding="utf-8", newline="\r\n") as f:
+        _json.dump(cfg, f, indent="\t")
+    return "EA WRC : telemetrie RSIM activee (port %d)" % WRC_PORT
+
+
+_WRC_IDS = {}
+
+
+def wrc_ids():
+    if not _WRC_IDS:
+        try:
+            raw = open(_os.path.join(wrc_dir(), "readme", "ids.json"), "rb").read()
+            txt = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8-sig")
+            j = _json.loads(txt)
+            for k in ("vehicles", "vehicle_classes", "locations", "routes"):
+                _WRC_IDS[k] = {e["id"]: e.get("name", "") for e in j.get(k, [])}
+        except Exception:
+            _WRC_IDS["x"] = {}
+    return _WRC_IDS
+
+
+class EAWRC(UdpGame):
+    PORT, LABEL = WRC_PORT, "EA WRC"
+
+    def __init__(self):
+        super().__init__()
+        try:
+            if IS_WIN and _os.path.isfile(_os.path.join(wrc_dir(), "config.json")) and not _os.path.isfile(_os.path.join(wrc_dir(), "udp", "rsim.json")):
+                print("  > " + wrc_setup())
+        except Exception as e:
+            print("  ! EA WRC config :", e)
+
+    def accept(self, b):
+        return len(b) >= WRC_SIZE
+
+    def read(self):
+        v = dict(zip([c for c, _ in WRC_CHANNELS], struct.unpack_from(WRC_FMT, self.pkt, 0)))
+        ids, d = wrc_ids(), blank()
+        d["game"] = "EA WRC"
+        d["car"] = ids.get("vehicles", {}).get(v["vehicle_id"], "") or "Voiture %d" % v["vehicle_id"]
+        d["carClass"] = ids.get("vehicle_classes", {}).get(v["vehicle_class_id"], "")
+        loc, rte = ids.get("locations", {}).get(v["location_id"], ""), ids.get("routes", {}).get(v["route_id"], "")
+        d["track"] = (loc.title() + " · " + rte).strip(" ·") if (loc or rte) else ""
+        g = v["vehicle_gear_index"]
+        d["gear"] = -1 if g == v["vehicle_gear_index_reverse"] else 0 if g == v["vehicle_gear_index_neutral"] else g
+        d["speed"] = v["vehicle_speed"] * 3.6
+        d["rpm"], d["maxRpm"] = v["vehicle_engine_rpm_current"], v["vehicle_engine_rpm_max"]
+        d["shiftRpm"] = v["shiftlights_rpm_end"] or v["vehicle_engine_rpm_max"] * 0.95
+        d["throttle"], d["brake"], d["clutch"] = v["vehicle_throttle"], v["vehicle_brake"], v["vehicle_clutch"]
+        d["steer"] = v["vehicle_steering"]
+        d["handbrake"] = v["vehicle_handbrake"]
+        d["brakeT"] = [v["vehicle_brake_temperature_fl"], v["vehicle_brake_temperature_fr"], v["vehicle_brake_temperature_bl"], v["vehicle_brake_temperature_br"]]
+        d["puncture"] = [v["vehicle_tyre_state_fl"] > 0, v["vehicle_tyre_state_fr"] > 0, v["vehicle_tyre_state_bl"] > 0, v["vehicle_tyre_state_br"] > 0]
+        d["cur"] = v["stage_current_time"] or None
+        if v["stage_result_status"] and v["stage_result_time"] > 0:
+            d["last"] = v["stage_result_time"]
+        d["split"] = v["stage_previous_split_time"] or None
+        d["trackLen"] = v["stage_length"] or None
+        d["dist"] = v["stage_current_distance"]
+        d["lapPct"] = max(0.0, min(1.0, v["stage_progress"])) if v["stage_length"] else None
+        d["posX"], d["posZ"] = v["vehicle_position_x"], v["vehicle_position_z"]
+        fx, fz = v["vehicle_forward_direction_x"], v["vehicle_forward_direction_z"]
+        d["heading"] = math.atan2(fx, fz)
+        d["gLat"], d["gLon"] = _glatlon(v["vehicle_acceleration_x"], v["vehicle_acceleration_y"], v["vehicle_acceleration_z"],
+                                        (v["vehicle_left_direction_x"], v["vehicle_left_direction_y"], v["vehicle_left_direction_z"]),
+                                        (fx, v["vehicle_forward_direction_y"], fz))
+        d["lap"] = 1
+        d["engineOn"] = v["vehicle_engine_rpm_current"] > 50
+        return d
+
+
+class DirtRally(UdpGame):
+    """DiRT Rally 1 / 2.0 : format Codemasters 'extradata=3' (66 floats) sur le port 20777."""
+    PORT, LABEL = 20777, "DiRT Rally 2.0"
+
+    def accept(self, b):
+        return len(b) >= 256
+
+    def open(self):
+        ok = super().open()
+        if ok:
+            pr = running_processes()
+            self.LABEL = "DiRT Rally 2.0" if "dirtrally2.exe" in pr else "DiRT Rally" if "drt.exe" in pr else "DiRT Rally 2.0"
+        return ok
+
+    def read(self):
+        f = struct.unpack_from("<64f", self.pkt, 0)
+        d = blank()
+        d["game"], d["car"] = self.LABEL, "Voiture"
+        g = int(round(f[33]))
+        d["gear"] = -1 if g >= 10 or g < 0 else g
+        d["speed"] = f[7] * 3.6
+        d["rpm"], d["maxRpm"] = f[37] * 10, f[63] * 10
+        d["shiftRpm"] = d["maxRpm"] * 0.94
+        d["throttle"], d["steer"], d["brake"], d["clutch"] = f[29], f[30], f[31], f[32]
+        d["gLat"], d["gLon"] = round(f[34], 3), round(f[35], 3)
+        d["cur"] = f[1] or None
+        d["dist"] = f[2]
+        d["trackLen"] = f[61] or None
+        d["lapPct"] = max(0.0, min(1.0, f[2] / f[61])) if f[61] > 0 else None
+        d["posX"], d["posZ"] = f[4], f[6]
+        d["brakeT"] = [f[53], f[54], f[51], f[52]]
+        d["tyreP"] = [f[57] * 0.0689476, f[58] * 0.0689476, f[55] * 0.0689476, f[56] * 0.0689476] if f[55] > 0 else [None] * 4
+        d["last"] = f[62] or None
+        d["pos"] = int(f[39])
+        d["lap"] = int(f[36]) + 1
+        d["fuel"], d["fuelCap"] = f[45], f[46]
+        d["engineOn"] = f[37] > 5
+        return d
+
+
+class BeamNG(UdpGame):
+    """BeamNG.drive : OutGauge (Options > Autres > OutGauge, 127.0.0.1 port 4444) + MotionSim facultatif (port 4567)."""
+    PORT, LABEL = 4444, "BeamNG.drive"
+
+    def __init__(self):
+        super().__init__()
+        self.maxr, self.ms, self.ms_pkt = 0.0, None, None
+        try:
+            s = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM)
+            s.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
+            s.bind(("0.0.0.0", 4567))
+            s.setblocking(False)
+            self.ms = s
+        except OSError:
+            self.ms = None
+
+    def accept(self, b):
+        return len(b) >= 92
+
+    def read(self):
+        b = self.pkt
+        t, car, flags, gear, plid, spd, rpm, turbo, eng_t, fuel, oil_p, oil_t, dl, sl, thr, brk, clu = struct.unpack_from("<I4sHBBfffffffIIfff", b, 0)
+        if self.ms:
+            while True:
+                try:
+                    m, _ = self.ms.recvfrom(1024)
+                    if m[:4] == b"BNG1":
+                        self.ms_pkt = m
+                except (BlockingIOError, OSError):
+                    break
+        d = blank()
+        d["game"] = "BeamNG.drive"
+        d["car"] = car.split(b"\0")[0].decode("latin-1") or "Voiture"
+        d["gear"] = -1 if gear == 0 else gear - 1
+        d["speed"], d["rpm"] = spd * 3.6, rpm
+        self.maxr = max(self.maxr * 0.99995, rpm, 1000.0)
+        d["maxRpm"], d["shiftRpm"] = self.maxr, self.maxr * 0.93
+        d["turbo"] = turbo if turbo > 0 else None
+        d["water"], d["oil"] = eng_t, oil_t
+        d["fuel"], d["fuelCap"] = fuel * 100, 100.0
+        d["throttle"], d["brake"], d["clutch"] = thr, brk, clu
+        on = dl & sl
+        d["limiter"] = bool(on & 1)
+        d["lights"] = bool(on & 2)
+        d["tcActive"] = bool(on & 16)
+        d["absActive"] = bool(on & 1024)
+        d["blinkL"], d["blinkR"] = bool(on & 32), bool(on & 64)
+        d["engineOn"] = rpm > 50
+        if self.ms_pkt and len(self.ms_pkt) >= 4 + 4 * 21:
+            v = struct.unpack_from("<21f", self.ms_pkt, 4)   # pos xyz, vel xyz, acc xyz, upvec xyz, roll/pitch/yaw, rates
+            d["posX"], d["posZ"] = v[0], v[1]
+            d["heading"] = v[14]
+        return d
+
+
+ADAPTERS = [LMUNative, AcFamily, LMU, AMS2, R3E, EAWRC, DirtRally, BeamNG]

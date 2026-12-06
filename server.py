@@ -554,6 +554,10 @@ def idle_proc_game():
     procs = telemetry.running_processes()
     g = None
     for p in procs:
+        if p.startswith("dirtrally2"): g = "DiRT Rally 2.0"; break
+        if p in ("drt.exe", "dirtrally.exe"): g = "DiRT Rally"; break
+        if p in ("wrc.exe", "wrc_dx12.exe") or p.startswith("easportswrc"): g = "EA WRC"; break
+        if p.startswith("beamng"): g = "BeamNG.drive"; break
         if "rally" in p or p.startswith("acr"): g = "AC Rally"; break
         if p.startswith("ac2-win64"): g = "ACC"; break
         if p == "acs.exe": g = "Assetto Corsa"; break
@@ -634,7 +638,7 @@ def source_loop(st):
                     if g and time.time() - NODATA["since"] > 10 and NODATA["warned"] != g:
                         NODATA["warned"] = g
                         print("  ! %s est lance mais RSIM n'a aucune telemetrie : %s" % (g, "il tourne en administrateur -> relance RSIM en administrateur"
-                              if telemetry_hint()[0] else "active la memoire partagee du jeu (voir README : LMU = plugin, AMS2 = Project CARS 2)"))
+                              if telemetry_hint()[0] else "active la memoire partagee / l'UDP du jeu (voir README : LMU = plugin, AMS2 = Project CARS 2, BeamNG = OutGauge port 4444, DiRT Rally 2.0 = UDP 20777 extradata 3)"))
                     st.publish(None)
                     time.sleep(0.5)
                     continue
@@ -1726,7 +1730,7 @@ def main():
     print(" RSIM Dash %s" % ("(MODE DEMO)" if a.demo else ""))
     print(" Telephone : http://%s:%d" % (ip, a.port))
     print(" Panneau   : http://localhost:%d/hub" % a.port)
-    print(" En attente d'un jeu (AC/ACC/AC Rally, LMU, AMS2, RaceRoom)...")
+    print(" En attente d'un jeu (AC/ACC/AC Rally, LMU, AMS2, RaceRoom, EA WRC, DiRT Rally, BeamNG)...")
     print("=" * 52)
     if not a.no_browser:
         threading.Timer(1.0, open_app_window, args=("http://localhost:%d/index.html" % a.port,)).start()

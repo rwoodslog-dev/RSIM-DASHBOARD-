@@ -139,7 +139,8 @@
 const $ = id => document.getElementById(id), esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), r5 = v => Math.round(v / 5) * 5;
 
-const GAMES = ["AC Rally", "ACC", "Le Mans Ultimate", "Assetto Corsa", "AC EVO", "AMS2", "RaceRoom"];
+const GAMES = ["AC Rally", "EA WRC", "DiRT Rally 2.0", "ACC", "Le Mans Ultimate", "Assetto Corsa", "AC EVO", "AMS2", "RaceRoom", "BeamNG.drive"];
+const RALLY_G = ["AC Rally", "EA WRC", "DiRT Rally 2.0"];
 const CARS = { gt3: "GT3 / GT4", proto: "Proto (LMH, LMP2)", rally: "Rallye", formula: "Monoplace", road: "Route", drift: "Drift" };
 const METHODS = { neutre: "Base neutre (FFB brut du jeu)", filtre: "Filtres légers RSIM" };
 const METH_TXT = {
@@ -249,7 +250,7 @@ function compute() {
 function gameSet(o) {
   const W = fv("weight"), R = fv("road"), K = fv("kerb"), Ce = fv("center"), clip = pb("clip"), jolt = pb("jolt"), dead = pb("dead");
   const gain = r5(clamp({ gt3: 70, proto: 65, rally: 60, formula: 65, road: 65, drift: 55 }[S.car] + W * 5 - (clip ? 10 : 0), 30, 100));
-  const out = { list: [], note: "" };
+  const out = { list: [], note: "" }, F5 = () => fv("front") * 5;
   const add = (n, v, f, changed) => out.list.push([n, v, f, changed]);
   switch (S.game) {
     case "ACC":
@@ -314,6 +315,43 @@ function gameSet(o) {
       add("Amortisseur", clamp(r5(40 + fv("calm") * 10 + (pb("osc") ? 10 : 0) - (pb("vague") ? 10 : 0) - fv("front") * 5), 0, 100), "Poids du volant selon la vitesse : lourd à basse vitesse, plus léger en roulant vite.", fv("calm") || pb("osc") || pb("vague") || fv("front"));
       add("Verrouillage de la direction", o.angle, "Mets la même valeur que l'angle Pit House : le jeu applique ensuite l'angle de chaque voiture.");
       out.note = "Pit House : garde « Synchronisation de la butée » activée.";
+      break;
+    case "EA WRC":
+      add("Force Feedback Strength (Intensité)", clamp(r5(100 + W * 10 - (clip ? 15 : 0)), 50, 150), "Force globale. Sur une DD règle plutôt la force dans Pit House et garde ici ≈ 100 ; baisse si ça plafonne sur les compressions.", W || clip);
+      add("Self Aligning Torque", clamp(r5(100 + Ce * 10 + F5()), 50, 150), "Le vrai message de grip (le volant qui s'allège quand l'avant glisse). C'est l'effet principal : ne le baisse pas sous 90.", Ce || fv("front"));
+      add("Tyre Friction", clamp(r5(100 - (pb("osc") ? 10 : 0)), 50, 150), "Résistance des pneus au sol, surtout à basse vitesse.", pb("osc"));
+      add("Wheel Friction", (pb("vague") ? 0 : pb("osc") ? 30 : 10), "Friction artificielle de la colonne : bas avec une DD (Pit House en ajoute déjà).", pb("osc") || pb("vague"));
+      add("Steering Rack", clamp(r5(100 + fv("calm") * 10), 50, 150), "Inertie / poids de la crémaillère.", fv("calm"));
+      add("Suspension", clamp(r5(60 + R * 15 - (pb("grain") ? 20 : 0) - (jolt ? 15 : 0)), 0, 150), "Chocs de la suspension (bosses, réceptions de saut).", R || pb("grain") || jolt);
+      add("Tyre Slip", clamp(r5(30 + R * 10 - (pb("grain") ? 15 : 0)), 0, 100), "Vibration quand les pneus patinent.", R || pb("grain"));
+      add("Surface Rumble", clamp(r5(40 + R * 15 + K * 10 - (pb("grain") ? 25 : 0)), 0, 100), "Texture du sol (gravier, neige, asphalte). Grosse source de grain : baisse-la si ça grésille.", R || K || pb("grain"));
+      add("Collisions", clamp(r5(40 - (jolt ? 15 : 0)), 0, 100), "Chocs contre les murs / rochers : bas pour les poignets.", jolt);
+      add("Engine", pb("grain") ? 0 : 10, "Vibration moteur ajoutée : 0-10.", pb("grain"));
+      add("Soft Lock", "On", "Le jeu applique l'angle réel de chaque voiture ; Pit House en " + o.angle + "°.");
+      add("Steering Deadzone / Saturation", "0 / 100", "Pas de zone morte ni de saturation avec une DD.");
+      out.note = "EA WRC : télémétrie RSIM activée (port 20790). Noms différents dans ton menu ? Envoie une capture.";
+      break;
+    case "DiRT Rally 2.0":
+      add("Self Aligning Torque", clamp(r5(100 + Ce * 10 + F5()), 50, 150), "L'effet principal : grip du train avant. Garde ≥ 100.", Ce || fv("front"));
+      add("Wheel Friction", pb("osc") ? 30 : 0, "Friction ajoutée : 0 avec une DD (sinon tout devient pâteux).", pb("osc"));
+      add("Tyre Friction", clamp(r5(100 - (pb("osc") ? 10 : 0)), 50, 150), "Résistance des pneus au sol (manœuvres, basse vitesse).", pb("osc"));
+      add("Suspension", clamp(r5(40 + R * 15 - (pb("grain") ? 15 : 0) - (jolt ? 10 : 0)), 0, 150), "Bosses, réceptions. Trop haut = secousses parasites.", R || pb("grain") || jolt);
+      add("Tyre Slip", clamp(r5(20 + R * 10 - (pb("grain") ? 10 : 0)), 0, 100), "Vibration de patinage.", R || pb("grain"));
+      add("Collisions", clamp(r5(40 - (jolt ? 15 : 0)), 0, 100), "", jolt);
+      add("Soft Lock", "On", "Angle de chaque voiture automatique : Pit House en " + o.angle + "° (dans le jeu, calibre le volant sur 900°).");
+      out.note = "DiRT Rally 2.0 : télémétrie UDP déjà active (port 20777, extradata 3).";
+      break;
+    case "BeamNG.drive":
+      add("Strength (Force)", clamp(r5(100 + W * 10 - (clip ? 15 : 0)), 40, 200) + " %", "Force globale du jeu. Avec une DD reste vers 100 % et limite dans Pit House.", W || clip);
+      add("Max force", "12 N·m", "Couple max de ta R12 : le jeu calcule la force réelle à partir de ça.");
+      add("Smoothing", jolt || pb("grain") ? 150 : 50, "Lissage : bas = détaillé ; à monter si ça grésille.", jolt || pb("grain"));
+      add("Steady smoothing", "On", "Lisse seulement le bruit en ligne droite.");
+      add("Update type", "Fast", "Mise à jour rapide (une DD le supporte).");
+      add("Frequency", "Max (≥ 500 Hz)", "Fréquence d'envoi la plus haute.");
+      add("Response correction", "Off", "Pour les volants à courroie ; inutile sur une DD.");
+      add("Low speed force reduction", pb("osc") ? "On" : "Off", "Calme le volant à l'arrêt / basse vitesse.", pb("osc"));
+      add("Wheel rotation", o.angle + "° (Lock type : vehicle)", "Le jeu applique l'angle de chaque véhicule.");
+      out.note = "BeamNG : Options › Autres › OutGauge → activer, IP 127.0.0.1, port 4444 (dash RSIM). MotionSim port 4567 = trajectoire en télémétrie.";
       break;
     case "AC EVO":
       add("Gain / Force FFB", gain + " %", "Force globale du jeu.", W || clip);
@@ -557,7 +595,7 @@ async function poll() {
   try { const r = await fetch("api/ffbstate", { cache: "no-store" }); if (r.ok) { const j = await r.json(), ch = j.v !== FS.v; FS = j;
     if (ch && j.S && typeof j.S === "object") S = Object.assign({ game: "ACC", car: "gt3", force: "med", method: "neutre", f: {}, p: {} }, j.S);
     if (!j.S && !OV) ffbPost({ S });
-    if (OV) { if (FS.auto !== false && GAMES.includes(FS.live)) S.game = FS.live; document.body.classList.toggle("unlock", FS.locked === false); ovRender(); }
+    if (OV) { if (FS.auto !== false && GAMES.includes(FS.live)) { S.game = FS.live; if (RALLY_G.includes(FS.live) && S.car !== "rally") S.car = "rally"; } document.body.classList.toggle("unlock", FS.locked === false); ovRender(); }
     else if (ch) { init(); } } } catch (e) {}
 }
 if (!GAMES.includes(S.game)) S.game = "ACC";
