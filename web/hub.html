@@ -284,6 +284,7 @@ function card(p) {
     const lab = document.createElement("label"); lab.className = "glab"; lab.textContent = "Jeu : "; lab.appendChild(sel); more.appendChild(lab);
   }
   if (isBB) { const k = btn("🎛 Modifier les touches", "", () => location.href = "buttonbox.html?id=" + encodeURIComponent(dsh.id)); act.insertBefore(k, act.lastChild); }
+  if (isC && !isBB) btn("✏ Modifier dans l'éditeur", "", () => location.href = "editor.html?id=" + encodeURIComponent(dsh.id), more);
   if (isC && !isBB) btn("Supprimer", "dan", async () => { if (!confirm("Supprimer « " + dsh.name + " » ?")) return; await post("api/dashboard/delete", { id: dsh.id }); load(); }, more);
   info.appendChild(more);
   el.appendChild(info); info.appendChild(act); return el;
@@ -298,15 +299,22 @@ async function load() {
 let CATS = [], curCat = localStorage.getItem("hubCat2") || "Tous";
 const SHGAMES = ["Tous les jeux", "AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR", "ACC", "Assetto Corsa", "AC EVO", "Le Mans Ultimate", "AMS2", "RaceRoom", "Autres"];
 function groups() {
-  /* Dashs RSIM tous ensemble (sous-titres par categorie) ; dashs SimHub ranges par jeu */
-  const rs = profiles.filter(p => p.family !== "simhub"), sh = profiles.filter(p => p.family === "simhub");
+  /* bibliotheque simplifiee : Ce jeu / RSIM / Mes créations / Button box / SimHub (sous-titres par jeu) */
+  const box = p => p.cat === "Button box" || /^custom:(bb|bbg)_/.test(p.id);
+  const mine = profiles.filter(p => p.family === "custom" && !box(p)), bb = profiles.filter(box);
+  const rs = profiles.filter(p => p.family !== "simhub" && p.family !== "custom" && !box(p)), sh = profiles.filter(p => p.family === "simhub");
   const cats = CATS.filter(c => rs.some(p => (p.cat || "Génériques") === c));
   rs.forEach(p => { const c = p.cat || "Génériques"; if (!cats.includes(c)) cats.push(c); });
-  const out = [{ key: "Dashs RSIM", title: "Dashs RSIM", n: rs.length, subs: cats.map(c => [c, rs.filter(p => (p.cat || "Génériques") === c)]) }];
   const gs = SHGAMES.filter(g => sh.some(p => (p.game || "Autres") === g));
-  sh.forEach(p => { if (!gs.includes(p.game)) gs.push(p.game); });
-  gs.forEach(g => { const l = sh.filter(p => (p.game || "Autres") === g).sort((a, b) => a.name.localeCompare(b.name));
-    out.push({ key: "SimHub · " + g, title: "SimHub · " + g, n: l.length, subs: [[null, l]] }); });
+  sh.forEach(p => { if (!gs.includes(p.game || "Autres")) gs.push(p.game || "Autres"); });
+  const f = (state && state.frame) || {}, gm = f.connected ? f.game : "";
+  const forGame = p => gm && (p.game === gm || (p.games || []).includes(gm) || (p.cat || "").includes(gm));
+  const out = [];
+  if (gm) { const l = profiles.filter(forGame); if (l.length) out.push({ key: "Ce jeu", title: "Pour " + gm, n: l.length, subs: [[null, l]] }); }
+  out.push({ key: "RSIM", title: "Dashs RSIM", n: rs.length, subs: cats.map(c => [c, rs.filter(p => (p.cat || "Génériques") === c)]) });
+  if (mine.length) out.push({ key: "Mes créations", title: "Mes créations", n: mine.length, subs: [[null, mine]] });
+  if (bb.length) out.push({ key: "Button box", title: "Button box", n: bb.length, subs: [[null, bb]] });
+  if (sh.length) out.push({ key: "SimHub", title: "Dashs SimHub", n: sh.length, subs: gs.map(g => [g, sh.filter(p => (p.game || "Autres") === g).sort((a, b) => a.name.localeCompare(b.name))]) });
   return out;
 }
 function render() {
@@ -358,6 +366,7 @@ function renderLive() {
         ${isBox(r) ? `<button class="keys" data-keys="${r.slice(7)}">🎛 Modifier les touches</button>` : ""}</div>
       <div class="ic"><button data-up="${i}" ${i ? "" : "disabled"}>↑</button><button data-dn="${i}" ${i < ex.length - 1 ? "" : "disabled"}>↓</button><button data-rm="${i}" class="dan">✕</button></div></div>`).join("")}
     <button class="addp" id="addP">＋ AJOUTER UNE PAGE</button>
+    <a class="addp" href="editor.html" style="display:block;text-align:center;text-decoration:none;margin-top:8px">✏ CRÉER / MODIFIER UN DASH PERSO</a>
     <div class="hh" style="margin-top:16px">Présets <b>· remplace tes pages en 1 touche</b></div>
     <div class="seg pre"><button data-pre="rally">🌲 PRÉSET RALLY<br><small>1 Auto · 2 Delta · 3 Voiture</small></button><button data-pre="gt3">🏁 PRÉSET GT3<br><small>1 Auto · 2 Delta · 3 Voiture · 4 Circuit · 5 Classement · 6 Radar</small></button></div>
     <div class="tip">Page 1 en <b>Auto</b> : RSIM met tout seul le bon dash pour chaque voiture (réglable par voiture dans « Mes voitures » ci-dessous). Les autres pages s'affichent en glissant ← → ou avec les boutons volume du téléphone.</div>`;

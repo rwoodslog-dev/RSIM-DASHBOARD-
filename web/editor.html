@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c0f">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Éditeur de dash</title>
+<style>
+  :root { --r:#e10600; --bg:#0b0c0f; --p:#14161b; --p2:#1c1f26; --b:#2b2f38; --t:#f2f2f2; --m:#8a909a; --g:#21e05d; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--t); font:14px/1.35 "Titillium Web","Segoe UI",Roboto,sans-serif; -webkit-tap-highlight-color:transparent; }
+  button { font:inherit; color:inherit; background:var(--p2); border:1px solid var(--b); border-radius:8px; padding:8px 12px; cursor:pointer; }
+  button.pri { background:var(--r); border-color:var(--r); font-weight:800; }
+  input, select { font:inherit; color:var(--t); background:#0f1115; border:1px solid var(--b); border-radius:6px; padding:6px 8px; width:100%; }
+  header { display:flex; align-items:center; gap:10px; background:linear-gradient(90deg, #8f0d0a, #5a0a08); padding:calc(8px + env(safe-area-inset-top)) 12px 8px; }
+  header .t { flex:1; min-width:0; } header h1 { margin:0; font:italic 900 19px/1.1 "Titillium Web",sans-serif; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  header small { color:#f3c5c3; font-size:12.5px; }
+  header button { background:rgba(0,0,0,.25); border:0; font-size:19px; padding:7px 10px; }
+  /* ----- recherche de projet (accueil de l'editeur) ----- */
+  .tabs { display:flex; background:#16181d; border-bottom:1px solid var(--b); overflow-x:auto; }
+  .tabs button { flex:1; border:0; border-radius:0; background:none; padding:13px 10px; color:var(--m); font-weight:800; text-transform:uppercase; letter-spacing:.4px; border-bottom:3px solid transparent; white-space:nowrap; }
+  .tabs button.on { color:var(--t); border-color:var(--r); }
+  .proj { padding:14px; display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px; }
+  .pc { background:var(--p); border:1px solid var(--b); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+  .pc canvas, .pc .ph { width:100%; aspect-ratio:20/9; background:#000; display:block; }
+  .pc .ph { display:flex; align-items:center; justify-content:center; font:italic 900 46px "Titillium Web",sans-serif; color:var(--r);
+    background:repeating-linear-gradient(0deg, transparent 0 23px, #1d2027 23px 24px), repeating-linear-gradient(90deg, #0d0f13 0 23px, #1d2027 23px 24px); }
+  .pc .in { padding:10px 12px; flex:1; display:flex; flex-direction:column; gap:6px; }
+  .pc h3 { margin:0; font:italic 900 18px "Titillium Web",sans-serif; text-transform:uppercase; } .pc p { margin:0; color:var(--m); font-size:13px; }
+  .pc .bt { display:flex; gap:6px; margin-top:auto; } .pc .bt button { flex:1; }
+  .fmt { display:flex; gap:6px; flex-wrap:wrap; } .fmt button.on { border-color:var(--r); background:#2a0f0e; }
+  /* ----- editeur ----- */
+  #ed { display:none; height:calc(100% - 52px); flex-direction:column; }
+  .stage { flex:1; position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; padding:10px 64px 10px 10px; touch-action:none;
+    background:repeating-linear-gradient(0deg, transparent 0 31px, #1b1e25 31px 32px), repeating-linear-gradient(90deg, #0b0c0f 0 31px, #1b1e25 31px 32px); }
+  #cv { max-width:100%; max-height:100%; box-shadow:0 0 0 1px #3a3f48, 0 10px 40px #000; border-radius:4px; background:#000; touch-action:none; }
+  .side { position:absolute; right:10px; top:10px; display:flex; flex-direction:column; gap:6px; }
+  .side button { width:42px; height:42px; border-radius:50%; padding:0; font-size:19px; background:#5b6069; border:0; box-shadow:0 2px 8px #000; }
+  .side .del { background:#d93b30; } .side .sty { background:#6fb31c; }
+  .fab { position:absolute; right:12px; bottom:12px; width:58px; height:58px; border-radius:50%; background:var(--r); border:0; font-size:30px; box-shadow:0 4px 14px #000; }
+  .fabm { position:absolute; right:12px; bottom:80px; display:none; flex-direction:column; align-items:flex-end; gap:8px; }
+  .fabm.on { display:flex; } .fabm button { background:#1e2128; border-radius:22px; padding:10px 16px; font-weight:700; box-shadow:0 2px 10px #000; }
+  .pbar { display:flex; align-items:center; justify-content:center; gap:10px; padding:6px; background:#101216; border-top:1px solid var(--b); }
+  .pbar .dots { display:flex; gap:6px; } .pbar .dots i { width:9px; height:9px; border-radius:50%; background:#3a3f48; cursor:pointer; } .pbar .dots i.on { background:var(--r); }
+  /* panneaux (catalogue, style, calques, menu) */
+  .sheet { position:fixed; left:0; right:0; bottom:0; max-height:72vh; background:#101216; border-top:2px solid var(--r); border-radius:14px 14px 0 0; z-index:20;
+    display:none; flex-direction:column; box-shadow:0 -10px 40px #000; } .sheet.on { display:flex; }
+  .sheet .sh { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--b); }
+  .sheet .sh b { flex:1; font:italic 900 17px "Titillium Web",sans-serif; text-transform:uppercase; } .sheet .sb { overflow:auto; padding:12px 14px calc(14px + env(safe-area-inset-bottom)); }
+  .cat { display:flex; gap:0; min-height:0; flex:1; } .cat .cl { width:74px; flex:none; overflow:auto; border-right:1px solid var(--b); }
+  .cat .cl button { display:block; width:100%; border:0; border-radius:0; background:none; padding:10px 4px; font-size:11px; color:var(--m); text-align:center; }
+  .cat .cl button span { display:block; font-size:22px; } .cat .cl button.on { color:var(--t); background:#1c1f26; box-shadow:inset 3px 0 0 var(--r); }
+  .cat .ci { flex:1; overflow:auto; padding:10px; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; align-content:start; }
+  .cat .ci button { padding:6px; display:flex; flex-direction:column; gap:4px; text-align:left; font-size:12.5px; }
+  .cat .ci canvas { width:100%; height:74px; background:#000; border-radius:4px; }
+  .props { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px 10px; }
+  .props label { font-size:12px; color:var(--m); display:flex; flex-direction:column; gap:3px; }
+  .props label.cb { flex-direction:row; align-items:center; gap:6px; color:var(--t); } .props label.cb input { width:auto; }
+  .lay div { display:flex; align-items:center; gap:6px; padding:7px 8px; border:1px solid var(--b); border-radius:8px; margin-bottom:6px; cursor:pointer; }
+  .lay div.on { border-color:var(--r); background:#2a0f0e; } .lay div span { flex:1; }
+  .menu button { display:block; width:100%; text-align:left; margin-bottom:6px; padding:12px 14px; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1e2128; border:1px solid var(--b); padding:10px 16px; border-radius:8px; display:none; z-index:40; }
+</style>
+</head>
+<body>
+<header>
+  <button id="hBack" title="Retour">←</button>
+  <div class="t"><h1 id="hT">Éditeur de dash</h1><small id="hS">Crée ou modifie un dash</small></div>
+  <span id="hAct" style="display:none;gap:6px">
+    <button id="bUndo" title="Annuler (Ctrl+Z)">↶</button><button id="bLay" title="Calques">◫</button><button id="bSave" title="Enregistrer">✓</button><button id="bMenu" title="Menu">⋮</button></span>
+</header>
+
+<div id="home">
+  <div class="tabs"><button data-t="new" class="on">Nouveau</button><button data-t="mine">Mes dashs</button><button data-t="tpl">Modèles</button></div>
+  <div class="proj" id="proj"></div>
+</div>
+
+<div id="ed">
+  <div class="stage" id="stage">
+    <canvas id="cv" width="1000" height="450"></canvas>
+    <div class="side" id="side" style="display:none">
+      <button class="del" id="sDel" title="Supprimer">🗑</button><button class="sty" id="sSty" title="Style / réglages">🎨</button>
+      <button id="sDup" title="Dupliquer">⧉</button><button id="sBig" title="Agrandir">⤢</button><button id="sSmall" title="Réduire">⤡</button><button id="sTop" title="Mettre devant">⬆</button>
+    </div>
+    <div class="fabm" id="fabm"><button id="fAdd">🖼 Ajouter un élément</button><button id="fPage">📄 Ajouter une page</button></div>
+    <button class="fab" id="fab">＋</button>
+  </div>
+  <div class="pbar"><button id="pPrev">◀</button><div class="dots" id="dots"></div><span id="pN" style="color:var(--m);font-size:13px"></span><button id="pNext">▶</button></div>
+</div>
+
+<div class="sheet" id="shCat"><div class="sh"><b>Ajouter un élément</b><button data-close>✕</button></div><div class="cat"><div class="cl" id="cl"></div><div class="ci" id="ci"></div></div></div>
+<div class="sheet" id="shSty"><div class="sh"><b id="styT">Réglages</b><button data-close>✕</button></div><div class="sb"><div class="props" id="props"></div></div></div>
+<div class="sheet" id="shLay"><div class="sh"><b>Calques de la page</b><button data-close>✕</button></div><div class="sb lay" id="lay"></div></div>
+<div class="sheet" id="shMenu"><div class="sh"><b>Menu</b><button data-close>✕</button></div><div class="sb menu" id="menu"></div></div>
+<div id="toast"></div>
+
+<script src="api.js"></script>
+<script src="rsim.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2000); };
+const post = (u, b) => fetch(u, { method: "POST", body: JSON.stringify(b || {}) }).then(r => r.json());
+const uid = () => Math.random().toString(36).slice(2, 8);
+if (RSIMC.loadFonts) RSIMC.loadFonts();
+/* donnees de demo pour l'apercu (meme chose que le panneau Dash) */
+const SAMPLE = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, rpmPct: 87, speed: 187, throttle: 1, brake: 0, clutch: 0, fuel: 42.6, fuelCap: 100, fuelPerLap: 3.1, fuelLaps: 13.7,
+  tc: 3, abs: 2, map: 1, bb: 52.4, limiter: false, lights: true, water: 91, oil: 104, turbo: 1.42, tyreT: [62, 84, 92, 107], tyreP: [1.72, 1.74, 1.69, 1.70],
+  brakeT: [450, 460, 380, 390], tyreWear: [0.98, 0.98, 0.99, 0.99], lap: 7, pos: 4, cur: 41.233, last: 89.412, best: 88.903, delta: -0.214, sessionLeft: 2400,
+  car: "Ma voiture", game: "AC Rally", page: 0, pn: { d: 1250, next: [{ t: "droite 4", in: 80 }, { t: "gauche 3 serre", in: 160 }] } };
+const FORMATS = [["Téléphone 20:9", 1000, 450], ["Écran 16:9", 1600, 900], ["Tablette 4:3", 1200, 900]];
+let SAVED = "", D = null, PG = 0, SEL = null, HIST = [], FMT = 0, LIST = [];
+const Q = new URLSearchParams(location.search);
+
+/* ===================== recherche de projet (accueil) ===================== */
+let TAB = "new";
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { TAB = b.dataset.t; document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b)); home(); });
+async function loadList() {
+  try { const l = await (await fetch("api/dashboards", { cache: "no-store" })).json();
+    LIST = (await Promise.all(l.map(async x => { try { return await (await fetch("api/dashboard?id=" + encodeURIComponent(x.id))).json(); } catch (e) { return null; } }))).filter(Boolean);
+  } catch (e) { LIST = []; }
+}
+const isBox = d => d.category === "Button box" || /^(bb|bbg)_/.test(d.id || "");
+const isTpl = d => /^(bb|bbg|multi)_/.test(d.id || "") || d.tpl;
+async function home() {
+  $("home").style.display = ""; $("ed").style.display = "none"; $("hAct").style.display = "none";
+  $("hT").textContent = "Éditeur de dash"; $("hS").textContent = "Crée ou modifie un dash";
+  const P = $("proj");
+  if (TAB === "new") {
+    P.innerHTML = `<div class="pc"><div class="ph">＋</div><div class="in"><h3>Nouveau dash</h3><p>Pars d'un écran vide et ajoute tes éléments : rapport, LEDs, vitesse, temps, pneus, boutons…</p>
+      <div class="fmt">${FORMATS.map((f, i) => `<button data-f="${i}" class="${i === FMT ? "on" : ""}">${f[0]}</button>`).join("")}</div>
+      <input id="nName" placeholder="Nom (ex : Mon dash rallye)" maxlength="40"><div class="bt"><button class="pri" id="nGo">Créer</button></div></div></div>
+      <div class="pc"><div class="ph" style="font-size:30px">MODÈLES</div><div class="in"><h3>Partir d'un modèle</h3><p>Copie un dash ou une button box existant puis modifie-le.</p>
+      <div class="bt"><button id="nTpl">Voir les modèles</button></div></div></div>`;
+    P.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { FMT = +b.dataset.f; home(); });
+    $("nGo").onclick = () => { const f = FORMATS[FMT]; open({ id: "dash_" + uid(), name: $("nName").value.trim() || "Mon dash", w: f[1], h: f[2], bg: "#000000", match: [], pages: [{ widgets: [] }] }); };
+    $("nTpl").onclick = () => document.querySelector('.tabs [data-t="tpl"]').click();
+    return;
+  }
+  if (!LIST.length) await loadList();
+  const L = LIST.filter(d => TAB === "tpl" ? true : !isTpl(d));
+  P.innerHTML = L.length ? L.map((d, i) => `<div class="pc"><canvas data-th="${i}" width="${d.w || 1000}" height="${d.h || 450}" style="aspect-ratio:${d.w || 1000}/${d.h || 450}"></canvas>
+      <div class="in"><h3>${esc(d.name || d.id)}</h3><p>${isBox(d) ? "Button box · " : ""}${(d.pages || []).length} page(s) · ${d.w || 1000}×${d.h || 450}</p>
+      <div class="bt">${TAB === "mine" ? `<button class="pri" data-ed="${i}">✏ Modifier</button>` : ""}<button data-cp="${i}">⧉ Copier</button></div></div></div>`).join("")
+    : `<p style="color:var(--m);padding:10px">${TAB === "mine" ? "Aucun dash perso pour l'instant : crée-en un dans « Nouveau »." : "Aucun modèle."}</p>`;
+  P.querySelectorAll("[data-th]").forEach(cv => { const d = L[+cv.dataset.th]; try { RSIMC.draw(cv.getContext("2d"), JSON.parse(JSON.stringify(SAMPLE)), d, 0, 1); } catch (e) {} });
+  P.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => open(JSON.parse(JSON.stringify(L[+b.dataset.ed]))));
+  P.querySelectorAll("[data-cp]").forEach(b => b.onclick = () => { const d = JSON.parse(JSON.stringify(L[+b.dataset.cp])); d.id = "dash_" + uid(); d.name = (d.name || "Dash") + " (copie)"; delete d.tpl; open(d); });
+}
+
+/* ===================== editeur ===================== */
+const cv = $("cv"), cx = cv.getContext("2d");
+const page = () => D.pages[PG] || (D.pages[PG] = { widgets: [] });
+function open(d) {
+  D = d; D.pages = D.pages && D.pages.length ? D.pages : [{ widgets: [] }]; PG = 0; SEL = null; HIST = [];
+  D.pages.forEach(p => (p.widgets || (p.widgets = [])).forEach(w => w.id = w.id || uid())); SAVED = JSON.stringify(D);
+  cv.width = D.w || 1000; cv.height = D.h || 450;
+  $("home").style.display = "none"; $("ed").style.display = "flex"; $("hAct").style.display = "inline-flex";
+  $("hT").textContent = D.name || "Mon dash"; $("hS").textContent = (D.w || 1000) + "×" + (D.h || 450) + " · touche un élément pour le régler";
+  history.replaceState(null, "", "editor.html?id=" + encodeURIComponent(D.id)); ui();
+}
+const snap = (D_) => HIST.push(JSON.stringify(D_ || D)) > 40 && HIST.shift();
+function ui() {
+  $("side").style.display = SEL ? "flex" : "none";
+  $("dots").innerHTML = D.pages.map((p, i) => `<i class="${i === PG ? "on" : ""}" data-p="${i}" title="Page ${i + 1}"></i>`).join("");
+  $("dots").querySelectorAll("[data-p]").forEach(i => i.onclick = () => { PG = +i.dataset.p; SEL = null; ui(); });
+  $("pN").textContent = "Page " + (PG + 1) + " / " + D.pages.length;
+}
+function frame(ts) {
+  if (D) {
+    const d = JSON.parse(JSON.stringify(SAMPLE)); d.rpm = 5200 + 2600 * (0.5 + 0.5 * Math.sin(ts / 700)); d.rpmPct = d.rpm / 80; d.page = PG;
+    try { RSIMC.draw(cx, d, D, PG, ts / 1000); } catch (e) {}
+    const w = SEL && page().widgets.find(x => x.id === SEL);
+    if (w) { cx.save(); cx.strokeStyle = "#e10600"; cx.lineWidth = Math.max(2, cv.width / 400); cx.setLineDash([10, 6]); cx.strokeRect(w.x, w.y, w.w, w.h);
+      cx.setLineDash([]); cx.fillStyle = "#e10600"; [[w.x, w.y], [w.x + w.w, w.y], [w.x, w.y + w.h], [w.x + w.w, w.y + w.h]].forEach(([x, y]) => cx.fillRect(x - 6, y - 6, 12, 12)); cx.restore(); }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+/* toucher : choisir / deplacer ; poignee de coin = redimensionner */
+const toC = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+let drag = null;
+cv.onpointerdown = e => {
+  if (!D) return; const [x, y] = toC(e), ws = page().widgets, g = Math.max(14, cv.width / 60);
+  const s = SEL && ws.find(w => w.id === SEL);
+  if (s && Math.abs(x - (s.x + s.w)) < g && Math.abs(y - (s.y + s.h)) < g) { snap(); drag = { w: s, mode: "size", x, y, w0: s.w, h0: s.h }; cv.setPointerCapture(e.pointerId); return; }
+  let hitW = null; for (let i = ws.length - 1; i >= 0; i--) { const w = ws[i]; if (x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h && !(w.type === "panel" && i === 0 && ws.length > 1 && SEL !== w.id && ws.slice(1).some(o => x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h))) { hitW = w; break; } }
+  SEL = hitW ? hitW.id : null; ui();
+  if (hitW) { snap(); drag = { w: hitW, mode: "move", x, y, x0: hitW.x, y0: hitW.y, moved: false }; cv.setPointerCapture(e.pointerId); }
+};
+cv.onpointermove = e => { if (!drag) return; const [x, y] = toC(e), w = drag.w, st = 5;
+  if (drag.mode === "move") { w.x = Math.round((drag.x0 + x - drag.x) / st) * st; w.y = Math.round((drag.y0 + y - drag.y) / st) * st; drag.moved = true; }
+  else { w.w = Math.max(20, Math.round((drag.w0 + x - drag.x) / st) * st); w.h = Math.max(14, Math.round((drag.h0 + y - drag.y) / st) * st); } };
+cv.onpointerup = cv.onpointercancel = () => { if (drag && drag.mode === "move" && !drag.moved) HIST.pop(); drag = null; };
+addEventListener("keydown", e => { if (!D || /INPUT|SELECT/.test(document.activeElement.tagName)) return;
+  const w = SEL && page().widgets.find(x => x.id === SEL);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
+  if (!w) return; const st = e.shiftKey ? 20 : 5;
+  if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); $("sDel").click(); }
+  const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
+  if (mv) { e.preventDefault(); snap(); w.x += mv[0]; w.y += mv[1]; } });
+function undo() { const s = HIST.pop(); if (!s) return toast("Rien à annuler"); const id = D.id; D = JSON.parse(s); D.id = id; if (PG >= D.pages.length) PG = 0; SEL = null; ui(); }
+$("bUndo").onclick = undo;
+/* barre laterale de l'element choisi */
+const cur = () => SEL && page().widgets.find(x => x.id === SEL);
+$("sDel").onclick = () => { snap(); page().widgets = page().widgets.filter(w => w.id !== SEL); SEL = null; ui(); };
+$("sDup").onclick = () => { const w = cur(); if (!w) return; snap(); const n = JSON.parse(JSON.stringify(w)); n.id = uid(); n.x += 20; n.y += 20; page().widgets.push(n); SEL = n.id; ui(); };
+const scale = k => { const w = cur(); if (!w) return; snap(); const cxm = w.x + w.w / 2, cym = w.y + w.h / 2; w.w = Math.round(w.w * k); w.h = Math.round(w.h * k);
+  w.x = Math.round(cxm - w.w / 2); w.y = Math.round(cym - w.h / 2); if (w.size) w.size = Math.round(w.size * k); };
+$("sBig").onclick = () => scale(1.1); $("sSmall").onclick = () => scale(1 / 1.1);
+$("sTop").onclick = () => { const w = cur(); if (!w) return; snap(); page().widgets = page().widgets.filter(x => x !== w).concat(w); };
+$("sSty").onclick = () => style();
+/* bouton + */
+$("fab").onclick = () => $("fabm").classList.toggle("on");
+$("fAdd").onclick = () => { $("fabm").classList.remove("on"); catalog(); };
+$("fPage").onclick = () => { $("fabm").classList.remove("on"); snap(); D.pages.push({ widgets: [] }); PG = D.pages.length - 1; SEL = null; ui(); toast("Page " + (PG + 1) + " ajoutée"); };
+$("pPrev").onclick = () => { PG = (PG + D.pages.length - 1) % D.pages.length; SEL = null; ui(); };
+$("pNext").onclick = () => { PG = (PG + 1) % D.pages.length; SEL = null; ui(); };
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest(".sheet").classList.remove("on"));
+const sheet = id => { document.querySelectorAll(".sheet").forEach(s => s.classList.toggle("on", s.id === id)); };
+/* catalogue d'elements (categories facon SimDashboard) */
+let CATI = 0;
+function newWidget(type, extra) {
+  const w = Object.assign({ id: uid(), type }, JSON.parse(JSON.stringify((RSIMC.DEFAULTS || {})[type] || { w: 200, h: 80 })), JSON.parse(JSON.stringify(extra || {})));
+  w.w = w.w || 200; w.h = w.h || 80;
+  if (w.x == null) w.x = Math.round(((D ? D.w || 1000 : 1000) - w.w) / 2); if (w.y == null) w.y = Math.round(((D ? D.h || 450 : 450) - w.h) / 2);
+  return w;
+}
+function catalog() {
+  const C = RSIMC.CATALOG || [];
+  $("cl").innerHTML = C.map((c, i) => `<button data-c="${i}" class="${i === CATI ? "on" : ""}"><span>${c[1]}</span>${esc(c[0])}</button>`).join("");
+  $("cl").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { CATI = +b.dataset.c; catalog(); });
+  const items = (C[CATI] || [])[2] || [];
+  $("ci").innerHTML = items.map((it, i) => `<button data-i="${i}"><canvas width="300" height="150"></canvas>${esc(it[0])}</button>`).join("");
+  $("ci").querySelectorAll("[data-i]").forEach(b => { const it = items[+b.dataset.i], w = newWidget(it[1], it[2]), c = b.querySelector("canvas").getContext("2d");
+    const k = Math.min(280 / w.w, 130 / w.h, 1.5); c.fillStyle = "#000"; c.fillRect(0, 0, 300, 150); c.save(); c.translate((300 - w.w * k) / 2, (150 - w.h * k) / 2); c.scale(k, k);
+    try { RSIMC.drawWidget(c, Object.assign({}, w, { x: 0, y: 0 }), JSON.parse(JSON.stringify(SAMPLE)), 1); } catch (e) {} c.restore();
+    b.onclick = () => { snap(); const n = newWidget(it[1], it[2]); page().widgets.push(n); SEL = n.id; ui(); sheet(null); toast("« " + it[0] + " » ajouté : glisse-le à sa place"); }; });
+  sheet("shCat");
+}
+/* reglages de l'element choisi : formulaire genere depuis ses proprietes */
+const LAB = { x: "X", y: "Y", w: "Largeur", h: "Hauteur", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
+  font: "Police", size: "Taille du texte", color: "Couleur", bg: "Fond", radius: "Arrondi", decimals: "Décimales", format: "Format", align: "Alignement",
+  bold: "Gras", border: "Bordure", borderW: "Épaisseur bordure", count: "Nombre", key: "Touche", act: "Action", style: "Style", min: "Min", max: "Max",
+  opacity: "Opacité (0-1)", suffix: "Suffixe", prefix: "Préfixe", onColor: "Couleur allumé", v: "Seuil", op: "Condition", shape: "Forme", mode: "Sens", icon: "Icône" };
+const SKIP = ["id", "type", "rules", "showIf", "zones", "zone1", "zone2", "zoneColor1", "zoneColor2", "dyf"];
+function style() {
+  const w = cur(); if (!w) return;
+  $("styT").textContent = "Réglages · " + w.type;
+  const keys = ["x", "y", "w", "h"].concat(Object.keys(w).filter(k => !["x", "y", "w", "h"].includes(k) && !SKIP.includes(k) && (typeof w[k] !== "object" || w[k] === null)));
+  if (["value", "bar", "gauge", "lamp"].includes(w.type) && !keys.includes("field")) keys.splice(4, 0, "field");
+  const inp = k => { const v = w[k];
+    if (k === "field") return `<select data-k="field">${(RSIMC.FIELDS || []).map(([f, n]) => `<option value="${f}" ${f === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+    if (k === "font") return `<select data-k="font">${(RSIMC.FONT_LIST || []).map(f => `<option ${f === v ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>`;
+    if (k === "align" || k === "labelAlign") return `<select data-k="${k}">${["left", "center", "right"].map(a => `<option ${a === v ? "selected" : ""}>${a}</option>`).join("")}</select>`;
+    if (typeof v === "boolean") return `<input type="checkbox" data-k="${k}" ${v ? "checked" : ""}>`;
+    if (/color|^bg$|border$|Color/.test(k) && (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v))) return `<input type="color" data-k="${k}" value="${esc(v)}">`;
+    return `<input type="${typeof v === "number" ? "number" : "text"}" data-k="${k}" value="${esc(v)}">`; };
+  $("props").innerHTML = keys.map(k => `<label class="${typeof w[k] === "boolean" ? "cb" : ""}">${typeof w[k] === "boolean" ? inp(k) + esc(LAB[k] || k) : esc(LAB[k] || k) + inp(k)}</label>`).join("");
+  $("props").querySelectorAll("[data-k]").forEach(i => i.oninput = i.onchange = () => { const k = i.dataset.k, o = w[k];
+    if (i.type === "checkbox") w[k] = i.checked; else if (typeof o === "number" || i.type === "number") { const n = parseFloat(i.value); if (!isNaN(n)) w[k] = n; } else w[k] = i.value; });
+  sheet("shSty");
+}
+/* calques */
+const NAME = w => (w.label || w.text || w.field || "") + " · " + w.type;
+function layers() {
+  const ws = page().widgets;
+  $("lay").innerHTML = ws.length ? ws.map((w, i) => `<div data-l="${i}" class="${w.id === SEL ? "on" : ""}"><span>${esc(NAME(w))}</span>
+    <button data-u="${i}">↑</button><button data-d="${i}">↓</button><button data-x="${i}">🗑</button></div>`).reverse().join("") : "<p style='color:var(--m)'>Page vide : touche ＋ pour ajouter un élément.</p>";
+  $("lay").querySelectorAll("[data-l]").forEach(d => d.onclick = e => { if (e.target.tagName === "BUTTON") return; SEL = ws[+d.dataset.l].id; ui(); layers(); });
+  const mv = (i, j) => { if (j < 0 || j >= ws.length) return; snap(); [ws[i], ws[j]] = [ws[j], ws[i]]; layers(); };
+  $("lay").querySelectorAll("[data-u]").forEach(b => b.onclick = () => mv(+b.dataset.u, +b.dataset.u + 1));
+  $("lay").querySelectorAll("[data-d]").forEach(b => b.onclick = () => mv(+b.dataset.d, +b.dataset.d - 1));
+  $("lay").querySelectorAll("[data-x]").forEach(b => b.onclick = () => { snap(); ws.splice(+b.dataset.x, 1); SEL = null; ui(); layers(); });
+  sheet("shLay");
+}
+$("bLay").onclick = layers;
+/* menu */
+$("bMenu").onclick = () => {
+  $("menu").innerHTML = `<button id="mRen">✏ Renommer le dash</button><button id="mBg">🎨 Couleur de fond de la page</button><button id="mDelP">🗑 Supprimer la page ${PG + 1}</button>
+    <button id="mUse">▶ Mettre en page 1 du dash (téléphone)</button><button id="mAddL">＋ Ajouter à mes pages</button><button id="mFull">⛶ Plein écran</button>
+    <button id="mHelp">❓ Aide</button><button id="mDel" style="color:#ff8a80">🗑 Supprimer ce dash</button>`;
+  $("mRen").onclick = () => { const n = prompt("Nom du dash :", D.name || ""); if (n) { D.name = n.trim().slice(0, 40); $("hT").textContent = D.name; } sheet(null); };
+  $("mBg").onclick = () => { const i = document.createElement("input"); i.type = "color"; i.value = page().bg || D.bg || "#000000"; i.oninput = () => { page().bg = i.value; }; i.click(); sheet(null); };
+  $("mDelP").onclick = () => { if (D.pages.length < 2) return toast("Il faut garder au moins une page"); if (!confirm("Supprimer la page " + (PG + 1) + " ?")) return; snap(); D.pages.splice(PG, 1); PG = 0; SEL = null; ui(); sheet(null); };
+  $("mUse").onclick = async () => { await save(); await post("api/action", { action: "dash:custom:" + D.id }); toast("Dash en page 1"); sheet(null); };
+  $("mAddL").onclick = async () => { await save(); await post("api/action", { action: "live_add:custom:" + D.id }); toast("Ajouté à tes pages"); sheet(null); };
+  $("mFull").onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); sheet(null); };
+  $("mHelp").onclick = () => alert("＋ : ajouter un élément ou une page.\nToucher un élément : le choisir (cadre rouge). Le glisser pour le déplacer, tirer le coin en bas à droite pour le redimensionner.\n🎨 : ses réglages (donnée affichée, couleurs, police…). ⤢ ⤡ : plus grand / plus petit. ⧉ : dupliquer. ⬆ : mettre devant.\n◫ : les calques de la page. ↶ : annuler. ✓ : enregistrer.\nAu clavier : flèches = déplacer (Maj = plus vite), Suppr = supprimer, Ctrl+Z = annuler.");
+  $("mDel").onclick = async () => { if (!confirm("Supprimer « " + D.name + " » ?")) return; await post("api/dashboard/delete", { id: D.id }); LIST = []; D = null; history.replaceState(null, "", "editor.html"); home(); sheet(null); };
+  sheet("shMenu");
+};
+async function save() { try { const r = await post("api/dashboard", D); if (r && r.id) D.id = r.id; SAVED = JSON.stringify(D); LIST = []; toast("✓ Enregistré"); return true; } catch (e) { toast("PC injoignable : non enregistré"); return false; } }
+$("bSave").onclick = save;
+$("hBack").onclick = () => { if (D && $("ed").style.display !== "none") { if (JSON.stringify(D) !== SAVED && !confirm("Quitter sans enregistrer les derniers changements ?")) return; D = null; history.replaceState(null, "", "editor.html"); home(); } else location.href = "hub.html#dashes"; };
+/* ouverture directe : editor.html?id=<dash> */
+(async () => { if (Q.get("id")) { try { const d = await (await fetch("api/dashboard?id=" + encodeURIComponent(Q.get("id")))).json(); if (d && d.pages) return open(d); } catch (e) {} } home(); })();
+</script>
+</body>
+</html>
