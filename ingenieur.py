@@ -98,7 +98,8 @@ TTS_ALT = {                                   # variantes pour la voix de synthe
     "i_m_cest_parti": ["C'est parti !", "Go, go, go !", "Allez, c'est parti !"],
     "i_m_fin_session": ["Fin de la session, bien joué.", "C'est terminé, beau travail.", "Session finie, bien roulé."],
     "i_m_podium": ["Tu es sur le podium !", "Podium, garde ça !", "Tu es dans le top trois !"],
-    "i_m_tour_invalide": ["Tour invalidé, attention aux limites de piste.", "Ton tour ne compte pas, limites de piste.", "Tour supprimé, reste dans les lignes blanches."],
+    "i_m_tour_invalide": ["Tour non compté, attention aux limites de piste.", "Ton tour ne compte pas, limites de piste.", "Tour supprimé, reste dans les lignes blanches."],
+    "i_m_limites": ["Avertissement limites de piste.", "Attention aux limites de piste, encore une et c'est la pénalité.", "Reste dans la piste, tu prends des avertissements."],
     "i_m_pneus_froids": ["Pneus froids, attention.", "Les pneus sont encore froids, doucement.", "Attention, pas encore de grip, pneus froids."],
     "i_m_pneus_uses": ["Pneus très usés.", "Tes pneus sont finis, prudence.", "Les pneus sont à bout."],
     "i_m_freins_chauds": ["Freins trop chauds.", "Tes freins chauffent, freine plus tôt.", "Attention, freins brûlants."],
@@ -609,6 +610,10 @@ class Watcher:
                 out.append((2, ["i_m_deux_tours"]))
             if (g("last") or 0) > 0 and (g("best") or 0) > 0 and abs(g("last") - g("best")) < 0.002 and (not pg("best") or g("best") < pg("best")):
                 out.append((2, ["i_l_meilleur_perso"] + tm(g("best"))))
+        if g("lapInvalid") and not pg("lapInvalid") and g("lap") == pg("lap") and self.once("inv%s" % g("lap"), 90000):   # « lap will not count »
+            out.append((3, ["i_m_tour_invalide"]))
+        elif (g("cutWarn") or 0) > (pg("cutWarn") or 0) and self.once("cut", 8000):                                  # avertissement limites de piste
+            out.append((3, ["i_m_limites"]))
         if g("pos") and pg("pos") and g("pos") != pg("pos") and self.once("pos", 4000):
             out.append((2, ["i_l_tu_gagnes_p" if g("pos") < pg("pos") else "i_l_tu_perds_p", "i_u_p"] + num(g("pos"))))
         if g("sessionLeft") is not None and pg("sessionLeft") is not None:

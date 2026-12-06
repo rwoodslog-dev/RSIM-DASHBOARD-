@@ -917,9 +917,15 @@
   },
   {
    "key": "i_m_tour_invalide",
-   "text": "Tour invalidé, attention aux limites de piste",
+   "text": "Tour non compté, attention aux limites de piste",
    "sec": "Course",
    "auto": "race"
+  },
+  {
+   "key": "i_m_limites",
+   "text": "Avertissement limites de piste",
+   "sec": "Course",
+   "auto": "limits"
   },
   {
    "key": "i_m_penalite",
@@ -1643,6 +1649,21 @@
   {
    "key": "i_m_degage__v3",
    "text": "Plus personne",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_tour_invalide__v4",
+   "text": "Tour invalidé, attention aux limites de piste",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_limites__v2",
+   "text": "Attention aux limites de piste, encore une et c'est la pénalité",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_limites__v3",
+   "text": "Reste dans la piste, tu prends des avertissements",
    "sec": "Variantes (autre façon de dire)"
   }
  ],

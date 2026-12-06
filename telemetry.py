@@ -346,6 +346,8 @@ def lmu_extra(tv, si, ps):
          "mrearTirecompoundindex".lower(): tv[607], "mtracklimitssteps": tv[767], "mlapinvalidated": tv[745],
          "mtimegapcarahead": f32(tv, 780), "mtimegapcarbehind": f32(tv, 784), "melectricboostmotorstate": tv[744],
          "mavgpathwetness": f64(si, 332), "mraining": f64(si, 220), "mgamephase": si[108], "myellowflagstate": struct.unpack_from("<b", si, 109)[0]}
+    r["lapInvalid"] = bool(tv[745])                       # tour invalide (limites de piste)
+    r["rain"] = r["mraining"] > 0.1
     for k in range(3):
         r["msectorflag0%d" % (k + 1)] = struct.unpack_from("<b", si, 110 + k)[0]
     for w in range(4):
@@ -581,6 +583,7 @@ class AMS2:
         bb = f32(b, 19380)
         d["bb"] = (1 - bb) * 100 if 0 < bb < 1 else None
         d["paused"] = u32(b, 8) != 2                             # GAME_INGAME_PLAYING
+        d["lapInvalid"] = bool(b[6712])                          # mLapInvalidated
         d["sesRaw"] = i32(b, 12)                                 # 1 essais, 2 test, 3 qualif, 4 tour de formation, 5 course, 6 contre-la-montre
         nl = u32(b, 6572)                                        # mLapsInEvent
         if 0 < nl < 1000:
@@ -662,6 +665,9 @@ class R3E:
         d["carClass"] = classes.get(i32(b, 1264)) or "class_%d" % i32(b, 1264)
         d["paused"] = bool(i32(b, 20) or i32(b, 24))
         d["pos"], d["lap"] = i32(b, 988), i32(b, 1028)
+        lv, cw = i32(b, 1032), i32(b, 1000)               # current_lap_valid (0 = « lap will not count »), cut_track_warnings
+        d["lapInvalid"] = lv == 0 if lv in (0, 1) else None
+        d["cutWarn"] = cw if 0 <= cw < 1000 else None
         d["best"], d["last"], d["cur"] = (pos_or_none(f32(b, 1068)), pos_or_none(f32(b, 1084)),
                                           pos_or_none(f32(b, 1100)))
         dl = f32(b, 1132)
