@@ -9,14 +9,14 @@ if errorlevel 1 (
 )
 echo Installation des outils (1 seule fois)...
 python -m pip install --upgrade pyinstaller pywebview
-python -m pip install --upgrade vosk numpy
+python -m pip install --upgrade vosk numpy pygame-ce
 if not exist tools\vosk-model-small-fr-0.22 (
   echo Telechargement du modele vocal francais Vosk - 40 Mo, 1 seule fois...
   powershell -NoProfile -Command "$ProgressPreference='SilentlyContinue'; Invoke-WebRequest https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip -OutFile $env:TEMP\vosk-fr.zip; Expand-Archive -Force $env:TEMP\vosk-fr.zip tools"
 )
 echo Fabrication de RSIM.exe (1-2 min)...
 python -m PyInstaller --noconfirm --onefile --windowed --name RSIM --icon rsim.ico ^
-  --hidden-import webview.platforms.edgechromium --collect-all webview --collect-all vosk ^
+  --hidden-import webview.platforms.edgechromium --collect-all webview --collect-all vosk --collect-all pygame ^
   --hidden-import xml.etree.ElementTree --hidden-import configparser --hidden-import uuid --hidden-import wave ^
   --hidden-import csv --hidden-import datetime --hidden-import random --hidden-import hashlib --hidden-import base64 ^
   --hidden-import struct --hidden-import http.client --hidden-import queue --hidden-import statistics ^

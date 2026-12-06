@@ -340,7 +340,8 @@ async function home() {
       <div class="muted">Enregistre une fois les ${RSIMING.lines().length} lignes de l'ingénieur (drapeaux, spotter, course, essence, pneus, réponses, nombres).
       En course, RSIM les enchaîne : messages automatiques (drapeau jaune secteur 2, voiture à gauche, dernier tour…) et réponses quand tu dis
       « Ingénieur… » (combien de tours, position, écart, essence…). Marche sur tous les jeux : circuit et rallye (chrono, kilomètres restants, mi-spéciale…).</div></div>
-    <div class="card" id="ingLive"></div>` : `<div class="card"><b>Ta voix à la place du copilote</b>
+    <div class="card" id="ingLive"></div>
+    <div class="card" id="ingMacros"></div>` : `<div class="card"><b>Ta voix à la place du copilote</b>
       <div class="muted">Enregistre une fois les ${VOCAB.length} mots et phrases du copilote (prompteur ou mot par mot). RSIM les enchaîne pour dire chaque note
       au bon moment pendant la spéciale, sur le PC. Coupe la voix du copilote dans le menu son du jeu (garde-la seulement pour « Apprendre les notes »).</div></div>`}
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Mes voix</h2>
@@ -364,7 +365,7 @@ async function home() {
           return `<label class="rng" style="grid-template-columns:120px minmax(0,1fr) 64px auto"><span>${g}</span><input type="range" data-st="${g}" min="-2" max="2" step="0.1" value="${o}"><b>${o > 0 ? "+" : ""}${o.toFixed(1)} s</b><button data-cd="${g}">▶ Test</button></label>`; }).join("")}</div>
         <div id="cdBig" style="display:none;text-align:center;font:900 64px/1.1 sans-serif;margin-top:8px"></div></div>`}
       ${DATA.offline ? '<div class="warn" style="margin-top:10px">Hors-ligne : tu peux enregistrer ta voix ici ; la lecture en course se règle quand le PC est connecté.</div>' : ""}</div>`;
-  if (ENG) ingLive();
+  if (ENG) { ingLive(); macLive(true); }
   $("bNew").onclick = () => { $("newF").style.display = "flex"; $("nName").focus(); };
   $("nOk").onclick = async () => { const name = $("nName").value.trim() || "Ma voix"; const r = await post("api/voices/preset", { name, game: $("nGame").value, kind: ENG ? "ing" : "copilote" });
     if (r && r.id) { if ($("nGame").value) await post("api/voices/cfg", { active: { [$("nGame").value]: r.id } }); openPreset(r.id); } };
@@ -712,13 +713,129 @@ async function ingLive() {
     <div class="row" style="margin-top:8px"><label class="muted">Voix :</label><select id="ingPid">${P.length ? P.map(p => `<option value="${esc(p.id)}" ${p.id === S.pid ? "selected" : ""}>${esc(p.name)}</option>`).join("") : '<option value="">— crée d\'abord ta voix ci-dessous —</option>'}</select>
       <label class="muted"><input type="checkbox" id="ingAuto" ${S.auto ? "checked" : ""}> messages automatiques</label></div>
     <div class="row" style="margin-top:8px"><input type="text" id="ingQ" placeholder="tester : combien de tours il reste" style="flex:1"><button id="ingAsk">▶ Demander (jeu en cours)</button></div>
-    <div class="muted" style="margin-top:6px">Micro : celui réglé par défaut dans Windows (casque conseillé, sinon l'ingénieur s'entend lui-même).</div>`;
+    <div class="row" style="margin-top:8px"><label class="muted">Micro :</label><select id="ingMic"><option value="">Automatique (évite le micro mains libres Bluetooth)</option>${(S.mics || []).map(m => `<option value="${esc(m)}" ${m === S.mic ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
+    <div class="muted" style="margin-top:6px">${S.micUsed ? "Micro utilisé : " + esc(S.micUsed) + ". " : ""}Ne choisis pas le micro du casque Bluetooth : Windows passerait le casque en mode téléphone et couperait le son du jeu. Prends un micro de webcam / USB / PC.</div>`;
   const save = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => ingLive());
   $("ingOn").onclick = () => save({ on: !S.on, pid: $("ingPid").value });
   $("ingPid").onchange = () => save({ pid: $("ingPid").value });
   $("ingAuto").onchange = () => save({ auto: $("ingAuto").checked });
+  $("ingMic").onchange = () => save({ mic: $("ingMic").value });
   $("ingAsk").onclick = () => fetch("api/ing/ask", { method: "POST", body: JSON.stringify({ text: $("ingQ").value }) });
   clearTimeout(ING_T); ING_T = setTimeout(ingLive, S.on ? 1500 : 5000);
+}
+/* ---------- macros clavier vocales (PC) : activer, touches, phrases, test ---------- */
+let MAC_T = null;
+const MAC_GROUPS = { aides: "Aides à la conduite", electronique: "Électronique", cameras: "Visibilité / caméras", stands: "Stands", perso: "Perso" };
+const macPost = (url, b) => fetch(url, { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).catch(() => ({}));
+const macKey = k => (k && typeof k === "object") ? JSON.stringify(k) : (k || "");
+let MF_ID = null, MF_NOTE = "", MAC_CAP = null;           /* macro perso en cours de modification / message / capture de touche en cours */
+const MAC_KEYS = { Escape: "ESC", Enter: "ENTER", Space: "SPACE", Tab: "TAB", Backspace: "BACKSPACE", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT",
+  Insert: "INSERT", Delete: "DELETE", Home: "HOME", End: "END", PageUp: "PGUP", PageDown: "PGDN", CapsLock: "CAPS", Minus: "MINUS", Equal: "EQUALS", BracketLeft: "LBRACKET",
+  BracketRight: "RBRACKET", Semicolon: "SEMICOLON", Quote: "APOS", Backquote: "GRAVE", Backslash: "BACKSLASH", Comma: "COMMA", Period: "PERIOD", Slash: "SLASH", IntlBackslash: "OEM102",
+  NumpadAdd: "NUMPLUS", NumpadSubtract: "NUMMINUS", NumpadMultiply: "NUMSTAR", NumpadDecimal: "NUMDOT", NumpadDivide: "NUMSLASH", NumpadEnter: "NUMENTER", NumLock: "NUMLOCK",
+  ControlLeft: "LCTRL", ControlRight: "RCTRL", ShiftLeft: "LSHIFT", ShiftRight: "RSHIFT", AltLeft: "LALT", AltRight: "RALT" };
+const MAC_MODS = ["LCTRL", "RCTRL", "LSHIFT", "RSHIFT", "LALT", "RALT"];
+function macKeyName(e) {                                   /* touche pressee -> nom de touche RSIM (lettres = VK_X : la touche marquee X sur ton clavier) */
+  const c = e.code;
+  if (MAC_KEYS[c]) return MAC_KEYS[c];
+  if (/^Numpad\d$/.test(c)) return "NUM" + c[6];
+  if (/^Digit\d$/.test(c)) return c[5];
+  if (/^F\d{1,2}$/.test(c)) return c;
+  if (/^Key[A-Z]$/.test(c)) return "VK_" + (/^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : c[3]);
+  return null;
+}
+function macCapture(btn, input) {                          /* clic = ecoute la prochaine touche (avec Ctrl / Maj / Alt si tenus) ; re-clic = annule */
+  if (MAC_CAP) return MAC_CAP();
+  let other = false; btn.textContent = "Appuie sur la touche… (clic = annuler)";
+  const done = v => { if (v) input.value = v; removeEventListener("keydown", dn, true); removeEventListener("keyup", up, true); btn.textContent = "⌨ Capturer"; MAC_CAP = null; };
+  const dn = e => { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; const n = macKeyName(e); if (!n || MAC_MODS.includes(n)) return;
+    other = true; done([e.ctrlKey && "LCTRL", e.shiftKey && "LSHIFT", e.altKey && "LALT"].filter(Boolean).concat(n).join("+")); };
+  const up = e => { e.preventDefault(); const n = macKeyName(e); if (!other && MAC_MODS.includes(n)) done(n); };
+  addEventListener("keydown", dn, true); addEventListener("keyup", up, true); MAC_CAP = () => done(null);
+}
+const macParse = v => { v = String(v || "").trim(); if (v[0] === "{") { try { return JSON.parse(v); } catch (e) { return null; } } return v; };
+function macStatus(S) {
+  const L = S.last || {};
+  return (S.cfg && S.cfg.enabled ? "" : "<b style='color:#e0a030'>Désactivées</b> · ")
+    + (L.msg ? (L.ok ? "<span style='color:#2fd06b'>✔</span> " : "<span style='color:#e05050'>✖</span> ") + esc(L.msg) : "<span class='muted'>aucune macro lancée pour l'instant</span>")
+    + (L.heard ? " <span class='muted'>· entendu : « " + esc(L.heard) + " »</span>" : "")
+    + (S.busy ? " <span class='muted'>· en cours…</span>" : "");
+}
+async function macLive(rebuild) {
+  const c = $("ingMacros"); if (!c) { clearTimeout(MAC_T); return; }
+  let S = null; try { const r = await fetch("api/macros", { cache: "no-store" }); S = r.ok ? await r.json() : null; } catch (e) {}
+  if (!$("ingMacros")) return;
+  if (!S || !S.macros || !S.macros.length) { c.innerHTML = "<b>⌨️ Macros clavier vocales</b><div class='muted'>Indisponible : mets RSIM à jour (macros.py absent) et ouvre cette page depuis le PC.</div>"; MAC_T = setTimeout(() => macLive(true), 5000); return; }
+  const st = $("macSt");
+  if (!rebuild && st) { st.innerHTML = macStatus(S); clearTimeout(MAC_T); MAC_T = setTimeout(() => macLive(false), 2000); return; }
+  const cfg = S.cfg || {}, inp = "style='width:110px;padding:4px 6px'";
+  if (MAC_CAP) MAC_CAP();
+  const groups = {}; S.macros.forEach(m => (groups[m.group || "perso"] = groups[m.group || "perso"] || []).push(m));
+  const rows = g => (groups[g] || []).map(m => `<div class="row" style="gap:8px;margin:4px 0;align-items:center;flex-wrap:wrap">
+      <div style="min-width:150px"><b>${esc(m.label)}</b><div class="muted" style="font-size:12px">« ${esc((m.says || []).slice(0, 2).join(" » · « "))} »${m.multi ? " + nombre" : ""}</div></div>
+      <input type="text" data-mid="${esc(m.id)}" data-f="key" value="${esc(macKey(m.key))}" placeholder="touche" ${inp} title="Touche réglée dans le jeu (ex : NUM9, F5, VK_I) ou {&quot;RaceRoom&quot;:&quot;NUM9&quot;,&quot;*&quot;:&quot;F9&quot;}">
+      ${m.kind === "start" ? `<input type="text" data-mid="${esc(m.id)}" data-f="starter" value="${esc(macKey(m.starter))}" placeholder="starter" ${inp} title="Touche Starter (maintenue jusqu'au RPM)">` : ""}
+      ${m.kind === "hold" ? `<input type="number" step="0.1" min="0.2" max="10" data-mid="${esc(m.id)}" data-f="s" value="${esc(m.s == null ? 1.5 : m.s)}" style="width:64px;padding:4px 6px" title="Durée du maintien (secondes)"><span class="muted">s</span>` : ""}
+      ${m.multi ? `<input type="number" min="1" max="${esc(cfg.maxCount || 10)}" value="1" id="mc_${esc(m.id)}" style="width:54px;padding:4px 6px" title="Nombre d'appuis pour le test">` : ""}
+      <button data-test="${esc(m.id)}" title="Envoie la touche à la fenêtre active 3 s après le clic : mets le jeu au premier plan">▶ Tester</button>
+      ${m.custom ? `<button data-edit="${esc(m.id)}" title="Modifier cette macro">✏️</button><button data-del="${esc(m.id)}" title="Supprimer cette macro">🗑</button>` : ""}</div>`).join("");
+  c.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>⌨️ Macros clavier vocales</b>
+      <div class="muted">Dis par exemple « TC plus deux », « ABS moins », « démarrage », « regard gauche », « limiteur pit ». Mets les <b>mêmes touches que dans les réglages de commandes du jeu</b>.</div></div>
+      <button id="macOn" class="${cfg.enabled ? "pri" : ""}" style="font-size:16px;padding:12px 16px">${cfg.enabled ? "● Activées" : "Activer"}</button></div>
+    <div class="row" style="margin-top:6px;gap:14px;flex-wrap:wrap">
+      <label class="muted"><input type="checkbox" id="macWake" ${cfg.needWake ? "checked" : ""}> dire « Ingénieur » avant chaque ordre</label>
+      <label class="muted"><input type="checkbox" id="macGame" ${cfg.requireGame ? "checked" : ""}> seulement si un jeu tourne</label></div>
+    <div id="macSt" style="margin-top:6px">${macStatus(S)}</div>
+    ${Object.keys(MAC_GROUPS).filter(g => (groups[g] || []).length).map(g => `<div style="margin-top:10px"><b>${MAC_GROUPS[g]}</b>${rows(g)}</div>`).join("")}
+    <div id="macForm" style="margin-top:14px;padding:10px;border:1px solid #333;border-radius:8px">
+      <b id="mfT">➕ Créer ma macro</b>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">
+        <input type="text" id="mfLabel" placeholder="Nom (ex : Klaxon)" style="width:170px">
+        <input type="text" id="mfSays" placeholder="Ce que tu dis, séparé par des virgules (ex : klaxon, appel de phares)" style="flex:1;min-width:240px"></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+        <input type="text" id="mfKey" placeholder="touche (ex : F5, VK_K, LCTRL+F1)" style="width:210px" title="Même touche que dans les commandes du jeu">
+        <button id="mfCap">⌨ Capturer</button>
+        <select id="mfMode"><option value="tap">Appui simple</option><option value="hold">Maintenu</option></select>
+        <span id="mfHoldW" style="display:none"><input type="number" id="mfS" step="0.1" min="0.1" max="30" value="1.5" style="width:70px;padding:4px 6px"> <span class="muted">secondes</span></span>
+        <label id="mfMultiW" class="muted"><input type="checkbox" id="mfMulti"> répétable (« … deux », « … trois »)</label></div>
+      <div class="row" style="gap:8px;margin-top:8px;align-items:center"><button id="mfSave" class="pri">Enregistrer</button><button id="mfCancel" style="display:none">Annuler</button>
+        <span id="mfMsg" class="muted">${esc(MF_NOTE)}</span></div>
+      <div class="muted" style="margin-top:6px;font-size:12px">Écris la phrase comme tu la dis, en français normal (« démarre le moteur », « appel de phares »). Elle est prise en compte tout de suite, sans relancer RSIM. Utilise un mot ou une phrase que l'ingénieur n'utilise pas déjà.</div>
+    </div>
+    <div class="row" style="margin-top:12px"><input type="text" id="macQ" placeholder="tester une phrase : tc plus deux" style="flex:1"><button id="macAsk">▶ Tester la phrase (3 s)</button></div>
+    <div class="muted" style="margin-top:6px">Un test envoie vraiment la touche à la fenêtre active : clique, puis reviens dans le jeu. L'écoute du micro est commune avec l'ingénieur (réglage du micro ci-dessus). Après un changement de phrase, la grammaire vocale est rechargée au prochain démarrage de l'écoute.</div>`;
+  const later = (btn, fn) => { let n = 3; const t0 = btn.textContent; btn.disabled = true; btn.textContent = n + "…";
+    const iv = setInterval(() => { n--; if (n > 0) btn.textContent = n + "…"; else { clearInterval(iv); btn.disabled = false; btn.textContent = t0; fn().then(() => macLive(false)); } }, 1000); };
+  $("macOn").onclick = () => macPost("api/macros/cfg", { cfg: { enabled: !cfg.enabled } }).then(() => macLive(true));
+  $("macWake").onchange = () => macPost("api/macros/cfg", { cfg: { needWake: $("macWake").checked } });
+  $("macGame").onchange = () => macPost("api/macros/cfg", { cfg: { requireGame: $("macGame").checked } });
+  c.querySelectorAll("input[data-mid]").forEach(i => i.onchange = () => {
+    const f = i.dataset.f, v = f === "s" ? parseFloat(i.value) : macParse(i.value);
+    if (v === null || v === "" || (f === "s" && !(v > 0))) { i.style.outline = "2px solid #e05050"; return; }
+    i.style.outline = ""; macPost("api/macros/cfg", { macros: { [i.dataset.mid]: { [f]: v } } }).then(() => { i.style.outline = "2px solid #2fd06b"; setTimeout(() => i.style.outline = "", 800); });
+  });
+  c.querySelectorAll("button[data-test]").forEach(b => b.onclick = () => { const id = b.dataset.test, n = $("mc_" + id); later(b, () => macPost("api/macros/run", { id, count: n ? parseInt(n.value) || 1 : 1 })); });
+  $("macAsk").onclick = () => { const t = $("macQ").value; if (t.trim()) later($("macAsk"), async () => { const r = await macPost("api/macros/run", { text: t }); if (r && r.ok === false) $("macSt").innerHTML = "<span style='color:#e05050'>✖ " + esc(r.error || "phrase non reconnue") + "</span>"; }); };
+  const byId = {}; S.macros.forEach(m => byId[m.id] = m);
+  const syncMode = () => { const h = $("mfMode").value === "hold"; $("mfHoldW").style.display = h ? "" : "none"; $("mfMultiW").style.display = h ? "none" : ""; };
+  const resetForm = () => { MF_ID = null; $("mfT").textContent = "➕ Créer ma macro"; $("mfCancel").style.display = "none"; ["mfLabel", "mfSays", "mfKey"].forEach(i => $(i).value = "");
+    $("mfMode").value = "tap"; $("mfS").value = 1.5; $("mfMulti").checked = false; syncMode(); };
+  $("mfMode").onchange = syncMode; syncMode(); MF_NOTE = "";
+  $("mfCap").onclick = () => macCapture($("mfCap"), $("mfKey"));
+  $("mfCancel").onclick = resetForm;
+  $("mfSave").onclick = async () => {
+    const r = await macPost("api/macros/save", { macro: { id: MF_ID, label: $("mfLabel").value, says: $("mfSays").value, key: $("mfKey").value, mode: $("mfMode").value,
+      s: parseFloat($("mfS").value), multi: $("mfMulti").checked } });
+    if (r && r.ok) { MF_NOTE = "✔ enregistrée : « " + ($("mfLabel").value || $("mfSays").value) + " »"; MF_ID = null; macLive(true); }
+    else $("mfMsg").innerHTML = "<span style='color:#e05050'>✖ " + esc((r && r.error) || "PC injoignable") + "</span>";
+  };
+  c.querySelectorAll("button[data-edit]").forEach(b => b.onclick = () => { const m = byId[b.dataset.edit]; if (!m) return; MF_ID = m.id;
+    $("mfT").textContent = "✏️ Modifier « " + m.label + " »"; $("mfCancel").style.display = ""; $("mfLabel").value = m.label; $("mfSays").value = (m.says || []).join(", ");
+    $("mfKey").value = macKey(m.key); $("mfMode").value = m.kind === "hold" ? "hold" : "tap"; $("mfS").value = m.s == null ? 1.5 : m.s; $("mfMulti").checked = !!m.multi;
+    syncMode(); $("macForm").scrollIntoView({ block: "center" }); });
+  c.querySelectorAll("button[data-del]").forEach(b => b.onclick = async () => { const m = byId[b.dataset.del];
+    if (!m || !confirm("Supprimer la macro « " + m.label + " » ?")) return; await macPost("api/macros/delete", { id: m.id }); if (MF_ID === m.id) MF_ID = null; macLive(true); });
+  clearTimeout(MAC_T); MAC_T = setTimeout(() => macLive(false), 2000);
 }
 const Q = new URLSearchParams(location.search);              /* lien direct : voix.html?id=<voix>&v=prompt|word|list|test */
 if (Q.get("v")) VIEW = Q.get("v");

@@ -22,5 +22,7 @@ if errorlevel 1 (
   echo Premiere fois : installation de la fenetre RSIM...
   python -m pip install --quiet pywebview
 )
+python -c "import pygame" >NUL 2>&1
+if errorlevel 1 python -m pip install --quiet pygame-ce
 start "" pythonw rsim_app.py %*
 exit /b

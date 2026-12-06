@@ -1,7 +1,10 @@
 {
-  "main": "custom:bbg_ac",
+  "main": "auto",
   "pages": [
-    "lmu_ferrari_296",
-    "custom:bb_gt3"
+    "auto:delta",
+    "auto:stats",
+    "auto:map",
+    "auto:board",
+    "auto:radar"
   ]
 }

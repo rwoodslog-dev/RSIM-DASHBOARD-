@@ -214,7 +214,9 @@ function loop(ts) {
     const inGame = !waiting && !!frame.car && t - (IDL.liveAt || -99) < 4;
     if (!inGame && !isBox && !PLACE) idleShow(ctx, vw, vh, t, pcLost ? "" : (frame.connected && frame.car ? frame.game : ""));
     if (waiting) spinner(ctx, vw, vh, t, pcLost);
-    keysBanner(!pcLost && frame.keysBlocked);
+    keysBanner(pcLost ? "" : frame.keysBlocked ? "⚠ Touches bloquées : " + frame.keysBlocked + " tourne en administrateur."
+    : frame.memBlocked ? "⚠ " + frame.memBlocked + " tourne en administrateur : RSIM ne peut pas lire sa télémétrie."
+    : frame.noData ? "⚠ " + frame.noData + " est lancé mais RSIM ne reçoit aucune télémétrie : active la mémoire partagée du jeu." : "", !frame.noData || frame.keysBlocked || frame.memBlocked);
     if (!waiting && (frame.fps || frame.fpsStatus) && v.kind === "custom" && (/box/i.test(v.dsh.category || "") || /^bb/i.test(v.dsh.id || ""))) fpsBadge(ctx, vw, frame.fps, frame.fpsLow, frame.fpsStatus);
   }
   requestAnimationFrame(loop);
@@ -298,7 +300,7 @@ function fpsBadge(c, W, fps, low, st) {      // FPS du jeu (PresentMon) en haut 
   c.restore();
 }
 let KB = null;
-function keysBanner(exe) {      // le jeu tourne en administrateur : Windows bloque les touches de RSIM
+function keysBanner(msg, admin) {      // jeu en administrateur (touches / telemetrie bloquees par Windows) ou jeu lance sans telemetrie
   if (!KB) {
     KB = document.createElement("div");
     KB.style.cssText = "position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:50;background:#b3261a;color:#fff;font:600 15px Rajdhani,Roboto,sans-serif;padding:10px 14px;border-radius:12px;display:none;align-items:center;gap:12px;box-shadow:0 4px 20px #0008;max-width:92vw";
@@ -307,8 +309,9 @@ function keysBanner(exe) {      // le jeu tourne en administrateur : Windows blo
     KB.addEventListener("pointerdown", e => e.stopPropagation());
     document.body.appendChild(KB);
   }
-  if (exe) { if (KB.style.display !== "flex") KB.querySelector("#kbT").textContent = "⚠ Touches bloquées : " + exe + " tourne en administrateur."; KB.style.display = "flex"; }
-  else KB.style.display = "none";
+  if (msg) { if (KB.dataset.m !== msg) { KB.dataset.m = msg; KB.querySelector("#kbT").textContent = msg; }
+    KB.querySelector("button").style.display = admin ? "" : "none"; KB.style.display = "flex"; }
+  else { KB.style.display = "none"; KB.dataset.m = ""; }
 }
 function spinner(c, W, H, t, lost) {
   const r = H * 0.022, x = W - r * 2.2, y = H - r * 2.2;

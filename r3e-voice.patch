@@ -1,0 +1,105 @@
+--- orig/RSIM-DASHBOARD--main/telemetry.py	2026-12-04 17:33:50.000000000 +0000
++++ rsim/RSIM-DASHBOARD--main/telemetry.py	2026-12-04 18:43:05.166180151 +0000
+@@ -647,6 +647,14 @@
+         tc, mp = i32(b, 1936), i32(b, 1940)
+         d["tc"] = tc if tc >= 0 else None
+         d["map"] = mp if mp >= 0 else None
++        fl = lambda o: i32(b, o) == 1                      # r3e_flags : 1 = actif, 0 / -1 = non
++        d["flagYellow"], d["sectorFlags"] = fl(932), [fl(948 + 4 * k) for k in range(3)]
++        d["flagBlue"], d["flagBlack"], d["flagChecker"], d["flagWhite"] = fl(964), fl(968), fl(976), fl(980)
++        d["dmgEngine"], d["dmgTrans"], d["dmgAero"], d["dmgSusp"] = [        # r3e_car_damage : 1.0 = intact, -1 = N/A -> % de degats
++            round((1 - x) * 100) if 0 <= x <= 1.01 else None for x in f32n(b, 1984, 4)]
++        nl = i32(b, 812)                                   # nombre de tours de la course (-1 = course au temps)
++        if nl > 0:
++            d["lapsTotal"], d["lapsDone"] = nl, i32(b, 1028)
+         sf, sfp = f64(b, 320), f64(b, 328)                 # FFB : sortie / force colonne = multiplicateur FFB de la voiture / entree max
+         if -5 < sfp < 5:
+             d["ffb"] = sfp
+--- orig/RSIM-DASHBOARD--main/ingenieur.py	2026-12-04 17:33:50.000000000 +0000
++++ rsim/RSIM-DASHBOARD--main/ingenieur.py	2026-12-04 18:43:05.166721977 +0000
+@@ -67,6 +67,16 @@
+     return (a[i] + a[j]) / 2 if a and len(a) > j and a[i] is not None and a[j] is not None and (a[i] or a[j]) else None
+ 
+ 
++WHL = ["i_l_avg", "i_l_avd", "i_l_arg", "i_l_ard"]
++
++
++def wheels(a, fmt):
++    """Une valeur par roue (AVG, AVD, ARG, ARD) ou None si une roue manque."""
++    if not a or len(a) < 4 or any(v is None for v in a[:4]):
++        return None
++    return [k for w, v in zip(WHL, a) for k in [w] + fmt(v)]
++
++
+ def info(D):
+     b = D.get("board") or []
+     i = next((k for k, r in enumerate(b) if r.get("me")), -1)
+@@ -148,19 +158,26 @@
+             return ["i_m_fuel_juste"]
+         return ["i_m_fuel_manque", "i_l_il_manque"] + num(math.ceil(-m * (g("fuelPerLap") or 0))) + ["i_u_litres"]
+     if qid == "tyret":
+-        f, r = avg(g("tyreT"), 0, 1), avg(g("tyreT"), 2, 3)
+-        return ["i_l_pneus_avant"] + num(f) + ["i_u_degres", "i_l_arriere"] + num(r) + ["i_u_degres"] if f is not None and r is not None else NA
++        w = wheels(g("tyreT"), num)
++        return ["i_l_temp"] + w + ["i_u_degres"] if w else NA
+     if qid == "tyrep":
+-        f, r = avg(g("tyreP"), 0, 1), avg(g("tyreP"), 2, 3)
+-        if f is None or r is None:
+-            return NA
+-        return ["i_l_pressions_avant"] + dec(f) + ["i_l_arriere"] + dec(r) + ["i_u_psi" if f > 10 else "i_u_bar"]
+-    if qid == "wear":
+-        w = [v for v in (g("tyreWear") or []) if v]
+-        if not w:
+-            return NA
+-        v = max(w)
+-        return ["i_l_usure_max"] + num(v * 100 if v <= 1 else v) + ["i_u_pct"]
++        a = g("tyreP")
++        w = wheels(a, dec)
++        return ["i_l_pressions"] + w + ["i_u_psi" if a[0] > 10 else "i_u_bar"] if w else NA
++    if qid == "wear":                                      # 1.0 = pneu neuf (meme convention que rsim.js) -> % d'usure
++        w = wheels(g("tyreWear"), lambda v: num(max(0, (1 - v) * 100 if v <= 1 else 100 - v)) + ["i_u_pct"])
++        return ["i_l_usure"] + w if w else NA
++    if qid == "delta":                                     # tour en cours vs meilleur tour
++        v = g("delta")
++        return ["i_l_tu_reprends" if v < 0 else "i_l_tu_perds"] + gap(v) if v is not None else NA
++    if qid == "dmg":
++        v = [g("dmgEngine"), g("dmgTrans"), g("dmgAero")]
++        if all(x is None for x in v):
++            return NA
++        if all((x or 0) < 2 for x in v):
++            return ["i_m_aucun_degat"]
++        return [k for key, x in zip(["i_l_moteur", "i_l_transmission", "i_l_aero"], v) if x is not None
++                for k in [key] + num(x) + ["i_u_pct"]]
+     if qid == "brakes":
+         f, r = avg(g("brakeT"), 0, 1), avg(g("brakeT"), 2, 3)
+         return ["i_l_freins_avant"] + num(f) + ["i_u_degres", "i_l_arriere"] + num(r) + ["i_u_degres"] if f is not None and r is not None else NA
+--- orig/RSIM-DASHBOARD--main/web/ingenieur.js	2026-12-04 17:33:50.000000000 +0000
++++ rsim/RSIM-DASHBOARD--main/web/ingenieur.js	2026-12-04 18:43:05.167088486 +0000
+@@ -36,6 +36,8 @@
+     return { me, ah, bh, left, fuelLaps, bestRace, n: D.numCars || b.length || null,
+       gapAhead: me && me.i != null && i > 0 ? me.i : null, gapBehind: bh && bh.i != null ? bh.i : null, gapLeader: me && me.g != null && i > 0 ? me.g : null };
+   }
++  const WHL = ["i_l_avg", "i_l_avd", "i_l_arg", "i_l_ard"];
++  const wheels = (a, fmt) => a && a.length >= 4 && a.slice(0, 4).every(v => v != null) ? a.slice(0, 4).reduce((o, v, k) => o.concat([WHL[k]], fmt(v)), []) : null;
+   const avg = (a, i, j) => a && a[i] != null && a[j] != null ? (a[i] + a[j]) / 2 : null;
+   const NA = ["i_m_pas_dispo"];
+ 
+@@ -64,12 +66,12 @@
+         if (m >= 0.3) return ["i_m_fuel_ok", "i_l_avec"].concat(num(Math.max(1, Math.floor(m)) ), pl(m, "i_u_tour", "i_u_tours"), ["i_l_de_marge"]);
+         if (m >= 0) return ["i_m_fuel_juste"];
+         return ["i_m_fuel_manque", "i_l_il_manque"].concat(num(Math.ceil(-m * (D.fuelPerLap || 0))), ["i_u_litres"]); }
+-      case "tyret": { const f = avg(D.tyreT, 0, 1), r = avg(D.tyreT, 2, 3); if (f == null) return NA;
+-        return ["i_l_pneus_avant"].concat(num(f), ["i_u_degres", "i_l_arriere"], num(r), ["i_u_degres"]); }
+-      case "tyrep": { const f = avg(D.tyreP, 0, 1), r = avg(D.tyreP, 2, 3); if (f == null) return NA; const u = f > 10 ? "i_u_psi" : "i_u_bar";
+-        return ["i_l_pressions_avant"].concat(dec(f), ["i_l_arriere"], dec(r), [u]); }
+-      case "wear": { const w = (D.tyreWear || []).filter(v => v != null); if (!w.length) return NA; const v = Math.max(...w); const p = v <= 1 ? v * 100 : v;
+-        return ["i_l_usure_max"].concat(num(p), ["i_u_pct"]); }
++      case "tyret": { const w = wheels(D.tyreT, num); return w ? ["i_l_temp"].concat(w, ["i_u_degres"]) : NA; }
++      case "tyrep": { const w = wheels(D.tyreP, dec); return w ? ["i_l_pressions"].concat(w, [D.tyreP[0] > 10 ? "i_u_psi" : "i_u_bar"]) : NA; }
++      case "wear": { const w = wheels(D.tyreWear, v => num(Math.max(0, v <= 1 ? (1 - v) * 100 : 100 - v)).concat(["i_u_pct"])); return w ? ["i_l_usure"].concat(w) : NA; }
++      case "delta": return D.delta != null ? [D.delta < 0 ? "i_l_tu_reprends" : "i_l_tu_perds"].concat(gap(D.delta)) : NA;
++      case "dmg": { const v = [D.dmgEngine, D.dmgTrans, D.dmgAero]; if (v.every(x => x == null)) return NA; if (v.every(x => !(x >= 2))) return ["i_m_aucun_degat"];
++        return ["i_l_moteur", "i_l_transmission", "i_l_aero"].reduce((o, k, i) => v[i] == null ? o : o.concat([k], num(v[i]), ["i_u_pct"]), []); }
+       case "brakes": { const f = avg(D.brakeT, 0, 1), r = avg(D.brakeT, 2, 3); if (f == null) return NA;
+         return ["i_l_freins_avant"].concat(num(f), ["i_u_degres", "i_l_arriere"], num(r), ["i_u_degres"]); }
+       case "engine": if (D.water == null) return NA; return ["i_l_eau"].concat(num(D.water), ["i_u_degres"], D.oil != null ? ["i_l_huile"].concat(num(D.oil), ["i_u_degres"]) : []);

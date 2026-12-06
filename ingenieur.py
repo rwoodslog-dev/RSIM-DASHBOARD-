@@ -8,11 +8,14 @@ import math
 import os
 import queue
 import re
+import subprocess
+import sys
 import threading
 import time
 import unicodedata
 
 NA = ["i_m_pas_dispo"]
+MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip"
 
 
 def num(n, fem=False):
@@ -62,6 +65,16 @@ def pl(n, one, many):
 
 def avg(a, i, j):
     return (a[i] + a[j]) / 2 if a and len(a) > j and a[i] is not None and a[j] is not None and (a[i] or a[j]) else None
+
+
+WHL = ["i_l_avg", "i_l_avd", "i_l_arg", "i_l_ard"]
+
+
+def wheels(a, fmt):
+    """Une valeur par roue (AVG, AVD, ARG, ARD) ou None si une roue manque."""
+    if not a or len(a) < 4 or any(v is None for v in a[:4]):
+        return None
+    return [k for w, v in zip(WHL, a) for k in [w] + fmt(v)]
 
 
 def info(D):
@@ -145,19 +158,26 @@ def answer(qid, D, st=None):
             return ["i_m_fuel_juste"]
         return ["i_m_fuel_manque", "i_l_il_manque"] + num(math.ceil(-m * (g("fuelPerLap") or 0))) + ["i_u_litres"]
     if qid == "tyret":
-        f, r = avg(g("tyreT"), 0, 1), avg(g("tyreT"), 2, 3)
-        return ["i_l_pneus_avant"] + num(f) + ["i_u_degres", "i_l_arriere"] + num(r) + ["i_u_degres"] if f is not None and r is not None else NA
+        w = wheels(g("tyreT"), num)
+        return ["i_l_temp"] + w + ["i_u_degres"] if w else NA
     if qid == "tyrep":
-        f, r = avg(g("tyreP"), 0, 1), avg(g("tyreP"), 2, 3)
-        if f is None or r is None:
+        a = g("tyreP")
+        w = wheels(a, dec)
+        return ["i_l_pressions"] + w + ["i_u_psi" if a[0] > 10 else "i_u_bar"] if w else NA
+    if qid == "wear":                                      # 1.0 = pneu neuf (meme convention que rsim.js) -> % d'usure
+        w = wheels(g("tyreWear"), lambda v: num(max(0, (1 - v) * 100 if v <= 1 else 100 - v)) + ["i_u_pct"])
+        return ["i_l_usure"] + w if w else NA
+    if qid == "delta":                                     # tour en cours vs meilleur tour
+        v = g("delta")
+        return ["i_l_tu_reprends" if v < 0 else "i_l_tu_perds"] + gap(v) if v is not None else NA
+    if qid == "dmg":
+        v = [g("dmgEngine"), g("dmgTrans"), g("dmgAero")]
+        if all(x is None for x in v):
             return NA
-        return ["i_l_pressions_avant"] + dec(f) + ["i_l_arriere"] + dec(r) + ["i_u_psi" if f > 10 else "i_u_bar"]
-    if qid == "wear":
-        w = [v for v in (g("tyreWear") or []) if v]
-        if not w:
-            return NA
-        v = max(w)
-        return ["i_l_usure_max"] + num(v * 100 if v <= 1 else v) + ["i_u_pct"]
+        if all((x or 0) < 2 for x in v):
+            return ["i_m_aucun_degat"]
+        return [k for key, x in zip(["i_l_moteur", "i_l_transmission", "i_l_aero"], v) if x is not None
+                for k in [key] + num(x) + ["i_u_pct"]]
     if qid == "brakes":
         f, r = avg(g("brakeT"), 0, 1), avg(g("brakeT"), 2, 3)
         return ["i_l_freins_avant"] + num(f) + ["i_u_degres", "i_l_arriere"] + num(r) + ["i_u_degres"] if f is not None and r is not None else NA
@@ -316,8 +336,10 @@ class Engineer:
         self.D = {}
         self.st = {"lastSaid": None, "muted": False}
         self.on, self.status, self.heard, self.armed = False, "", "", 0.0
+        self.retry, self.busy = 0.0, False                 # prochain essai de demarrage ; installation en cours
         self.q = queue.Queue(maxsize=400)
         self.rec = None
+        self.macros = None                                 # macros.Macros (commandes vocales -> touches), branche par server.py
 
     def _load(self):
         try:
@@ -357,7 +379,10 @@ class Engineer:
         if self.st["muted"] and prio < 4 and keys[0] not in ("i_m_reparle",):
             return 0
         self.st["lastSaid"] = keys
-        return self.voice.say(pid, keys)
+        n = self.voice.say(pid, keys)
+        if not n:
+            self.heard = "(aucun enregistrement de ta voix pour : %s)" % " ".join(keys[:6])
+        return n
 
     def ask(self, text):
         """Texte reconnu (ou tape) -> reponse dite. Renvoie la question comprise."""
@@ -378,11 +403,12 @@ class Engineer:
         """Chaque trame : messages automatiques + ecoute du micro tant que l'ingenieur est active."""
         self.D = d
         pid = self.pid()
-        if not pid or not d.get("connected", True):
+        macro_on = bool(self.macros and self.macros.enabled())      # l'ecoute sert aussi aux macros, meme sans voix d'ingenieur
+        if (not pid and not macro_on) or not d.get("connected", True):
             if self.on:
                 self.stop()
             return
-        if not self.on:
+        if not self.on and not self.busy and time.time() >= self.retry:
             self.start()
         if self.voice.cfg.get("ingAuto", True):
             msgs = sorted(self.watch(d), key=lambda m: -m[0])
@@ -398,24 +424,69 @@ class Engineer:
                     return os.path.join(tools, fn)
         return None
 
+    def _fail(self, msg, wait=20):
+        """Demarrage impossible : on garde le message et on reessaie plus tard (les messages automatiques marchent quand meme)."""
+        self.on, self.status, self.retry = False, msg, time.time() + wait
+
+    def _install(self, what):
+        """Installe Vosk (pip) ou le modele francais (40 Mo) en arriere-plan, une seule fois."""
+        try:
+            if what == "vosk":
+                self.status = "Installation de Vosk (reconnaissance vocale)…"
+                subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "vosk"], capture_output=True,
+                               stdin=subprocess.DEVNULL, creationflags=0x08000000 if sys.platform == "win32" else 0, timeout=600)
+                import importlib
+                importlib.invalidate_caches()
+            else:
+                import tempfile
+                import urllib.request
+                import zipfile
+                self.status = "Téléchargement du modèle vocal français (40 Mo)…"
+                tools = os.path.join(self.base, "tools")
+                os.makedirs(tools, exist_ok=True)
+                tmp = os.path.join(tempfile.gettempdir(), "vosk-fr.zip")
+                urllib.request.urlretrieve(MODEL_URL, tmp)
+                with zipfile.ZipFile(tmp) as z:
+                    z.extractall(tools)
+            self.status = "Installé : démarrage de l'écoute…"
+        except Exception as e:
+            self.status = "Installation impossible (%s)" % e
+        finally:
+            self.busy, self.retry = False, time.time() + 3
+
     def start(self):
         self.on = True
         try:
             import vosk
         except Exception:
-            self.status = "Vosk absent : seuls les messages automatiques marchent"
+            if getattr(sys, "frozen", False):
+                return self._fail("Vosk absent de cette version de RSIM.exe : lance start.bat (ou reconstruis avec build_exe.bat)", 3600)
+            self.on, self.busy = False, True
+            threading.Thread(target=self._install, args=("vosk",), daemon=True).start()
             return
         md = self.model_dir()
-        if not md or not self.mic:
-            self.status = "Micro ou modèle Vosk absent : seuls les messages automatiques marchent"
+        if not md:
+            self.on, self.busy = False, True
+            threading.Thread(target=self._install, args=("model",), daemon=True).start()
             return
+        if not self.mic:
+            return self._fail("Pas de micro : seuls les messages automatiques marchent")
         vosk.SetLogLevel(-1)
-        phrases = sorted({s.lower() for q in self.cat.get("questions", []) for s in q.get("says", [])} | {"ingénieur"})
+        phrases = {s.lower() for q in self.cat.get("questions", []) for s in q.get("says", [])}
+        grammar = sorted(phrases | {"ingénieur"} | {"ingénieur " + s for s in phrases})        # « ingénieur chrono » dit d'une traite
+        if self.macros:                                                                         # « tc plus deux », « démarrage »...
+            mg = set(self.macros.grammar())
+            grammar = sorted(set(grammar) | mg | {"ingénieur " + s for s in mg})
         try:
-            self.rec = vosk.KaldiRecognizer(vosk.Model(md), 16000, json.dumps(phrases + ["[unk]"], ensure_ascii=False))
+            self.rec = vosk.KaldiRecognizer(vosk.Model(md), 16000, json.dumps(grammar + ["[unk]"], ensure_ascii=False))
         except Exception as e:
-            self.status = "Vosk : %s" % e
-            return
+            return self._fail("Vosk : %s" % e)
+        try:
+            self.rec.SetWords(True)                                  # confiance par mot (filtre des macros)
+        except Exception:
+            pass
+        self.mic.pref = self.voice.cfg.get("micName", "")
+        self.mic.err = ""
         self.mic.listeners.append(self._audio)
         self.mic.acquire()
         threading.Thread(target=self._work, daemon=True).start()
@@ -448,15 +519,24 @@ class Engineer:
                 continue
             try:
                 if rec.AcceptWaveform(Learner.to16k(buf, fmt)):
-                    self.hear(json.loads(rec.Result()).get("text", ""))
+                    res = json.loads(rec.Result())
+                    cf = [w.get("conf", 1.0) for w in res.get("result", []) if "conf" in w]
+                    self.hear(res.get("text", ""), sum(cf) / len(cf) if cf else 1.0)
             except Exception as e:
                 self.status = "erreur Vosk : %s" % e
 
-    def hear(self, text):
+    def hear(self, text, conf=1.0):
         t = norm(text)
         if not t:
             return
         now = time.time()
+        m = self.macros
+        if m and m.enabled():                                  # commandes vocales -> macros clavier (avant les questions)
+            wake = self.WAKE in t
+            rest = t.split(self.WAKE, 1)[1].strip() if wake else t
+            if (wake or now < self.armed or not m.need_wake()) and rest and m.handle(rest, conf):
+                self.heard, self.armed = text, 0
+                return
         if self.WAKE in t:
             rest = t.split(self.WAKE, 1)[1].strip()
             self.heard = text
@@ -471,5 +551,19 @@ class Engineer:
             self.ask(t)
 
     def state(self):
+        st = self.status
+        if self.mic and self.mic.err and self.on:
+            st = "Micro indisponible : %s" % self.mic.err
+        elif self.voice.cfg.get("ingOn") and not self.pid():
+            st = "Aucune voix d'ingénieur : enregistre ta voix (mode GT3) puis choisis-la ci-dessous"
+        if time.time() > getattr(self, "mics_t", 0):                          # liste des micros : rafraichie toutes les 10 s
+            try:
+                from capture import list_mics
+                self.mics_l = list_mics()
+            except Exception:
+                self.mics_l = []
+            self.mics_t = time.time() + 10
+        mics = getattr(self, "mics_l", [])
         return {"on": bool(self.voice.cfg.get("ingOn")), "auto": bool(self.voice.cfg.get("ingAuto", True)), "pid": self.pid(),
-                "listening": self.on and bool(self.rec), "status": self.status, "heard": self.heard, "muted": self.st["muted"]}
+                "listening": self.on and bool(self.rec) and not (self.mic and self.mic.err), "status": st, "heard": self.heard,
+                "muted": self.st["muted"], "mics": mics, "mic": self.voice.cfg.get("micName", ""), "micUsed": getattr(self.mic, "used", "")}

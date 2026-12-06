@@ -150,3 +150,10 @@ L'éditeur : bouton « Créer un dashboard » ou « Éditer » dans le panneau.
 Le workflow « Site de test (GitHub Pages) » publie `web/` en mode hors-ligne (voiture de démo, spéciale de démo `demo/`), en https : le micro marche sur le téléphone (Voix copilote).
 Une seule fois : Settings → Pages → Source = **GitHub Actions**. Adresse : `https://<compte>.github.io/<dépôt>/`.
 Les dashs SimHub importés (`simhub/`) et les fichiers perso ne sont pas dans le dépôt (voir `.gitignore`).
+
+## Macros clavier vocales (page Ingénieur)
+
+Page **Voix → Ingénieur** : carte « ⌨️ Macros clavier vocales ». Active les macros, mets les touches du jeu
+(NUM9, F5, VK_I… ou `{"RaceRoom": "NUM9", "*": "F9"}`), teste avec le bouton ▶ (3 s pour revenir dans le jeu).
+Exemples : « TC plus deux », « ABS moins », « démarrage », « regard gauche », « limiteur pit ».
+Réglages sauvegardés dans `macros.json` (fichier perso, ignoré par git).

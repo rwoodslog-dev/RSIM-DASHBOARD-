@@ -1755,6 +1755,8 @@ class Voice:
         for k in ("ingOn", "ingAuto"):                                  # ingenieur en direct
             if k in data:
                 self.cfg[k] = bool(data[k])
+        if "micName" in data:
+            self.cfg["micName"] = str(data["micName"] or "")[:80]
         if "ingPid" in data:
             self.cfg["ingPid"] = self._id(data["ingPid"]) if data["ingPid"] else ""
         for k in ("on", "lead", "minlead", "gap", "rate"):

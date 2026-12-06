@@ -27,6 +27,9 @@ if IS_WIN:
     FILE_MAP_READ = 0x0004
 
 
+MEM_DENIED = {"at": 0.0, "name": ""}      # derniere memoire partagee refusee (acces refuse = jeu lance en administrateur)
+
+
 class SharedMem:
     """Vue en lecture seule sur un mapping existant."""
 
@@ -38,6 +41,8 @@ class SharedMem:
             return False
         h = _k32.OpenFileMappingW(FILE_MAP_READ, False, self.name)
         if not h:
+            if ctypes.get_last_error() == 5:                 # ERROR_ACCESS_DENIED : le jeu tourne en administrateur, pas RSIM
+                MEM_DENIED.update(at=time.time(), name=self.name)
             return False
         p = _k32.MapViewOfFile(h, FILE_MAP_READ, 0, 0, self.size)
         if not p:
@@ -647,14 +652,17 @@ class R3E:
         tc, mp = i32(b, 1936), i32(b, 1940)
         d["tc"] = tc if tc >= 0 else None
         d["map"] = mp if mp >= 0 else None
-        sf, sfp = f64(b, 320), f64(b, 328)                 # FFB : sortie / force colonne = multiplicateur FFB de la voiture / entree max
+        fl = lambda o: i32(b, o) == 1                      # r3e_flags : 1 = actif, 0 / -1 = non
+        d["flagYellow"], d["sectorFlags"] = fl(932), [fl(948 + 4 * k) for k in range(3)]
+        d["flagBlue"], d["flagBlack"], d["flagChecker"], d["flagWhite"] = fl(964), fl(968), fl(976), fl(980)
+        d["dmgEngine"], d["dmgTrans"], d["dmgAero"], d["dmgSusp"] = [        # r3e_car_damage : 1.0 = intact, -1 = N/A -> % de degats
+            round((1 - x) * 100) if 0 <= x <= 1.01 else None for x in f32n(b, 1984, 4)]
+        nl = i32(b, 812)                                   # nombre de tours de la course (-1 = course au temps)
+        if nl > 0:
+            d["lapsTotal"], d["lapsDone"] = nl, i32(b, 1028)
+        sfp = f64(b, 328)                                  # force colonne : gardee pour l'analyse (graphe), plus affichee en direct
         if -5 < sfp < 5:
             d["ffb"] = sfp
-        if abs(sf) > 0.05 and abs(sfp) > 0.02 and sf * sfp > 0:
-            self.ffb_r = (getattr(self, "ffb_r", []) + [sfp / sf])[-15:]
-        if getattr(self, "ffb_r", None):
-            rr = sorted(self.ffb_r)
-            d["ffbRatio"] = rr[len(rr) // 2]
         try:                                               # circuit, position, classement (offsets r3e.h v3.x, taille 44024)
             d["track"] = (cstr(b, 600, 64) + " " + cstr(b, 664, 64)).strip()
             tl = f32(b, 736)

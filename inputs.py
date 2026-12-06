@@ -64,9 +64,53 @@ class JoyWatcher(threading.Thread):
         self.last_press = None    # (dev, btn, horodatage)
         self.devices = []
 
+    def _press(self, dev, btn):
+        self.last_press = (dev, btn, time.time())
+        try:
+            self.on_press(dev, btn)
+        except Exception as e:
+            print("  ! action bouton :", e)
+
+    def _run_sdl(self):
+        """SDL (pygame) : jusqu'a 128 boutons + croix, tous les volants (Moza, Fanatec, Simucube...), meme jeu au premier plan.
+        winmm (ci-dessous) ne voit que 32 boutons et rate beaucoup de volants."""
+        os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+        os.environ["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"] = "1"
+        os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+        import pygame
+        pygame.display.init()
+        pygame.joystick.init()
+        joys = {}                                   # instance_id -> (index, Joystick)
+
+        def scan():
+            joys.clear()
+            for i in range(pygame.joystick.get_count()):
+                j = pygame.joystick.Joystick(i)
+                joys[j.get_instance_id()] = (i, j)
+            self.devices = [(i, j.get_name(), j.get_numbuttons() + (4 if j.get_numhats() else 0)) for i, j in joys.values()]
+        scan()
+        print("  > Boutons volant : SDL,", len(joys), "appareil(s)")
+        while True:
+            for e in pygame.event.get():
+                iid = getattr(e, "instance_id", getattr(e, "joy", None))
+                if e.type in (pygame.JOYDEVICEADDED, pygame.JOYDEVICEREMOVED):
+                    scan()
+                elif e.type == pygame.JOYBUTTONDOWN and iid in joys:
+                    self._press(joys[iid][0], e.button + 1)
+                elif e.type == pygame.JOYHATMOTION and iid in joys and e.value != (0, 0):   # croix -> 33 haut, 34 droite, 35 bas, 36 gauche
+                    x, y = e.value
+                    self._press(joys[iid][0], 33 if y > 0 else 35 if y < 0 else 34 if x > 0 else 36)
+            time.sleep(1 / 120)
+
     def run(self):
         if not IS_WIN:
             return
+        try:
+            return self._run_sdl()
+        except ImportError:
+            print("  ! pygame absent : boutons volant limites a 32 (winmm). Installe : python -m pip install pygame-ce")
+        except Exception as e:
+            print("  ! SDL manettes indisponible (%s) : retour a winmm" % e)
         rescan = 0
         while True:
             if time.time() - rescan > 5:

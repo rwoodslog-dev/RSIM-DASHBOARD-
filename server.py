@@ -20,6 +20,7 @@ import telemetry
 import recorder
 import capture
 import ingenieur
+import macros
 import shimport
 import devices
 import optimize
@@ -334,6 +335,10 @@ class State:
             inputs.media_key(act[6:])
         elif act == "relaunch_admin":                   # le jeu tourne en admin : RSIM doit l'etre aussi pour envoyer les touches
             threading.Thread(target=relaunch_admin, daemon=True).start()
+        elif act.startswith("macro:"):                  # macro:tc_plus:2 -> « TC plus deux » (bouton de box, raccourci...)
+            mid, _, n = act[6:].partition(":")
+            if not getattr(self, "macros", None) or not self.macros.run(mid, int(n) if n.isdigit() else 1, force=True):
+                return False
         elif act.startswith("key:"):
             inputs.send_keys(act[4:])
         elif act.startswith("keydown:"):
@@ -391,28 +396,10 @@ class State:
             print("  > Nouvelle voiture detectee : [%s] %s" % (game, car))
             save_json(SEEN, self.seen)
 
-    def r3e_ffb(self, d):
-        """% FFB RaceRoom : multiplicateur FFB de la voiture (UVM_FFB_MULTIPLIER du fichier CarSetups/<voiture>.uvm)
-        puis suivi en direct par le rapport sortie/force colonne du jeu (les +/- en roulant sont vus tout de suite)."""
+    def r3e_car(self, d):
         name = r3e_car_name(d.get("carId"))
         if name:
             d["carName"] = name
-        car = d.get("car")
-        if car != getattr(self, "r3e_car", None):            # nouvelle voiture : base = valeur du fichier
-            self.r3e_car, self.r3e_k, self.r3e_n = car, None, 0
-            m = r3e_ffb_mult(name)
-            self.r3e_base = round(m * 100) if m else None
-            self.r3e_pct = self.r3e_base
-        r = d.get("ffbRatio")
-        if r:
-            self.ffb_ratio = r
-            self.r3e_n += 1
-            if self.r3e_k is None and self.r3e_n >= 20 and self.r3e_base:      # calage automatique sur la valeur du fichier
-                self.r3e_k = self.r3e_base / r
-            k = self.r3e_k or (self.ctr.get("ffbK") or {}).get("RaceRoom")
-            if k:
-                self.r3e_pct = int(round(r * k / 5.0) * 5)
-        d["ffbPct"] = self.r3e_pct
 
     def fuel_avg(self, d):
         """Conso / tour calculee si le jeu ne la donne pas."""
@@ -434,6 +421,7 @@ class State:
                 self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "liveMain": self.live.get("main"),
                               "dashRev": self.dash_rev, "autoProfile": self.ui.get("lastAuto"),
                               "keysBlocked": (inputs.BLOCKED["exe"] or "le jeu") if now_ts() - inputs.BLOCKED["at"] < 15 else None}
+                self.frame["memBlocked"], self.frame["noData"] = telemetry_hint()
                 if self.cap:
                     r = self.cap.small()
                     self.frame.update(rec=r, recOn=int(r["on"]), bufOn=int(r["buf"]))
@@ -455,8 +443,9 @@ class State:
         d["keysBlocked"] = (inputs.BLOCKED["exe"] or "le jeu") if now_ts() - inputs.BLOCKED["at"] < 15 else None
         d.update(connected=True, profile=prof, how=how, ts=now, page=self.ui["page"], dashRev=self.dash_rev, ctr=self.ctr)
         # niveaux reels si le jeu les donne, sinon ceux tenus par les boutons +/- de la box
-        if d.get("game") == "RaceRoom":                      # RaceRoom : % FFB de la voiture, tout seul pour chaque voiture
-            self.r3e_ffb(d)
+        if d.get("game") == "RaceRoom":
+            self.r3e_car(d)
+        d["ffbPct"] = getattr(getattr(self, "macros", None), "current_ffb", None)   # FFB : valeur interne (macros FFB+/FFB-/calibrage), pas la telemetrie
         d["absLvl"] = d.get("abs") if d.get("abs") else self.ctr.get("abs")
         d["tcLvl"] = d.get("tc") if d.get("tc") else self.ctr.get("tc")
         d["wiper"] = self.ctr.get("wiper", 0)
@@ -576,6 +565,16 @@ def idle_proc_game():
     return g
 
 
+NODATA = {"since": 0.0, "warned": None}
+
+
+def telemetry_hint():
+    """Pour la banniere : (jeu en administrateur dont la memoire partagee est refusee, jeu lance mais sans telemetrie depuis 10 s)."""
+    g = idle_proc_game()
+    blocked = (g or "Le jeu") if time.time() - telemetry.MEM_DENIED["at"] < 5 and not inputs.is_admin() else None
+    return blocked, (g if g and NODATA["since"] and time.time() - NODATA["since"] > 10 else None)
+
+
 def idle_imgs(folder):
     d = os.path.join(IDLE_DIR, folder)
     try:
@@ -630,9 +629,16 @@ def source_loop(st):
                             print("  > Jeu detecte : %s" % type(a).__name__)
                             break
                 if cur is None:
+                    g = idle_proc_game()
+                    NODATA["since"] = (NODATA["since"] or time.time()) if g else 0.0
+                    if g and time.time() - NODATA["since"] > 10 and NODATA["warned"] != g:
+                        NODATA["warned"] = g
+                        print("  ! %s est lance mais RSIM n'a aucune telemetrie : %s" % (g, "il tourne en administrateur -> relance RSIM en administrateur"
+                              if telemetry_hint()[0] else "active la memoire partagee du jeu (voir README : LMU = plugin, AMS2 = Project CARS 2)"))
                     st.publish(None)
                     time.sleep(0.5)
                     continue
+                NODATA["since"], NODATA["warned"] = 0.0, None
             if not cur.alive():
                 print("  > Jeu ferme / plus de donnees")
                 cur.close()
@@ -896,6 +902,8 @@ def make_handler(st):
                 return self.send(200, {"learn": st.pn.learn, "ok": ok, "why": why, "listening": bool(lr and lr.on), "status": lr.status if lr else "",
                                        "src": lr.src if lr else "game", "heard": lr.heard if lr else [], "voiceOn": bool(st.voice.cfg.get("on")),
                                        "stage": st.pn.live.get("track"), "game": st.pn.live.get("game"), "d": round(st.pn.live.get("dist") or 0)})
+            if p == "/api/macros":                         # macros vocales : catalogue, touches, dernier resultat
+                return self.send(200, st.macros.state() if getattr(st, "macros", None) else {"cfg": {"enabled": False}, "macros": []})
             if p == "/api/ing":                            # ingenieur en direct : etat
                 return self.send(200, st.ing.state() if getattr(st, "ing", None) else {"on": False, "status": "indisponible"})
             if p == "/api/pacenotes/clip":                 # ta voix pour une note (reco au micro)
@@ -1136,8 +1144,11 @@ def make_handler(st):
                 j = st.pn.set_clip(data.get("k", ""), int(data.get("id") or 0), wav if wav[:4] == b"RIFF" else b"")
                 return self.send(200 if j else 400, dict(j, key=data.get("k")) if j else {"error": "Enregistrement refusé"})
             if p == "/api/ing":                            # {on, auto, pid}
-                ren = {"on": "ingOn", "auto": "ingAuto", "pid": "ingPid"}
+                ren = {"on": "ingOn", "auto": "ingAuto", "pid": "ingPid", "mic": "micName"}
                 st.voice.save_cfg({ren[k_]: data[k_] for k_ in ren if k_ in data})
+                if "mic" in data and getattr(st, "ing", None):          # autre micro : on relance l'ecoute
+                    st.ing.stop()
+                    st.ing.retry = 0.0
                 return self.send(200, st.ing.state() if getattr(st, "ing", None) else {})
             if p == "/api/pithouse/export":                # {name, params, game} -> Bureau/ffb-RSIM/<nom>.mzpreset (a importer dans Pit House)
                 try:
@@ -1155,15 +1166,6 @@ def make_handler(st):
                     l.append({k_: data.get(k_) for k_ in ("id", "name", "game", "car", "force", "method", "f", "p", "eqMan", "curveMan", "at")})
                 save_json(FFBP_FILE, l)
                 return self.send(200, l)
-            if p == "/api/ffbcal":                         # {pct} : le % FFB affiche par le jeu pour la voiture en cours -> calage
-                r = getattr(st, "ffb_ratio", None)
-                g = (st.frame or {}).get("game") or ""
-                if not r or not data.get("pct"):
-                    return self.send(400, {"error": "Roule quelques secondes (volant qui force) puis recommence"})
-                st.ctr.setdefault("ffbK", {})[g] = float(data["pct"]) / r
-                st.r3e_k, st.r3e_pct = float(data["pct"]) / r, int(float(data["pct"]))
-                save_json(CTR_FILE, st.ctr)
-                return self.send(200, {"ok": True})
             if p == "/api/ing/ask":                        # {text} : question tapee (test)
                 qid = st.ing.ask(data.get("text", "")) if getattr(st, "ing", None) else None
                 return self.send(200, {"q": qid})
@@ -1232,6 +1234,35 @@ def make_handler(st):
                 return self.send(200, {"ok": st.cap.delete(data.get("f"))})
             if p == "/api/video/offset":
                 return self.send(200, {"ok": st.cap.set_offset(data.get("f"), data.get("offset", 0))})
+            if p == "/api/macros/run":                 # {id, count} ou {text} (test sans micro : « tc plus deux »)
+                mc = getattr(st, "macros", None)
+                if not mc:
+                    return self.send(503, {"ok": False, "error": "macros indisponibles"})
+                if data.get("text"):
+                    r = mc.parse(data["text"])
+                    if not r:
+                        return self.send(200, {"ok": False, "error": "phrase non reconnue"})
+                    mc.handle(data["text"], 1.0) if r[0] == "_cancel" else mc.run(r[0], r[1], force=True)
+                    return self.send(200, {"ok": True, "id": r[0], "count": r[1]})
+                ok = mc.run(str(data.get("id") or ""), int(data.get("count") or 1), force=True)
+                return self.send(200, {"ok": bool(ok)})
+            if p == "/api/macros/cfg":                 # {cfg:{enabled,needWake,minConf...}, macros:{id:{key,says,...}}}
+                mc = getattr(st, "macros", None)
+                if mc:
+                    mc.set_cfg(data)
+                return self.send(200, {"ok": bool(mc), "state": mc.state() if mc else None})
+            if p in ("/api/macros/save", "/api/macros/delete"):    # macros perso : {macro:{id?,label,says,mode,key,s?,multi?}} | {id}
+                mc = getattr(st, "macros", None)
+                if not mc:
+                    return self.send(503, {"ok": False, "error": "macros indisponibles"})
+                if p == "/api/macros/save":
+                    ok, r = mc.save_custom(data.get("macro") or {})
+                else:
+                    ok, r = mc.delete_custom(str(data.get("id") or "")), None
+                ing = getattr(st, "ing", None)
+                if ok and ing and ing.on:                           # l'ecoute redemarre toute seule avec la nouvelle grammaire vocale
+                    threading.Thread(target=ing.stop, daemon=True).start()
+                return self.send(200, {"ok": bool(ok), "id": r if ok else None, "error": None if ok else (r or "macro introuvable")})
             if p == "/api/bindings":
                 st.binds = data.get("binds", [])
                 save_json(BINDS, st.binds)
@@ -1461,21 +1492,6 @@ def r3e_car_name(cid):
     return _R3E["cars"].get(int(cid))
 
 
-def r3e_ffb_mult(name):
-    """Multiplicateur FFB enregistre par le jeu pour cette voiture (1.0 si jamais change)."""
-    if not name:
-        return None
-    for docs in pithouse._docs():
-        f = os.path.join(docs, "My Games", "SimBin", "RaceRoom Racing Experience", "UserData", "CarSetups", name + ".uvm")
-        if os.path.isfile(f):
-            try:
-                m = re.search(r"UVM_FFB_MULTIPLIER\s*=\s*([\d.]+)", open(f, encoding="utf-8", errors="ignore").read())
-                return float(m.group(1)) if m else 1.0
-            except OSError:
-                return None
-    return 1.0
-
-
 def ffb_state_out(st):
     fr = st.frame or {}
     g = fr.get("game") or "" if fr.get("connected") else ""
@@ -1690,6 +1706,8 @@ def main():
     st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None), st.mic)   # jeu ou micro (reco)
     st.voice.clip_of = st.pn.clip_path
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
+    st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
+    st.ing.macros = st.macros
     st.hk = inputs.Hotkeys(st.action)
     st.apply_hotkeys()
     if not st.cap.ffmpeg:

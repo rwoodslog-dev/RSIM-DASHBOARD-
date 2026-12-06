@@ -781,6 +781,85 @@ def _call(obj, idx, *args, argtypes=()):
         raise OSError("WASAPI 0x%08X (methode %d)" % (hr & 0xFFFFFFFF, idx))
     return hr
 
+# --- choix du micro : le micro "mains libres" d'un casque Bluetooth bascule le casque en profil telephone et COUPE le son stereo du jeu
+_BT_MIC = ("mains libres", "hands-free", "handsfree", "ag audio")
+
+class _PK(ctypes.Structure):
+    _fields_ = [("fmtid", ctypes.c_byte * 16), ("pid", ctypes.c_ulong)]
+
+def _dev_name(dev):
+    ps = ctypes.c_void_p()
+    _call(dev, 4, 0, ctypes.byref(ps), argtypes=(ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)))        # OpenPropertyStore(lecture)
+    key = _PK()
+    key.fmtid = _guid("A45C254E-DF1C-4EFD-8020-67D146A850E0")                                            # PKEY_Device_FriendlyName
+    key.pid = 14
+    var = (ctypes.c_byte * 32)()                                                                         # PROPVARIANT
+    _call(ps, 5, ctypes.byref(key), var, argtypes=(ctypes.c_void_p, ctypes.c_void_p))
+    ptr = ctypes.c_void_p.from_buffer(var, 8).value
+    name = ctypes.wstring_at(ptr) if ptr else ""
+    try:
+        ctypes.windll.ole32.PropVariantClear(var)
+    except Exception:
+        pass
+    return name
+
+def _capture_devices(enum):
+    """[(IMMDevice, nom)] des micros actifs."""
+    col = ctypes.c_void_p()
+    _call(enum, 3, 1, 1, ctypes.byref(col), argtypes=(ctypes.c_int, ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)))   # eCapture, actifs
+    n = ctypes.c_uint()
+    _call(col, 3, ctypes.byref(n), argtypes=(ctypes.POINTER(ctypes.c_uint),))
+    out = []
+    for i in range(n.value):
+        d = ctypes.c_void_p()
+        _call(col, 4, i, ctypes.byref(d), argtypes=(ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)))
+        try:
+            out.append((d, _dev_name(d)))
+        except Exception:
+            out.append((d, "micro %d" % (i + 1)))
+    return out
+
+def list_mics():
+    """Noms des micros actifs (vide hors Windows ou en cas d'erreur)."""
+    if not WIN:
+        return []
+    ole = ctypes.windll.ole32
+    ole.CoInitializeEx(None, 0)
+    try:
+        enum = ctypes.c_void_p()
+        if ole.CoCreateInstance(ctypes.byref(_guid("BCDE0395-E52F-467C-8E3D-C4579291692E")), None, 1,
+                                ctypes.byref(_guid("A95664D2-9614-4F35-A746-DE8DB63617E6")), ctypes.byref(enum)) < 0:
+            return []
+        return [n for _, n in _capture_devices(enum)]
+    except Exception:
+        return []
+    finally:
+        ole.CoUninitialize()
+
+def _pick_mic(enum, pref=""):
+    """Micro choisi (reglage) sinon celui par defaut de Windows, sauf s'il est en mains libres Bluetooth : on prend un autre."""
+    devs = []
+    try:
+        devs = _capture_devices(enum)
+    except Exception:
+        pass
+    if pref:
+        for d, n in devs:
+            if pref.lower() in n.lower():
+                return d, n
+    dflt = ctypes.c_void_p()
+    _call(enum, 4, 1, 0, ctypes.byref(dflt), argtypes=(ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)))
+    try:
+        dn = _dev_name(dflt)
+    except Exception:
+        dn = ""
+    if devs and any(b in dn.lower() for b in _BT_MIC):
+        for d, n in devs:
+            if not any(b in n.lower() for b in _BT_MIC):
+                return d, n
+        raise OSError("le seul micro est le micro mains libres du casque Bluetooth (il couperait le son du jeu) : branche un autre micro")
+    return dflt, dn
+
 class Loopback:
     def __init__(self, keep_sec=90, mic=False):
         self.keep = keep_sec
@@ -792,6 +871,8 @@ class Loopback:
         self.file = None                     # {"f", "path", "start", "bytes"}
         self.on = False
         self.users = 0
+        self.pref = ""                       # micro voulu (morceau du nom) ; vide = auto
+        self.used = ""                       # nom du micro reellement ouvert
         self.listeners = []                  # fonctions (heure, octets, format) : ex. ecoute du copilote (pacenotes)
 
     # ---------------------------------------------------------------- marche / arret (compteur d'utilisateurs)
@@ -820,9 +901,12 @@ class Loopback:
                                       ctypes.byref(_guid("A95664D2-9614-4F35-A746-DE8DB63617E6")), ctypes.byref(enum))
             if hr < 0:
                 raise OSError("MMDeviceEnumerator 0x%08X" % (hr & 0xFFFFFFFF))
-            dev = ctypes.c_void_p()
-            _call(enum, 4, 1 if self.mic else 0, 0 if self.mic else 1, ctypes.byref(dev),
-                  argtypes=(ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)))  # micro : eCapture/eConsole ; son du PC : eRender/eMultimedia
+            if self.mic:
+                dev, self.used = _pick_mic(enum, self.pref)
+            else:
+                dev = ctypes.c_void_p()
+                _call(enum, 4, 0, 1, ctypes.byref(dev),
+                      argtypes=(ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)))  # son du PC : eRender/eMultimedia
             cli = ctypes.c_void_p()
             _call(dev, 3, ctypes.byref(_guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2")), 23, None, ctypes.byref(cli),
                   argtypes=(ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)))
@@ -841,7 +925,7 @@ class Loopback:
                   argtypes=(ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)))
             _call(cli, 10)                           # Start
             self.err = ""
-            print("  > %s capture (%d Hz, %d canaux)" % ("Micro" if self.mic else "Son du PC", w.nSamplesPerSec, w.nChannels))
+            print("  > %s capture (%d Hz, %d canaux)%s" % ("Micro" if self.mic else "Son du PC", w.nSamplesPerSec, w.nChannels, " : " + self.used if self.used else ""))
             rate, ba = w.nSamplesPerSec, w.nBlockAlign
             t0 = time.time()
             frames = 0                               # echantillons ecrits depuis t0 (silences compris)
