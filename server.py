@@ -446,6 +446,11 @@ class State:
             self.laps.idle()
             self.runs.idle()
             self.pn.idle()
+            if getattr(self, "ing", None):
+                try:
+                    self.ing.idle()                          # micro toujours a l'ecoute : lancer un jeu a la voix
+                except Exception as e:
+                    print("  ! Ingénieur :", e)
             return
         self.last_game = d["game"]
         try:

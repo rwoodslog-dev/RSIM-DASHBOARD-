@@ -968,6 +968,16 @@ class Engineer:
                 if prio >= 3 or not self.speaking():
                     self.say(keys, pid, prio)
 
+    def idle(self):
+        """Pas de jeu lance : on garde l'ecoute (« tom lance raceroom »), sans messages automatiques."""
+        macro_on = bool(self.macros and self.macros.enabled())
+        if not self.can_speak() and not macro_on:
+            if self.on:
+                self.stop()
+            return
+        if not self.on and not self.busy and time.time() >= self.retry:
+            self.start()
+
     def _session(self, d):
         """Nouvelle seance (jeu / circuit / voiture / type, ou tour remis a zero) -> briefing apres 4 s de donnees stables."""
         S, now = self.ses, time.time()
