@@ -1162,10 +1162,16 @@ def make_handler(st):
                 j = st.pn.set_clip(data.get("k", ""), int(data.get("id") or 0), wav if wav[:4] == b"RIFF" else b"")
                 return self.send(200 if j else 400, dict(j, key=data.get("k")) if j else {"error": "Enregistrement refusé"})
             if p == "/api/ing":                            # {on, auto, pid}
-                ren = {"on": "ingOn", "auto": "ingAuto", "brief": "ingBrief", "briefItems": "ingBriefItems", "pid": "ingPid", "mic": "micName", "voice": "ingVoice", "ttsVoice": "ttsVoice", "ttsRate": "ttsRate"}
+                ren = {"on": "ingOn", "auto": "ingAuto", "brief": "ingBrief", "briefItems": "ingBriefItems", "pid": "ingPid", "mic": "micName", "voice": "ingVoice", "ttsVoice": "ttsVoice", "ttsRate": "ttsRate", "engine": "ttsEngine", "piper": "ttsPiper", "radio": "ttsRadio"}
                 st.voice.save_cfg({ren[k_]: data[k_] for k_ in ren if k_ in data})
-                if getattr(st, "ing", None) and st.ing.tts and ("ttsVoice" in data or "ttsRate" in data):
-                    st.ing.tts.set(st.voice.cfg.get("ttsVoice"), st.voice.cfg.get("ttsRate", 0))
+                if getattr(st, "ing", None) and st.ing.tts and any(k_ in data for k_ in ("ttsVoice", "ttsRate", "engine", "piper", "radio")):
+                    c_ = st.voice.cfg
+                    st.ing.tts.set(c_.get("ttsVoice"), c_.get("ttsRate", 0), c_.get("ttsEngine"), c_.get("ttsPiper"), c_.get("ttsRadio", False))
+                if data.get("install") and getattr(st, "ing", None) and st.ing.tts:     # telecharger la voix naturelle (Piper)
+                    vid_ = data.get("piper") or st.voice.cfg.get("ttsPiper") or "tom"
+                    st.voice.save_cfg({"ttsEngine": "piper", "ttsPiper": vid_})
+                    st.ing.tts.set(engine="piper", pvoice=vid_)
+                    st.ing.tts.install(vid_)
                 if data.get("briefTest") and getattr(st, "ing", None):        # rejouer le briefing de la seance en cours
                     st.ing.brief(force=True)
                 if data.get("ttsTest") and getattr(st, "ing", None) and st.ing.tts:     # essai de la voix Windows

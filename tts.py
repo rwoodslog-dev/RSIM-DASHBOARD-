@@ -2,10 +2,21 @@
 Sert de secours a l'ingenieur quand une phrase n'a pas (encore) ta voix enregistree.
 Un seul processus PowerShell garde ouvert (System.Speech) : pas de delai au demarrage de chaque phrase.
 Rien a installer : System.Speech est dans Windows. Hors Windows : texte affiche dans la console."""
+import array
+import glob
+import json
+import math
+import os
 import queue
+import random
 import subprocess
 import sys
+import tempfile
 import threading
+import time
+import urllib.request
+import wave
+import zipfile
 
 PS = r"""
 $ErrorActionPreference = 'SilentlyContinue'
@@ -21,15 +32,98 @@ while ($true) {
   if ($l.StartsWith('VOICE:')) { try { $s.SelectVoice($l.Substring(6)) } catch {} ; continue }
   if ($l.StartsWith('RATE:')) { $s.Rate = [int]$l.Substring(5); continue }
   if ($l.StartsWith('VOL:')) { $s.Volume = [int]$l.Substring(4); continue }
+  if ($l.StartsWith('FILE:')) { $i = $l.IndexOf('|'); $s.SetOutputToWaveFile($l.Substring(5, $i - 5)); $s.Speak($l.Substring($i + 1)); $s.SetOutputToDefaultAudioDevice()
+    [Console]::Out.WriteLine('DONE'); [Console]::Out.Flush(); continue }
   $s.Speak($l)
   [Console]::Out.WriteLine('DONE')
   [Console]::Out.Flush()
 }
 """
 
+# ---------------------------------------------------------------- voix naturelle hors-ligne (Piper, voix neuronales libres)
+PIPER_ZIP = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip"
+HF = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
+PIPER_VOICES = {                       # id : (nom affiche, chemin, locuteur)
+    "tom": ("Tom · homme (naturelle)", "fr/fr_FR/tom/medium/fr_FR-tom-medium", None),
+    "upmc": ("Pierre · homme (naturelle)", "fr/fr_FR/upmc/medium/fr_FR-upmc-medium", "pierre"),
+    "siwis": ("Siwis · femme (naturelle)", "fr/fr_FR/siwis/medium/fr_FR-siwis-medium", None),
+}
+
+
+def _dl(url, dest, prog=None):
+    tmp = dest + ".part"
+    req = urllib.request.Request(url, headers={"User-Agent": "RSIM"})
+    with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+        tot, n = int(r.headers.get("Content-Length") or 0), 0
+        while True:
+            b = r.read(256 * 1024)
+            if not b:
+                break
+            f.write(b)
+            n += len(b)
+            if prog and tot:
+                prog(n / tot)
+    os.replace(tmp, dest)
+
+
+# ---------------------------------------------------------------- effet radio (facon radio d'equipe) : filtre 300-3400 Hz, compression, souffle, clic
+def _biquad(x, sr, kind, f0, q=0.707):
+    w = 2 * math.pi * f0 / sr
+    al, c = math.sin(w) / (2 * q), math.cos(w)
+    if kind == "hp":
+        b0, b1, b2 = (1 + c) / 2, -(1 + c), (1 + c) / 2
+    else:
+        b0, b1, b2 = (1 - c) / 2, 1 - c, (1 - c) / 2
+    a0, a1, a2 = 1 + al, -2 * c, 1 - al
+    b0, b1, b2, a1, a2 = b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0
+    y, x1, x2, y1, y2 = [0.0] * len(x), 0.0, 0.0, 0.0, 0.0
+    for i, v in enumerate(x):
+        o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2, x1, y2, y1 = x1, v, y1, o
+        y[i] = o
+    return y
+
+
+def radio_fx(src, dst):
+    with wave.open(src, "rb") as w:
+        sr, ch, sw, n = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
+        raw = w.readframes(n)
+    if sw != 2:
+        return False
+    a = array.array("h", raw)
+    if ch == 2:
+        a = array.array("h", a[0::2])
+    x = [v / 32768.0 for v in a]
+    x = _biquad(_biquad(x, sr, "hp", 320), sr, "lp", 3200)
+    pk = max(1e-4, max(abs(v) for v in x))
+    rnd = random.Random(7)
+    out = []
+    for v in x:                                    # saturation douce + souffle radio
+        v = math.tanh(v / pk * 1.8) * 0.75 + (rnd.random() - 0.5) * 0.018
+        out.append(v)
+    clk = [((rnd.random() - 0.5) * 0.5) * math.exp(-i / (sr * 0.004)) for i in range(int(sr * 0.03))]
+    sil = [0.0] * int(sr * 0.05)
+    tail = [(rnd.random() - 0.5) * 0.05 * (1 - i / (sr * 0.12)) for i in range(int(sr * 0.12))]
+    allv = clk + sil + out + tail + clk[:len(clk) // 2]
+    b = array.array("h", (max(-32767, min(32767, int(v * 32767))) for v in allv))
+    with wave.open(dst, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(b.tobytes())
+    return True
+
+
+def play_wav(path):
+    if sys.platform == "win32":
+        import winsound
+        winsound.PlaySound(path, winsound.SND_FILENAME)
+    else:
+        print("  (voix) wav %s" % path)
+
 
 class TTS:
-    def __init__(self):
+    def __init__(self, base=None):
         self.p = None
         self.voices = []          # [(nom, langue)]
         self.voice = ""
@@ -38,6 +132,15 @@ class TTS:
         self.speaking = False
         self.q = queue.Queue(maxsize=20)
         self.lock = threading.Lock()
+        self.base = base or os.getcwd()
+        self.engine = "windows"   # windows | piper
+        self.pvoice = "tom"
+        self.radio = False
+        self.pp = None            # processus piper
+        self.pkey = None
+        self.inst = {"busy": False, "msg": "", "pct": 0}
+        self.tmp = os.path.join(tempfile.gettempdir(), "rsim_tts")
+        os.makedirs(self.tmp, exist_ok=True)
         threading.Thread(target=self._worker, daemon=True).start()
 
     def available(self):
@@ -71,7 +174,13 @@ class TTS:
         self.p.stdin.write(line.replace("\r", " ").replace("\n", " ") + "\r\n")
         self.p.stdin.flush()
 
-    def set(self, voice=None, rate=None):
+    def set(self, voice=None, rate=None, engine=None, pvoice=None, radio=None):
+        if engine in ("windows", "piper"):
+            self.engine = engine
+        if pvoice in PIPER_VOICES:
+            self.pvoice = pvoice
+        if radio is not None:
+            self.radio = bool(radio)
         if voice is not None:
             self.voice = voice
         if rate is not None:
@@ -96,19 +205,123 @@ class TTS:
         except queue.Full:
             return False
 
+    # ---------- Piper
+    def pdir(self):
+        return os.path.join(self.base, "tools", "piper")
+
+    def piper_exe(self):
+        f = os.path.join(self.pdir(), "piper", "piper.exe")
+        return f if os.path.isfile(f) else None
+
+    def pmodel(self, vid):
+        return os.path.join(self.pdir(), "voices", os.path.basename(PIPER_VOICES[vid][1]) + ".onnx")
+
+    def piper_ready(self, vid=None):
+        vid = vid or self.pvoice
+        return bool(self.piper_exe()) and os.path.isfile(self.pmodel(vid)) and os.path.isfile(self.pmodel(vid) + ".json")
+
+    def install(self, vid=None):
+        """Telecharge Piper (21 Mo) + la voix choisie (65-80 Mo) dans tools/piper, en arriere-plan."""
+        vid = vid if vid in PIPER_VOICES else self.pvoice
+        if self.inst["busy"]:
+            return
+        def run():
+            I = self.inst
+            I.update(busy=True, msg="Téléchargement…", pct=0)
+            try:
+                os.makedirs(os.path.join(self.pdir(), "voices"), exist_ok=True)
+                if not self.piper_exe():
+                    z = os.path.join(self.pdir(), "piper.zip")
+                    I["msg"] = "Moteur Piper (21 Mo)…"
+                    _dl(PIPER_ZIP, z, lambda p: I.update(pct=int(p * 30)))
+                    with zipfile.ZipFile(z) as zf:
+                        zf.extractall(self.pdir())
+                    os.remove(z)
+                m = self.pmodel(vid)
+                if not os.path.isfile(m + ".json"):
+                    _dl(HF + PIPER_VOICES[vid][1] + ".onnx.json", m + ".json")
+                if not os.path.isfile(m):
+                    I["msg"] = "Voix %s (≈ 70 Mo)…" % PIPER_VOICES[vid][0].split(" ·")[0]
+                    _dl(HF + PIPER_VOICES[vid][1] + ".onnx", m, lambda p: I.update(pct=30 + int(p * 70)))
+                I.update(msg="✓ Voix naturelle installée", pct=100)
+                self.pvoice, self.engine = vid, "piper"
+            except Exception as e:
+                I.update(msg="Échec du téléchargement : %s" % e)
+            finally:
+                I["busy"] = False
+        threading.Thread(target=run, daemon=True).start()
+
+    def _piper_wav(self, text):
+        vid = self.pvoice
+        key = (vid, self.rate)
+        if self.pp is None or self.pp.poll() is not None or self.pkey != key:
+            if self.pp and self.pp.poll() is None:
+                self.pp.kill()
+            args = [self.piper_exe(), "--model", self.pmodel(vid), "--output_dir", self.tmp,
+                    "--length_scale", "%.2f" % max(0.7, min(1.3, 1.0 - self.rate * 0.05)), "--sentence_silence", "0.18"]
+            spk = PIPER_VOICES[vid][2]
+            if spk:
+                try:
+                    with open(self.pmodel(vid) + ".json", encoding="utf-8") as f:
+                        sid = json.load(f).get("speaker_id_map", {}).get(spk)
+                    if sid is not None:
+                        args += ["--speaker", str(sid)]
+                except Exception:
+                    pass
+            self.pp = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                       creationflags=0x08000000 if sys.platform == "win32" else 0, text=True, encoding="utf-8", bufsize=1,
+                                       cwd=os.path.dirname(self.piper_exe()))
+            self.pkey = key
+        self.pp.stdin.write(text + "\n")
+        self.pp.stdin.flush()
+        out = self.pp.stdout.readline().strip()
+        return out if out and os.path.isfile(out) else None
+
+    def _sapi_wav(self, text):
+        if not self._start():
+            return None
+        f = os.path.join(self.tmp, "sapi_%d.wav" % int(time.time() * 1000))
+        self._send("FILE:" + f + "|" + text)
+        while True:
+            l = self.p.stdout.readline()
+            if not l or l.strip() == "DONE":
+                break
+        return f if os.path.isfile(f) else None
+
+    def _cleanup(self):
+        try:
+            for f in sorted(glob.glob(os.path.join(self.tmp, "*.wav")))[:-6]:
+                os.remove(f)
+        except Exception:
+            pass
+
     def _worker(self):
         while True:
             t = self.q.get()
             with self.lock:
-                if not self._start():
-                    continue
                 try:
                     self.speaking = True
-                    self._send(t)
-                    while True:                            # attend la fin de la phrase (on ne s'ecoute pas soi-meme)
-                        l = self.p.stdout.readline()
-                        if not l or l.strip() == "DONE":
-                            break
+                    wav = None
+                    if self.engine == "piper" and self.piper_ready():
+                        try:
+                            wav = self._piper_wav(t)
+                        except Exception as e:
+                            self.err, self.pp = "Voix naturelle : %s" % e, None
+                    if wav is None and (self.radio or self.engine == "piper"):
+                        wav = self._sapi_wav(t)
+                    if wav:
+                        if self.radio:
+                            r = wav[:-4] + "_radio.wav"
+                            if radio_fx(wav, r):
+                                wav = r
+                        play_wav(wav)
+                        self._cleanup()
+                    elif self._start():
+                        self._send(t)
+                        while True:                            # attend la fin de la phrase (on ne s'ecoute pas soi-meme)
+                            l = self.p.stdout.readline()
+                            if not l or l.strip() == "DONE":
+                                break
                 except Exception as e:
                     self.err, self.p = "Voix Windows : %s" % e, None
                 finally:
@@ -118,4 +331,6 @@ class TTS:
         if sys.platform == "win32" and not self.voices and not self.err:
             threading.Thread(target=lambda: self.lock.acquire() and (self._start(), self.lock.release()), daemon=True).start()
         return {"available": self.available(), "voices": [{"name": n, "lang": l} for n, l in self.voices], "voice": self.voice,
-                "rate": self.rate, "err": self.err, "speaking": self.speaking}
+                "rate": self.rate, "err": self.err, "speaking": self.speaking, "engine": self.engine, "radio": self.radio,
+                "pvoice": self.pvoice, "pvoices": [{"id": k, "name": v[0], "ready": self.piper_ready(k)} for k, v in PIPER_VOICES.items()],
+                "install": dict(self.inst)}

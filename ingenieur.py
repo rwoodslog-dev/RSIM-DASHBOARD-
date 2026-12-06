@@ -70,18 +70,42 @@ def avg(a, i, j):
 WHL = ["i_l_avg", "i_l_avd", "i_l_arg", "i_l_ard"]
 # voix de synthese : textes ajustes (« P » -> « en position ») et variantes pour des reponses plus naturelles
 TTS_FIX = {"i_u_p": "en position", "i_u_kmh": "kilomètres-heure", "i_u_psi": "PSI", "i_u_ips": "images par seconde"}
-TTS_ALT = {
+TTS_ALT = {                                   # variantes pour la voix de synthese : jamais deux fois la meme phrase d'affilee
     "i_m_pas_compris": ["Pas compris, tu peux répéter ?", "Désolé, j'ai pas saisi. Répète.", "J'ai mal entendu, redis-moi."],
-    "i_m_recu": ["Reçu.", "Bien reçu.", "OK, compris."],
-    "i_m_pas_dispo": ["Je n'ai pas cette info dans ce jeu.", "Le jeu ne me donne pas cette info.", "Cette info n'est pas disponible ici."],
-    "i_m_tete": ["Tu es en tête !", "Tu mènes la course, continue !", "P1, personne devant toi !"],
+    "i_m_recu": ["Reçu.", "Bien reçu.", "OK, compris.", "Copié."],
+    "i_m_pas_dispo": ["Je n'ai pas cette info dans ce jeu.", "Le jeu ne me donne pas cette info.", "Ça, je ne l'ai pas ici."],
+    "i_m_tete": ["Tu es en tête !", "Tu mènes, continue !", "P1, personne devant toi !"],
     "i_l_il_te_reste": ["Il te reste", "Encore", "Il reste"],
     "i_m_fuel_ok": ["Tu as assez d'essence jusqu'à l'arrivée.", "L'essence est bonne, tu finis sans problème.", "Pas de souci pour l'essence."],
+    "i_m_fuel_juste": ["L'essence est juste, économise un peu.", "C'est juste niveau essence, lève un peu le pied en fin de ligne droite.", "Attention, on est limite en essence."],
+    "i_m_fuel_rentrer": ["Il faut rentrer ce tour-ci pour l'essence.", "Box ce tour, on remet de l'essence.", "Rentre au prochain passage, sinon tu n'auras plus d'essence."],
     "i_m_de_rien": ["De rien, je suis là pour ça.", "Avec plaisir.", "Pas de quoi, concentre-toi."],
     "i_m_salut": ["Salut, je t'écoute.", "Je suis là, vas-y.", "Oui, je t'écoute."],
     "i_m_bon_rythme": ["Bon rythme, continue comme ça.", "Tu tournes bien, garde ce rythme.", "C'est régulier, c'est bien."],
     "i_m_rythme_baisse": ["Ton rythme baisse un peu, reste concentré.", "Tu perds un peu de temps, applique-toi.", "Petit coup de mou, reprends le rythme."],
-    "i_m_point": ["Je te fais le point.", "Voilà le point.", "Le point de la course."],
+    "i_m_point": ["Je te fais le point.", "Voilà le point.", "Petit point."],
+    "i_m_dernier_tour": ["Dernier tour !", "Dernier tour, on ramène la voiture.", "C'est le dernier tour, donne tout !"],
+    "i_m_deux_tours": ["Plus que deux tours.", "Deux tours à faire.", "Encore deux tours, tiens bon."],
+    "i_m_cinq_min": ["Cinq minutes restantes.", "Plus que cinq minutes.", "Cinq minutes au chrono."],
+    "i_m_une_min": ["Plus qu'une minute.", "Une minute, c'est le dernier effort.", "Dernière minute."],
+    "i_m_gagne_place": ["Tu gagnes une place !", "Bien joué, une place de gagnée.", "Belle manœuvre, tu remontes."],
+    "i_m_perd_place": ["Tu perds une place.", "Il t'a passé, reste calme.", "Une place de perdue, on se concentre."],
+    "i_m_best_perso": ["Meilleur tour personnel !", "Ton meilleur tour, super !", "Record perso, bravo !"],
+    "i_m_best_course": ["Meilleur tour de la course !", "Tu as le meilleur tour en piste !", "Meilleur tour absolu, énorme !"],
+    "i_m_bonne_course": ["Bonne course, concentre-toi.", "Bonne course, on y va.", "Allez, bonne course !"],
+    "i_m_cest_parti": ["C'est parti !", "Go, go, go !", "Allez, c'est parti !"],
+    "i_m_fin_session": ["Fin de la session, bien joué.", "C'est terminé, beau travail.", "Session finie, bien roulé."],
+    "i_m_podium": ["Tu es sur le podium !", "Podium, garde ça !", "Tu es dans le top trois !"],
+    "i_m_tour_invalide": ["Tour invalidé, attention aux limites de piste.", "Ton tour ne compte pas, limites de piste.", "Tour supprimé, reste dans les lignes blanches."],
+    "i_m_pneus_froids": ["Pneus froids, attention.", "Les pneus sont encore froids, doucement.", "Attention, pas encore de grip, pneus froids."],
+    "i_m_pneus_uses": ["Pneus très usés.", "Tes pneus sont finis, prudence.", "Les pneus sont à bout."],
+    "i_m_freins_chauds": ["Freins trop chauds.", "Tes freins chauffent, freine plus tôt.", "Attention, freins brûlants."],
+    "i_m_rentre": ["Rentre aux stands ce tour.", "Box, box ce tour.", "Ce tour, tu rentres aux stands."],
+    "i_m_pit_ok": ["Arrêt terminé, go go go !", "C'est bon, repars !", "Arrêt fini, envoie !"],
+    "i_m_sortie": ["Bonne sortie des stands, attention en sortie.", "Attention à la ligne blanche en sortie.", "Tu ressors, attention au trafic."],
+    "i_m_bonne_speciale": ["Bonne spéciale, concentre-toi.", "Allez, bonne spéciale !", "On y va, écoute bien les notes."],
+    "i_m_fin_speciale": ["Fin de la spéciale, bien joué.", "Spéciale terminée, beau boulot.", "C'est fini, bien roulé."],
+    "i_m_degage": ["Dégagé.", "C'est dégagé.", "Plus personne."],
 }
 
 
@@ -300,8 +324,11 @@ def answer(qid, D, st=None):
     if qid == "map":
         v = g("map")
         return ["i_l_carto"] + num(v) if v is not None else NA
+    if qid == "fuelplan":                                  # « combien d'essence pour la qualif / la course »
+        t = fuel_plan_text(D, (st or {}).get("mem"))
+        return ["#" + t] if t else NA
     if qid == "brief":                                     # « briefing » : rappel de la seance (meteo, pilotes, duree...)
-        t = brief_text(D, (st or {}).get("briefItems"))
+        t = brief_text(D, (st or {}).get("briefItems"), (st or {}).get("mem"))
         return ["#" + t] if t else NA
     if qid == "session" and g("sessionType") and g("sessionType") not in ("race", "qualify", "practice", "warmup"):
         return ["#C'est une séance " + (g("sessionName") or "").lower() + (" à " + g("track") if g("track") else "")]
@@ -337,6 +364,61 @@ def norm(t):
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", t)).strip()
 
 
+def naturel(s):
+    """Texte -> francais parle : decimales a la francaise, temps au tour lisibles, sigles prononcables."""
+    s = re.sub(r"(\d)\.(\d)", r"\1,\2", s)
+    s = re.sub(r"\b(\d+):(\d{2}),(\d)\d*\b", lambda m: "%s minute%s %s, %s" % (m.group(1), "s" if int(m.group(1)) > 1 else "", int(m.group(2)), m.group(3)), s)
+    for a, b in ((" P1", " P un"), ("km/h", "kilomètres-heure"), (" ABS", " A B S"), (" TC ", " T C "), (" s.", " secondes."), ("°", " degrés")):
+        s = s.replace(a, b)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def fuel_plan(D, mem=None):
+    """Essence a mettre pour la seance (qualif : juste le temps restant + tour de sortie ; course : tours ou duree + marge).
+    -> dict(need, laps, have, delta, fpl, lapT) ou {"miss": "fpl"/"lap"}"""
+    g, mem = D.get, mem or {}
+    fpl = g("fuelPerLap") or mem.get("fpl") or 0
+    lapT = (g("best") or 0) if (g("best") or 0) > 0 else mem.get("lap") or ((g("last") or 0) if (g("last") or 0) > 0 else 0)
+    if lapT and mem.get("lap") and lapT > mem["lap"] * 1.3:
+        lapT = mem["lap"]
+    if fpl <= 0:
+        return {"miss": "fpl"}
+    t, sl, lt = g("sessionType"), g("sessionLeft") or 0, g("lapsTotal") or 0
+    if t == "race" and lt:
+        laps = lt - (g("lapsDone") or 0) + 0.5                       # tours restants + demi-tour de marge (formation, ralentissements)
+    else:
+        if not lapT:
+            return {"miss": "lap", "fpl": fpl}
+        if sl <= 0:
+            return {"miss": "time", "fpl": fpl}
+        laps = math.ceil(sl / lapT) + 1              # tours dans le temps (le dernier lance finit apres le drapeau) + tour de sortie
+        laps += 0.3 if t in ("qualify", "superpole") else 0.5             # petite marge
+    need = math.ceil(laps * fpl + 0.5)
+    have = g("fuel") or 0
+    return {"need": need, "laps": laps, "have": have, "delta": round(have - need), "fpl": fpl, "lapT": lapT}
+
+
+def fuel_plan_text(D, mem=None):
+    P, t = fuel_plan(D, mem), D.get("sessionType")
+    if P.get("miss") == "fpl":
+        return "Je n'ai pas encore ta consommation ici : fais un tour et je te calcule l'essence"
+    if P.get("miss") == "lap":
+        return "Fais un tour chrono, je te calcule l'essence juste pour la séance"
+    if P.get("miss"):
+        return ""
+    n = int(math.floor(P["laps"]))
+    w = "pour la qualif" if t in ("qualify", "superpole") else "pour la course" if t == "race" else "pour la séance"
+    txt = "Essence %s : %d litres, de quoi faire %d tours" % (w, P["need"], n) + (" avec le tour de sortie" if t in ("qualify", "superpole") else "")
+    if P["have"] > 0:
+        if P["delta"] > 2:
+            txt += ". Tu en as %d : enlève %d litres" % (round(P["have"]), P["delta"]) + (", tu seras plus léger" if t in ("qualify", "superpole") else "")
+        elif P["delta"] < -1:
+            txt += ". Tu en as %d : rajoute %d litres" % (round(P["have"]), -P["delta"])
+        else:
+            txt += ". C'est bon, tu as ce qu'il faut"
+    return txt
+
+
 BRIEF_ITEMS = {"type": "Type de séance et circuit", "car": "Voiture", "cars": "Nombre de pilotes", "time": "Durée / nombre de tours",
                "temps": "Températures air et piste", "pos": "Position de départ", "fuel": "Essence", "tip": "Petit conseil"}
 BRIEF_DEFAULT = {"type": True, "car": False, "cars": True, "time": True, "temps": True, "pos": True, "fuel": True, "tip": True}
@@ -346,7 +428,7 @@ def _fr(v, nd=0):
     return ("%d" % round(v)) if nd == 0 else ("%.*f" % (nd, v)).replace(".", ",")
 
 
-def brief_text(D, items=None):
+def brief_text(D, items=None, mem=None):
     """Briefing de debut de seance, en phrases naturelles (voix Windows)."""
     it = dict(BRIEF_DEFAULT, **(items or {}))
     g = D.get
@@ -385,13 +467,15 @@ def brief_text(D, items=None):
             out.append("Attention, il pleut")
     if it["pos"] and t in ("race", "formation") and g("pos"):
         out.append("Tu pars en position %d" % g("pos") + (" sur %d" % n if n > 1 else ""))
-    if it["fuel"] and t != "stage" and (g("fuel") or 0) > 0:
-        fpl, fuel, lt = g("fuelPerLap") or 0, g("fuel"), g("lapsTotal")
+    if it["fuel"] and t in ("qualify", "superpole", "race") and fuel_plan(D, mem).get("need"):
+        out.append(fuel_plan_text(D, mem))
+    elif it["fuel"] and t in ("qualify", "superpole") and (g("fuel") or 0) > 0:
+        out.append(fuel_plan_text(D, mem) or "%s litres à bord" % _fr(g("fuel")))
+    elif it["fuel"] and t != "stage" and (g("fuel") or 0) > 0:
+        fpl, fuel = g("fuelPerLap") or (mem or {}).get("fpl") or 0, g("fuel")
         if fpl > 0:
             fl = fuel / fpl
             out.append("Essence pour %s tours" % _fr(fl))
-            if t == "race" and lt and fl < lt - 0.3:
-                out.append("Attention, il manque environ %s litres pour finir" % _fr((lt - fl + 1) * fpl))
         else:
             out.append("%s litres d'essence à bord" % _fr(fuel))
     if it["tip"]:
@@ -512,12 +596,20 @@ class Engineer:
         self.texts = {x["key"]: x.get("text", "") for sec in ("words", "msgs", "links") for x in self.cat.get(sec, []) if isinstance(x, dict) and x.get("key")}
         try:
             import tts
-            self.tts = tts.TTS()
-            self.tts.set(voice.cfg.get("ttsVoice") or None, voice.cfg.get("ttsRate", 0))
+            self.tts = tts.TTS(base)
+            self.tts.set(voice.cfg.get("ttsVoice") or None, voice.cfg.get("ttsRate", 0), voice.cfg.get("ttsEngine"),
+                         voice.cfg.get("ttsPiper"), voice.cfg.get("ttsRadio", False))
         except Exception:
             self.tts = None
         self.track = {"lap": None, "laps": [], "top": 0.0, "topLap": 0.0}
         self.ses = {"key": None, "since": 0.0, "done": False, "lap": None, "recent": {}, "text": ""}
+        self.mem_f = os.path.join(base, "ing_memoire.json")       # conso + temps au tour par jeu / circuit / voiture (garde entre les sessions)
+        try:
+            with open(self.mem_f, encoding="utf-8") as f:
+                self.mem = json.load(f)
+        except Exception:
+            self.mem = {}
+        self.fuel_at = None
 
     def _load(self):
         try:
@@ -558,7 +650,11 @@ class Engineer:
                 t = k[1:]
             else:
                 alt = TTS_ALT.get(k)
-                t = random.choice(alt) if alt else TTS_FIX.get(k, self.texts.get(k) or (k[3:] if k.startswith("i_x") else ""))
+                if alt:                                                # jamais la meme variante deux fois de suite
+                    prev = self.st.setdefault("altLast", {}).get(k)
+                    t = random.choice([a for a in alt if a != prev] or alt)
+                    self.st["altLast"][k] = t
+                t = t if alt else TTS_FIX.get(k, self.texts.get(k) or (k[3:] if k.startswith("i_x") else ""))
             t = t.strip()
             if not t:
                 continue
@@ -568,7 +664,7 @@ class Engineer:
             if out and out[-1].endswith(",") and len(t) > 1 and t[0].isupper() and not t.split()[0].isupper():
                 t = t[0].lower() + t[1:]                               # « …, tu reprends » (sigles gardes : TC, ABS)
             out.append(t)
-        s = " ".join(out).replace(" ,", ",")
+        s = naturel(" ".join(out).replace(" ,", ","))
         return s + ("" if s.endswith((".", "!", "?")) else ".")
 
     def has_voice(self, pid, keys):
@@ -672,7 +768,8 @@ class Engineer:
         self.brief()
 
     def brief(self, force=False):
-        t = brief_text(self.D, self.voice.cfg.get("ingBriefItems") or {})
+        mk = "%s|%s|%s" % (self.D.get("game"), self.D.get("track"), self.D.get("car"))
+        t = brief_text(self.D, self.voice.cfg.get("ingBriefItems") or {}, self.mem.get(mk))
         self.ses["text"] = t
         if t and (force or self.can_speak()):
             self.say(["#" + t], prio=4 if force else 3)
@@ -683,7 +780,10 @@ class Engineer:
         T, lap = self.track, d.get("lap")
         sp = d.get("speed") or 0
         T["topLap"] = max(T["topLap"], sp)
+        mk = "%s|%s|%s" % (d.get("game"), d.get("track"), d.get("car"))
+        self.st["mem"] = self.mem.get(mk) or {}
         if lap != T["lap"]:
+            self._remember(d, mk, T["lap"], lap)
             if T["lap"] is not None and lap and (d.get("last") or 0) > 0 and (not T["laps"] or T["laps"][-1] != d["last"]):
                 T["laps"] = (T["laps"] + [d["last"]])[-20:]
             if T["lap"] is not None and (lap or 0) < (T["lap"] or 0):      # nouvelle session
@@ -693,6 +793,29 @@ class Engineer:
             T["lap"], T["topLap"] = lap, sp
         T["top"] = max(T["top"], T["topLap"])
         self.st["laps"], self.st["top"] = T["laps"], round(T["top"])
+
+    def _remember(self, d, mk, prev, lap):
+        """Fin de tour : conso reelle + temps au tour types memorises (pour l'essence de la prochaine qualif / course)."""
+        fuel, fa = d.get("fuel") or 0, self.fuel_at
+        self.fuel_at = (lap, fuel) if fuel > 0 else None
+        if prev is None or not lap or lap != (prev or 0) + 1 or not d.get("track"):
+            return
+        m = self.mem.setdefault(mk, {})
+        used = (fa[1] - fuel) if fa and fa[0] == prev else 0
+        fpl = d.get("fuelPerLap") or 0
+        if fpl <= 0 and 0.2 < used < 30 and not d.get("inPit"):
+            fpl = used
+        if 0 < fpl < 30:
+            m["fpl"] = round(fpl if not m.get("fpl") else m["fpl"] * 0.7 + fpl * 0.3, 3)
+        lt = d.get("last") or 0
+        if lt > 20 and (not m.get("lap") or lt < m["lap"] * 1.08):          # tour propre (pas un tour de sortie ou avec erreur)
+            m["lap"] = round(lt if not m.get("lap") else min(m["lap"] * 0.7 + lt * 0.3, max(lt, m["lap"] * 0.97)), 3)
+        m["t"] = int(time.time())
+        try:
+            with open(self.mem_f, "w", encoding="utf-8") as f:
+                json.dump(self.mem, f, ensure_ascii=False)
+        except Exception:
+            pass
 
     def model_dir(self):
         tools = os.path.join(self.base, "tools")

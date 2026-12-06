@@ -744,6 +744,15 @@ async function ingLive() {
       ${S.tts && S.tts.available ? `<select id="ingTV"><option value="">Voix française par défaut</option>${(S.tts.voices || []).map(v => `<option value="${esc(v.name)}" ${v.name === S.tts.voice ? "selected" : ""}>${esc(v.name)} (${esc(v.lang)})</option>`).join("")}</select>
       <label class="muted">débit <input type="range" id="ingTR" min="-5" max="5" step="1" value="${esc(S.tts.rate || 0)}" style="width:90px;vertical-align:middle"></label>
       <button id="ingTT">▶ Essai</button>` : `<span class="muted">voix Windows indisponible ici</span>`}</div>
+    ${S.tts && S.tts.available ? `<div style="margin-top:8px;padding:8px 10px;border:1px solid #333;border-radius:8px">
+      <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><b>🗣 Voix de synthèse :</b>
+        <select id="ingEng"><option value="windows" ${S.tts.engine !== "piper" ? "selected" : ""}>Windows (robotique, rien à installer)</option>
+          <option value="piper" ${S.tts.engine === "piper" ? "selected" : ""}>Naturelle hors-ligne (voix neuronale)</option></select>
+        ${S.tts.engine === "piper" ? `<select id="ingPV">${(S.tts.pvoices || []).map(v => `<option value="${v.id}" ${v.id === S.tts.pvoice ? "selected" : ""}>${esc(v.name)}${v.ready ? "" : " · à télécharger"}</option>`).join("")}</select>
+          ${((S.tts.pvoices || []).find(v => v.id === S.tts.pvoice) || {}).ready ? "" : `<button id="ingPI" class="pri" ${S.tts.install && S.tts.install.busy ? "disabled" : ""}>⬇ Télécharger (≈ 90 Mo, une fois)</button>`}` : ""}
+        <label class="muted"><input type="checkbox" id="ingRadio" ${S.tts.radio ? "checked" : ""}> 📻 effet radio d'équipe</label></div>
+      ${S.tts.install && S.tts.install.msg ? `<div class="muted" style="margin-top:4px">${esc(S.tts.install.msg)}${S.tts.install.busy ? " " + (S.tts.install.pct || 0) + " %" : ""}</div>` : ""}
+      <div class="muted" style="margin-top:4px;font-size:12.5px">La voix naturelle (Piper) tourne sur ton PC, sans internet après le téléchargement. Le débit ci-dessus règle aussi sa vitesse. L'effet radio ajoute le grésillement façon radio de stand.</div></div>` : ""}
     ${S.tts && S.tts.err ? `<div class="muted" style="color:#e0a030">${esc(S.tts.err)}</div>` : ""}
     <details style="margin-top:8px"><summary class="muted">💬 Tout ce que tu peux lui demander (${(RSIMING.cat && RSIMING.cat.questions || []).length} questions)</summary>
       <div style="columns:2;column-gap:24px;margin-top:6px;font-size:13.5px">${((RSIMING.cat && RSIMING.cat.questions) || []).map(q => `<div style="break-inside:avoid;margin-bottom:4px"><b>${esc(q.text)}</b><br><span class="muted">« ${esc((q.says || []).slice(0, 3).join(" » · « "))} »</span></div>`).join("")}</div></details>
@@ -761,8 +770,11 @@ async function ingLive() {
   $("ingVM").onchange = () => save({ voice: $("ingVM").value });
   if ($("ingTV")) { $("ingTV").onchange = () => save({ ttsVoice: $("ingTV").value }); $("ingTR").onchange = () => save({ ttsRate: +$("ingTR").value });
     $("ingTT").onclick = () => fetch("api/ing", { method: "POST", body: JSON.stringify({ ttsTest: "Salut, ici ton ingénieur. Il te reste huit tours, tu es en position trois." }) }); }
+  if ($("ingEng")) { $("ingEng").onchange = () => save({ engine: $("ingEng").value }); $("ingRadio").onchange = () => save({ radio: $("ingRadio").checked }); }
+  if ($("ingPV")) $("ingPV").onchange = () => save({ piper: $("ingPV").value });
+  if ($("ingPI")) $("ingPI").onclick = () => save({ install: 1, piper: $("ingPV").value });
   $("ingAsk").onclick = () => fetch("api/ing/ask", { method: "POST", body: JSON.stringify({ text: $("ingQ").value }) });
-  clearTimeout(ING_T); ING_T = setTimeout(ingLive, S.on ? 1500 : 5000);
+  clearTimeout(ING_T); ING_T = setTimeout(ingLive, S.on || (S.tts && S.tts.install && S.tts.install.busy) ? 1500 : 5000);
 }
 /* ---------- macros clavier vocales (PC) : activer, touches, phrases, test ---------- */
 let MAC_T = null;

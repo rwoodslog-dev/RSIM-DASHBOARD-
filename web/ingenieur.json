@@ -1914,6 +1914,20 @@
    ]
   },
   {
+   "id": "fuelplan",
+   "text": "Combien d'essence mettre (qualif / course)",
+   "says": [
+    "combien d'essence pour la qualif",
+    "essence pour la qualif",
+    "essence qualif",
+    "combien je mets d'essence",
+    "combien d'essence je mets",
+    "stratégie essence",
+    "essence pour la course",
+    "combien d'essence pour la course"
+   ]
+  },
+  {
    "id": "trackname",
    "text": "Quel circuit ?",
    "says": [
