@@ -19,6 +19,7 @@ import subprocess
 import inputs
 import telemetry
 import recorder
+import stageroutes
 import capture
 import ingenieur
 import macros
@@ -173,6 +174,7 @@ class State:
         self.devs = devices.Devices(os.path.join(BASE, "devices.json"))
         self.last_game = ""
         self.tracks = analysis.TrackMaps(os.path.join(BASE, "telemetry", "circuits"))
+        self.routes = stageroutes.StageRoutes(os.path.join(BASE, "telemetry", "acr_routes"))   # vrais traces des speciales AC Rally
         self.pn = analysis.Pacenotes(os.path.join(BASE, "telemetry"))   # Mode Rally : notes de copilote par speciale
         self.voice = analysis.Voice(BASE)                # ta voix de copilote (presets enregistres au micro)
         self.pn.voice = self.voice
@@ -799,9 +801,18 @@ def make_handler(st):
                 if not hasattr(st, "sims"):
                     st.sims = devices.installed_sims(steam_games())
                 return self.send(200, {"pc": devices.pc_scan(force), "sims": st.sims})
-            if p == "/api/trackmap":                       # contour du circuit en cours
+            if p == "/api/trackmap":                       # contour du circuit en cours (rallye : vrai trace de la speciale si connu)
                 q0 = parse_qs(urlparse(self.path).query)
-                return self.send(200, st.tracks.get((q0.get("game") or [""])[0], (q0.get("track") or [""])[0]))
+                g0, t0 = (q0.get("game") or [""])[0], (q0.get("track") or [""])[0]
+                fr = st.frame or {}
+                r = st.routes.get(g0, t0, fr.get("posX"), fr.get("posZ"))
+                if r.get("pts"):
+                    return self.send(200, {"pts": r["pts"], "done": 1, "stage": True, "name": r["name"], "len": r["len"]})
+                return self.send(200, st.tracks.get(g0, t0))
+            if p == "/api/stageroute":                     # trace d'une speciale AC Rally : {pts, name, len} | {pending} | {pts:null}
+                q0 = parse_qs(urlparse(self.path).query)
+                fr = st.frame or {}
+                return self.send(200, st.routes.get((q0.get("game") or [""])[0], (q0.get("track") or [""])[0], fr.get("posX"), fr.get("posZ")))
             if p == "/api/idle":                           # carrousel d'images quand aucune voiture
                 q0 = parse_qs(urlparse(self.path).query)
                 return self.send(200, idle_list((q0.get("game") or [""])[0]))

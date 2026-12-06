@@ -47,6 +47,9 @@
   .ctip { background:var(--p2); border:1px solid var(--b); border-left:4px solid #7b5cff; border-radius:8px; padding:8px 10px; font-size:13px; }
   .ctip h4 { margin:0 0 4px; font-size:13px; } .ctip ul { margin:0; padding-left:18px; } .ctip li { margin:2px 0; }
   .ctip .lose { color:#ff6b6b; font-weight:700; } .ctip .win { color:#21e05d; font-weight:700; }
+  .mtabs { display:inline-flex; gap:0; border:1px solid var(--b); border-radius:8px; overflow:hidden; }
+  .mtabs button { border:0; border-radius:0; background:transparent; color:var(--m); font-weight:800; padding:7px 12px; }
+  .mtabs button.on { background:#e10600; color:#fff; }
   .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#1d6fe0; padding:8px 16px; border-radius:8px; display:none; }
 </style>
 <link rel="stylesheet" href="theme.css">
@@ -54,6 +57,7 @@
 <body>
 <header>
   <a href="index.html?home">⌂ Menu</a><h1>Télémétrie</h1>
+  <span class="mtabs" id="mtabs"><button data-tm="rally">🏁 Rallye</button><button data-tm="gt3">🏎 Circuit / GT3</button><button data-tm="">Tout</button></span>
   <a href="analyse.html" style="background:#e10600;color:#fff;padding:6px 12px;border-radius:8px">🔍 Analyse de pilotage</a>
   <select id="fCar"><option value="">Toutes les voitures</option></select>
   <label><button id="bImp">⬆ Importer un tour</button><input type="file" id="fImp" accept=".json" multiple hidden></label>
@@ -94,9 +98,23 @@ const post = (u, b) => fetch(u, { method: "POST", body: JSON.stringify(b || {}) 
 const COLORS = ["#ffffff", "#e10600", "#ffd400", "#2fb7ff", "#21e05d", "#ff7ae0"], MAXL = COLORS.length;
 const fmt = t => t == null ? "—" : Math.floor(t / 60) + ":" + (t % 60).toFixed(3).padStart(6, "0");
 let SESS = [], cur = null, sel = [], cache = {}, view = [0, 1];
+let TMODE = localStorage.teleMode != null ? localStorage.teleMode : (RSIMAPI.mode || "");          // sous-menu : rallye / circuit (GT3) / tout
+let ROUTE = { key: "", pts: null };                                       // vrai trace de la speciale (AC Rally)
+function setMode(m) { TMODE = localStorage.teleMode = m; cur = null; sel = []; laps = []; ROUTE = { key: "", pts: null };
+  document.querySelectorAll("[data-tm]").forEach(b => b.classList.toggle("on", b.dataset.tm === m)); renderLaps(); draw(); autoSel = false; loadSessions().then(() => autoPick()); }
+document.querySelectorAll("[data-tm]").forEach(b => b.onclick = () => setMode(b.dataset.tm));
+document.querySelectorAll("[data-tm]").forEach(b => b.classList.toggle("on", b.dataset.tm === TMODE));
+function stageRoute() {
+  const k = cur && cur.kind === "stage" ? (cur.game || "") + "|" + (cur.track || "") : "";
+  if (!k || ROUTE.key === k) return;
+  ROUTE = { key: k, pts: null };
+  const go = () => fetch("api/stageroute?game=" + encodeURIComponent(cur.game || "") + "&track=" + encodeURIComponent(cur.track || "")).then(r => r.json())
+    .then(j => { if (ROUTE.key !== k) return; if (j.pending) return setTimeout(go, 3000); ROUTE.pts = j.pts || null; ROUTE.name = j.name; if (ROUTE.pts) drawMap(); }).catch(() => { });
+  go();
+}
 
 async function loadSessions() {
-  SESS = (await (await fetch("api/tele/sessions")).json()).filter(s => !RSIMAPI.mode || RSIMAPI.modeOfGame(s.game) === RSIMAPI.mode);
+  SESS = (await (await fetch("api/tele/sessions")).json()).filter(s => !TMODE || RSIMAPI.modeOfGame(s.game) === TMODE);
   const cars = [...new Set(SESS.map(s => s.car))];
   const fc = $("fCar"), v = fc.value;
   fc.innerHTML = '<option value="">Toutes les voitures</option>' + cars.map(c => `<option>${c}</option>`).join(""); fc.value = v;
@@ -106,7 +124,8 @@ async function loadSessions() {
 function renderSessions() {
   const box = $("sessions"), f = $("fCar").value; box.innerHTML = "";
   const list = SESS.filter(s => !f || s.car === f);
-  if (!list.length) box.innerHTML = '<div class="empty">Aucun tour enregistré pour l\'instant.<br>Lance le jeu et fais quelques tours complets.</div>';
+  if (!list.length) box.innerHTML = TMODE === "rally" ? '<div class="empty">Aucune spéciale enregistrée pour l\'instant.<br>Lance une spéciale : elle s\'enregistre toute seule.</div>'
+    : '<div class="empty">Aucun tour enregistré pour l\'instant.<br>Lance le jeu et fais quelques tours complets.</div>';
   list.forEach(s => {
     const el = document.createElement("div"); el.className = "sess" + (cur && cur.id === s.id ? " on" : "");
     const d = new Date(s.start * 1000);
@@ -326,13 +345,23 @@ function drawMap() {
   const rot = (x, z) => [x * ca - z * sa, x * sa + z * ca];
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   const c0 = corners[cSel], f0 = zoom ? Math.max(a, c0.ap - 8) : a, f1 = zoom ? Math.min(b, c0.ap + 8) : b;   // virage : cadre serre autour de la corde
+  stageRoute();
+  const RT = !zoom && ROUTE.pts && cur && ROUTE.key === (cur.game || "") + "|" + (cur.track || "") ? ROUTE.pts : null;
   for (const l of ls) for (let i = f0; i <= f1; i++) { const [x, z] = rot(l.px[i], l.pz[i]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  if (RT) for (const q of RT) { const [x, z] = rot(q[0], q[1]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const FLIP = cur && /rally/i.test(cur.game || "") && !/dirt|wrc/i.test(cur.game || "") ? -1 : 1;   // AC Rally : carte dans le bon sens (gauche a gauche)
   const pad = zoom ? 30 : 14, sc = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, z1 - z0), zoom ? 60 : 1e9) * zk, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  const P = (x, z) => { const [u, v] = rot(x, z); return [W / 2 + (u - cx) * sc + pan[0], H / 2 - (v - cz) * sc + pan[1]]; };
+  const P = (x, z) => { const [u, v] = rot(x, z); return [W / 2 + (u - cx) * sc + pan[0], H / 2 - FLIP * (v - cz) * sc + pan[1]]; };
   MAPT = { P, sc };
   const path = (l, i0, i1) => { mx.beginPath(); for (let i = i0; i <= i1; i++) { const [X, Y] = P(l.px[i], l.pz[i]); i === i0 ? mx.moveTo(X, Y) : mx.lineTo(X, Y); } };
   const e0 = zoom ? Math.max(0, a - 60) : 0, e1 = zoom ? Math.min(N - 1, b + 60) : N - 1, tw = Math.max(3, TW * sc), big = TW * sc >= 8;          // piste a l'echelle (largeur reelle)
   mx.lineJoin = mx.lineCap = "round";                       // piste (ruban autour de la reference)
+  if (RT) {                                                 // vrai trace de toute la speciale (ACR Daily) sous tes trajectoires
+    mx.beginPath(); RT.forEach((q, i) => { const [X, Y] = P(q[0], q[1]); i ? mx.lineTo(X, Y) : mx.moveTo(X, Y); });
+    mx.strokeStyle = "#2a3038"; mx.lineWidth = Math.max(4, TW * sc) + 6; mx.stroke(); mx.strokeStyle = "#4b5563"; mx.lineWidth = 2; mx.stroke();
+    const [sx, sy] = P(RT[0][0], RT[0][1]), [ex, ey] = P(RT[RT.length - 1][0], RT[RT.length - 1][1]);
+    mx.fillStyle = "#21e05d"; mx.beginPath(); mx.arc(sx, sy, 6, 0, 7); mx.fill(); mx.fillStyle = "#fff"; mx.beginPath(); mx.arc(ex, ey, 6, 0, 7); mx.fill();
+    mx.fillStyle = "#8fa3b5"; mx.font = "12px sans-serif"; mx.textAlign = "left"; mx.fillText("Tracé réel : " + (ROUTE.name || "") + " (acrdaily.com)", 8, H - 8); }
   path(ref, e0, e1); mx.strokeStyle = "#3b424c"; mx.lineWidth = tw + 4; mx.stroke(); mx.strokeStyle = "#1c2026"; mx.lineWidth = tw; mx.stroke();
   $("zb").style.display = "inline-flex"; mv.style.touchAction = "none";
   if (big) {                                                // bords de piste (largeur reelle) pour juger l'ecart
