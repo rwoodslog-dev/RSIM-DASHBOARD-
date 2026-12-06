@@ -270,6 +270,7 @@ def lmu_keys_apply(d, box):
 LA = os.environ.get("LOCALAPPDATA", "")
 DOCS = os.path.join(os.path.expanduser("~"), "Documents")
 UE = "ScalabilityGroups"
+WRCA = "/Script/WRC.OptionsAdvancedGraphicsSettings"
 GAMES = {
     "Assetto Corsa Rally": {
         "files": {"ini": [os.path.join(LA, "acr", "Saved", "Config", "Windows", "GameUserSettings.ini")]},
@@ -304,7 +305,7 @@ GAMES = {
                   ("json", "json", ("graphicOptions", "volumetricFog"), [0, 1, 2, 3], "Brouillard volumétrique"),
                   ("json", "json", ("graphicOptions", "bloomQuality"), [2, 3, 4, 5], "Halo lumineux (bloom)"),
                   ("json", "json", ("graphicOptions", "foliageLodQuality"), [0, 1, 2, 3], "Détail végétation"),
-                  ("json", "json", ("customGraphicOptions", "contactShadows"), [0, 0, 1, 1], "Ombres de contact")]},
+                  ("ini", "ini", ("/Script/Engine.GameUserSettings", "FrameRateLimit"), ["@fps"] * 4, "Limite d'images (0 = aucune)")]},
     "Assetto Corsa": {
         "files": {"ini": [os.path.join(DOCS, "Assetto Corsa", "cfg", "video.ini")]},
         "procs": ("acs.exe", "acs_x86"),
@@ -318,7 +319,8 @@ GAMES = {
                   ("ini", "ini", ("MIRROR", "HQ"), [0, 0, 1, 1], "Rétro haute qualité"),
                   ("ini", "ini", ("EFFECTS", "SMOKE"), [1, 2, 3, 4], "Fumée"),
                   ("ini", "ini", ("EFFECTS", "MOTION_BLUR"), [0, 0, 0, 0], "Flou de mouvement"),
-                  ("ini", "ini", ("POST_PROCESS", "QUALITY"), [1, 3, 4, 5], "Qualité post-traitement")]},
+                  ("ini", "ini", ("POST_PROCESS", "QUALITY"), [1, 3, 4, 5], "Qualité post-traitement"),
+                  ("ini", "ini", ("VIDEO", "FPS_CAP_MS"), ["@fpsms"] * 4, "Limite d'images (ms par image, 0 = aucune)")]},
     "Automobilista 2": {
         "files": {"xml": [os.path.join(DOCS, "Automobilista 2", "graphicsconfigdx11.xml")]},
         "procs": ("ams2",),
@@ -331,7 +333,35 @@ GAMES = {
                   ("xml", "attr", ("EffectsDetailLevel", "effectsdetaillevel"), [1, 2, 3, 4], "Effets"),
                   ("xml", "attr", ("ParticlesDetailLevel", "particlesdetaillevel"), [1, 1, 2, 3], "Particules"),
                   ("xml", "attr", ("EnvmapDetailLevel", "envmapdetaillevel"), [1, 2, 3, 4], "Reflets environnement"),
-                  ("xml", "attr", ("EnvmapReflectionDetailLevel", "envmapreflectiondetaillevel"), [1, 2, 2, 3], "Qualité des reflets")]},
+                  ("xml", "attr", ("EnvmapReflectionDetailLevel", "envmapreflectiondetaillevel"), [1, 2, 2, 3], "Qualité des reflets"),
+                  ("xml", "attr", ("AntiAlias", "antialias"), [0, 1, 2, 3], "Anticrénelage"),
+                  ("xml", "attr", ("TextureResolution", "textureresolution"), [1, 2, 2, 2], "Résolution des textures")]},
+    "EA SPORTS WRC": {
+        "files": {"ini": [os.path.join(LA, "WRC", "Saved", "Config", "WindowsNoEditor", "GameUserSettings.ini")],
+                  "ini2": [os.path.join(LA, "WRC", "Saved", "Config", "WindowsNoEditor", "Scalability.ini")]},
+        "procs": ("wrc.exe", "wrc_dx12.exe", "easportswrc"),
+        "rules": [("ini", "ini", ("/Script/WRC.WRCGameUserSettings", "bUseVSync"), ["False"] * 4, "Synchro verticale"),
+                  ("ini", "ini", ("/Script/WRC.WRCGameUserSettings", "FrameRateLimit"), ["@fps"] * 4, "Limite d'images (0 = aucune)"),
+                  ("ini", "ini", ("/Script/WRC.WRCGameUserSettings", "bMotionBlurEnabled"), ["False"] * 4, "Flou de mouvement"),
+                  ("ini", "ini", (UE, "sg.ViewDistanceQuality"), [1, 2, 3, 3], "Distance de vue"),
+                  ("ini", "ini", (UE, "sg.ShadowQuality"), [0, 1, 2, 3], "Ombres"),
+                  ("ini", "ini", (UE, "sg.PostProcessQuality"), [0, 1, 2, 3], "Post-traitement"),
+                  ("ini", "ini", (UE, "sg.TextureQuality"), [1, 2, 3, 3], "Textures"),
+                  ("ini", "ini", (UE, "sg.EffectsQuality"), [0, 1, 2, 3], "Effets"),
+                  ("ini", "ini", (UE, "sg.FoliageQuality"), [0, 1, 2, 3], "Végétation"),
+                  ("ini", "ini", (UE, "sg.ShadingQuality"), [1, 2, 3, 3], "Ombrage des matériaux"),
+                  ("ini2", "ini", (WRCA, "ShadowQuality"), [0, 1, 2, 3], "Ombres (avancé)"),
+                  ("ini2", "ini", (WRCA, "TextureQuality"), [1, 2, 3, 3], "Textures (avancé)"),
+                  ("ini2", "ini", (WRCA, "PostProcessQuality"), [0, 1, 2, 3], "Post-traitement (avancé)"),
+                  ("ini2", "ini", (WRCA, "DistanceQuality"), [1, 2, 3, 3], "Distance d'affichage"),
+                  ("ini2", "ini", (WRCA, "Trees"), [1, 2, 3, 3], "Arbres"),
+                  ("ini2", "ini", (WRCA, "Objects"), [1, 2, 3, 3], "Objets"),
+                  ("ini2", "ini", (WRCA, "GroundCover"), [1, 2, 3, 4], "Végétation au sol"),
+                  ("ini2", "ini", (WRCA, "Weather"), [1, 2, 3, 3], "Météo"),
+                  ("ini2", "ini", (WRCA, "Track"), [1, 2, 2, 3], "Détail de la route"),
+                  ("ini2", "ini", (WRCA, "Crowd"), [0, 0, 1, 2], "Spectateurs"),
+                  ("ini2", "ini", (WRCA, "bMotionBlur"), ["False"] * 4, "Flou de mouvement (avancé)"),
+                  ("ini2", "ini", (WRCA, "bSkidmarks"), ["False", "True", "True", "True"], "Traces de pneus")]},
     "RaceRoom": {
         "files": {"xml": [os.path.join(DOCS, "My Games", "SimBin", "RaceRoom Racing Experience", "UserData", "graphics_options.xml")]},
         "procs": ("rrre",),
@@ -461,7 +491,7 @@ def game_running(name):
     if name == "Le Mans Ultimate":
         return lmu_running()
     procs = GAMES[name]["procs"]
-    return any(any(p.startswith(x) or x in p for x in procs) for p in telemetry.running_processes())
+    return any(any(p == x or (not x.endswith(".exe") and (p.startswith(x) or x in p)) for x in procs) for p in telemetry.running_processes())
 
 
 def _read(f):
@@ -486,6 +516,9 @@ def game_plan(name, tier, mode="bal", hz=0):
         new = vals[t]
         if new == "@fps":                              # limite d'images selon le mode et l'ecran
             new = "%.6f" % fps_cap(mode, hz)
+        elif new == "@fpsms":                          # Assetto Corsa (CSP) : millisecondes par image
+            fc = fps_cap(mode, hz)
+            new = round(1000.0 / fc, 6) if fc else 0
         rows.append({"file": fk, "fmt": fmt, "loc": loc, "label": label, "cur": _num(cur) if not isinstance(cur, bool) else cur,
                      "new": new, "change": not _same(cur, new)})
     if not rows:

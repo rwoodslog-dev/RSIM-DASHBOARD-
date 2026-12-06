@@ -647,7 +647,7 @@ const KEYN = { NUM0: "KP 0", NUM1: "KP 1", NUM2: "KP 2", NUM3: "KP 3", NUM4: "KP
   SCROLL: "Arrêt défil", APPS: "Menu", RCTRL: "Ctrl droit", INSERT: "Inser", DELETE: "Suppr", HOME: "Début", END: "Fin", PGUP: "Page ↑", PGDN: "Page ↓",
   UP: "↑", DOWN: "↓", LEFT: "←", RIGHT: "→", ENTER: "Entrée", ESC: "Échap", SPACE: "Espace", BACKSPACE: "Retour ⌫", TAB: "Tab" };
 const keyName = k => { k = String(k || ""); if (/^VK_./.test(k)) return k.slice(3); return KEYN[k] || k; };
-const AUTO_GAMES = ["Le Mans Ultimate", "Assetto Corsa Rally", "Assetto Corsa Competizione", "Assetto Corsa", "Automobilista 2", "RaceRoom", "DiRT Rally 2.0"];
+const AUTO_GAMES = ["Le Mans Ultimate", "Assetto Corsa Rally", "Assetto Corsa Competizione", "Assetto Corsa", "Automobilista 2", "RaceRoom", "DiRT Rally 2.0", "EA SPORTS WRC"];
 async function lmuOpen(game) {
   game = game || "Le Mans Ultimate";
   const box = document.getElementById("lmuBox") || Object.assign(document.createElement("div"), { id: "lmuBox", className: "pcc" });
