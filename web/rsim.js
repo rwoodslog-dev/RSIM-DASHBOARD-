@@ -486,7 +486,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     ["brakeT.0", "Temp frein AVG"], ["brakeT.1", "Temp frein AVD"], ["brakeT.2", "Temp frein ARG"], ["brakeT.3", "Temp frein ARD"],
     ["tyreWear.0", "Usure AVG"], ["tyreWear.1", "Usure AVD"], ["tyreWear.2", "Usure ARG"], ["tyreWear.3", "Usure ARD"],
     ["limiter", "Limiteur stand (0/1)"], ["lights", "Phares (0/1)"], ["tcActive", "TC actif (0/1)"], ["absActive", "ABS actif (0/1)"],
-    ["fps", "FPS du jeu"], ["fpsLow", "FPS 1 % bas"], ["numCars", "Nombre de voitures"], ["lapsDone", "Tours faits"], ["sessionName", "Type de séance (FR)"], ["session", "Type de session"], ["airT", "Temp air"], ["roadT", "Temp piste"],
+    ["fps", "FPS du jeu"], ["fpsLow", "FPS 1 % bas"], ["numCars", "Nombre de voitures"], ["lapsDone", "Tours faits"], ["sessionLabel", "Type de séance (FR)"], ["session", "Type de session"], ["airT", "Temp air"], ["roadT", "Temp piste"],
     ["flagYellow", "Drapeau jaune (0/1)"], ["flagBlue", "Drapeau bleu (0/1)"], ["fuelPerLap", "Conso / tour"], ["fuelLaps", "Tours d'essence"],
     ["inPit", "Aux stands (0/1)"], ["car", "Nom voiture"], ["game", "Jeu"], ["page", "N° page"],
   ];
@@ -494,6 +494,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     if (!key) return null;
     if (key === "rpmPct") return d.maxRpm > 0 ? d.rpm / d.maxRpm * 100 : null;
     if (key === "page") return (d._page || 0) + 1;
+    if (key === "sessionLabel") return d.sessionName || d.session || "";
     if (key === "sessionName") { const x = String(d.session || ""); return /qual/i.test(x) ? "CLASSEMENT · QUALIFICATIONS" : /prac|test|warm|essai/i.test(x) ? "CLASSEMENT · ESSAIS"
       : "CLASSEMENT · COURSE"; }
     if (key === "gapAhead" || key === "gapBehind") {              // ecart avec la voiture devant / derriere (classement)
@@ -1291,6 +1292,230 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     }
   };
 
+  /* ================= PACK REALISTE : matieres, afficheurs, voyants, boutons, deco ================= */
+  function seeded(n) { let x = n || 1; return () => (x = (x * 16807) % 2147483647) / 2147483647; }
+  const PAT2 = {};
+  function pattern2(c, kind) {                       // matieres haute definition (tuiles generees une fois)
+    if (PAT2[kind]) return PAT2[kind];
+    const o = document.createElement("canvas"), g = o.getContext("2d"), rnd = seeded(kind.length * 977);
+    if (kind === "twill" || kind === "kevlar") {     // carbone serge 2x2 : meches qui alternent en diagonale
+      const s = 10, n = 8; o.width = o.height = s * n;
+      const K = kind === "kevlar" ? ["#4a3a08", "#c9a227", "#e8c84a", "#7a5f10"] : ["#060606", "#2e2e2e", "#3d3d3d", "#0b0b0b"];
+      g.fillStyle = K[0]; g.fillRect(0, 0, o.width, o.height);
+      for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) {
+        const hor = ((q + r) % 4) < 2, x = q * s, y = r * s;
+        const gr = hor ? g.createLinearGradient(x, y, x, y + s) : g.createLinearGradient(x, y, x + s, y);
+        gr.addColorStop(0, K[3]); gr.addColorStop(0.35, hor ? K[2] : K[1]); gr.addColorStop(0.65, hor ? K[1] : K[2]); gr.addColorStop(1, K[0]);
+        g.fillStyle = gr; g.fillRect(x + 0.4, y + 0.4, s - 0.8, s - 0.8);
+        g.strokeStyle = kind === "kevlar" ? "rgba(255,240,180,0.10)" : "rgba(255,255,255,0.05)"; g.lineWidth = 0.6;      // fibres
+        for (let k = 1; k < 4; k++) { g.beginPath(); if (hor) { g.moveTo(x, y + k * s / 4); g.lineTo(x + s, y + k * s / 4); } else { g.moveTo(x + k * s / 4, y); g.lineTo(x + k * s / 4, y + s); } g.stroke(); }
+      }
+    } else if (kind === "forged") {                  // carbone forge : eclats aleatoires
+      o.width = o.height = 220; g.fillStyle = "#0a0a0a"; g.fillRect(0, 0, 220, 220);
+      for (let i = 0; i < 420; i++) {
+        const x = rnd() * 220, y = rnd() * 220, l = 8 + rnd() * 26, a = rnd() * Math.PI, wd = 3 + rnd() * 9, v = 18 + rnd() * 50;
+        g.save(); g.translate(x, y); g.rotate(a); const gr = g.createLinearGradient(0, -wd, 0, wd);
+        gr.addColorStop(0, `rgb(${v * 0.6},${v * 0.6},${v * 0.6})`); gr.addColorStop(0.5, `rgb(${v},${v},${v})`); gr.addColorStop(1, `rgb(${v * 0.4},${v * 0.4},${v * 0.4})`);
+        g.fillStyle = gr; g.beginPath(); g.moveTo(-l, 0); g.lineTo(-l * 0.3, -wd); g.lineTo(l * 0.6, -wd * 0.6); g.lineTo(l, wd * 0.3); g.lineTo(-l * 0.2, wd); g.closePath(); g.fill(); g.restore();
+      }
+    } else if (kind === "alcantara") {               // suedine : grain fin
+      o.width = o.height = 96; g.fillStyle = "#1b1c1f"; g.fillRect(0, 0, 96, 96);
+      for (let i = 0; i < 3500; i++) { const v = rnd() > 0.5 ? 255 : 0; g.fillStyle = `rgba(${v},${v},${v},${0.02 + rnd() * 0.05})`; g.fillRect(rnd() * 96, rnd() * 96, 1 + rnd(), 1 + rnd()); }
+    } else if (kind === "tread") {                   // tole larmee alu
+      o.width = o.height = 48; g.fillStyle = "#8d9196"; g.fillRect(0, 0, 48, 48);
+      const bump = (x, y, a) => { g.save(); g.translate(x, y); g.rotate(a); const gr = g.createLinearGradient(0, -3, 0, 3); gr.addColorStop(0, "#e2e5e8"); gr.addColorStop(1, "#55585c");
+        g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, 9, 2.6, 0, 0, Math.PI * 2); g.fill(); g.restore(); };
+      bump(12, 12, Math.PI / 4); bump(36, 36, Math.PI / 4); bump(36, 12, -Math.PI / 4); bump(12, 36, -Math.PI / 4);
+    }
+    return (PAT2[kind] = c.createPattern(o, "repeat"));
+  }
+  function clearcoat(c, x, y, w, h, k) {             // vernis brillant : reflet diagonal + vignettage
+    const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, `rgba(255,255,255,${0.10 * k})`); g.addColorStop(0.35, "rgba(255,255,255,0)");
+    g.addColorStop(0.5, `rgba(255,255,255,${0.07 * k})`); g.addColorStop(0.62, "rgba(255,255,255,0)"); g.addColorStop(1, `rgba(0,0,0,${0.25 * k})`);
+    c.fillStyle = g; c.fillRect(x, y, w, h);
+    const v = c.createRadialGradient(x + w / 2, y + h / 2, Math.min(w, h) * 0.3, x + w / 2, y + h / 2, Math.max(w, h) * 0.75);
+    v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, `rgba(0,0,0,${0.45 * k})`); c.fillStyle = v; c.fillRect(x, y, w, h);
+  }
+  const basePanel = R.panel;
+  R.panel = (c, w, d, t) => {
+    const st = w.style;
+    if (["twill", "kevlar", "forged", "alcantara", "tread"].includes(st)) {
+      c.save(); rrect(c, w.x, w.y, w.w, w.h, w.radius || 0); c.clip();
+      c.fillStyle = pattern2(c, st); c.fillRect(w.x, w.y, w.w, w.h);
+      if (st !== "alcantara") clearcoat(c, w.x, w.y, w.w, w.h, st === "tread" ? 0.6 : 1); else clearcoat(c, w.x, w.y, w.w, w.h, 0.35);
+      c.restore();
+      if (w.border && w.borderW) { rrect(c, w.x, w.y, w.w, w.h, w.radius || 0); c.lineWidth = w.borderW; c.strokeStyle = w.border; c.stroke(); }
+      if (w.screws) { const m = w.screws === true ? 22 : w.screws; for (const [sx, sy] of [[w.x + m, w.y + m], [w.x + w.w - m, w.y + m], [w.x + m, w.y + w.h - m], [w.x + w.w - m, w.y + w.h - m]]) screw(c, sx, sy, 9); }
+      return;
+    }
+    if (st === "glass") {                            // reflet de vitre (a poser PAR-DESSUS l'ecran)
+      c.save(); rrect(c, w.x, w.y, w.w, w.h, w.radius || 0); c.clip();
+      const g = c.createLinearGradient(w.x, w.y, w.x + w.w * 0.6, w.y + w.h); g.addColorStop(0, "rgba(255,255,255,0.16)"); g.addColorStop(0.38, "rgba(255,255,255,0.03)");
+      g.addColorStop(0.4, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.fillRect(w.x, w.y, w.w, w.h);
+      c.beginPath(); c.moveTo(w.x, w.y); c.lineTo(w.x + w.w * 0.55, w.y); c.lineTo(w.x + w.w * 0.25, w.y + w.h * 0.55); c.lineTo(w.x, w.y + w.h * 0.55); c.closePath();
+      c.fillStyle = "rgba(255,255,255,0.05)"; c.fill(); c.restore(); return;
+    }
+    if (st === "bezel") {                            // lunette (cadre seul) caoutchouc + alu
+      const m = w.thick || Math.min(w.w, w.h) * 0.05;
+      c.save(); c.beginPath(); rrect(c, w.x, w.y, w.w, w.h, w.radius || 18); rrect(c, w.x + m, w.y + m, w.w - 2 * m, w.h - 2 * m, Math.max(4, (w.radius || 18) - m * 0.6));
+      const g = c.createLinearGradient(0, w.y, 0, w.y + w.h); g.addColorStop(0, "#4a4d52"); g.addColorStop(0.08, "#1a1b1e"); g.addColorStop(0.92, "#0c0d0f"); g.addColorStop(1, "#2a2c30");
+      c.fillStyle = g; c.fill("evenodd"); c.restore();
+      rrect(c, w.x + m, w.y + m, w.w - 2 * m, w.h - 2 * m, Math.max(4, (w.radius || 18) - m * 0.6)); c.lineWidth = 2; c.strokeStyle = "rgba(255,255,255,0.12)"; c.stroke();
+      if (w.screws !== false) for (const [sx, sy] of [[w.x + m / 2, w.y + m / 2], [w.x + w.w - m / 2, w.y + m / 2], [w.x + m / 2, w.y + w.h - m / 2], [w.x + w.w - m / 2, w.y + w.h - m / 2]]) screw(c, sx, sy, Math.max(4, m * 0.28));
+      return;
+    }
+    basePanel(c, w, d, t);
+  };
+
+  /* ---- rapport : afficheurs realistes (LED, LCD retroeclaire, VFD, ambre, matrice de points) ---- */
+  const DOT = { "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"], "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"], "3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"], "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"], "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"], "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+    "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"], "N": ["10001", "11001", "10101", "10011", "10001", "10001", "10001"], "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"] };
+  const GSTY = { led: { on: "#ff2a1a", off: "rgba(255,40,20,0.07)", bg: "#070707", glow: 14 }, lcd: { on: "#141c10", off: "rgba(20,28,16,0.10)", bg: "lcd", glow: 0 },
+    vfd: { on: "#5ff6ff", off: "rgba(95,246,255,0.07)", bg: "#031417", glow: 16 }, amber: { on: "#ffb020", off: "rgba(255,176,32,0.07)", bg: "#0b0700", glow: 14 },
+    white: { on: "#f4f6f8", off: "rgba(255,255,255,0.05)", bg: "#050505", glow: 8 }, green: { on: "#39ff6a", off: "rgba(57,255,106,0.06)", bg: "#020a04", glow: 14 } };
+  const baseGear7 = R.gear7;
+  R.gear7 = (c, w, d, t) => {
+    const S = GSTY[w.look] || null;
+    if (!S && w.look !== "dot") return baseGear7(c, w, d, t);
+    const own = k => w[k] && w[k] !== DEFAULTS.gear7[k] ? w[k] : null;                    // couleur choisie a la main, sinon celle de l'afficheur
+    const r = rule(w, d, val(d, "rpmPct"), t), on = (r && !r.blinkOff && r.color) || own("color") || (S || GSTY.led).on;
+    const bg = (S || GSTY.led).bg;
+    c.save(); rrect(c, w.x, w.y, w.w, w.h, w.radius ?? 8); c.clip();
+    if (bg === "lcd") { const g = c.createLinearGradient(0, w.y, 0, w.y + w.h); g.addColorStop(0, "#b9c79a"); g.addColorStop(1, "#8ea06f"); c.fillStyle = g; }
+    else c.fillStyle = own("bg") || bg;
+    c.fillRect(w.x, w.y, w.w, w.h);
+    if (bg === "lcd") { c.fillStyle = "rgba(255,255,255,0.18)"; c.fillRect(w.x, w.y, w.w, w.h * 0.08); }
+    const ch = fmt(d.gear, { format: "gear" });
+    if (w.look === "dot") {                          // matrice 5x7 de LEDs rondes
+      const p = Math.min(w.w, w.h) * 0.08, cs = Math.min((w.w - 2 * p) / 5, (w.h - 2 * p) / 7), ox = w.x + (w.w - cs * 5) / 2, oy = w.y + (w.h - cs * 7) / 2;
+      const M = DOT[ch] || DOT["-"], col = w.color || "#ff2a1a";
+      for (let yy = 0; yy < 7; yy++) for (let xx = 0; xx < 5; xx++) { const lit = M[yy][xx] === "1";
+        c.beginPath(); c.arc(ox + cs * (xx + 0.5), oy + cs * (yy + 0.5), cs * 0.38, 0, Math.PI * 2);
+        if (lit) { c.shadowColor = col; c.shadowBlur = cs * 0.8; c.fillStyle = col; } else { c.shadowBlur = 0; c.fillStyle = "rgba(255,255,255,0.05)"; }
+        c.fill(); }
+      c.shadowBlur = 0;
+    } else {
+      const p = Math.min(w.w, w.h) * 0.1, gw = Math.min(w.w - 2 * p, (w.h - 2 * p) * 0.55);
+      c.save(); c.translate(w.x + w.w / 2, w.y + w.h / 2); c.transform(1, 0, -0.08, 1, 0, 0); c.translate(-(w.x + w.w / 2), -(w.y + w.h / 2));   // segments penches comme en vrai
+      seg7(c, ch, w.x + (w.w - gw) / 2, w.y + p, gw, w.h - 2 * p, on, (S && S.off) || "rgba(255,255,255,0.06)", w.glow ?? S.glow);
+      c.restore();
+    }
+    const gl = c.createLinearGradient(w.x, w.y, w.x, w.y + w.h * 0.5); gl.addColorStop(0, "rgba(255,255,255,0.10)"); gl.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = gl; c.fillRect(w.x, w.y, w.w, w.h * 0.5);                                           // reflet de vitre
+    c.restore();
+    rrect(c, w.x, w.y, w.w, w.h, w.radius ?? 8); c.lineWidth = Math.max(2, Math.min(w.w, w.h) * 0.02); c.strokeStyle = "#2a2c30"; c.stroke();
+  };
+
+  /* ---- voyants realistes (pictogrammes facon tableau de bord) ---- */
+  Object.assign(ICONS, {
+    battery(c, x, y, s, col) { c.strokeStyle = col; c.fillStyle = col; c.lineWidth = s * 0.06; rrect(c, x - s * 0.32, y - s * 0.18, s * 0.64, s * 0.4, s * 0.04); c.stroke();
+      c.fillRect(x - s * 0.24, y - s * 0.26, s * 0.1, s * 0.08); c.fillRect(x + s * 0.14, y - s * 0.26, s * 0.1, s * 0.08);
+      c.fillRect(x - s * 0.24, y - s * 0.01, s * 0.12, s * 0.04); c.fillRect(x + s * 0.12, y - s * 0.01, s * 0.12, s * 0.04); c.fillRect(x + s * 0.16, y - s * 0.05, s * 0.04, s * 0.12); },
+    oil(c, x, y, s, col) { c.strokeStyle = col; c.fillStyle = col; c.lineWidth = s * 0.06; c.lineJoin = "round";
+      c.beginPath(); c.moveTo(x - s * 0.36, y - s * 0.02); c.lineTo(x - s * 0.2, y - s * 0.02); c.lineTo(x - s * 0.12, y - s * 0.12); c.lineTo(x + s * 0.06, y - s * 0.12);
+      c.lineTo(x + s * 0.34, y - s * 0.2); c.lineTo(x + s * 0.1, y + s * 0.14); c.lineTo(x - s * 0.2, y + s * 0.14); c.closePath(); c.stroke();
+      c.beginPath(); c.arc(x + s * 0.36, y + s * 0.02, s * 0.04, 0, Math.PI * 2); c.fill(); },
+    handbrake(c, x, y, s, col) { c.strokeStyle = col; c.lineWidth = s * 0.06; c.beginPath(); c.arc(x, y, s * 0.24, 0, Math.PI * 2); c.stroke();
+      for (const sg of [-1, 1]) { c.beginPath(); c.arc(x, y, s * 0.36, sg > 0 ? -0.7 : Math.PI - 0.7, sg > 0 ? 0.7 : Math.PI + 0.7); c.stroke(); }
+      txt(c, "P", x, y + 1, "Roboto", s * 0.28, col, "center", true); },
+    temp(c, x, y, s, col) { c.strokeStyle = col; c.fillStyle = col; c.lineWidth = s * 0.06;
+      c.beginPath(); c.moveTo(x, y - s * 0.32); c.lineTo(x, y + s * 0.08); c.stroke(); c.beginPath(); c.arc(x, y + s * 0.14, s * 0.08, 0, Math.PI * 2); c.fill();
+      for (const k of [-0.22, -0.12, -0.02]) { c.beginPath(); c.moveTo(x, y + k * s); c.lineTo(x + s * 0.12, y + k * s); c.stroke(); } },
+    tpms(c, x, y, s, col) { c.strokeStyle = col; c.lineWidth = s * 0.06; c.beginPath(); c.moveTo(x - s * 0.26, y + s * 0.28); c.lineTo(x - s * 0.3, y - s * 0.05);
+      c.quadraticCurveTo(x - s * 0.3, y - s * 0.3, x, y - s * 0.3); c.quadraticCurveTo(x + s * 0.3, y - s * 0.3, x + s * 0.3, y - s * 0.05); c.lineTo(x + s * 0.26, y + s * 0.28); c.stroke();
+      c.beginPath(); c.moveTo(x - s * 0.32, y + s * 0.28); c.lineTo(x + s * 0.32, y + s * 0.28); c.stroke(); txt(c, "!", x, y, "Roboto", s * 0.3, col, "center", true); },
+    highbeam(c, x, y, s, col) { c.fillStyle = col; c.strokeStyle = col; c.lineWidth = s * 0.06;
+      c.beginPath(); c.arc(x + s * 0.08, y, s * 0.22, -Math.PI / 2, Math.PI / 2); c.closePath(); c.fill();
+      for (let k = -1.5; k <= 1.5; k++) { c.beginPath(); c.moveTo(x - s * 0.36, y + k * s * 0.11); c.lineTo(x - s * 0.06, y + k * s * 0.11); c.stroke(); } },
+    blinkL(c, x, y, s, col) { c.fillStyle = col; c.beginPath(); c.moveTo(x - s * 0.36, y); c.lineTo(x - s * 0.06, y - s * 0.28); c.lineTo(x - s * 0.06, y - s * 0.12);
+      c.lineTo(x + s * 0.32, y - s * 0.12); c.lineTo(x + s * 0.32, y + s * 0.12); c.lineTo(x - s * 0.06, y + s * 0.12); c.lineTo(x - s * 0.06, y + s * 0.28); c.closePath(); c.fill(); },
+    blinkR(c, x, y, s, col) { c.save(); c.translate(2 * x, 0); c.scale(-1, 1); ICONS.blinkL(c, x, y, s, col); c.restore(); },
+    drs(c, x, y, s, col) { c.strokeStyle = col; c.lineWidth = s * 0.06; rrect(c, x - s * 0.38, y - s * 0.2, s * 0.76, s * 0.4, s * 0.06); c.stroke(); txt(c, "DRS", x, y + 1, "Roboto", s * 0.24, col, "center", true); },
+    warning(c, x, y, s, col) { c.strokeStyle = col; c.lineWidth = s * 0.07; c.lineJoin = "round"; c.beginPath(); c.moveTo(x, y - s * 0.32); c.lineTo(x + s * 0.34, y + s * 0.28); c.lineTo(x - s * 0.34, y + s * 0.28); c.closePath(); c.stroke();
+      txt(c, "!", x, y + s * 0.06, "Roboto", s * 0.32, col, "center", true); },
+    esp(c, x, y, s, col) { c.fillStyle = col; c.strokeStyle = col; c.lineWidth = s * 0.05; rrect(c, x - s * 0.2, y - s * 0.3, s * 0.4, s * 0.32, s * 0.08); c.fill();
+      c.fillStyle = "rgba(0,0,0,0.7)"; c.fillRect(x - s * 0.13, y - s * 0.24, s * 0.26, s * 0.1);
+      for (const o of [-0.13, 0.13]) { c.beginPath(); c.moveTo(x + o * s - s * 0.08, y + s * 0.08); c.bezierCurveTo(x + o * s + s * 0.08, y + s * 0.16, x + o * s - s * 0.12, y + s * 0.24, x + o * s + s * 0.04, y + s * 0.36); c.stroke(); } },
+    neutral(c, x, y, s, col) { txt(c, "N", x, y + 1, "Roboto", s * 0.6, col, "center", true); },
+    shift(c, x, y, s, col) { c.fillStyle = col; c.beginPath(); c.moveTo(x, y - s * 0.34); c.lineTo(x + s * 0.3, y); c.lineTo(x + s * 0.12, y); c.lineTo(x + s * 0.12, y + s * 0.3);
+      c.lineTo(x - s * 0.12, y + s * 0.3); c.lineTo(x - s * 0.12, y); c.lineTo(x - s * 0.3, y); c.closePath(); c.fill(); },
+    brakeT(c, x, y, s, col) { c.strokeStyle = col; c.lineWidth = s * 0.06; c.beginPath(); c.arc(x, y, s * 0.22, 0, Math.PI * 2); c.stroke();
+      for (const sg of [-1, 1]) { c.beginPath(); c.arc(x, y, s * 0.34, sg > 0 ? -0.7 : Math.PI - 0.7, sg > 0 ? 0.7 : Math.PI + 0.7); c.stroke(); }
+      c.beginPath(); c.moveTo(x, y - s * 0.13); c.lineTo(x, y + s * 0.04); c.stroke(); c.beginPath(); c.arc(x, y + s * 0.1, s * 0.04, 0, Math.PI * 2); c.fillStyle = col; c.fill(); },
+  });
+  const baseLamp = R.lamp;
+  R.lamp = (c, w, d, t) => {
+    if (!w.lens) return baseLamp(c, w, d, t);
+    const on = lampOn(w, d) && !(w.blink && Math.floor(t * 4) % 2), col = w.onColor || "#ffb000";
+    const s = Math.min(w.w, w.h), cx = w.x + w.w / 2, cy = w.y + w.h / 2, r = s / 2 - 2;
+    const gb = c.createLinearGradient(cx, cy - r, cx, cy + r); gb.addColorStop(0, "#55585d"); gb.addColorStop(0.5, "#141517"); gb.addColorStop(1, "#3c3f43");
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fillStyle = gb; c.fill();                                 // bague
+    const gg = c.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 0.84); gg.addColorStop(0, on ? rgba(col, 0.35) : "#121314"); gg.addColorStop(1, on ? rgba(col, 0.08) : "#050506");
+    c.beginPath(); c.arc(cx, cy, r * 0.84, 0, Math.PI * 2); c.fillStyle = gg; c.fill();                          // verre fume
+    if (on) { c.shadowColor = col; c.shadowBlur = r * 0.6; }
+    (ICONS[w.icon] || ICONS.warning)(c, cx, cy, s * 0.82, on ? col : shade(col, -0.78));                           // pictogramme (fantome eteint)
+    c.shadowBlur = 0;
+    const gs = c.createLinearGradient(0, cy - r * 0.84, 0, cy); gs.addColorStop(0, "rgba(255,255,255,0.22)"); gs.addColorStop(1, "rgba(255,255,255,0)");
+    c.beginPath(); c.ellipse(cx, cy - r * 0.4, r * 0.62, r * 0.36, 0, 0, Math.PI * 2); c.fillStyle = gs; c.fill();   // reflet
+  };
+
+  /* ---- selecteur rotatif (molette TC / ABS / MAP) : affiche la position de la donnee ---- */
+  R.dial = (c, w, d, t) => {
+    const cx = w.x + w.w / 2, bh = w.plate ? w.h - (w.size || 18) * 1.9 : w.h, cy = w.y + bh / 2, R0 = Math.min(w.w, bh) / 2 - 4;
+    const n = Math.max(2, (+w.max || 12) - (+w.min || 0) + 1), v = val(d, w.field || "tc"), a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+    const p = isNil(v) ? 0 : Math.max(0, Math.min(1, (v - (+w.min || 0)) / (n - 1)));
+    c.lineWidth = 2; c.strokeStyle = "#cfd2d6";
+    for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / (n - 1), on = Math.round(p * (n - 1)) === i;
+      c.beginPath(); c.moveTo(cx + Math.cos(a) * R0 * 0.82, cy + Math.sin(a) * R0 * 0.82); c.lineTo(cx + Math.cos(a) * R0 * 0.92, cy + Math.sin(a) * R0 * 0.92); c.stroke();
+      if (n <= 13) txt(c, String((+w.min || 0) + i), cx + Math.cos(a) * R0 * 1.0, cy + Math.sin(a) * R0 * 1.0, "Rajdhani", R0 * 0.14, on ? (w.color || "#ffb000") : "#9a9da2", "center", true); }
+    const r = R0 * 0.66;
+    c.save(); c.shadowColor = "rgba(0,0,0,0.8)"; c.shadowBlur = r * 0.35; c.shadowOffsetY = r * 0.12;
+    const g = c.createLinearGradient(cx, cy - r, cx, cy + r); g.addColorStop(0, "#3c3f44"); g.addColorStop(1, "#0b0c0d");
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fillStyle = g; c.fill(); c.restore();
+    c.strokeStyle = "rgba(255,255,255,0.09)"; c.lineWidth = 1.2;
+    for (let i = 0; i < 48; i++) { const a = i * Math.PI / 24; c.beginPath(); c.moveTo(cx + Math.cos(a) * r * 0.86, cy + Math.sin(a) * r * 0.86); c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); c.stroke(); }
+    const gt = c.createRadialGradient(cx - r * 0.25, cy - r * 0.3, r * 0.05, cx, cy, r * 0.8); gt.addColorStop(0, "#5a5d62"); gt.addColorStop(1, "#16171a");
+    c.beginPath(); c.arc(cx, cy, r * 0.8, 0, Math.PI * 2); c.fillStyle = gt; c.fill();
+    const a = a0 + (a1 - a0) * p; c.lineCap = "round"; c.lineWidth = r * 0.12; c.strokeStyle = w.color || "#ffb000";
+    c.shadowColor = w.color || "#ffb000"; c.shadowBlur = 6;
+    c.beginPath(); c.moveTo(cx + Math.cos(a) * r * 0.25, cy + Math.sin(a) * r * 0.25); c.lineTo(cx + Math.cos(a) * r * 0.74, cy + Math.sin(a) * r * 0.74); c.stroke();
+    c.shadowBlur = 0; c.lineCap = "butt";
+    if (w.plate && w.text) plate(c, w.text, cx, w.y + bh + 4, Math.max(R0 * 1.4, w.text.length * (w.size || 18) * 0.62 + 16), w.font, w.size || 18);
+  };
+
+  /* ---- deco : plaque de numero, drapeau a damier, bandes racing, logo RSIM ---- */
+  R.badge = (c, w, d, t) => {
+    const st = w.style || "number", cx = w.x + w.w / 2, cy = w.y + w.h / 2;
+    if (st === "number") {
+      const r = Math.min(w.w, w.h) / 2 - 2; c.save(); c.shadowColor = "rgba(0,0,0,0.6)"; c.shadowBlur = 8;
+      if (w.shape === "rect") { rrect(c, w.x, w.y, w.w, w.h, 10); } else { c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); }
+      c.fillStyle = w.bg || "#f4f4f4"; c.fill(); c.restore();
+      c.lineWidth = Math.max(3, r * 0.06); c.strokeStyle = w.border || "#e10600"; c.stroke();
+      const n = w.field ? String(val(d, w.field) ?? "") : (w.text || "7");
+      txt(c, n, cx, cy + 2, w.font || "Russo One", w.size || r * 1.05, w.color || "#111", "center", true);
+    } else if (st === "checker") {
+      const n = +w.count || 8, cs = w.w / n, rows = Math.max(1, Math.round(w.h / cs));
+      c.save(); c.beginPath(); c.rect(w.x, w.y, w.w, w.h); c.clip();
+      for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) { c.fillStyle = (i + j) % 2 ? "#111" : "#f2f2f2";
+        c.fillRect(w.x + i * cs, w.y + j * (w.h / rows) + Math.sin((i * cs) / w.w * Math.PI * 2 + t * 2) * (w.wave ? 4 : 0), cs + 0.5, w.h / rows + 0.5); }
+      c.restore();
+    } else if (st === "stripes") {
+      const cols = [w.color || "#e10600", w.color2 || "#f2f2f2", w.color || "#e10600"], k = w.w / 7;
+      c.save(); c.beginPath(); c.rect(w.x, w.y, w.w, w.h); c.clip(); c.transform(1, 0, -0.35, 1, w.h * 0.175, 0);
+      [[0, 2], [2.5, 2], [5, 2]].forEach(([o, ww], i) => { c.fillStyle = cols[i]; c.fillRect(w.x + o * k, w.y, ww * k, w.h); }); c.restore();
+    } else if (st === "rsim") {
+      c.save(); c.transform(1, 0, -0.18, 1, w.h * 0.09, 0); c.fillStyle = "#e10600"; c.fillRect(w.x, w.y, w.w * 0.36, w.h); c.restore();
+      txt(c, "RSIM", w.x + w.w * 0.18, cy + 1, "Russo One", w.h * 0.55, "#fff", "center", true);
+      txt(c, w.text || "DASH", w.x + w.w * 0.68, cy + 1, "Russo One", w.h * 0.5, w.color || "#f2f2f2", "center", true);
+    }
+  };
+  const ICON_LIST = ["abs", "tc", "esp", "fuel", "lights", "highbeam", "engine", "water", "temp", "oil", "battery", "handbrake", "brakeT", "tpms", "pit", "drs", "warning", "neutral", "shift", "blinkL", "blinkR", "flag"];
+  RSIMC.ICON_LIST = ICON_LIST;
+
   /* ---------------- valeurs par defaut ---------------- */
   Object.assign(DEFAULTS, {
     panel: { w: 1000, h: 450, x: 0, y: 0, style: "carbon" },
@@ -1298,6 +1523,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     gear7: { w: 160, h: 220, color: "#ff2a1a", bg: "#0a0a0a", radius: 8 },
     arcbar: { w: 420, h: 220, field: "rpm", maxField: "maxRpm", segments: 40, color: "#3f8bff", zone1: 0.7, zone2: 0.9 },
     image: { w: 200, h: 120, fit: "contain" },
+    dial: { w: 170, h: 200, field: "tc", min: 0, max: 11, color: "#ffb000", plate: true, text: "TC", size: 18 },
+    badge: { w: 140, h: 140, style: "number", text: "7" },
     switch: { w: 90, h: 150, style: "rocker", color: "#ff5a14", act: "key", key: "L", when: "press", vibrate: true },
   });
   Object.assign(DEFAULTS.button, { style: "plain", act: "key", key: "S", when: "press", vibrate: true });
@@ -1309,10 +1536,16 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       ["Écran course (cadre + vis)", "panel", { style: "display" }], ["Compteur LCD demi-lune", "panel", { style: "lcd", w: 700, h: 300, x: 150, y: 120 }],
       ["Dégradé", "panel", { style: "gradient", color: "#1d2430", color2: "#05070a" }], ["Grille d'écran", "panel", { style: "grid", color: "#0a0c0f" }],
       ["Couleur unie", "panel", { style: "solid", color: "#101418" }], ["Image perso (fichier)", "panel", { style: "image" }],
+      ["Carbone réaliste (sergé 2×2 verni)", "panel", { style: "twill" }], ["Carbone forgé", "panel", { style: "forged" }],
+      ["Kevlar / aramide", "panel", { style: "kevlar" }], ["Alcantara", "panel", { style: "alcantara" }], ["Tôle larmée alu", "panel", { style: "tread" }],
+      ["Lunette d'écran (cadre + vis)", "panel", { style: "bezel", radius: 22 }], ["Reflet de vitre (à mettre devant)", "panel", { style: "glass" }],
       ["Cadre / case", "rect", {}],
     ]],
     ["Boîte de vitesse", "⚙", [
       ["Rapport (texte)", "gear", {}], ["Rapport 7 segments", "gear7", {}],
+      ["Rapport LED rouge (réaliste)", "gear7", { look: "led" }], ["Rapport LCD rétroéclairé", "gear7", { look: "lcd" }], ["Rapport VFD bleu", "gear7", { look: "vfd" }],
+      ["Rapport ambre", "gear7", { look: "amber" }], ["Rapport blanc", "gear7", { look: "white" }], ["Rapport matrice de LEDs", "gear7", { look: "dot", color: "#ff2a1a" }],
+      ["Rapport type MoTeC (chiffre)", "gear", { font: "Orbitron", color: "#ffffff" }],
       ["LEDs rondes", "leds", { shape: "dot" }], ["LEDs verre (authentique)", "leds", { shape: "glass", h: 46 }], ["LEDs rectangles", "leds", { shape: "rect", h: 24, count: 10 }],
       ["LEDs F1 (fines)", "leds", { shape: "dot", count: 20, h: 18, mode: "lr" }], ["LEDs bords → centre", "leds", { shape: "glass", mode: "center", h: 46 }],
       ["Régime : barre segmentée", "bar", {}], ["Régime : barre pleine", "bar", { segments: 0, h: 30 }], ["Régime : arc", "arcbar", {}],
@@ -1345,6 +1578,31 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       ["Répartition frein", "value", { field: "bb", decimals: 1, label: "BB" }], ["Vitesse", "value", { field: "speed", label: "KM/H" }],
       ["Image perso (logo, sticker…)", "image", {}],
     ]],
+    ["Voyants", "🚨", [
+      ["ABS", "lamp", { lens: true, icon: "abs", field: "absActive", onColor: "#ffb000" }], ["Antipatinage (TC)", "lamp", { lens: true, icon: "tc", field: "tcActive", onColor: "#ffb000" }],
+      ["ESP / contrôle de stabilité", "lamp", { lens: true, icon: "esp", field: "tcActive", onColor: "#ffb000" }],
+      ["Réserve d'essence", "lamp", { lens: true, icon: "fuel", field: "fuelLaps", op: "<", v: 2, onColor: "#ffb000" }],
+      ["Feux de croisement", "lamp", { lens: true, icon: "lights", field: "lights", onColor: "#2fe35a" }], ["Pleins phares", "lamp", { lens: true, icon: "highbeam", field: "lightsStage", op: ">=", v: 2, onColor: "#2f7bff" }],
+      ["Clignotant gauche", "lamp", { lens: true, icon: "blinkL", field: "blinkL", onColor: "#2fe35a" }], ["Clignotant droit", "lamp", { lens: true, icon: "blinkR", field: "blinkR", onColor: "#2fe35a" }],
+      ["Moteur (check engine)", "lamp", { lens: true, icon: "engine", field: "water", op: ">", v: 112, onColor: "#ffb000" }],
+      ["Température d'eau", "lamp", { lens: true, icon: "temp", field: "water", op: ">", v: 105, onColor: "#ff2a1a", blink: true }],
+      ["Pression d'huile", "lamp", { lens: true, icon: "oil", field: "rpm", op: "<", v: 300, onColor: "#ff2a1a" }],
+      ["Batterie / alternateur", "lamp", { lens: true, icon: "battery", field: "rpm", op: "<", v: 300, onColor: "#ff2a1a" }],
+      ["Frein à main", "lamp", { lens: true, icon: "handbrake", field: "handbrake", op: ">", v: 0.5, onColor: "#ff2a1a" }],
+      ["Freins chauds", "lamp", { lens: true, icon: "brakeT", field: "brakeT.0", op: ">", v: 700, onColor: "#ff2a1a" }],
+      ["Pression pneus (TPMS)", "lamp", { lens: true, icon: "tpms", field: "puncture.0", op: "==", v: 1, onColor: "#ffb000" }],
+      ["Limiteur stands", "lamp", { lens: true, icon: "pit", field: "limiter", onColor: "#2f7bff", blink: true }], ["DRS", "lamp", { lens: true, icon: "drs", field: "drs", onColor: "#2fe35a" }],
+      ["Alerte générale", "lamp", { lens: true, icon: "warning", field: "flag", op: "==", v: 1, onColor: "#ffb000" }],
+      ["Point mort (N)", "lamp", { lens: true, icon: "neutral", field: "gear", op: "==", v: 0, onColor: "#2fe35a" }],
+      ["Passe le rapport ↑", "lamp", { lens: true, icon: "shift", field: "rpmPct", op: ">=", v: 95, onColor: "#ff2a1a", blink: true }],
+    ]],
+    ["Logos & déco", "🏷", [
+      ["Ton image / logo (ou glisse un fichier sur le dash)", "image", {}],
+      ["Plaque de numéro (rond)", "badge", { style: "number", text: "7" }], ["Plaque de numéro (carré)", "badge", { style: "number", shape: "rect", text: "27", w: 180, h: 130 }],
+      ["Numéro = ta position", "badge", { style: "number", field: "pos", border: "#ffd400" }],
+      ["Drapeau à damier", "badge", { style: "checker", w: 260, h: 80, count: 10 }], ["Damier qui flotte", "badge", { style: "checker", w: 260, h: 80, count: 10, wave: true }],
+      ["Bandes racing", "badge", { style: "stripes", w: 220, h: 120 }], ["Logo RSIM", "badge", { style: "rsim", w: 260, h: 70, text: "DASH" }],
+    ]],
     ["Temps", "⏱", [
       ["Tour en cours", "value", { field: "cur", format: "time", label: "TOUR" }], ["Dernier tour", "value", { field: "last", format: "time", label: "DERNIER" }],
       ["Meilleur tour", "value", { field: "best", format: "time", label: "MEILLEUR", color: "#c86bff" }],
@@ -1363,6 +1621,12 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     ]],
     ["Button Box", "🎛", [
       ["Démarrer / arrêter le moteur", "button", { style: "start", w: 150, h: 150, key: "S" }],
+      ["Poussoir industriel rouge", "button", { style: "push", cap: "#d01818", text: "", w: 130, h: 130 }], ["Poussoir vert", "button", { style: "push", cap: "#18a83a", text: "", w: 130, h: 130 }],
+      ["Poussoir jaune", "button", { style: "push", cap: "#f2c200", text: "", w: 130, h: 130, color: "#111" }], ["Poussoir bleu", "button", { style: "push", cap: "#1f5fe0", text: "", w: 130, h: 130 }],
+      ["Poussoir avec plaque gravée", "button", { style: "push", cap: "#d01818", plate: true, text: "PIT", w: 150, h: 190, size: 22 }],
+      ["Touche button box (LED rouge)", "button", { style: "cap", cap: "#d01818", text: "IGN", w: 140, h: 120 }], ["Touche button box (LED bleue)", "button", { style: "cap", cap: "#1f6bff", text: "LIGHT", w: 140, h: 120 }],
+      ["Touche button box (LED verte)", "button", { style: "cap", cap: "#18c43e", text: "WIPER", w: 140, h: 120 }],
+      ["Molette TC (sélecteur rotatif)", "dial", { field: "tc", text: "TC" }], ["Molette ABS", "dial", { field: "abs", text: "ABS" }], ["Molette MAP moteur", "dial", { field: "map", text: "MAP", max: 8 }],
       ["Bouton simple", "button", { style: "plain", text: "BTN" }], ["Bouton arrondi (texte)", "button", { style: "pill", text: "Text", w: 150, h: 100 }],
       ["Bouton rond chromé", "button", { style: "round", text: "", w: 110, h: 110 }], ["Bouton image perso", "button", { style: "image", w: 140, h: 140 }],
       ["Interrupteur à bascule (lumineux)", "switch", { style: "rocker" }], ["Interrupteur rond LED", "switch", { style: "roundLed", w: 110, h: 110 }],

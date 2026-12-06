@@ -60,6 +60,9 @@
   .lay div { display:flex; align-items:center; gap:6px; padding:7px 8px; border:1px solid var(--b); border-radius:8px; margin-bottom:6px; cursor:pointer; }
   .lay div.on { border-color:var(--r); background:#2a0f0e; } .lay div span { flex:1; }
   .menu button { display:block; width:100%; text-align:left; margin-bottom:6px; padding:12px 14px; }
+  .stage.drop::after { content:"Lâche l'image ici"; position:absolute; inset:10px; border:3px dashed var(--r); border-radius:12px; display:flex; align-items:center; justify-content:center;
+    font:italic 900 26px "Titillium Web",sans-serif; color:#fff; background:rgba(225,6,0,.12); pointer-events:none; }
+  .props .img { grid-column:1/-1; display:flex; gap:10px; align-items:center; } .props .img img { max-height:70px; max-width:160px; background:#000; border-radius:4px; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1e2128; border:1px solid var(--b); padding:10px 16px; border-radius:8px; display:none; z-index:40; }
 </style>
 </head>
@@ -249,20 +252,60 @@ const SKIP = ["id", "type", "rules", "showIf", "zones", "zone1", "zone2", "zoneC
 function style() {
   const w = cur(); if (!w) return;
   $("styT").textContent = "Réglages · " + w.type;
-  const keys = ["x", "y", "w", "h"].concat(Object.keys(w).filter(k => !["x", "y", "w", "h"].includes(k) && !SKIP.includes(k) && (typeof w[k] !== "object" || w[k] === null)));
+  const keys = ["x", "y", "w", "h"].concat(Object.keys(w).filter(k => !["x", "y", "w", "h", "src"].includes(k) && !SKIP.includes(k) && (typeof w[k] !== "object" || w[k] === null)));
+  const hasImg = w.type === "image" || (w.type === "panel" && w.style === "image") || (w.type === "button" && w.style === "image");
   if (["value", "bar", "gauge", "lamp"].includes(w.type) && !keys.includes("field")) keys.splice(4, 0, "field");
   const inp = k => { const v = w[k];
     if (k === "field") return `<select data-k="field">${(RSIMC.FIELDS || []).map(([f, n]) => `<option value="${f}" ${f === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
     if (k === "font") return `<select data-k="font">${(RSIMC.FONT_LIST || []).map(f => `<option ${f === v ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>`;
+    if (k === "icon" && RSIMC.ICON_LIST) return `<select data-k="icon">${RSIMC.ICON_LIST.concat(["dot", "text"]).map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
+    if (k === "look") return `<select data-k="look">${["led", "lcd", "vfd", "amber", "white", "green", "dot"].map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
+    if (k === "fit") return `<select data-k="fit">${["contain", "cover", "stretch"].map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
     if (k === "align" || k === "labelAlign") return `<select data-k="${k}">${["left", "center", "right"].map(a => `<option ${a === v ? "selected" : ""}>${a}</option>`).join("")}</select>`;
     if (typeof v === "boolean") return `<input type="checkbox" data-k="${k}" ${v ? "checked" : ""}>`;
     if (/color|^bg$|border$|Color/.test(k) && (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v))) return `<input type="color" data-k="${k}" value="${esc(v)}">`;
     return `<input type="${typeof v === "number" ? "number" : "text"}" data-k="${k}" value="${esc(v)}">`; };
-  $("props").innerHTML = keys.map(k => `<label class="${typeof w[k] === "boolean" ? "cb" : ""}">${typeof w[k] === "boolean" ? inp(k) + esc(LAB[k] || k) : esc(LAB[k] || k) + inp(k)}</label>`).join("");
+  $("props").innerHTML = (hasImg ? `<div class="img">${w.src ? `<img src="${esc(w.src)}">` : '<span style="color:var(--m)">Pas encore d\'image</span>'}<button id="pImg" class="pri">🖼 Choisir une image</button>
+      <span style="color:var(--m);font-size:12.5px">ou glisse-dépose un fichier sur le dash</span></div>` : "") + keys.map(k => `<label class="${typeof w[k] === "boolean" ? "cb" : ""}">${typeof w[k] === "boolean" ? inp(k) + esc(LAB[k] || k) : esc(LAB[k] || k) + inp(k)}</label>`).join("");
   $("props").querySelectorAll("[data-k]").forEach(i => i.oninput = i.onchange = () => { const k = i.dataset.k, o = w[k];
     if (i.type === "checkbox") w[k] = i.checked; else if (typeof o === "number" || i.type === "number") { const n = parseFloat(i.value); if (!isNaN(n)) w[k] = n; } else w[k] = i.value; });
+  if ($("pImg")) $("pImg").onclick = () => pickFile(src => { snap(); w.src = src; if (w.type === "panel") w.style = "image"; style(); });
   sheet("shSty");
 }
+/* ---------- images : glisser-deposer, coller, ou choisir un fichier ---------- */
+function readImg(file, cb) {
+  if (!file || !/^image\//.test(file.type)) return toast("Ce n'est pas une image");
+  const fr = new FileReader();
+  fr.onload = () => { const im = new Image(); im.onload = () => {
+      const M = 1200, k = Math.min(1, M / Math.max(im.width, im.height)), cv2 = document.createElement("canvas");
+      cv2.width = Math.round(im.width * k); cv2.height = Math.round(im.height * k); cv2.getContext("2d").drawImage(im, 0, 0, cv2.width, cv2.height);
+      const png = /png|gif|webp|svg/.test(file.type);                     // garde la transparence des logos
+      let src = png ? cv2.toDataURL("image/png") : cv2.toDataURL("image/jpeg", 0.88);
+      if (png && src.length > 900000) src = cv2.toDataURL("image/webp", 0.9);
+      cb(src, cv2.width, cv2.height); };
+    im.onerror = () => toast("Image illisible"); im.src = fr.result; };
+  fr.readAsDataURL(file);
+}
+function pickFile(cb) { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*"; i.onchange = () => readImg(i.files[0], cb); i.click(); }
+function dropImage(file, x, y) {
+  readImg(file, (src, iw, ih) => {
+    const ws = page().widgets, hitW = [...ws].reverse().find(w => x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h &&
+      (w.type === "image" || (w.type === "button" && w.style === "image")));
+    snap();
+    if (hitW) { hitW.src = src; SEL = hitW.id; ui(); return toast("Image remplacée"); }
+    const k = Math.min(1, Math.min(cv.width * 0.4 / iw, cv.height * 0.5 / ih)), n = newWidget("image", { src, w: Math.round(iw * k), h: Math.round(ih * k) });
+    n.x = Math.round(Math.max(0, Math.min(cv.width - n.w, x - n.w / 2))); n.y = Math.round(Math.max(0, Math.min(cv.height - n.h, y - n.h / 2)));
+    page().widgets.push(n); SEL = n.id; ui(); toast("Image ajoutée : glisse-la, tire le coin pour la redimensionner");
+  });
+}
+const stg = $("stage");
+stg.addEventListener("dragover", e => { if (!D) return; e.preventDefault(); stg.classList.add("drop"); });
+stg.addEventListener("dragleave", e => { if (e.target === stg) stg.classList.remove("drop"); });
+stg.addEventListener("drop", e => { stg.classList.remove("drop"); if (!D) return; e.preventDefault();
+  const f = [...(e.dataTransfer.files || [])].find(f => /^image\//.test(f.type)); if (!f) return toast("Glisse un fichier image (PNG, JPG, SVG…)");
+  const [x, y] = toC(e); dropImage(f, Math.max(0, Math.min(cv.width, x)), Math.max(0, Math.min(cv.height, y))); });
+addEventListener("paste", e => { if (!D || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const f = [...(e.clipboardData.files || [])].find(f => /^image\//.test(f.type)); if (f) { e.preventDefault(); dropImage(f, cv.width / 2, cv.height / 2); } });
 /* calques */
 const NAME = w => (w.label || w.text || w.field || "") + " · " + w.type;
 function layers() {

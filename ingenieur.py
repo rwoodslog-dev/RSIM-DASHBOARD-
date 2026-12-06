@@ -784,6 +784,8 @@ class Engineer:
     def brief(self, force=False):
         mk = "%s|%s|%s" % (self.D.get("game"), self.D.get("track"), self.D.get("car"))
         t = brief_text(self.D, self.voice.cfg.get("ingBriefItems") or {}, self.mem.get(mk))
+        if not t and force:
+            t = "Aucune séance en cours. Lance une séance dans le jeu et je te fais le briefing"
         self.ses["text"] = t
         if t and (force or self.can_speak()):
             self.say(["#" + t], prio=4 if force else 3)

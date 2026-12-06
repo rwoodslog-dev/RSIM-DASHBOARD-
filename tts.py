@@ -253,12 +253,14 @@ class TTS:
         threading.Thread(target=run, daemon=True).start()
 
     def _piper_wav(self, text):
+        """Phrase -> wav avec Piper (processus garde ouvert, une ligne JSON par phrase). Erreurs dans tools/piper/piper.log."""
         vid = self.pvoice
         key = (vid, self.rate)
+        logf = os.path.join(self.pdir(), "piper.log")
         if self.pp is None or self.pp.poll() is not None or self.pkey != key:
             if self.pp and self.pp.poll() is None:
                 self.pp.kill()
-            args = [self.piper_exe(), "--model", self.pmodel(vid), "--output_dir", self.tmp,
+            args = [self.piper_exe(), "--model", self.pmodel(vid), "--json-input", "--output_dir", self.tmp,
                     "--length_scale", "%.2f" % max(0.7, min(1.3, 1.0 - self.rate * 0.05)), "--sentence_silence", "0.18"]
             spk = PIPER_VOICES[vid][2]
             if spk:
@@ -269,14 +271,33 @@ class TTS:
                         args += ["--speaker", str(sid)]
                 except Exception:
                     pass
-            self.pp = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                       creationflags=0x08000000 if sys.platform == "win32" else 0, text=True, encoding="utf-8", bufsize=1,
-                                       cwd=os.path.dirname(self.piper_exe()))
+            self.plog = open(logf, "ab")
+            self.pp = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.plog,
+                                       creationflags=0x08000000 if sys.platform == "win32" else 0, cwd=os.path.dirname(self.piper_exe()))
             self.pkey = key
-        self.pp.stdin.write(text + "\n")
+        out = os.path.join(self.tmp, "piper_%d.wav" % int(time.time() * 1000))
+        self.pp.stdin.write((json.dumps({"text": text, "output_file": out}, ensure_ascii=False) + "\n").encode("utf-8"))
         self.pp.stdin.flush()
-        out = self.pp.stdout.readline().strip()
-        return out if out and os.path.isfile(out) else None
+        t0, last = time.time(), -1
+        while time.time() - t0 < 20:                   # attend que le fichier soit ecrit (taille stable)
+            if self.pp.poll() is not None:
+                break
+            if os.path.isfile(out):
+                n = os.path.getsize(out)
+                if n > 1000 and n == last:
+                    self.err = ""
+                    return out
+                last = n
+            time.sleep(0.08)
+        try:                                           # echec : on garde la fin du journal pour l'afficher dans RSIM
+            with open(logf, "rb") as f:
+                tail = f.read()[-300:].decode("utf-8", "replace").strip().splitlines()
+            self.err = "Voix naturelle : " + (tail[-1] if tail else ("arrêt du moteur (code %s)" % self.pp.poll()))
+        except Exception:
+            self.err = "Voix naturelle : pas de son produit"
+        if self.pp.poll() is not None:
+            self.pp = None
+        return None
 
     def _sapi_wav(self, text):
         if not self._start():
