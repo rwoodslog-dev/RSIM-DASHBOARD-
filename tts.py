@@ -45,7 +45,6 @@ PIPER_ZIP = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/pip
 HF = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
 PIPER_VOICES = {                       # id : (nom affiche, chemin, locuteur)
     "tom": ("Tom · homme (naturelle)", "fr/fr_FR/tom/medium/fr_FR-tom-medium", None),
-    "upmc": ("Pierre · homme (naturelle)", "fr/fr_FR/upmc/medium/fr_FR-upmc-medium", "pierre"),
     "siwis": ("Siwis · femme (naturelle)", "fr/fr_FR/siwis/medium/fr_FR-siwis-medium", None),
 }
 
@@ -328,6 +327,12 @@ class TTS:
                     if self.engine == "piper" and self.piper_ready():
                         try:
                             wav = self._piper_wav(t)
+                            if wav is None and self.pvoice != "tom" and self.piper_ready("tom"):   # cette voix bloque sur un mot : Tom prend le relais
+                                pv, self.pvoice = self.pvoice, "tom"
+                                try:
+                                    wav = self._piper_wav(t)
+                                finally:
+                                    self.pvoice = pv
                         except Exception as e:
                             self.err, self.pp = "Voix naturelle : %s" % e, None
                     if wav is None and (self.radio or self.engine == "piper"):
