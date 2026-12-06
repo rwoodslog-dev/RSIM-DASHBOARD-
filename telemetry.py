@@ -657,7 +657,7 @@ class R3E:
         d["game"] = "RaceRoom"
         cars, classes = r3e_names()                       # R3E ne donne que des ID : vrais noms lus dans r3e-data.json du jeu
         d["carId"] = i32(b, 1268)
-        d["car"] = cars.get(d["carId"]) or "model_%d" % d["carId"]
+        d["car"] = cars.get(d["carId"]) or ("model_%d" % d["carId"] if d["carId"] >= 0 else "")    # -1 = menus du jeu
         d["carName"] = d["car"]
         if d["car"] != getattr(self, "car_prev", None):    # nouvelle voiture : on repart de zero pour le rapport FFB
             self.ffb_r = []
