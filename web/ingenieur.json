@@ -1266,6 +1266,11 @@
    "sec": "Briefing"
   },
   {
+   "key": "i_b_aucune",
+   "text": "Aucune séance en cours. Lance une séance et je te fais le briefing",
+   "sec": "Briefing"
+  },
+  {
    "key": "i_s_ok",
    "text": "C'est bon, tu as ce qu'il faut",
    "sec": "Stratégie essence"
