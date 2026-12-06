@@ -826,6 +826,12 @@
    "auto": "spot"
   },
   {
+   "key": "i_m_collision",
+   "text": "Attention, contact !",
+   "sec": "Spotter",
+   "auto": "spot"
+  },
+  {
    "key": "i_m_dernier_tour",
    "text": "Dernier tour !",
    "sec": "Course",
@@ -1140,6 +1146,21 @@
   {
    "key": "i_m_session_warmup",
    "text": "On est en warm-up",
+   "sec": "Réponses courtes"
+  },
+  {
+   "key": "i_m_jeu_ouvre",
+   "text": "Je lance le jeu",
+   "sec": "Réponses courtes"
+  },
+  {
+   "key": "i_m_jeu_ferme",
+   "text": "Je ferme le jeu",
+   "sec": "Réponses courtes"
+  },
+  {
+   "key": "i_m_jeu_inconnu",
+   "text": "Je ne trouve pas ce jeu",
    "sec": "Réponses courtes"
   },
   {
@@ -1665,6 +1686,16 @@
    "key": "i_m_limites__v3",
    "text": "Reste dans la piste, tu prends des avertissements",
    "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_collision__v2",
+   "text": "Attention collision !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_collision__v3",
+   "text": "Attention, il te touche !",
+   "sec": "Variantes (autre façon de dire)"
   }
  ],
  "links": [
@@ -2106,7 +2137,8 @@
     "il reste combien",
     "encore combien de tours",
     "fin de course"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "temps",
@@ -2117,7 +2149,8 @@
     "temps de session",
     "fin de session",
     "combien de minutes"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "best",
@@ -2128,7 +2161,8 @@
     "mon meilleur tour",
     "mon record",
     "meilleur chrono"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "last",
@@ -2139,7 +2173,8 @@
     "mon dernier tour",
     "mon temps",
     "dernier chrono"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "lap",
@@ -2147,7 +2182,8 @@
    "says": [
     "quel tour",
     "numéro du tour"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "pos",
@@ -2161,7 +2197,8 @@
     "ma position",
     "je suis où",
     "quel rang"
-   ]
+   ],
+   "cat": "Course et position"
   },
   {
    "id": "ahead",
@@ -2172,7 +2209,8 @@
     "la voiture devant",
     "il est loin devant",
     "combien devant"
-   ]
+   ],
+   "cat": "Course et position"
   },
   {
    "id": "behind",
@@ -2183,7 +2221,8 @@
     "la voiture derrière",
     "il est loin derrière",
     "combien derrière"
-   ]
+   ],
+   "cat": "Course et position"
   },
   {
    "id": "leader",
@@ -2191,7 +2230,8 @@
    "says": [
     "leader",
     "premier"
-   ]
+   ],
+   "cat": "Course et position"
   },
   {
    "id": "bestrace",
@@ -2199,7 +2239,8 @@
    "says": [
     "meilleur tour de la course",
     "record"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "fuel",
@@ -2211,7 +2252,8 @@
     "il me reste combien d'essence",
     "niveau d'essence",
     "réservoir"
-   ]
+   ],
+   "cat": "Essence et stratégie"
   },
   {
    "id": "conso",
@@ -2219,7 +2261,8 @@
    "says": [
     "consommation",
     "conso"
-   ]
+   ],
+   "cat": "Essence et stratégie"
   },
   {
    "id": "finish",
@@ -2227,7 +2270,8 @@
    "says": [
     "assez pour finir",
     "assez d'essence"
-   ]
+   ],
+   "cat": "Essence et stratégie"
   },
   {
    "id": "tyret",
@@ -2238,7 +2282,8 @@
     "températures",
     "les pneus sont chauds",
     "température pneus"
-   ]
+   ],
+   "cat": "Pneus, freins, moteur"
   },
   {
    "id": "tyrep",
@@ -2246,7 +2291,8 @@
    "says": [
     "pression",
     "pressions"
-   ]
+   ],
+   "cat": "Pneus, freins, moteur"
   },
   {
    "id": "wear",
@@ -2254,14 +2300,16 @@
    "says": [
     "usure",
     "état des pneus"
-   ]
+   ],
+   "cat": "Pneus, freins, moteur"
   },
   {
    "id": "brakes",
    "text": "Température des freins ?",
    "says": [
     "freins"
-   ]
+   ],
+   "cat": "Pneus, freins, moteur"
   },
   {
    "id": "engine",
@@ -2269,7 +2317,8 @@
    "says": [
     "moteur",
     "température d'eau"
-   ]
+   ],
+   "cat": "Pneus, freins, moteur"
   },
   {
    "id": "tc",
@@ -2277,14 +2326,16 @@
    "says": [
     "TC",
     "antipatinage"
-   ]
+   ],
+   "cat": "Réglages de la voiture"
   },
   {
    "id": "abs",
    "text": "Quel ABS ?",
    "says": [
     "ABS"
-   ]
+   ],
+   "cat": "Réglages de la voiture"
   },
   {
    "id": "bb",
@@ -2292,7 +2343,8 @@
    "says": [
     "répartition",
     "balance de frein"
-   ]
+   ],
+   "cat": "Réglages de la voiture"
   },
   {
    "id": "weather",
@@ -2303,7 +2355,8 @@
     "il pleut",
     "il va pleuvoir",
     "temps qu'il fait"
-   ]
+   ],
+   "cat": "Séance et conditions"
   },
   {
    "id": "track",
@@ -2311,7 +2364,8 @@
    "says": [
     "température piste",
     "piste"
-   ]
+   ],
+   "cat": "Séance et conditions"
   },
   {
    "id": "point",
@@ -2323,7 +2377,8 @@
     "fais-moi le point",
     "résume",
     "comment ça se passe"
-   ]
+   ],
+   "cat": "Course et position"
   },
   {
    "id": "chrono",
@@ -2332,7 +2387,8 @@
     "chrono",
     "mon temps",
     "temps de la spéciale"
-   ]
+   ],
+   "cat": "Rallye"
   },
   {
    "id": "distleft",
@@ -2342,7 +2398,8 @@
     "kilomètres",
     "distance",
     "il reste combien"
-   ]
+   ],
+   "cat": "Rallye"
   },
   {
    "id": "progress",
@@ -2351,14 +2408,16 @@
     "j'en suis où",
     "où j'en suis",
     "progression"
-   ]
+   ],
+   "cat": "Rallye"
   },
   {
    "id": "speed",
    "text": "Ma vitesse ?",
    "says": [
     "vitesse"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "repeat",
@@ -2366,7 +2425,8 @@
    "says": [
     "répète",
     "redis"
-   ]
+   ],
+   "cat": "Conversation"
   },
   {
    "id": "mute",
@@ -2374,7 +2434,8 @@
    "says": [
     "silence",
     "tais-toi"
-   ]
+   ],
+   "cat": "Conversation"
   },
   {
    "id": "unmute",
@@ -2382,7 +2443,8 @@
    "says": [
     "reparle",
     "parle"
-   ]
+   ],
+   "cat": "Conversation"
   },
   {
    "id": "delta",
@@ -2392,7 +2454,8 @@
     "mon delta",
     "je suis en avance",
     "je suis en retard"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "dmg",
@@ -2400,7 +2463,8 @@
    "says": [
     "dégâts",
     "dommages"
-   ]
+   ],
+   "cat": "Pneus, freins, moteur"
   },
   {
    "id": "lapsdone",
@@ -2409,7 +2473,8 @@
     "combien de tours j'ai fait",
     "tours faits",
     "combien j'ai fait de tours"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "fuelneed",
@@ -2419,7 +2484,8 @@
     "combien d'essence pour finir",
     "combien de litres pour finir",
     "il faut combien d'essence"
-   ]
+   ],
+   "cat": "Essence et stratégie"
   },
   {
    "id": "pitwindow",
@@ -2430,7 +2496,8 @@
     "fenêtre d'arrêt",
     "quand je m'arrête",
     "arrêt au stand"
-   ]
+   ],
+   "cat": "Essence et stratégie"
   },
   {
    "id": "avg",
@@ -2439,7 +2506,8 @@
     "ma moyenne",
     "temps moyen",
     "moyenne des tours"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "vsprev",
@@ -2449,7 +2517,8 @@
     "plus rapide",
     "comparé au tour d'avant",
     "j'ai gagné du temps"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "pace",
@@ -2460,7 +2529,8 @@
     "mon rythme",
     "je suis bien",
     "ça donne quoi"
-   ]
+   ],
+   "cat": "Course et position"
   },
   {
    "id": "coach",
@@ -2478,7 +2548,8 @@
     "aide moi",
     "coaching",
     "analyse mon tour"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "trendahead",
@@ -2488,7 +2559,8 @@
     "je reviens sur lui",
     "je reviens devant",
     "je rattrape"
-   ]
+   ],
+   "cat": "Course et position"
   },
   {
    "id": "trendbehind",
@@ -2498,7 +2570,8 @@
     "celui derrière revient",
     "il me rattrape",
     "je m'échappe"
-   ]
+   ],
+   "cat": "Course et position"
   },
   {
    "id": "clock",
@@ -2507,7 +2580,8 @@
     "quelle heure",
     "l'heure",
     "il est quelle heure"
-   ]
+   ],
+   "cat": "Séance et conditions"
   },
   {
    "id": "cars",
@@ -2517,7 +2591,8 @@
     "combien on est",
     "nombre de voitures",
     "combien de pilotes"
-   ]
+   ],
+   "cat": "Course et position"
   },
   {
    "id": "fps",
@@ -2526,7 +2601,8 @@
     "fps",
     "images par seconde",
     "combien de fps"
-   ]
+   ],
+   "cat": "Séance et conditions"
   },
   {
    "id": "ffb",
@@ -2535,7 +2611,8 @@
     "retour de force",
     "force du volant",
     "niveau du volant"
-   ]
+   ],
+   "cat": "Réglages de la voiture"
   },
   {
    "id": "topspeed",
@@ -2544,7 +2621,8 @@
     "vitesse de pointe",
     "vitesse max",
     "vitesse maximum"
-   ]
+   ],
+   "cat": "Tours et chronos"
   },
   {
    "id": "map",
@@ -2553,7 +2631,8 @@
     "quelle cartographie",
     "carto moteur",
     "quelle map"
-   ]
+   ],
+   "cat": "Réglages de la voiture"
   },
   {
    "id": "session",
@@ -2562,7 +2641,8 @@
     "quelle session",
     "on est en quoi",
     "type de session"
-   ]
+   ],
+   "cat": "Séance et conditions"
   },
   {
    "id": "brief",
@@ -2575,7 +2655,8 @@
     "quelles conditions",
     "il fait combien",
     "température de la piste"
-   ]
+   ],
+   "cat": "Séance et conditions"
   },
   {
    "id": "fuelplan",
@@ -2589,7 +2670,8 @@
     "stratégie essence",
     "essence pour la course",
     "combien d'essence pour la course"
-   ]
+   ],
+   "cat": "Essence et stratégie"
   },
   {
    "id": "trackname",
@@ -2598,7 +2680,8 @@
     "quel circuit",
     "on est où",
     "quelle piste"
-   ]
+   ],
+   "cat": "Séance et conditions"
   },
   {
    "id": "carname",
@@ -2607,7 +2690,8 @@
     "quelle voiture",
     "ma voiture",
     "je pilote quoi"
-   ]
+   ],
+   "cat": "Séance et conditions"
   },
   {
    "id": "thanks",
@@ -2616,7 +2700,8 @@
     "merci",
     "merci beaucoup",
     "super merci"
-   ]
+   ],
+   "cat": "Conversation"
   },
   {
    "id": "hello",
@@ -2626,7 +2711,8 @@
     "bonjour",
     "coucou",
     "t'es là"
-   ]
+   ],
+   "cat": "Conversation"
   },
   {
    "id": "help",
@@ -2636,7 +2722,8 @@
     "qu'est-ce que tu sais faire",
     "tu sais faire quoi",
     "quelles questions"
-   ]
+   ],
+   "cat": "Conversation"
   }
  ]
 }

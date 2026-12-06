@@ -158,7 +158,8 @@
         else if (I.left === 2 && once("two", 60000)) out.push({ p: 2, keys: ["i_m_deux_tours"] });
         if (D.last > 0 && D.best > 0 && Math.abs(D.last - D.best) < 0.002 && (!P.best || D.best < P.best)) out.push({ p: 2, keys: ["i_l_meilleur_perso"].concat(time(D.best)) });
       }
-      if (D.pos && P.pos && D.pos !== P.pos && once("pos", 4000)) out.push({ p: 2, keys: [D.pos < P.pos ? "i_l_tu_gagnes_p" : "i_l_tu_perds_p", "i_u_p"].concat(num(D.pos)) });
+      const race = /^(race|formation)$/.test(D.sessionType || "") || (!D.sessionType && /race|course/i.test(D.session || ""));
+      if (race && D.pos && P.pos && D.pos !== P.pos && once("pos", 4000)) out.push({ p: 2, keys: [D.pos < P.pos ? "i_l_tu_gagnes_p" : "i_l_tu_perds_p", "i_u_p"].concat(num(D.pos)) });
       if (D.sessionLeft != null && P.sessionLeft != null) {
         if (P.sessionLeft > 300 && D.sessionLeft <= 300) out.push({ p: 2, keys: ["i_m_cinq_min"] });
         if (P.sessionLeft > 60 && D.sessionLeft <= 60) out.push({ p: 2, keys: ["i_m_une_min"] });

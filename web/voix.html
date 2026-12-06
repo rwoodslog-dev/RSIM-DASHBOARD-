@@ -680,6 +680,24 @@ function viewTest() {
   $("tPlay").onclick = () => go("ici"); if ($("tPC")) $("tPC").onclick = () => go("pc");
   document.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { $("tTxt").value = b.dataset.ex; go("ici"); });
 }
+/* liste des phrases a dire a l'ingenieur, rangees par categorie */
+const CAT_ORDER = ["Course et position", "Tours et chronos", "Essence et stratégie", "Pneus, freins, moteur", "Réglages de la voiture", "Séance et conditions", "Rallye", "Conversation", "Divers"];
+function phraseGuide(S) {
+  const w = esc(S.wake || "ingénieur"), qs = (RSIMING.cat && RSIMING.cat.questions) || [], by = {};
+  qs.forEach(q => (by[q.cat || "Divers"] = by[q.cat || "Divers"] || []).push(q));
+  const sec = (t, rows) => `<div style="margin-top:10px"><div style="font-weight:800;color:var(--acc,#e10600);margin-bottom:4px">${t}</div>
+    <div style="columns:2;column-gap:24px;font-size:13.5px">${rows.map(r => `<div style="break-inside:avoid;margin-bottom:5px"><b>${esc(r[0])}</b><br><span class="muted">« ${r[1].map(esc).join(" » · « ")} »</span></div>`).join("")}</div></div>`;
+  let h = `<div class="muted" style="font-size:12.5px;margin-top:6px">Commence toujours par « ${w} », ex : « ${w} combien d'essence ».</div>`;
+  CAT_ORDER.concat(Object.keys(by).filter(c => !CAT_ORDER.includes(c))).forEach(c => {
+    if (by[c]) h += sec("💬 " + c, by[c].map(q => [q.text, (q.says || []).slice(0, 3)]));
+  });
+  h += sec("📺 Changer d'écran", [["Page du dash auto", ["page un", "page deux", "page suivante"]], ["Dash auto", ["dash delta", "dash classement", "dash voiture"]],
+    ["Carte / radar", ["dash circuit", "dash radar"]], ["Retour", ["dash auto", "écran principal"]]]
+    .concat((S.dashes || []).map(f => ["Favori : " + (f.name || f.say), ["dash " + f.say]])));
+  h += sec("🎮 Lancer / fermer un jeu", [["Lancer", ["lance raceroom", "ouvre assetto corsa rally", "lance le mans ultimate"]], ["Fermer", ["ferme raceroom", "quitte assetto corsa"]],
+    ["Jeux reconnus", ["raceroom", "assetto corsa", "assetto corsa rally", "acc", "assetto corsa evo", "le mans ultimate", "automobilista", "dirt rally", "wrc", "beamng"]]]);
+  return h;
+}
 /* ---------- 4 bis) tester l'ingenieur : questions, messages automatiques, course simulee ---------- */
 let SIMI = null;
 function sayKeys(keys) {                                     // cles -> sons enregistres (les manquants sont sautes et barres)
@@ -821,8 +839,7 @@ async function ingLive() {
         ${SUB && SUB.on ? `<button id="tSub">▶ Montrer un message dans l'overlay</button>` : ""}</div>
       <div class="muted" style="font-size:12.5px;margin-top:4px">Avec les réglages ci-dessus, exactement comme en piste.</div>
       <div class="row" style="margin-top:8px"><input type="text" id="ingQ" placeholder="Pose-lui une question, ex : combien de tours il reste" style="flex:1"><button id="ingAsk">▶ Lui demander</button></div>
-      <details style="margin-top:6px"><summary class="muted">💬 Tout ce que tu peux lui demander (${(RSIMING.cat && RSIMING.cat.questions || []).length} questions)</summary>
-        <div style="columns:2;column-gap:24px;margin-top:6px;font-size:13.5px">${((RSIMING.cat && RSIMING.cat.questions) || []).map(q => `<div style="break-inside:avoid;margin-bottom:4px"><b>${esc(q.text)}</b><br><span class="muted">« ${esc((q.says || []).slice(0, 3).join(" » · « "))} »</span></div>`).join("")}</div></details>`)}
+      <details style="margin-top:6px"><summary class="muted">💬 Tout ce que tu peux lui dire, par catégorie</summary>${phraseGuide(S)}</details>`)}
     ${box(SUB ? 5 : 4, "🎤 Micro", `<select id="ingMic"><option value="">Automatique (évite le micro mains libres Bluetooth)</option>${(S.mics || []).map(m => `<option value="${esc(m)}" ${m === S.mic ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
       <div class="muted" style="margin-top:6px;font-size:12.5px">${S.micUsed ? "Micro utilisé : " + esc(S.micUsed) + ". " : ""}Évite le micro du casque Bluetooth : Windows couperait le son du jeu.</div>`)}`;
   const save = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => ingLive());

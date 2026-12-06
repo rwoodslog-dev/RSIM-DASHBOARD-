@@ -73,6 +73,7 @@ WHL = ["i_l_avg", "i_l_avd", "i_l_arg", "i_l_ard"]
 # voix de synthese : textes ajustes (« P » -> « en position ») et variantes pour des reponses plus naturelles
 TTS_FIX = {"i_u_p": "en position", "i_u_kmh": "kilomètres-heure", "i_u_psi": "PSI", "i_u_ips": "images par seconde"}
 TTS_ALT = {                                   # variantes pour la voix de synthese : jamais deux fois la meme phrase d'affilee
+    "i_m_collision": ["Attention, contact !", "Attention collision !", "Attention, il te touche !"],
     "i_m_pas_compris": ["Pas compris, tu peux répéter ?", "Désolé, j'ai pas saisi. Répète.", "J'ai mal entendu, redis-moi."],
     "i_m_recu": ["Reçu.", "Bien reçu.", "OK, compris.", "Copié."],
     "i_m_pas_dispo": ["Je n'ai pas cette info dans ce jeu.", "Le jeu ne me donne pas cette info.", "Ça, je ne l'ai pas ici."],
@@ -554,13 +555,34 @@ def brief_text(D, items=None, mem=None):
     return ". ".join(x.rstrip(".!") if not x.endswith(("!", "?")) else x for x in out).replace("!.", "!").strip()
 
 
-SPOT_KEYS = ("i_m_gauche", "i_m_droite", "i_m_gauche_droite", "i_m_trois_front", "i_m_degage", "i_m_degage_g", "i_m_degage_d",
+SPOT_KEYS = ("i_m_collision", "i_m_gauche", "i_m_droite", "i_m_gauche_droite", "i_m_trois_front", "i_m_degage", "i_m_degage_g", "i_m_degage_d",
              "i_m_double_g", "i_m_double_d", "i_m_toujours_la")
 
 
 DASH_WORDS = ("dash", "écran", "affiche")
 DASH_AUTO = {"delta": "auto:delta", "classement": "auto:board", "voiture": "auto:stats", "circuit": "auto:map", "carte": "auto:map", "radar": "auto:radar"}
 NUM_WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8, "neuf": 9, "dix": 10}
+
+
+GAMES_VOICE = {        # cle : (noms dits, nom affiche)
+    "raceroom": (("raceroom", "race room", "rid room", "r three e"), "RaceRoom"),
+    "acr": (("assetto corsa rally", "assetto rally", "a c r", "acr"), "Assetto Corsa Rally"),
+    "ac": (("assetto corsa", "a c", "content manager"), "Assetto Corsa"),
+    "acc": (("assetto corsa competizione", "a c c", "acc"), "ACC"),
+    "evo": (("assetto corsa evo", "a c evo", "evo"), "AC EVO"),
+    "lmu": (("le mans ultimate", "le mans", "l m u"), "Le Mans Ultimate"),
+    "ams2": (("automobilista", "automobilista deux", "a m s deux"), "Automobilista 2"),
+    "dr2": (("dirt rally", "dirt rally deux", "dirt"), "DiRT Rally 2.0"),
+    "wrc": (("w r c", "e a w r c", "wrc"), "EA WRC"),
+    "wrcg": (("wrc generations", "w r c generations"), "WRC Generations"),
+    "beamng": (("beamng", "beam", "beam n g"), "BeamNG.drive"),
+}
+GAME_OPEN = ("lance", "ouvre", "démarre", "allume")
+GAME_CLOSE = ("ferme", "quitte", "arrête", "coupe")
+
+
+def game_phrases():
+    return {v + " " + n for names, _ in GAMES_VOICE.values() for n in names for v in GAME_OPEN + GAME_CLOSE}
 
 
 def dash_phrases(favs):
@@ -609,6 +631,8 @@ class Watcher:
             out.append((3, ["i_m_damier"]))
         if g("safetyCar") and not pg("safetyCar"):
             out.append((3, ["i_m_sc"]))
+        if g("spotDanger") and not pg("spotDanger") and self.once("coll", 2500):         # contact imminent
+            out.append((5, ["i_m_collision"]))
         sp = g("spot") or ""
         if sp != self.spot:
             was, self.spot = self.spot, sp
@@ -631,7 +655,8 @@ class Watcher:
             out.append((3, ["i_m_tour_invalide"]))
         elif (g("cutWarn") or 0) > (pg("cutWarn") or 0) and self.once("cut", 8000):                                  # avertissement limites de piste
             out.append((3, ["i_m_limites"]))
-        if g("pos") and pg("pos") and g("pos") != pg("pos") and self.once("pos", 4000):
+        race = g("sessionType") in ("race", "formation") or (not g("sessionType") and "race" in str(g("session") or "").lower())
+        if race and g("pos") and pg("pos") and g("pos") != pg("pos") and self.once("pos", 4000):   # en essais / qualif : pas de places gagnees / perdues
             out.append((2, ["i_l_tu_gagnes_p" if g("pos") < pg("pos") else "i_l_tu_perds_p", "i_u_p"] + num(g("pos"))))
         if g("sessionLeft") is not None and pg("sessionLeft") is not None:
             if pg("sessionLeft") > 300 >= g("sessionLeft"):
@@ -848,6 +873,28 @@ class Engineer:
         L["speaking"] = False
         return L
 
+    def game_cmd(self, t):
+        """« ferme raceroom », « lance assetto corsa rally » -> ferme / lance le jeu sur le PC."""
+        t = norm(t)
+        w = t.split(" ", 1)
+        if len(w) < 2:
+            return False
+        verb, name = w[0], w[1].strip()
+        op = "open" if verb in [norm(x) for x in GAME_OPEN] else "close" if verb in [norm(x) for x in GAME_CLOSE] else None
+        if not op:
+            return False
+        key = next((k for k, (names, _) in GAMES_VOICE.items() if name in [norm(n) for n in names]), None)
+        if not key or not getattr(self, "on_act", None):
+            if op:
+                self.say(["i_m_jeu_inconnu"], prio=4)
+            return bool(op)
+        self.say(["i_m_jeu_ouvre" if op == "open" else "i_m_jeu_ferme"], prio=4)
+        try:
+            self.on_act("game_%s:%s" % (op, key))
+        except Exception:
+            pass
+        return True
+
     def dash_cmd(self, t):
         """« page trois », « dash delta », « écran classement », « dash dirt rally » (liste perso) -> change l'ecran du dash."""
         t = norm(t)
@@ -877,7 +924,7 @@ class Engineer:
 
     def ask(self, text):
         """Texte reconnu (ou tape) -> reponse dite. Renvoie la question comprise."""
-        if self.dash_cmd(text):                              # aussi depuis le champ « Lui demander »
+        if self.dash_cmd(text) or self.game_cmd(text):       # aussi depuis le champ « Lui demander »
             return "dash"
         qid = self.match(text)
         keys = answer(qid, self.D, self.st) if qid else ["i_m_pas_compris"]
@@ -1053,7 +1100,7 @@ class Engineer:
         vosk.SetLogLevel(-1)
         phrases = {s.lower() for q in self.cat.get("questions", []) for s in q.get("says", [])}
         wk = self.wake_raw()
-        phrases |= dash_phrases(self.voice.cfg.get("ingDashes") or [])
+        phrases |= dash_phrases(self.voice.cfg.get("ingDashes") or []) | game_phrases()
         grammar = sorted(phrases | {wk} | {wk + " " + s for s in phrases})        # « ingénieur chrono » dit d'une traite
         if self.macros:                                                                         # « tc plus deux », « démarrage »...
             mg = set(self.macros.grammar())
@@ -1121,7 +1168,7 @@ class Engineer:
         if self.WAKE in t:
             rest = t.split(self.WAKE, 1)[1].strip()
             self.heard = text
-            if rest and self.dash_cmd(rest):
+            if rest and (self.dash_cmd(rest) or self.game_cmd(rest)):
                 return
             if rest and self.match(rest):
                 self.ask(rest)
@@ -1131,7 +1178,7 @@ class Engineer:
         if now < self.armed:
             self.heard = text
             self.armed = 0
-            if not self.dash_cmd(t):
+            if not self.dash_cmd(t) and not self.game_cmd(t):
                 self.ask(t)
 
     def state(self):

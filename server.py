@@ -14,6 +14,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote, quote as _q
 import re
+import subprocess
 
 import inputs
 import telemetry
@@ -341,6 +342,9 @@ class State:
             self.ui["page"] = 0 if self.ui["page"] == want and want else want
         elif act in ("rec_toggle", "rec_start", "rec_stop", "clip", "buffer_toggle", "snap") and self.cap:
             threading.Thread(target=getattr(self.cap, act), daemon=True).start()   # ne bloque pas le bouton
+        elif act.startswith("game_open:") or act.startswith("game_close:"):   # commande vocale « tom ferme raceroom »
+            op, key = act.split(":", 1)
+            threading.Thread(target=game_voice, args=(op[5:], key), daemon=True).start()
         elif act.startswith("launch:"):
             threading.Thread(target=launch, args=(act[7:],), daemon=True).start()
         elif act.startswith("openpc:"):
@@ -1487,6 +1491,48 @@ def launch(lid):
     if sys.platform == "win32":
         os.startfile(it["path"])
     return True
+
+
+# ---- jeux lances / fermes a la voix : (nom Steam, regex des process)
+GAME_VOICE = {
+    "raceroom": (r"raceroom", r"^rrre"),
+    "acr": (r"assetto corsa rally", r"^acr|rally"),
+    "ac": (r"^assetto corsa$", r"^acs(_x86)?\.exe$|^content manager"),
+    "acc": (r"competizione", r"^ac2-win64"),
+    "evo": (r"assetto corsa evo", r"^assettocorsaevo|^acevo"),
+    "lmu": (r"le mans ultimate", r"^le ?mans ?ultimate"),
+    "ams2": (r"automobilista 2", r"^ams2"),
+    "dr2": (r"dirt rally 2", r"^dirtrally2|^drt\.exe"),
+    "wrc": (r"^ea sports.{0,3}wrc|^wrc$", r"^wrc(_dx12)?\.exe$|^easportswrc"),
+    "wrcg": (r"wrc generations", r"^wrcg"),
+    "beamng": (r"beamng", r"^beamng"),
+}
+
+
+def game_voice(op, key):
+    """Lance ou ferme un jeu (liste fixe ci-dessus, jamais une commande libre)."""
+    if key not in GAME_VOICE or sys.platform != "win32":
+        return False
+    name_re, proc_re = GAME_VOICE[key]
+    if op == "close":
+        procs = [p for p in telemetry.running_processes() if re.search(proc_re, p, re.I)]
+        if key == "acr":                                   # ne pas fermer d'autres jeux « rally »
+            procs = [p for p in procs if not re.search(r"dirtrally|^drt|wrc", p, re.I)]
+        for p in procs:
+            print("  > Fermeture :", p)
+            subprocess.run(["taskkill", "/im", p, "/t"], capture_output=True, creationflags=0x08000000)
+        time.sleep(4)
+        left = [p for p in telemetry.running_processes() if p in procs]
+        for p in left:
+            subprocess.run(["taskkill", "/im", p, "/t", "/f"], capture_output=True, creationflags=0x08000000)
+        return bool(procs)
+    ls = launchers()
+    if key == "ac":
+        it = next((x for x in ls if x["id"] == "cm"), None) or next((x for x in ls if x["id"] == "steam244210"), None)
+    else:
+        it = next((x for x in ls if x["id"].startswith("steam") and re.search(name_re, x["name"], re.I)), None) \
+            or next((x for x in ls if re.search(name_re, x["name"], re.I)), None)
+    return launch(it["id"]) if it else False
 
 
 # anciennes button box (remplacees par une box par jeu, touches simples)

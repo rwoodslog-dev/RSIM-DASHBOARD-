@@ -860,6 +860,7 @@ class Spotter:
 
     def __init__(self):
         self.h, self.px, self.pz, self.cand, self.n, self.cur, self.clear_t = None, None, None, "", 0, "", 0.0
+        self.prev, self.t, self.danger_t = {}, 0.0, 0.0       # distances precedentes par voiture -> collision
 
     def update(self, d):
         if d.get("spot"):                                  # le jeu le donne deja
@@ -885,18 +886,32 @@ class Spotter:
             return d
         cs, sn = math.cos(h), math.sin(h)
         left = right = False
+        now = time.time()
+        dt, self.t = now - self.t, now
+        prev, self.prev, danger = self.prev, {}, False
         for r in rows:
             if r.get("me") or r.get("x") is None or r.get("pit"):
                 continue
             dx, dz = r["x"] - mx, r["z"] - mz
             fwd, lat = dx * sn + dz * cs, dx * cs - dz * sn
+            key = r.get("n") or r.get("p") or id(r)
+            self.prev[key] = (fwd, lat)
+            if key in prev and 0 < dt < 0.5 and abs(fwd) < 6 and abs(lat) < 3.2:
+                pf, pl = prev[key]
+                close_lat = (abs(pl) - abs(lat)) / dt          # m/s : il se rapproche sur le cote
+                close_fwd = (abs(pf) - abs(fwd)) / dt          # m/s : il arrive par l'avant / l'arriere
+                if (abs(fwd) < 4.6 and abs(lat) < 2.3 and close_lat > 1.5) or \
+                        (abs(lat) < 1.9 and abs(fwd) < 6 and close_fwd > 6) or (abs(fwd) < 4.2 and abs(lat) < 1.9):
+                    danger = True
             if abs(fwd) < 5.2 and 1.2 < abs(lat) < 6.5:          # roues dans roues, a cote
                 if lat < 0:
                     left = True
                 else:
                     right = True
+        if danger:
+            self.danger_t = now
+        d["spotDanger"] = now - self.danger_t < 0.8          # garde l'alerte un instant
         new = "both" if left and right else "left" if left else "right" if right else ""
-        now = time.time()
         if new == self.cand:
             self.n += 1
         else:
