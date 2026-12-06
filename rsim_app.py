@@ -295,7 +295,7 @@ def main():
                     pass
             return
         k = float(c.get("scale") or 1)
-        ww, hh = int(880 * k), int(230 * k)
+        ww, hh = (int(880 * k), int(230 * k)) if c.get("size") == "large" else (int(620 * k), int(130 * k))
         x, y = ov_place(c, ww, hh)
         if not w:
             kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=True, transparent=True,
@@ -314,9 +314,9 @@ def main():
             w.events.shown += lambda: threading.Thread(target=ov_clickthrough, args=("RSIM Radio", c.get("locked", True)), daemon=True).start()
             return
         try:
-            if old.get("scale") != c.get("scale"):
+            if (old.get("scale"), old.get("size")) != (c.get("scale"), c.get("size")):
                 w.resize(ww, hh)
-            if (old.get("pos"), old.get("scale")) != (c.get("pos"), c.get("scale")) and c.get("pos") != "custom":
+            if (old.get("pos"), old.get("scale"), old.get("size")) != (c.get("pos"), c.get("scale"), c.get("size")) and c.get("pos") != "custom":
                 w.move(x, y)
         except Exception:
             pass

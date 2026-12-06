@@ -1509,7 +1509,7 @@ def overlay_set(st, data):
 
 
 # ---- overlay FFB en jeu (fenetre RSIM FFB au-dessus du jeu, geree par rsim_app.py) + etat de la page Reglage FFB
-SUB_DEFAULT = {"on": False, "locked": True, "pos": "bottom", "scale": 1.0, "x": None, "y": None, "data": True, "hold": 4, "theme": "racing"}
+SUB_DEFAULT = {"on": False, "locked": True, "pos": "bottom", "scale": 1.0, "x": None, "y": None, "data": True, "hold": 4, "theme": "racing", "size": "compact"}
 SUB_KEYS = ("pos", "lap", "lapsTotal", "lapsLeft", "numCars", "fuel", "fuelLaps", "fuelPerLap", "gapAhead", "gapBehind", "last", "best", "delta",
             "airT", "roadT", "sessionName", "sessionLeft", "tyreT", "tyreP", "brakeT", "speed", "track", "car", "carName", "game", "connected", "flag")
 
@@ -1528,6 +1528,8 @@ def sub_set(st, data):
             c[k] = bool(data[k])
     if data.get("pos") in ("top", "bottom", "left", "right", "topleft", "topright", "custom"):
         c["pos"] = data["pos"]
+    if data.get("size") in ("compact", "large"):
+        c["size"] = data["size"]
     for k in ("x", "y"):
         if k in data and data[k] is not None:
             c[k] = int(data[k])
@@ -1536,7 +1538,7 @@ def sub_set(st, data):
     if "hold" in data:
         c["hold"] = max(1, min(15, int(data["hold"] or 4)))
     save_json(SUB_FILE, c)
-    if APP.get("subov") and any(k in data for k in ("on", "locked", "pos", "scale", "x", "y")) and not data.get("quiet"):
+    if APP.get("subov") and any(k in data for k in ("on", "locked", "pos", "scale", "x", "y", "size")) and not data.get("quiet"):
         try:
             APP["subov"](dict(c))
         except Exception as e:
