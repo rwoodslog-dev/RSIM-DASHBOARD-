@@ -10,8 +10,9 @@
 
   /* ---------- nombres, temps, ecarts ---------- */
   const num = (n, fem) => { n = Math.round(Math.abs(n)); if (fem && n === 1) return ["i_x1f"];
-    if (n <= 100) return ["i_x" + n]; if (n < 200) return ["i_x100"].concat(num(n - 100)); if (n === 200) return ["i_x200"];
-    return num(Math.floor(n / 100)).concat(["i_x100"], n % 100 ? num(n % 100) : []); };
+    if (n <= 100) return ["i_x" + n]; if (n < 200) return ["i_x100"].concat(num(n - 100));
+    if (n < 1000) return ["i_x" + Math.floor(n / 100) * 100].concat(n % 100 ? num(n % 100) : []); if (n === 1000) return ["i_x1000"];
+    return (Math.floor(n / 1000) === 1 ? [] : num(Math.floor(n / 1000))).concat(["i_x1000"], n % 1000 ? num(n % 1000) : []); };
   const dec = (v, nd = 1) => { const a = Math.abs(v), i = Math.floor(a), f = Math.round((a - i) * Math.pow(10, nd));
     return num(i).concat(f ? ["i_u_virgule"].concat(num(f)) : []); };
   function time(s) {                                  /* 112.38 -> une minute cinquante-deux virgule quatre */

@@ -1,5 +1,5 @@
 {
- "version": 3,
+ "version": 4,
  "words": [
   {
    "key": "i_x0",
@@ -650,6 +650,46 @@
    "key": "i_u_ips",
    "text": "images par seconde",
    "sec": "Unités et liaisons"
+  },
+  {
+   "key": "i_x300",
+   "text": "trois cents",
+   "sec": "Nombres"
+  },
+  {
+   "key": "i_x400",
+   "text": "quatre cents",
+   "sec": "Nombres"
+  },
+  {
+   "key": "i_x500",
+   "text": "cinq cents",
+   "sec": "Nombres"
+  },
+  {
+   "key": "i_x600",
+   "text": "six cents",
+   "sec": "Nombres"
+  },
+  {
+   "key": "i_x700",
+   "text": "sept cents",
+   "sec": "Nombres"
+  },
+  {
+   "key": "i_x800",
+   "text": "huit cents",
+   "sec": "Nombres"
+  },
+  {
+   "key": "i_x900",
+   "text": "neuf cents",
+   "sec": "Nombres"
+  },
+  {
+   "key": "i_x1000",
+   "text": "mille",
+   "sec": "Nombres"
   }
  ],
  "msgs": [
@@ -1022,30 +1062,6 @@
    "sec": "Réponses courtes"
   },
   {
-   "key": "i_m_bonne_speciale",
-   "text": "Bonne spéciale, concentre-toi",
-   "sec": "Rallye",
-   "auto": "rally"
-  },
-  {
-   "key": "i_m_mi_speciale",
-   "text": "Mi-spéciale, continue comme ça",
-   "sec": "Rallye",
-   "auto": "rally"
-  },
-  {
-   "key": "i_m_dernier_km",
-   "text": "Dernier kilomètre, on lâche rien !",
-   "sec": "Rallye",
-   "auto": "rally"
-  },
-  {
-   "key": "i_m_fin_speciale",
-   "text": "Fin de la spéciale, bien joué",
-   "sec": "Rallye",
-   "auto": "rally"
-  },
-  {
    "key": "i_m_aucun_degat",
    "text": "Aucun dégât",
    "sec": "Réponses courtes"
@@ -1094,6 +1110,535 @@
    "key": "i_m_rythme_baisse",
    "text": "Ton rythme baisse un peu, reste concentré",
    "sec": "Réponses courtes"
+  },
+  {
+   "key": "i_m_session_hotlap",
+   "text": "On est en hotlap",
+   "sec": "Réponses courtes"
+  },
+  {
+   "key": "i_m_session_cam",
+   "text": "On est en contre-la-montre",
+   "sec": "Réponses courtes"
+  },
+  {
+   "key": "i_m_session_trackday",
+   "text": "On est en trackday",
+   "sec": "Réponses courtes"
+  },
+  {
+   "key": "i_m_session_speciale",
+   "text": "On est en spéciale",
+   "sec": "Réponses courtes"
+  },
+  {
+   "key": "i_m_session_warmup",
+   "text": "On est en warm-up",
+   "sec": "Réponses courtes"
+  },
+  {
+   "key": "i_m_bonne_speciale",
+   "text": "Bonne spéciale, concentre-toi",
+   "sec": "Rallye",
+   "auto": "rally"
+  },
+  {
+   "key": "i_m_mi_speciale",
+   "text": "Mi-spéciale, continue comme ça",
+   "sec": "Rallye",
+   "auto": "rally"
+  },
+  {
+   "key": "i_m_dernier_km",
+   "text": "Dernier kilomètre, on lâche rien !",
+   "sec": "Rallye",
+   "auto": "rally"
+  },
+  {
+   "key": "i_m_fin_speciale",
+   "text": "Fin de la spéciale, bien joué",
+   "sec": "Rallye",
+   "auto": "rally"
+  },
+  {
+   "key": "i_b_course",
+   "text": "Briefing course",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_qualif",
+   "text": "Briefing qualifications",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_essais",
+   "text": "Briefing essais libres",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_warmup",
+   "text": "Briefing warm-up",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_hotlap",
+   "text": "Briefing hotlap",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_cam",
+   "text": "Briefing contre-la-montre",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_trackday",
+   "text": "Briefing trackday",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_speciale",
+   "text": "Briefing spéciale",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_superpole",
+   "text": "Briefing superpole",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_libre",
+   "text": "Briefing roulage libre",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_seul",
+   "text": "Tu es seul en piste",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_pluie",
+   "text": "Attention, il pleut",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_tip_course",
+   "text": "Prudence au premier virage. Bonne course !",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_tip_qualif",
+   "text": "Pneus froids au premier tour. Bonne qualif !",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_tip_essais",
+   "text": "Bon roulage !",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_tip_warmup",
+   "text": "Bon warm-up !",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_tip_hotlap",
+   "text": "À toi de jouer, je surveille le chrono",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_tip_cam",
+   "text": "Contre-la-montre : à toi de jouer !",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_tip_trackday",
+   "text": "Attention au trafic. Bon trackday !",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_tip_superpole",
+   "text": "Un seul tour, donne tout !",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_b_tip_libre",
+   "text": "Bonne balade !",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_s_ok",
+   "text": "C'est bon, tu as ce qu'il faut",
+   "sec": "Stratégie essence"
+  },
+  {
+   "key": "i_s_besoin_conso",
+   "text": "Je n'ai pas encore ta consommation ici : fais un tour et je te calcule l'essence",
+   "sec": "Stratégie essence"
+  },
+  {
+   "key": "i_s_besoin_chrono",
+   "text": "Fais un tour chrono, je te calcule l'essence juste pour la séance",
+   "sec": "Stratégie essence"
+  },
+  {
+   "key": "i_s_leger",
+   "text": "Tu seras plus léger",
+   "sec": "Stratégie essence"
+  },
+  {
+   "key": "i_m_pas_compris__v2",
+   "text": "Pas compris, tu peux répéter ?",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_pas_compris__v3",
+   "text": "Désolé, j'ai pas saisi. Répète",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_pas_compris__v4",
+   "text": "J'ai mal entendu, redis-moi",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_recu__v2",
+   "text": "Bien reçu",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_recu__v3",
+   "text": "OK, compris",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_recu__v4",
+   "text": "Copié",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_pas_dispo__v2",
+   "text": "Le jeu ne me donne pas cette info",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_pas_dispo__v3",
+   "text": "Ça, je ne l'ai pas ici",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_tete__v2",
+   "text": "Tu mènes, continue !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_tete__v3",
+   "text": "P1, personne devant toi !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_fuel_ok__v2",
+   "text": "L'essence est bonne, tu finis sans problème",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_fuel_ok__v3",
+   "text": "Pas de souci pour l'essence",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_fuel_juste__v2",
+   "text": "L'essence est juste, économise un peu",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_fuel_juste__v3",
+   "text": "C'est juste niveau essence, lève un peu le pied en fin de ligne droite",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_fuel_juste__v4",
+   "text": "Attention, on est limite en essence",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_fuel_rentrer__v2",
+   "text": "Box ce tour, on remet de l'essence",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_fuel_rentrer__v3",
+   "text": "Rentre au prochain passage, sinon tu n'auras plus d'essence",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_de_rien__v2",
+   "text": "Avec plaisir",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_de_rien__v3",
+   "text": "Pas de quoi, concentre-toi",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_salut__v2",
+   "text": "Je suis là, vas-y",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_salut__v3",
+   "text": "Oui, je t'écoute",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_bon_rythme__v2",
+   "text": "Tu tournes bien, garde ce rythme",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_bon_rythme__v3",
+   "text": "C'est régulier, c'est bien",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_rythme_baisse__v2",
+   "text": "Tu perds un peu de temps, applique-toi",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_rythme_baisse__v3",
+   "text": "Petit coup de mou, reprends le rythme",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_point__v2",
+   "text": "Voilà le point",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_point__v3",
+   "text": "Petit point",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_dernier_tour__v2",
+   "text": "Dernier tour, on ramène la voiture",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_dernier_tour__v3",
+   "text": "C'est le dernier tour, donne tout !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_deux_tours__v2",
+   "text": "Deux tours à faire",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_deux_tours__v3",
+   "text": "Encore deux tours, tiens bon",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_cinq_min__v2",
+   "text": "Plus que cinq minutes",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_cinq_min__v3",
+   "text": "Cinq minutes au chrono",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_une_min__v2",
+   "text": "Une minute, c'est le dernier effort",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_une_min__v3",
+   "text": "Dernière minute",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_gagne_place__v2",
+   "text": "Bien joué, une place de gagnée",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_gagne_place__v3",
+   "text": "Belle manœuvre, tu remontes",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_perd_place__v2",
+   "text": "Il t'a passé, reste calme",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_perd_place__v3",
+   "text": "Une place de perdue, on se concentre",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_best_perso__v2",
+   "text": "Ton meilleur tour, super !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_best_perso__v3",
+   "text": "Record perso, bravo !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_best_course__v2",
+   "text": "Tu as le meilleur tour en piste !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_best_course__v3",
+   "text": "Meilleur tour absolu, énorme !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_bonne_course__v2",
+   "text": "Bonne course, on y va",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_bonne_course__v3",
+   "text": "Allez, bonne course !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_cest_parti__v2",
+   "text": "Go, go, go !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_cest_parti__v3",
+   "text": "Allez, c'est parti !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_fin_session__v2",
+   "text": "C'est terminé, beau travail",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_fin_session__v3",
+   "text": "Session finie, bien roulé",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_podium__v2",
+   "text": "Podium, garde ça !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_podium__v3",
+   "text": "Tu es dans le top trois !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_tour_invalide__v2",
+   "text": "Ton tour ne compte pas, limites de piste",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_tour_invalide__v3",
+   "text": "Tour supprimé, reste dans les lignes blanches",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_pneus_froids__v2",
+   "text": "Les pneus sont encore froids, doucement",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_pneus_froids__v3",
+   "text": "Attention, pas encore de grip, pneus froids",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_pneus_uses__v2",
+   "text": "Tes pneus sont finis, prudence",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_pneus_uses__v3",
+   "text": "Les pneus sont à bout",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_freins_chauds__v2",
+   "text": "Tes freins chauffent, freine plus tôt",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_freins_chauds__v3",
+   "text": "Attention, freins brûlants",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_rentre__v2",
+   "text": "Box, box ce tour",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_rentre__v3",
+   "text": "Ce tour, tu rentres aux stands",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_pit_ok__v2",
+   "text": "C'est bon, repars !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_pit_ok__v3",
+   "text": "Arrêt fini, envoie !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_sortie__v2",
+   "text": "Attention à la ligne blanche en sortie",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_sortie__v3",
+   "text": "Tu ressors, attention au trafic",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_bonne_speciale__v2",
+   "text": "Allez, bonne spéciale !",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_bonne_speciale__v3",
+   "text": "On y va, écoute bien les notes",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_fin_speciale__v2",
+   "text": "Spéciale terminée, beau boulot",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_fin_speciale__v3",
+   "text": "C'est fini, bien roulé",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_degage__v2",
+   "text": "C'est dégagé",
+   "sec": "Variantes (autre façon de dire)"
+  },
+  {
+   "key": "i_m_degage__v3",
+   "text": "Plus personne",
+   "sec": "Variantes (autre façon de dire)"
   }
  ],
  "links": [
@@ -1446,6 +1991,81 @@
    "key": "i_l_carto",
    "text": "Cartographie moteur",
    "sec": "Débuts de phrases"
+  },
+  {
+   "key": "i_l_pilotes_piste",
+   "text": "pilotes en piste",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_l_de_course",
+   "text": "de course",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_l_de_seance",
+   "text": "de séance",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_l_b_air",
+   "text": "Air",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_l_b_piste",
+   "text": "piste",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_l_tu_pars",
+   "text": "Tu pars en position",
+   "sec": "Briefing"
+  },
+  {
+   "key": "i_l_s_qualif",
+   "text": "Essence pour la qualif :",
+   "sec": "Stratégie essence"
+  },
+  {
+   "key": "i_l_s_course",
+   "text": "Essence pour la course :",
+   "sec": "Stratégie essence"
+  },
+  {
+   "key": "i_l_s_seance",
+   "text": "Essence pour la séance :",
+   "sec": "Stratégie essence"
+  },
+  {
+   "key": "i_l_s_dequoi",
+   "text": "de quoi faire",
+   "sec": "Stratégie essence"
+  },
+  {
+   "key": "i_l_s_sortie",
+   "text": "avec le tour de sortie",
+   "sec": "Stratégie essence"
+  },
+  {
+   "key": "i_l_s_tu_en_as",
+   "text": "Tu en as",
+   "sec": "Stratégie essence"
+  },
+  {
+   "key": "i_l_s_enleve",
+   "text": "enlève",
+   "sec": "Stratégie essence"
+  },
+  {
+   "key": "i_l_s_rajoute",
+   "text": "rajoute",
+   "sec": "Stratégie essence"
+  },
+  {
+   "key": "i_l_s_litres_bord",
+   "text": "litres à bord",
+   "sec": "Stratégie essence"
   }
  ],
  "questions": [

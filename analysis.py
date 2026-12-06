@@ -1799,11 +1799,23 @@ class Voice:
                     i = j
                     break
             else:
-                p = os.path.join(d, keys[i] + ".wav")
-                if os.path.isfile(p):
+                p = self.pick(d, keys[i])
+                if p:
                     out.append(p)
                 i += 1
         return out
+
+    def pick(self, d, k):
+        """Une cle -> un de ses enregistrements : l'original ou une variante (k__v2, k__v3...), jamais la meme deux fois de suite."""
+        import random
+        c = [f for f in [os.path.join(d, k + ".wav")] + [os.path.join(d, "%s__v%d.wav" % (k, n)) for n in range(2, 7)] if os.path.isfile(f)]
+        if not c:
+            return None
+        last = getattr(self, "_lastpick", {})
+        f = random.choice([x for x in c if x != last.get(k)] or c)
+        last[k] = f
+        self._lastpick = last
+        return f
 
     def say(self, pid, keys):
         files = self.clips(pid, keys)

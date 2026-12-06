@@ -26,9 +26,11 @@ def num(n, fem=False):
         return ["i_x%d" % n]
     if n < 200:
         return ["i_x100"] + num(n - 100)
-    if n == 200:
-        return ["i_x200"]
-    return num(n // 100) + ["i_x100"] + (num(n % 100) if n % 100 else [])
+    if n < 1000:
+        return ["i_x%d" % (n // 100 * 100)] + (num(n % 100) if n % 100 else [])
+    if n == 1000:
+        return ["i_x1000"]
+    return ([] if n // 1000 == 1 else num(n // 1000)) + ["i_x1000"] + (num(n % 1000) if n % 1000 else [])
 
 
 def dec(v, nd=1):
@@ -325,13 +327,13 @@ def answer(qid, D, st=None):
         v = g("map")
         return ["i_l_carto"] + num(v) if v is not None else NA
     if qid == "fuelplan":                                  # « combien d'essence pour la qualif / la course »
-        t = fuel_plan_text(D, (st or {}).get("mem"))
-        return ["#" + t] if t else NA
+        k = fuel_plan_keys(D, (st or {}).get("mem"))
+        return k or NA
     if qid == "brief":                                     # « briefing » : rappel de la seance (meteo, pilotes, duree...)
         t = brief_text(D, (st or {}).get("briefItems"), (st or {}).get("mem"))
         return ["#" + t] if t else NA
-    if qid == "session" and g("sessionType") and g("sessionType") not in ("race", "qualify", "practice", "warmup"):
-        return ["#C'est une séance " + (g("sessionName") or "").lower() + (" à " + g("track") if g("track") else "")]
+    if qid == "session" and g("sessionType") in ("hotlap", "timeattack", "trackday", "stage", "warmup"):
+        return ["i_m_session_" + {"hotlap": "hotlap", "timeattack": "cam", "trackday": "trackday", "stage": "speciale", "warmup": "warmup"}[g("sessionType")]]
     if qid == "session":
         n = norm(g("sessionName") or g("session") or "")
         if not n:
@@ -417,6 +419,68 @@ def fuel_plan_text(D, mem=None):
         else:
             txt += ". C'est bon, tu as ce qu'il faut"
     return txt
+
+
+def fuel_plan_keys(D, mem=None):
+    """Meme strategie essence, en cles enregistrables (ta voix)."""
+    P, t = fuel_plan(D, mem), D.get("sessionType")
+    if P.get("miss") == "fpl":
+        return ["i_s_besoin_conso"]
+    if P.get("miss") == "lap":
+        return ["i_s_besoin_chrono"]
+    if P.get("miss"):
+        return []
+    q = t in ("qualify", "superpole")
+    k = ["i_l_s_qualif" if q else "i_l_s_course" if t == "race" else "i_l_s_seance"] + num(P["need"]) + ["i_u_litres", "i_l_s_dequoi"] + num(int(P["laps"])) + ["i_u_tours"]
+    if q:
+        k += ["i_l_s_sortie"]
+    if P["have"] > 0:
+        if P["delta"] > 2:
+            k += ["i_l_s_tu_en_as"] + num(P["have"]) + ["i_l_s_enleve"] + num(P["delta"]) + ["i_u_litres"] + (["i_s_leger"] if q else [])
+        elif P["delta"] < -1:
+            k += ["i_l_s_tu_en_as"] + num(P["have"]) + ["i_l_s_rajoute"] + num(-P["delta"]) + ["i_u_litres"]
+        else:
+            k += ["i_s_ok"]
+    return k
+
+
+SES_KEY = {"race": "course", "qualify": "qualif", "practice": "essais", "warmup": "warmup", "hotlap": "hotlap", "timeattack": "cam",
+           "trackday": "trackday", "stage": "speciale", "superpole": "superpole", "free": "libre"}
+
+
+def brief_keys(D, items=None, mem=None):
+    """Briefing en cles (pour ta voix enregistree). Le nom du circuit n'y est pas (impossible a enregistrer d'avance)."""
+    it = dict(BRIEF_DEFAULT, **(items or {}))
+    g, t, k = D.get, D.get("sessionType") or "", []
+    sk = SES_KEY.get(t)
+    if it["type"] and sk:
+        k.append("i_b_" + sk)
+        if t == "stage" and (g("trackLen") or 0) > 500:
+            k += dec(g("trackLen") / 1000) + ["i_u_km"]
+    n = g("numCars") or (len(g("board")) if g("board") else 0)
+    if it["cars"] and t != "stage":
+        if n > 1:
+            k += num(n) + ["i_l_pilotes_piste"]
+        elif n == 1 and t in ("hotlap", "timeattack", "practice", "superpole"):
+            k.append("i_b_seul")
+    if it["time"] and t != "stage":
+        lt, sl = g("lapsTotal"), g("sessionLeft")
+        if t == "race" and lt:
+            k += num(lt) + ["i_u_tours"]
+        elif sl and sl > 30:
+            m = max(1, round(sl / 60))
+            k += num(m, True) + pl(m, "i_u_minute", "i_u_minutes") + ["i_l_de_course" if t == "race" else "i_l_de_seance"]
+    if it["temps"] and g("airT") is not None and g("roadT") is not None and (g("airT") or g("roadT")):
+        k += ["i_l_b_air"] + num(g("airT")) + ["i_u_degres", "i_l_b_piste"] + num(g("roadT")) + ["i_u_degres"]
+    if it["temps"] and g("rain"):
+        k.append("i_b_pluie")
+    if it["pos"] and t in ("race", "formation") and g("pos"):
+        k += ["i_l_tu_pars"] + num(g("pos")) + ((["i_u_sur"] + num(n)) if n > 1 else [])
+    if it["fuel"] and t in ("qualify", "superpole", "race"):
+        k += fuel_plan_keys(D, mem)
+    if it["tip"] and sk and t != "stage":
+        k.append("i_b_tip_" + sk)
+    return k
 
 
 BRIEF_ITEMS = {"type": "Type de séance et circuit", "car": "Voiture", "cars": "Nombre de pilotes", "time": "Durée / nombre de tours",
@@ -680,7 +744,7 @@ class Engineer:
                     i = j
                     break
             else:
-                if not os.path.isfile(os.path.join(d, keys[i] + ".wav")):
+                if not os.path.isfile(os.path.join(d, keys[i] + ".wav")) and not os.path.isfile(os.path.join(d, keys[i] + "__v2.wav")):
                     return False
                 i += 1
         return True
@@ -788,7 +852,11 @@ class Engineer:
             t = "Aucune séance en cours. Lance une séance dans le jeu et je te fais le briefing"
         self.ses["text"] = t
         if t and (force or self.can_speak()):
-            self.say(["#" + t], prio=4 if force else 3)
+            ks, pid = brief_keys(self.D, self.voice.cfg.get("ingBriefItems") or {}, self.mem.get(mk)), self.pid()
+            if ks and pid and self.mode() != "tts" and self.has_voice(pid, ks):          # tout est enregistre : ta voix
+                self.say(ks, prio=4 if force else 3)
+            else:
+                self.say(["#" + t], prio=4 if force else 3)
         return t
 
     def _track(self, d):
