@@ -104,6 +104,7 @@
   <div class="card">
     <h2>1 · Jeu et voiture</h2>
     <div class="lab">Jeu</div><div class="chips" id="cGame"></div>
+    <div id="amsBox" style="display:none"><div class="lab">Type de FFB choisi dans AMS2 <small class="muted">(Options › Commandes › Retour de force › Type)</small></div><div class="chips" id="cAms"></div></div>
     <div class="lab">Type de voiture</div><div class="chips" id="cCar"></div>
     <div class="lab">Force générale <small class="muted">(ce que tes bras encaissent)</small></div><div class="chips" id="cForce"></div>
     <div class="lab">Méthode <small class="muted">(point de départ des réglages)</small></div><div class="chips" id="cMeth"></div>
@@ -288,14 +289,23 @@ function gameSet(o) {
       add("ABS effect", "0 %", "");
       add("Soft lock", "Activé", "L'angle suit la voiture.");
       break;
-    case "AMS2":
-      add("Gain", gain, "Force globale. Profil « Default+ » ou « Custom ».", W || clip);
-      add("Volume", clamp(50 + W * 5, 20, 80), "Poids des forces de direction.", W);
-      add("Tone", clamp(40 + R * 5, 0, 80), "Équilibre poids (bas) / détails (haut).", R);
-      add("FX", clamp(40 + R * 10 + K * 10, 0, 100), "Effets route / vibreurs.", R || K);
-      add("Damping (jeu)", jolt ? 15 : 5, "Amortissement du jeu, faible car Pit House en ajoute.", jolt);
-      add("Soft lock", "Activé", "");
+    case "AMS2": {
+      // menu reel d'AMS2 : Type / Gain / Boost des forces faibles / Effets / Amortissement (+ Volume / Ton en Personnalise)
+      const T = S.ams2t || "defplus", agn = clamp(r5(({ gt3: 60, proto: 55, rally: 55, formula: 55, road: 55, drift: 50, kart: 50 }[S.car] || 60) + W * 5 - (clip ? 10 : 0)), 30, 100);
+      add("Type", AMS_T[T].replace(" (FFB perso)", ""), T === "def" ? "Défaut : le plus simple, poids et grip propres. Bon point de départ." : T === "defplus" ? "Défaut+ : Défaut avec plus de détails (route, charge des pneus). Conseillé avec une direct drive."
+        : "Personnalisé : tu règles toi-même le poids (Volume) et l'équilibre poids / détails (Ton).");
+      add("Gain", agn, "Force globale du jeu. Ton couple max se règle dans Pit House ; baisse ici si ça plafonne (barre FFB rouge en virage rapide).", W || clip);
+      add("Boost des forces faibles", dead ? 5 : 0, "Relève les petites forces autour du centre : utile pour les volants à courroie, 0 avec une direct drive (sinon le centre devient flou).", dead);
+      add("Effets", clamp(r5(50 + R * 10 + K * 10 - (pb("grain") ? 20 : 0)), 0, 100), "Effets ajoutés : route, vibreurs, moteur. Baisse si ça grésille, monte pour plus de sensations de bitume.", R || K || pb("grain"));
+      add("Amortissement", clamp(r5((jolt ? 15 : 0) + (pb("osc") ? 15 : 0) + fv("calm") * 5), 0, 50), "Amortissement du jeu : 0 si Pit House en met déjà, sinon le volant devient lourd et sourd.", jolt || pb("osc") || fv("calm"));
+      if (T === "custom") {
+        add("Volume", clamp(r5(50 + W * 10), 20, 100), "Poids général des forces de direction (après le gain).", W);
+        add("Ton", clamp(r5(50 + R * 10 - fv("calm") * 5), 0, 100), "Bas = plus de poids / forces lentes, haut = plus de détails / vibrations rapides.", R || fv("calm"));
+      }
+      add("Dureté du retour de force dans le menu", 30, "Seulement dans les menus (le volant revient au centre) : sans effet en roulant.");
+      out.note = "Réglages par voiture : dans le garage, Force Feedback › « FFB voiture » à 1.00 au départ. Remise à zéro du FFB par véhicule = le bouton ↺.";
       break;
+    }
     case "RaceRoom":
       add("FFB Strength", "100 %", "Force finale envoyée au volant (0-150 %). La force se limite dans Pit House.", false);
       add("FFB Minimum Force", (dead ? 3 : 0) + " %", "Relève les petites forces. 0 % avec une direct drive.", dead);
@@ -438,7 +448,10 @@ function curveGraph(pts) {
   g += `<text x="${(L + W - R) / 2}" y="${H - 6}" fill="#8a909a" font-size="11" text-anchor="middle">Signal FFB du jeu</text>`;
   return `<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe de FFB">${g}</svg>`;
 }
+const AMS_T = { def: "Défaut", defplus: "Défaut+", custom: "Personnalisé (FFB perso)" };
 function out() {
+  $("amsBox").style.display = S.game === "AMS2" ? "" : "none";
+  if (S.game === "AMS2") { if (!AMS_T[S.ams2t]) S.ams2t = "defplus"; chips("cAms", AMS_T, "ams2t"); }
   const o = compute(), b = o.base;
   const nm = v => (12 * v / 100).toFixed(1) + " N·m";
   const tabs = [["param", "Paramètres"], ["eq", "Égaliseur"], ["curve", "Courbe FFB"]];
