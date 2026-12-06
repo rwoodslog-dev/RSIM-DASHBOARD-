@@ -369,8 +369,9 @@ let curView = null, pageSig = "", pageChangedAt = -9, clipSeen = null, clipShowT
 /* changement d'ABS / TC / repartition de freinage : affichage en grand 1,5 s (dans le style du dash si c'est un dash SimHub) */
 let POP = null; const PREV = {};
 function changePopup(c, v, d, W, H, t) {
-  if (!v || v.kind !== "fam") return;                         // pas sur les button box
-  const watch = [["abs", "ABS", d.absLvl, 0], ["tc", "SCT", d.tcLvl, 0], ["bb", "BIAS", d.bb, 1], ["ffb", "FFB", d.ffbPct, 0, " %"]];
+  if (!v || (v.kind !== "fam" && v.kind !== "custom")) return;
+  if (v.kind === "custom" && v.dsh && (/box/i.test(v.dsh.category || "") || /^bb/i.test(v.dsh.id || "") || v.dsh.popup === false)) return;   // pas sur les button box
+  const watch = [["abs", "ABS", d.absLvl, 0], ["tc", "TC", d.tcLvl, 0], ["bb", "BIAS", d.bb, 1], ["map", "MAP", d.map, 0], ["ffb", "FFB", d.ffbPct, 0, " %"]];
   for (const [k, label, val, dec, unit] of watch) {
     if (val === null || val === undefined) continue;
     const s = Number(val).toFixed(dec) + (unit || "");
