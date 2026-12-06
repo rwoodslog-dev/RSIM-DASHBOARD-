@@ -462,6 +462,10 @@ class State:
                     print("  ! Ingénieur :", e)
             return
         self.last_game = d["game"]
+        if d.get("posX") is None:                       # position de ta voiture : prise dans le classement si le jeu ne la donne pas a part (AMS2...)
+            me = next((r for r in d.get("board") or [] if r.get("me") and r.get("x") is not None), None)
+            if me:
+                d["posX"], d["posZ"] = me["x"], me["z"]
         try:
             telemetry.norm_session(d)                    # essais / qualif / course / hotlap / contre-la-montre / trackday / speciale
             telemetry.SPOT.update(d)                     # spotter : voiture a gauche / a droite / trois de front

@@ -725,7 +725,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
             if (G.full) try { localStorage.setItem("gps:" + key, JSON.stringify({ pts, stage: !!j.stage, name: j.name })); } catch (e) { } }
         }).catch(() => { }).finally(() => { G.busy = false; });
       }
-      const pts = G.key === key ? G.pts : null, x = d.posX, z = d.posZ;
+      const meRow = d.posX == null ? (d.board || []).find(r => r.me && r.x != null) : null;       // AMS2 & co : position dans le classement
+      const pts = G.key === key ? G.pts : null, x = meRow ? meRow.x : d.posX, z = meRow ? meRow.z : d.posZ;
       if (!pts || pts.length < 2 || x == null) { txt(c, !d.track ? "En attente du jeu" : pts ? "Position de la voiture indisponible" : "Tracé en chargement… (ou roule : il s'enregistre)",
         w.x + w.w / 2, w.y + w.h / 2, f, Math.min(28, w.h * 0.06), "#9aa3ad", "center", true); return; }
       const n = pts.length, loop = !G.stage, at = i => pts[loop ? ((i % n) + n) % n : Math.max(0, Math.min(n - 1, i))];
@@ -797,7 +798,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
           else { const p2 = (j.pts || []).filter(Boolean); if (p2.length > 20) SR.set({ pts: p2, name: "" }); else SR.pts = null; }
         }).catch(() => { }).finally(() => { SR.busy = false; });
       }
-      const pts = SR.key === key ? SR.pts : null, x = d.posX, z = d.posZ;
+      const meR = d.posX == null ? (d.board || []).find(r => r.me && r.x != null) : null;
+      const pts = SR.key === key ? SR.pts : null, x = meR ? meR.x : d.posX, z = meR ? meR.z : d.posZ;
       if (!pts || pts.length < 2) { txt(c, d.track ? "Tracé de la spéciale en chargement…" : "Lance une spéciale", w.x + w.w / 2, w.y + w.h / 2, f, Math.min(28, w.h * 0.08), "#9aa3ad", "center", true); return; }
       // position sur le trace : recherche autour du dernier point (rapide), tout le trace si on a saute
       let bi = SR.i, bd = 1e18;
