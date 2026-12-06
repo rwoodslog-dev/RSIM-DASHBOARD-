@@ -114,6 +114,16 @@ def radio_fx(src, dst):
     return True
 
 
+def play_now(path):
+    """Joue tout de suite (coupe ce qui se dit) : annonces du spotter."""
+    if sys.platform == "win32":
+        import winsound
+        winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        return True
+    print("  (spotter) %s" % path)
+    return True
+
+
 def play_wav(path):
     if sys.platform == "win32":
         import winsound
@@ -319,6 +329,56 @@ class TTS:
                 os.remove(f)
         except Exception:
             pass
+
+    # ---------- phrases instantanees (spotter) : pre-calculees, jouees tout de suite en coupant le reste ----------
+    def render(self, text):
+        """Phrase -> wav (voix choisie + effet radio), sans la jouer. None si impossible."""
+        with self.lock:
+            wav = None
+            if self.engine == "piper" and self.piper_ready():
+                try:
+                    wav = self._piper_wav(text)
+                except Exception:
+                    wav = None
+            if wav is None and (self.engine != "piper" or self.male_sapi()):
+                wav = self._sapi_wav(text)
+            if wav and self.radio:
+                r = wav[:-4] + "_radio.wav"
+                if radio_fx(wav, r):
+                    wav = r
+            return wav
+
+    def spot_key(self):
+        return "%s_%s_%s_%s_%d" % (self.engine, self.pvoice if self.engine == "piper" else (self.voice or "def"), self.rate, int(self.radio), 1)
+
+    def cache_spot(self, texts):
+        """Prepare en arriere-plan les wav des annonces du spotter pour la voix actuelle."""
+        if sys.platform != "win32":
+            return
+        k = self.spot_key()
+        if getattr(self, "spot_k", None) == k:
+            return
+        self.spot_k, self.spot = k, {}
+        def run():
+            d = os.path.join(self.tmp, "spot")
+            os.makedirs(d, exist_ok=True)
+            for key, txt in texts.items():
+                if self.spot_k != k:
+                    return
+                f = os.path.join(d, "%s_%s.wav" % (key, abs(hash(k)) % 10 ** 8))
+                if not os.path.isfile(f):
+                    w = self.render(txt)
+                    if not w:
+                        continue
+                    try:
+                        os.replace(w, f)
+                    except Exception:
+                        continue
+                self.spot[key] = f
+        threading.Thread(target=run, daemon=True).start()
+
+    def spot_file(self, key):
+        return (getattr(self, "spot", None) or {}).get(key)
 
     def _worker(self):
         while True:

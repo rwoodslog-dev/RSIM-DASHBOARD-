@@ -554,6 +554,10 @@ def brief_text(D, items=None, mem=None):
     return ". ".join(x.rstrip(".!") if not x.endswith(("!", "?")) else x for x in out).replace("!.", "!").strip()
 
 
+SPOT_KEYS = ("i_m_gauche", "i_m_droite", "i_m_gauche_droite", "i_m_trois_front", "i_m_degage", "i_m_degage_g", "i_m_degage_d",
+             "i_m_double_g", "i_m_double_d", "i_m_toujours_la")
+
+
 class Watcher:
     """Messages automatiques : compare la trame a la precedente (meme regles que ING.watcher en JS)."""
 
@@ -782,8 +786,19 @@ class Engineer:
             return 0
         if self.st["muted"] and prio < 4 and keys[0] not in ("i_m_reparle",):
             return 0
-        self.st["lastSaid"] = keys
         m = self.mode()
+        if len(keys) == 1 and keys[0] in SPOT_KEYS:          # spotter : instantane (son pret d'avance, coupe le reste)
+            f = None
+            if pid and m != "tts":
+                f = self.voice.pick(self.voice.pdir(pid), keys[0])
+            if not f and m != "mine" and self.tts:
+                f = self.tts.spot_file(keys[0])
+            if f:
+                from tts import play_now
+                play_now(f)
+                self.sub = {"id": self.sub["id"] + 1, "text": self.texts.get(keys[0], ""), "t": time.time(), "prio": prio}
+                return 1
+        self.st["lastSaid"] = keys
         txt = self.to_text(keys)                     # meme phrase pour la voix et pour le sous-titre (overlay radio)
         n = 0
         if any(k.startswith("#") for k in keys) and self.tts and self.tts.available():     # phrase libre (briefing...) : voix Windows
@@ -835,6 +850,9 @@ class Engineer:
                 self.coach.feed(d)
             except Exception:
                 pass
+        if self.tts and self.mode() != "mine" and time.time() > getattr(self, "spot_chk", 0):   # sons du spotter prets d'avance
+            self.spot_chk = time.time() + 5
+            self.tts.cache_spot({k: self.texts.get(k) or k for k in SPOT_KEYS})
         pid = self.pid()
         macro_on = bool(self.macros and self.macros.enabled())      # l'ecoute sert aussi aux macros, meme sans voix d'ingenieur
         if (not self.can_speak() and not macro_on) or not d.get("connected", True):
