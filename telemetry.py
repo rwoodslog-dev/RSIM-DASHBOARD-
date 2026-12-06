@@ -204,6 +204,16 @@ class AcFamily:
         stl = f32(g, 152)
         d["sessionLeft"] = stl / 1000.0 if stl > 0 else None
         d["inPit"] = i32(g, 160) > 0
+        d["sesRaw"] = i32(g, 8)                    # AC/ACC : 0 essais, 1 qualif, 2 course, 3 hotlap, 4 contre-la-montre, 5 drift, 6 drag, 7 hotstint
+        at, rt = f32(p, 288), f32(p, 292)          # temperatures air / piste
+        if -30 < at < 60 and -30 < rt < 80 and (at or rt):
+            d["airT"], d["roadT"] = round(at, 1), round(rt, 1)
+        nl = i32(g, 172)
+        if 0 < nl < 1000:
+            d["lapsTotal"] = nl
+        nc = i32(g, 252) if self.full else i32(s, 64)
+        if 0 < nc <= 120:
+            d["numCars"] = nc
         if self.full:
             bb = f32(p, 564)
             d["bb"] = bb * 100 if 0 < bb < 1 else None
@@ -571,6 +581,10 @@ class AMS2:
         bb = f32(b, 19380)
         d["bb"] = (1 - bb) * 100 if 0 < bb < 1 else None
         d["paused"] = u32(b, 8) != 2                             # GAME_INGAME_PLAYING
+        d["sesRaw"] = i32(b, 12)                                 # 1 essais, 2 test, 3 qualif, 4 tour de formation, 5 course, 6 contre-la-montre
+        nl = u32(b, 6572)                                        # mLapsInEvent
+        if 0 < nl < 1000:
+            d["lapsTotal"] = nl
         n = max(0, min(i32(b, 24), 64))
         board = []
         for k in range(n):
@@ -801,6 +815,37 @@ class Demo:
         d["numCars"], d["lapsDone"], d["session"], d["airT"], d["roadT"] = len(names), d["lap"] - 1, "Race", 21, 29
         d["sessionLeft"] = max(0, 3600 - t)
         return d
+
+
+# ---------------------------------------------------------------- type de seance (tous les jeux) -> sessionType + sessionName
+SES_NAMES = {"practice": "Essais libres", "qualify": "Qualifications", "race": "Course", "warmup": "Warm-up", "hotlap": "Hotlap",
+             "timeattack": "Contre-la-montre", "trackday": "Trackday", "stage": "Spéciale", "drift": "Drift", "drag": "Drag",
+             "test": "Test", "formation": "Tour de formation", "hotstint": "Relais chrono", "superpole": "Superpole", "free": "Roulage libre"}
+_SES_TXT = {"practice": "practice", "qualifying": "qualify", "race": "race", "warmup": "warmup", "test": "test"}
+RALLY_GAMES = ("AC Rally", "EA WRC", "DiRT Rally", "DiRT Rally 2.0")
+
+
+def norm_session(d):
+    """Unifie le type de seance : essais / qualif / course / hotlap / contre-la-montre / trackday / speciale..."""
+    g, raw, n = d.get("game") or "", d.get("sesRaw"), d.get("numCars") or (len(d["board"]) if d.get("board") else 0)
+    t = ""
+    if g in RALLY_GAMES or (g == "ACC / AC Rally" and not d.get("board") and d.get("trackLen") and (d.get("trackLen") or 0) > 3000 and raw in (None, 0, -1)):
+        t = "stage"
+    elif g == "BeamNG.drive":
+        t = "free"
+    elif g in ("Assetto Corsa", "ACC", "AC EVO", "ACC / AC Rally") and raw is not None:
+        t = {0: "practice", 1: "qualify", 2: "race", 3: "hotlap", 4: "timeattack", 5: "drift", 6: "drag", 7: "hotstint", 8: "superpole"}.get(raw, "")
+        if t == "practice" and g == "Assetto Corsa" and n > 1 and not d.get("sessionLeft"):
+            t = "trackday"                                   # AC : roulage avec trafic IA, sans chrono de seance
+    elif g == "Automobilista 2" and raw is not None:
+        t = {1: "practice", 2: "test", 3: "qualify", 4: "formation", 5: "race", 6: "timeattack"}.get(raw, "")
+    elif isinstance(d.get("session"), str) and d.get("session"):
+        t = _SES_TXT.get(d["session"].lower(), "")
+    if t == "practice" and n == 1 and g in ("RaceRoom", "Le Mans Ultimate", "Automobilista 2"):
+        t = "hotlap" if not d.get("sessionLeft") else "practice"
+    d["sessionType"] = t
+    d["sessionName"] = SES_NAMES.get(t, "")
+    return d
 
 
 # ---------------------------------------------------------------- jeux en UDP (EA WRC, DiRT Rally 1/2, BeamNG)

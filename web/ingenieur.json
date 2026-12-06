@@ -1851,7 +1851,8 @@
    "says": [
     "combien de voitures",
     "combien on est",
-    "nombre de voitures"
+    "nombre de voitures",
+    "combien de pilotes"
    ]
   },
   {
@@ -1897,6 +1898,19 @@
     "quelle session",
     "on est en quoi",
     "type de session"
+   ]
+  },
+  {
+   "id": "brief",
+   "text": "Le briefing de la séance",
+   "says": [
+    "briefing",
+    "fais moi le briefing",
+    "rappelle moi la séance",
+    "c'est quoi les conditions",
+    "quelles conditions",
+    "il fait combien",
+    "température de la piste"
    ]
   },
   {

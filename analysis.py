@@ -1752,7 +1752,9 @@ class Voice:
     def save_cfg(self, data):
         if isinstance(data.get("start"), dict):                       # calage du "partez" par jeu (secondes)
             self.cfg.setdefault("start", {}).update({str(g)[:40]: max(-3.0, min(3.0, float(v))) for g, v in data["start"].items()})
-        for k in ("ingOn", "ingAuto"):                                  # ingenieur en direct
+        if isinstance(data.get("ingBriefItems"), dict):                  # briefing : quelles infos dire
+            self.cfg["ingBriefItems"] = {str(k)[:20]: bool(v) for k, v in data["ingBriefItems"].items()}
+        for k in ("ingOn", "ingAuto", "ingBrief"):                      # ingenieur en direct
             if k in data:
                 self.cfg[k] = bool(data[k])
         if "micName" in data:

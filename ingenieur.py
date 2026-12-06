@@ -300,6 +300,11 @@ def answer(qid, D, st=None):
     if qid == "map":
         v = g("map")
         return ["i_l_carto"] + num(v) if v is not None else NA
+    if qid == "brief":                                     # « briefing » : rappel de la seance (meteo, pilotes, duree...)
+        t = brief_text(D, (st or {}).get("briefItems"))
+        return ["#" + t] if t else NA
+    if qid == "session" and g("sessionType") and g("sessionType") not in ("race", "qualify", "practice", "warmup"):
+        return ["#C'est une séance " + (g("sessionName") or "").lower() + (" à " + g("track") if g("track") else "")]
     if qid == "session":
         n = norm(g("sessionName") or g("session") or "")
         if not n:
@@ -330,6 +335,74 @@ def norm(t):
     t = unicodedata.normalize("NFD", str(t or "").lower())
     t = "".join(c for c in t if unicodedata.category(c) != "Mn")
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", t)).strip()
+
+
+BRIEF_ITEMS = {"type": "Type de séance et circuit", "car": "Voiture", "cars": "Nombre de pilotes", "time": "Durée / nombre de tours",
+               "temps": "Températures air et piste", "pos": "Position de départ", "fuel": "Essence", "tip": "Petit conseil"}
+BRIEF_DEFAULT = {"type": True, "car": False, "cars": True, "time": True, "temps": True, "pos": True, "fuel": True, "tip": True}
+
+
+def _fr(v, nd=0):
+    return ("%d" % round(v)) if nd == 0 else ("%.*f" % (nd, v)).replace(".", ",")
+
+
+def brief_text(D, items=None):
+    """Briefing de debut de seance, en phrases naturelles (voix Windows)."""
+    it = dict(BRIEF_DEFAULT, **(items or {}))
+    g = D.get
+    t, name, out = g("sessionType") or "", g("sessionName") or "", []
+    trk = (g("track") or "").replace(" · ", ", ")
+    if it["type"]:
+        if t == "stage":
+            tl = g("trackLen") or 0
+            out.append("Spéciale" + (" de " + _fr(tl / 1000, 1) + " kilomètres" if tl > 500 else "") + (" : " + trk if trk else ""))
+        elif name:
+            out.append(name + (" à " + trk if trk else ""))
+        elif trk:
+            out.append("On roule à " + trk)
+    if it["car"] and (g("carName") or g("car")) and not str(g("car")).startswith("model_"):
+        out.append("Tu pilotes la " + (g("carName") or g("car")))
+    n = g("numCars") or (len(g("board")) if g("board") else 0)
+    if it["cars"] and t != "stage":
+        if n > 1:
+            out.append("%d pilotes en piste" % n)
+        elif n == 1 and t in ("hotlap", "timeattack", "practice", "superpole"):
+            out.append("Tu es seul en piste")
+    if it["time"] and t != "stage":
+        lt, sl = g("lapsTotal"), g("sessionLeft")
+        if t == "race" and lt:
+            out.append("%d tours" % lt)
+        elif sl and sl > 30:
+            m = round(sl / 60)
+            out.append(("%d minutes" % m if m >= 2 else "Une minute") + (" de course" if t == "race" else " de séance"))
+    if it["temps"]:
+        a, r = g("airT"), g("roadT")
+        if a is not None and r is not None and (a or r):
+            out.append("Air %s degrés, piste %s degrés" % (_fr(a), _fr(r)))
+        elif a:
+            out.append("Il fait %s degrés" % _fr(a))
+        if g("rain"):
+            out.append("Attention, il pleut")
+    if it["pos"] and t in ("race", "formation") and g("pos"):
+        out.append("Tu pars en position %d" % g("pos") + (" sur %d" % n if n > 1 else ""))
+    if it["fuel"] and t != "stage" and (g("fuel") or 0) > 0:
+        fpl, fuel, lt = g("fuelPerLap") or 0, g("fuel"), g("lapsTotal")
+        if fpl > 0:
+            fl = fuel / fpl
+            out.append("Essence pour %s tours" % _fr(fl))
+            if t == "race" and lt and fl < lt - 0.3:
+                out.append("Attention, il manque environ %s litres pour finir" % _fr((lt - fl + 1) * fpl))
+        else:
+            out.append("%s litres d'essence à bord" % _fr(fuel))
+    if it["tip"]:
+        tip = {"race": "Prudence au premier virage. Bonne course !", "qualify": "Pneus froids au premier tour. Bonne qualif !",
+               "practice": "Bon roulage !", "warmup": "Bon warm-up !", "hotlap": "À toi de jouer, je surveille le chrono.",
+               "timeattack": "Contre-la-montre : à toi de jouer !", "trackday": "Attention au trafic. Bon trackday !",
+               "superpole": "Un seul tour, donne tout !", "hotstint": "Régularité avant tout.", "free": "Bonne balade !",
+               "drift": "Fais fumer les pneus !"}.get(t)
+        if tip:
+            out.append(tip)
+    return ". ".join(x.rstrip(".!") if not x.endswith(("!", "?")) else x for x in out).replace("!.", "!").strip()
 
 
 class Watcher:
@@ -444,6 +517,7 @@ class Engineer:
         except Exception:
             self.tts = None
         self.track = {"lap": None, "laps": [], "top": 0.0, "topLap": 0.0}
+        self.ses = {"key": None, "since": 0.0, "done": False, "lap": None, "recent": {}, "text": ""}
 
     def _load(self):
         try:
@@ -534,6 +608,8 @@ class Engineer:
             return 0
         self.st["lastSaid"] = keys
         m = self.mode()
+        if any(k.startswith("#") for k in keys) and self.tts and self.tts.available():     # phrase libre (briefing...) : voix Windows
+            return 1 if self.tts.say(self.to_text(keys)) else 0
         if pid and m != "tts" and (m == "mine" or self.has_voice(pid, keys)):
             n = self.voice.say(pid, keys)
             if n or m == "mine":
@@ -571,11 +647,36 @@ class Engineer:
             return
         if not self.on and not self.busy and time.time() >= self.retry:
             self.start()
+        self._session(d)
         if self.voice.cfg.get("ingAuto", True):
             msgs = sorted(self.watch(d), key=lambda m: -m[0])
             for prio, keys in msgs[:2]:
                 if prio >= 3 or not self.speaking():
                     self.say(keys, pid, prio)
+
+    def _session(self, d):
+        """Nouvelle seance (jeu / circuit / voiture / type, ou tour remis a zero) -> briefing apres 4 s de donnees stables."""
+        S, now = self.ses, time.time()
+        key = "%s|%s|%s|%s" % (d.get("game"), d.get("track"), d.get("car"), d.get("sessionType"))
+        lap = d.get("lap") or 0
+        if key != S["key"] or (S["lap"] is not None and lap < S["lap"] and lap <= 1):
+            S.update(key=key, since=now, done=False)
+        S["lap"] = lap
+        self.st["briefItems"] = self.voice.cfg.get("ingBriefItems") or {}
+        if S["done"] or d.get("paused") or now - S["since"] < 4 or not self.voice.cfg.get("ingBrief", True):
+            return
+        S["done"] = True
+        if now - S["recent"].get(key, 0) < 600 and lap > 1:            # meme seance retrouvee (alt-tab, reconnexion) : pas de 2e briefing
+            return
+        S["recent"][key] = now
+        self.brief()
+
+    def brief(self, force=False):
+        t = brief_text(self.D, self.voice.cfg.get("ingBriefItems") or {})
+        self.ses["text"] = t
+        if t and (force or self.can_speak()):
+            self.say(["#" + t], prio=4 if force else 3)
+        return t
 
     def _track(self, d):
         """Historique pour les questions : temps des tours, vitesse de pointe, ecarts au tour precedent."""
@@ -744,4 +845,5 @@ class Engineer:
         return {"on": bool(self.voice.cfg.get("ingOn")), "auto": bool(self.voice.cfg.get("ingAuto", True)), "pid": self.pid(),
                 "listening": self.on and bool(self.rec) and not (self.mic and self.mic.err), "status": st, "heard": self.heard,
                 "muted": self.st["muted"], "mics": mics, "mic": self.voice.cfg.get("micName", ""), "micUsed": getattr(self.mic, "used", ""),
-                "voiceMode": self.mode(), "tts": self.tts.state() if self.tts else {"available": False}}
+                "voiceMode": self.mode(), "brief": bool(self.voice.cfg.get("ingBrief", True)), "briefItems": dict(BRIEF_DEFAULT, **(self.voice.cfg.get("ingBriefItems") or {})),
+                "briefLabels": BRIEF_ITEMS, "briefText": self.ses.get("text", ""), "session": self.D.get("sessionName") or "", "tts": self.tts.state() if self.tts else {"available": False}}

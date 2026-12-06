@@ -722,7 +722,7 @@ async function ingLive() {
   const c = $("ingLive"); if (!c) { clearTimeout(ING_T); return; }
   let S = null; try { const r = await fetch("api/ing", { cache: "no-store" }); S = r.ok ? await r.json() : null; } catch (e) {}
   if (!$("ingLive")) return;
-  if (c.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) { clearTimeout(ING_T); ING_T = setTimeout(ingLive, 1500); return; }   /* pas de rafraichissement pendant la saisie */
+  if (c.contains(document.activeElement) && (/SELECT/.test(document.activeElement.tagName) || (document.activeElement.tagName === "INPUT" && document.activeElement.type === "text"))) { clearTimeout(ING_T); ING_T = setTimeout(ingLive, 1500); return; }   /* pas de rafraichissement pendant la saisie */
   if (!S || S.status === "indisponible") { c.innerHTML = '<b>Ingénieur en course</b><div class="muted">Disponible quand cette page est ouverte depuis le PC (RSIM à jour).</div>'; return; }
   const P = DATA.presets || [];
   c.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>🎧 Ingénieur en course</b>
@@ -730,6 +730,13 @@ async function ingLive() {
       <button id="ingOn" class="${S.on ? "pri" : ""}" style="font-size:16px;padding:12px 16px">${S.on ? "● Activé" : "Activer"}</button></div>
     <div class="row" style="margin-top:8px"><label class="muted">Voix :</label><select id="ingPid">${P.length ? P.map(p => `<option value="${esc(p.id)}" ${p.id === S.pid ? "selected" : ""}>${esc(p.name)}</option>`).join("") : '<option value="">— crée d\'abord ta voix ci-dessous —</option>'}</select>
       <label class="muted"><input type="checkbox" id="ingAuto" ${S.auto ? "checked" : ""}> messages automatiques</label></div>
+    <div style="margin-top:8px;padding:8px 10px;border:1px solid #333;border-radius:8px">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><label><input type="checkbox" id="ingBrief" ${S.brief !== false ? "checked" : ""}> <b>📋 Briefing en début de séance</b></label>
+        <span class="muted">${S.session ? "séance détectée : <b>" + esc(S.session) + "</b>" : "essais · qualif · course · hotlap · contre-la-montre · trackday · spéciale"}</span>
+        <button id="ingBT">▶ Écouter le briefing</button></div>
+      ${S.brief !== false ? `<div class="row" style="flex-wrap:wrap;gap:4px 12px;margin-top:6px">${Object.entries(S.briefLabels || {}).map(([k, l]) => `<label class="muted"><input type="checkbox" data-bi="${k}" ${(S.briefItems || {})[k] ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>` : ""}
+      ${S.briefText ? `<div class="muted" style="margin-top:6px">Dernier : « ${esc(S.briefText)} »</div>` : ""}
+      <div class="muted" style="margin-top:4px;font-size:12.5px">Dit avec la voix Windows (rien à enregistrer). Demande aussi « Ingénieur… briefing » en roulant.</div></div>
     <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px;align-items:center"><label class="muted">Il parle avec :</label>
       <select id="ingVM"><option value="auto" ${S.voiceMode === "auto" ? "selected" : ""}>Ma voix + voix Windows pour ce qui n'est pas enregistré</option>
         <option value="mine" ${S.voiceMode === "mine" ? "selected" : ""}>Ma voix seulement</option>
@@ -747,6 +754,9 @@ async function ingLive() {
   $("ingOn").onclick = () => save({ on: !S.on, pid: $("ingPid").value });
   $("ingPid").onchange = () => save({ pid: $("ingPid").value });
   $("ingAuto").onchange = () => save({ auto: $("ingAuto").checked });
+  $("ingBrief").onchange = () => save({ brief: $("ingBrief").checked });
+  $("ingBT").onclick = () => fetch("api/ing", { method: "POST", body: JSON.stringify({ briefTest: 1 }) }).then(() => setTimeout(ingLive, 400));
+  c.querySelectorAll("[data-bi]").forEach(i => i.onchange = () => { const o = {}; c.querySelectorAll("[data-bi]").forEach(x => o[x.dataset.bi] = x.checked); save({ briefItems: o }); });
   $("ingMic").onchange = () => save({ mic: $("ingMic").value });
   $("ingVM").onchange = () => save({ voice: $("ingVM").value });
   if ($("ingTV")) { $("ingTV").onchange = () => save({ ttsVoice: $("ingTV").value }); $("ingTR").onchange = () => save({ ttsRate: +$("ingTR").value });

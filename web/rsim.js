@@ -486,7 +486,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     ["brakeT.0", "Temp frein AVG"], ["brakeT.1", "Temp frein AVD"], ["brakeT.2", "Temp frein ARG"], ["brakeT.3", "Temp frein ARD"],
     ["tyreWear.0", "Usure AVG"], ["tyreWear.1", "Usure AVD"], ["tyreWear.2", "Usure ARG"], ["tyreWear.3", "Usure ARD"],
     ["limiter", "Limiteur stand (0/1)"], ["lights", "Phares (0/1)"], ["tcActive", "TC actif (0/1)"], ["absActive", "ABS actif (0/1)"],
-    ["fps", "FPS du jeu"], ["fpsLow", "FPS 1 % bas"], ["numCars", "Nombre de voitures"], ["lapsDone", "Tours faits"], ["session", "Type de session"], ["airT", "Temp air"], ["roadT", "Temp piste"],
+    ["fps", "FPS du jeu"], ["fpsLow", "FPS 1 % bas"], ["numCars", "Nombre de voitures"], ["lapsDone", "Tours faits"], ["sessionName", "Type de séance (FR)"], ["session", "Type de session"], ["airT", "Temp air"], ["roadT", "Temp piste"],
     ["flagYellow", "Drapeau jaune (0/1)"], ["flagBlue", "Drapeau bleu (0/1)"], ["fuelPerLap", "Conso / tour"], ["fuelLaps", "Tours d'essence"],
     ["inPit", "Aux stands (0/1)"], ["car", "Nom voiture"], ["game", "Jeu"], ["page", "N° page"],
   ];
@@ -2492,7 +2492,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       case "flag_blue": return d.flagBlue ? 1 : 0;
       case "completedlaps": return d.lapsDone != null ? d.lapsDone : Math.max(0, (d.lap || 0) - 1);
       case "currentsectorindex": return d.sector || 0;
-      case "sessiontypename": return d.session || "";
+      case "sessiontypename": return d.sessionName || d.session || "";
       case "sessiontimeleft": return d.sessionLeft || 0;
       case "trackcode": return d.track || "";
       case "isinpitlane": return d.pitLane || d.inPit ? 1 : 0;

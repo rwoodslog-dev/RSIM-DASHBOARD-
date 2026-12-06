@@ -106,6 +106,9 @@
       case "map": return D.map != null ? ["i_l_carto"].concat(num(D.map)) : NA;
       case "session": { const n = norm(D.sessionName || D.session || ""); if (!n) return NA;
         return [/race|course/.test(n) ? "i_m_session_course" : /qual/.test(n) ? "i_m_session_qualif" : "i_m_session_essais"]; }
+      case "brief": { const P = [D.sessionName ? D.sessionName + (D.track ? " à " + D.track : "") : D.track ? "On roule à " + D.track : "",
+          D.numCars > 1 ? D.numCars + " pilotes en piste" : "", D.airT != null && D.roadT != null ? "Air " + Math.round(D.airT) + " degrés, piste " + Math.round(D.roadT) + " degrés" : ""].filter(Boolean);
+        return P.length ? ["#" + P.join(". ")] : NA; }
       case "trackname": return D.track ? ["#Tu es sur " + D.track] : NA;
       case "carname": { const n = D.carName || D.car; return n && !/^model_/.test(n) ? ["#Tu pilotes la " + n] : NA; }
       case "thanks": return ["i_m_de_rien"];
