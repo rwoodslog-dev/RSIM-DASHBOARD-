@@ -209,6 +209,7 @@ function loop(ts) {
     }
     RSIMM.overlay(ctx, v, vw, vh, t, pageChangedAt);
     recBadge(ctx, d.rec, vw, vh, t);
+    if (!pcLost && frame.ingOpen) headset(ctx, vw, vh, t, d.rec && d.rec.on);
     const isBox = v.kind === "custom" && v.dsh && (/box/i.test(v.dsh.category || "") || /^bb/i.test(v.dsh.id || "") || v.dsh.idle === false);
     // "en jeu" = voiture chargee ET moteur tourne / voiture qui roule ; on garde 4 s de marge pour ne pas clignoter
     if (!waiting && frame.car && ((frame.rpm || 0) > 50 || (frame.speed || 0) > 1)) IDL.liveAt = t;
@@ -391,6 +392,14 @@ function changePopup(c, v, d, W, H, t) {
   c.restore();
 }
 /* video : pastille REC + message "clip enregistre" */
+function headset(c, W, H, t, below) {      // ingenieur en ecoute libre (« tom play ») : casque en haut a droite
+  const s = H * 0.045, x = W - s * 2, y = (below ? H * 0.035 * 2.6 : 0) + s * 2.1, a = 0.75 + 0.25 * Math.sin(t * 3);
+  c.save(); c.fillStyle = "rgba(0,0,0,0.6)"; c.beginPath(); c.arc(x, y, s * 1.25, 0, 7); c.fill();
+  c.strokeStyle = c.fillStyle = "rgba(33,224,93," + a + ")"; c.lineWidth = s * 0.18; c.lineCap = "round";
+  c.beginPath(); c.arc(x, y + s * 0.15, s * 0.68, Math.PI * 1.08, Math.PI * 1.92); c.stroke();          // arceau
+  for (const sd of [-1, 1]) { c.beginPath(); c.roundRect(x + sd * s * 0.68 - s * 0.2, y + s * 0.05, s * 0.4, s * 0.62, s * 0.14); c.fill(); }   // ecouteurs
+  c.restore();
+}
 function recBadge(c, r, W, H, t) {
   if (!r) return;
   if (clipSeen === null) clipSeen = r.clipAt;

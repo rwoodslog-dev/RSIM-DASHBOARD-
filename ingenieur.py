@@ -582,6 +582,10 @@ GAME_OPEN = ("lance", "ouvre", "démarre", "allume")
 GAME_CLOSE = ("ferme", "quitte", "arrête", "coupe")
 
 
+OPEN_ON = ("play", "plaie", "plait", "plais", "ecoute", "ecoute moi", "a l ecoute", "ouvre le micro", "micro ouvert", "go")
+OPEN_OFF = ("pause", "stop", "coupe le micro", "micro ferme", "repos", "silence radio")
+
+
 def game_phrases():
     return {v + " " + n for names, _ in GAMES_VOICE.values() for n in names for v in GAME_OPEN + GAME_CLOSE}
 
@@ -1124,7 +1128,8 @@ class Engineer:
         phrases = {s.lower() for q in self.cat.get("questions", []) for s in q.get("says", [])}
         wk = self.wake_raw()
         phrases |= dash_phrases(self.voice.cfg.get("ingDashes") or []) | game_phrases()
-        grammar = sorted(phrases | {wk} | {wk + " " + s for s in phrases})        # « ingénieur chrono » dit d'une traite
+        oc = {"play", "plaie", "écoute", "écoute moi", "à l'écoute", "ouvre le micro", "micro ouvert", "go", "pause", "stop", "coupe le micro", "repos", "silence radio"}
+        grammar = sorted(phrases | {wk} | {wk + " " + s for s in phrases | oc})        # « ingénieur chrono » dit d'une traite
         if self.macros:                                                                         # « tc plus deux », « démarrage »...
             mg = set(self.macros.grammar())
             grammar = sorted(set(grammar) | mg | {wk + " " + s for s in mg})
@@ -1182,6 +1187,26 @@ class Engineer:
             return
         now = time.time()
         m = self.macros
+        if self.WAKE in t:                                     # « tom play » / « tom pause » : micro ouvert (plus besoin du mot d'appel)
+            rest = t.split(self.WAKE, 1)[1].strip()
+            if rest in OPEN_ON or rest in OPEN_OFF:
+                self.open = rest in OPEN_ON
+                self.heard = text
+                print("  > Ingénieur : micro %s" % ("ouvert (play)" if self.open else "en pause"))
+                self.say(["#Je t'écoute." if self.open else "#Micro en pause."], prio=4)
+                return
+        if getattr(self, "open", False) and self.WAKE not in t:   # micro ouvert : tout ce qui est reconnu est une commande
+            if m and m.enabled() and m.handle(t, conf):
+                self.heard = text
+                return
+            if self.dash_cmd(t) or self.game_cmd(t):
+                self.heard = text
+                return
+            if self.match(t):
+                self.heard = text
+                print("  > Ingénieur entend :", text)
+                self.ask(t)
+            return                                             # bruit / phrase inconnue : on ne dit rien
         if m and m.enabled():                                  # commandes vocales -> macros clavier (avant les questions)
             wake = self.WAKE in t
             rest = t.split(self.WAKE, 1)[1].strip() if wake else t
@@ -1222,5 +1247,5 @@ class Engineer:
         return {"on": bool(self.voice.cfg.get("ingOn")), "auto": bool(self.voice.cfg.get("ingAuto", True)), "pid": self.pid(),
                 "listening": self.on and bool(self.rec) and not (self.mic and self.mic.err), "status": st, "heard": self.heard,
                 "muted": self.st["muted"], "mics": mics, "mic": self.voice.cfg.get("micName", ""), "micUsed": getattr(self.mic, "used", ""),
-                "voiceMode": self.mode(), "wake": self.wake_raw(), "volume": float(self.voice.cfg.get("ingVolume", 1.0) or 1.0), "dashes": self.voice.cfg.get("ingDashes") or [], "brief": bool(self.voice.cfg.get("ingBrief", True)), "briefItems": dict(BRIEF_DEFAULT, **(self.voice.cfg.get("ingBriefItems") or {})),
+                "voiceMode": self.mode(), "wake": self.wake_raw(), "open": bool(getattr(self, "open", False)) and self.on, "volume": float(self.voice.cfg.get("ingVolume", 1.0) or 1.0), "dashes": self.voice.cfg.get("ingDashes") or [], "brief": bool(self.voice.cfg.get("ingBrief", True)), "briefItems": dict(BRIEF_DEFAULT, **(self.voice.cfg.get("ingBriefItems") or {})),
                 "briefLabels": BRIEF_ITEMS, "briefText": self.ses.get("text", ""), "session": self.D.get("sessionName") or "", "tts": self.tts.state() if self.tts else {"available": False}}

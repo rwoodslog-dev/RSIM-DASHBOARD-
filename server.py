@@ -442,7 +442,8 @@ class State:
             with self.lock:
                 self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "liveMain": self.live.get("main"),
                               "dashRev": self.dash_rev, "autoProfile": self.ui.get("lastAuto"),
-                              "dashShow": time.time() - self.ui.get("shownAt", 0) < 900,     # dash demande a la voix : visible sans jeu (15 min)
+                              "dashShow": time.time() - self.ui.get("shownAt", 0) < 900,
+                              "ingOpen": bool(getattr(self, "ing", None) and getattr(self.ing, "open", False) and self.ing.on),     # dash demande a la voix : visible sans jeu (15 min)
                               "keysBlocked": (inputs.BLOCKED["exe"] or "le jeu") if now_ts() - inputs.BLOCKED["at"] < 15 else None}
                 self.frame["memBlocked"], self.frame["noData"] = telemetry_hint()
                 if self.cap:
@@ -514,6 +515,7 @@ class State:
         if getattr(self, "ing", None):
             try:
                 self.ing.tick(d)                             # ingenieur en direct (tous les jeux)
+                d["ingOpen"] = bool(getattr(self.ing, "open", False) and self.ing.on)   # micro ouvert : casque sur le dash
             except Exception as e:
                 print("  ! Ingénieur :", e)
         if self.cap:
