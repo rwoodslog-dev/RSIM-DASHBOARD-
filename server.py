@@ -1509,7 +1509,7 @@ def overlay_set(st, data):
 
 
 # ---- overlay FFB en jeu (fenetre RSIM FFB au-dessus du jeu, geree par rsim_app.py) + etat de la page Reglage FFB
-SUB_DEFAULT = {"on": False, "locked": True, "pos": "bottom", "scale": 1.0, "x": None, "y": None, "data": True, "hold": 4, "theme": "racing", "size": "compact"}
+SUB_DEFAULT = {"on": False, "locked": True, "pos": "topleft", "scale": 1.0, "x": None, "y": None, "data": True, "hold": 4, "theme": "racing", "size": "compact"}
 SUB_KEYS = ("pos", "lap", "lapsTotal", "lapsLeft", "numCars", "fuel", "fuelLaps", "fuelPerLap", "gapAhead", "gapBehind", "last", "best", "delta",
             "airT", "roadT", "sessionName", "sessionLeft", "tyreT", "tyreP", "brakeT", "speed", "track", "car", "carName", "game", "connected", "flag")
 

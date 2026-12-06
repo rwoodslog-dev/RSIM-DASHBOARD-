@@ -295,7 +295,7 @@ def main():
                     pass
             return
         k = float(c.get("scale") or 1)
-        ww, hh = (int(880 * k), int(230 * k)) if c.get("size") == "large" else (int(620 * k), int(130 * k))
+        ww, hh = (int(880 * k), int(230 * k)) if c.get("size") == "large" else (int(400 * k), int(190 * k))
         x, y = ov_place(c, ww, hh)
         if not w:
             kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=True, transparent=True,

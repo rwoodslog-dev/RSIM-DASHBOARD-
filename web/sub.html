@@ -38,7 +38,8 @@
   .ch small { font:700 calc(10.5px * var(--k)) "Titillium Web","Segoe UI",sans-serif; color:#aaa; text-transform:uppercase; letter-spacing:.07em; }
   .ch b { font:italic 900 calc(20px * var(--k))/1.1 "Titillium Web","Segoe UI",sans-serif; } .ch b.g { color:#21e05d } .ch b.r { color:#ff4b3e } .ch b.y { color:#ffc531 }
   /* compact (par defaut) : une ligne d'en-tete fine, texte plus petit, 3 donnees max a cote du titre */
-  body.cmp #box { max-width:calc(600px * var(--k)); border-left-width:calc(5px * var(--k)); }
+  body.cmp #wrap { top:0; bottom:auto; justify-content:flex-start; }
+  body.cmp #box { max-width:calc(380px * var(--k)); border-left-width:calc(4px * var(--k)); }
   body.cmp #chk { height:calc(4px * var(--k)); background-size:calc(8px * var(--k)) calc(8px * var(--k)); }
   body.cmp #flag { width:calc(60px * var(--k)); }
   body.cmp #hd { padding:calc(8px * var(--k)) calc(10px * var(--k)) 0; gap:calc(8px * var(--k)); }
@@ -47,8 +48,8 @@
   body.cmp #ses { display:none; }
   body.cmp #chips { padding:0; margin-left:auto; gap:calc(5px * var(--k)); flex-wrap:nowrap; }
   body.cmp .ch { flex-direction:row; align-items:baseline; gap:calc(5px * var(--k)); min-width:0; padding:calc(1px * var(--k)) calc(7px * var(--k)); border-bottom-width:calc(1.5px * var(--k)); }
-  body.cmp .ch small { font-size:calc(9px * var(--k)); } body.cmp .ch b { font-size:calc(13.5px * var(--k)); }
-  body.cmp #txt { font-size:calc(17px * var(--k)); padding:calc(4px * var(--k)) calc(14px * var(--k)) calc(8px * var(--k)) calc(10px * var(--k)); min-height:0; }
+  body.cmp .ch small { font-size:calc(8.5px * var(--k)); } body.cmp .ch b { font-size:calc(12.5px * var(--k)); }
+  body.cmp #txt { font-size:calc(15px * var(--k)); line-height:1.22; padding:calc(4px * var(--k)) calc(14px * var(--k)) calc(8px * var(--k)) calc(10px * var(--k)); min-height:0; }
   /* deverrouille : cadre visible pour placer l'overlay */
   body.edit #box { opacity:1; transform:none; outline:2px dashed #e10600; } body.edit #box > * { transform:none; }
   body.edit #txt:empty::before { content:"Overlay radio — glisse-moi où tu veux, puis verrouille dans le menu Ingénieur"; color:#ccc; font-size:.7em; }
@@ -72,7 +73,7 @@ let CUR = "", SHOWN = 0, T0 = 0, LAST = 0, CHIPS = [];
 function pick(t, d) {
   const x = t.toLowerCase(), C = [];
   const add = (l, v, cls) => { if (v != null && v !== "–" && C.length < 6) C.push([l, v, cls || ""]); };
-  if (/essence|litre|carbur|conso|box|stands/.test(x)) { add("Essence", d.fuel != null ? d.fuel.toFixed(1) + " L" : null); add("Tours d'essence", d.fuelLaps != null ? d.fuelLaps.toFixed(1) : null, d.fuelLaps != null && d.lapsLeft != null ? (d.fuelLaps >= d.lapsLeft ? "g" : "r") : "");
+  if (/essence|litre|carbur|conso|box|stands/.test(x)) { add("Essence", d.fuel != null ? d.fuel.toFixed(1) + " L" : null); add(document.body.classList.contains("cmp") ? "Tours" : "Tours d'essence", d.fuelLaps != null ? d.fuelLaps.toFixed(1) : null, d.fuelLaps != null && d.lapsLeft != null ? (d.fuelLaps >= d.lapsLeft ? "g" : "r") : "");
     add("Conso / tour", d.fuelPerLap ? d.fuelPerLap.toFixed(2) + " L" : null); }
   if (/position|place|p un|podium|tête|passe|gagnes|perds/.test(x)) add("Position", d.pos ? "P" + d.pos + (d.numCars ? " / " + d.numCars : "") : null);
   if (/écart|devant|derrière|revient|éloigne|t'enfuis|reviens/.test(x)) { add("Devant", d.gapAhead != null ? gp(d.gapAhead) : null, "y"); add("Derrière", d.gapBehind != null ? gp(d.gapBehind) : null, "y"); }
@@ -103,7 +104,7 @@ async function poll() {
     document.body.classList.toggle("talk", !!m.speaking);
     $("ses").textContent = [d.sessionName, d.track].filter(Boolean).join(" · ");
     if (CHIPS.length && vis) { const fresh = c.data !== false ? pick(CUR, d) : []; if (fresh.length) CHIPS = fresh; }
-    $("chips").innerHTML = (document.body.classList.contains("cmp") ? CHIPS.slice(0, 3) : CHIPS).map(([l, v, k]) => `<div class="ch"><small>${esc(l)}</small><b class="${k}">${esc(v)}</b></div>`).join("");
+    $("chips").innerHTML = (document.body.classList.contains("cmp") ? CHIPS.slice(0, 2) : CHIPS).map(([l, v, k]) => `<div class="ch"><small>${esc(l)}</small><b class="${k}">${esc(v)}</b></div>`).join("");
     $("chips").style.display = CHIPS.length ? "" : "none";
     if (!vis && !CUR) $("txt").innerHTML = "";
   }
