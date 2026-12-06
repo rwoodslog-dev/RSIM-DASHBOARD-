@@ -588,6 +588,30 @@ class AMS2:
 
 
 # ---------------------------------------------------------------- RaceRoom ($R3E v3.6)
+R3E_DATA = {"dir": None, "cars": None, "classes": {}}      # dir = dossier du jeu (donne par le serveur via Steam)
+
+
+def r3e_names():
+    """r3e-data.json du jeu : id du modele -> vrai nom ("BMW M4 GT3"), id de classe -> nom ("GTR 3")."""
+    if R3E_DATA["cars"] is None:
+        R3E_DATA["cars"] = {}
+        import json as _j, os as _o
+        dirs = [R3E_DATA["dir"]] if R3E_DATA["dir"] else []
+        dirs += [r"C:\Program Files (x86)\Steam\steamapps\common\raceroom racing experience", r"C:\Program Files\Steam\steamapps\common\raceroom racing experience"]
+        for d in dirs:
+            f = _o.path.join(d, "Game", "GameData", "General", "r3e-data.json")
+            if _o.path.isfile(f):
+                try:
+                    with open(f, encoding="utf-8-sig") as fh:
+                        j = _j.load(fh)
+                    R3E_DATA["cars"] = {int(k): v.get("Name") for k, v in (j.get("cars") or {}).items() if isinstance(v, dict) and v.get("Name")}
+                    R3E_DATA["classes"] = {int(k): v.get("Name") for k, v in (j.get("classes") or {}).items() if isinstance(v, dict) and v.get("Name")}
+                except Exception as e:
+                    print("  ! RaceRoom : r3e-data.json illisible :", e)
+                break
+    return R3E_DATA["cars"], R3E_DATA["classes"]
+
+
 class R3E:
     SIZE = 44024
 
@@ -614,12 +638,14 @@ class R3E:
             self.last_t, self.last_change = ticks, time.time()
         d = blank()
         d["game"] = "RaceRoom"
-        d["car"] = "model_%d" % i32(b, 1268)              # R3E ne donne que l'ID du modele (nom : r3e-data.json, cote serveur)
+        cars, classes = r3e_names()                       # R3E ne donne que des ID : vrais noms lus dans r3e-data.json du jeu
         d["carId"] = i32(b, 1268)
+        d["car"] = cars.get(d["carId"]) or "model_%d" % d["carId"]
+        d["carName"] = d["car"]
         if d["car"] != getattr(self, "car_prev", None):    # nouvelle voiture : on repart de zero pour le rapport FFB
             self.ffb_r = []
         self.car_prev = d["car"]
-        d["carClass"] = "class_%d" % i32(b, 1264)
+        d["carClass"] = classes.get(i32(b, 1264)) or "class_%d" % i32(b, 1264)
         d["paused"] = bool(i32(b, 20) or i32(b, 24))
         d["pos"], d["lap"] = i32(b, 988), i32(b, 1028)
         d["best"], d["last"], d["cur"] = (pos_or_none(f32(b, 1068)), pos_or_none(f32(b, 1084)),

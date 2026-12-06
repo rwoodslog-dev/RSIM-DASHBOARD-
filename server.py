@@ -147,6 +147,10 @@ class State:
         self.cars = load_json(CARS, {"profiles": [], "defaults": {}})
         self.assign = load_json(ASSIGN, {})          # "jeu|voiture" -> profil
         self.seen = load_json(SEEN, {})              # "jeu|voiture" -> {game, car, cls, last}
+        try:
+            r3e_migrate(self)                        # anciens "model_1234" RaceRoom -> vrais noms
+        except Exception as e:
+            print("  ! RaceRoom : noms des voitures :", e)
         self.frame = {"connected": False}
         self.demo = telemetry.Demo() if demo else None
         self.fuel_lap = {"lap": None, "fuel": None, "avg": 0.0}
@@ -387,7 +391,7 @@ class State:
         return self.cars.get("defaults", {}).get("*", "universal"), "défaut"
 
     def remember(self, game, car, cls):
-        if not car:
+        if not car or car.startswith("model_-"):              # RaceRoom sans voiture (menus)
             return
         key = "%s|%s" % (game, car)
         new = key not in self.seen
@@ -834,6 +838,12 @@ def make_handler(st):
             if p == "/api/ffbpresets":
                 l = load_json(FFBP_FILE, [])
                 return self.send(200, l if isinstance(l, list) else [])
+            if p == "/api/carphoto":                       # photo d'une voiture (la tienne, sinon preview.jpg d'Assetto Corsa)
+                f = car_photo((q.get("game") or [""])[0], (q.get("car") or [""])[0])
+                if not f:
+                    return self.send(404, {"error": "pas de photo"})
+                with open(f, "rb") as fh:
+                    return self.send(200, fh.read(), "image/jpeg" if f.lower().endswith((".jpg", ".jpeg")) else "image/png")
             if p == "/api/cars/list":                      # voitures roulees + dash utilise (manuel / auto) : pages Dash Rally / Dash GT3
                 out = []
                 for v in sorted(st.seen.values(), key=lambda x: -x["last"]):
@@ -1209,6 +1219,8 @@ def make_handler(st):
             if p == "/api/live":
                 st.set_live(data.get("main"), data.get("pages"))
                 return self.send(200, st.live_dash())
+            if p == "/api/carphoto":                       # {game, car, data: "data:image/jpeg;base64,..."} | {game, car, delete: true} | {game, car, grab: true}
+                return self.send(200, car_photo_set(st, data))
             if p == "/api/dashboard/delete":
                 st.delete_dash(data.get("id", ""))
                 return self.send(200, {"ok": True})
@@ -1485,19 +1497,120 @@ FFB_GAME = {"Automobilista 2": "AMS2", "ACC / AC Rally": ""}
 _R3E = {"cars": None, "uvm": {}}
 
 
+CARPH = os.path.join(BASE, "carphotos")
+
+
+def car_photo_file(game, car):
+    import hashlib
+    nm = re.sub(r"[^a-z0-9]+", "_", ("%s_%s" % (game, car)).lower()).strip("_")[:60]
+    return os.path.join(CARPH, "%s_%s.jpg" % (nm, hashlib.sha1(("%s|%s" % (game, car)).encode("utf-8")).hexdigest()[:6]))
+
+
+_AC_DIR = {"d": None}
+
+
+def car_photo(game, car):
+    f = car_photo_file(game, car)
+    if os.path.isfile(f):
+        return f
+    if game == "Assetto Corsa" and car and re.match(r"^[\w.-]+$", car):     # AC : image de la livree installee
+        if _AC_DIR["d"] is None:
+            try:
+                _AC_DIR["d"] = next((g[2] for g in steam_games() if g[0] == "244210"), "") or ""
+            except Exception:
+                _AC_DIR["d"] = ""
+        if _AC_DIR["d"]:
+            pv = sorted(glob.glob(os.path.join(_AC_DIR["d"], "content", "cars", car, "skins", "*", "preview.jpg")))
+            if pv:
+                return pv[0]
+    return None
+
+
+def car_photo_set(st, data):
+    game, car = str(data.get("game") or ""), str(data.get("car") or "")
+    if not car:
+        return {"ok": False, "error": "voiture ?"}
+    f = car_photo_file(game, car)
+    os.makedirs(CARPH, exist_ok=True)
+    if data.get("delete"):
+        if os.path.isfile(f):
+            os.remove(f)
+        return {"ok": True}
+    if data.get("grab"):                               # capture de l'ecran du jeu (mets la camera exterieure / le garage)
+        cap = getattr(st, "cap", None)
+        ff = cap.ffmpeg if cap else None
+        if not ff:
+            return {"ok": False, "error": "ffmpeg absent (voir Réglages > Vidéo)"}
+        import subprocess
+        cf = 0x08000000 if sys.platform == "win32" else 0
+        for src in (["-f", "lavfi", "-i", "ddagrab=output_idx=0:framerate=10,hwdownload,format=bgra"], ["-f", "gdigrab", "-i", "desktop"]):
+            try:
+                subprocess.run([ff, "-y", "-loglevel", "error"] + src + ["-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "4", f],
+                               timeout=15, capture_output=True, creationflags=cf)
+            except Exception:
+                continue
+            if os.path.isfile(f) and os.path.getsize(f) > 2000:
+                return {"ok": True}
+        return {"ok": False, "error": "capture impossible"}
+    m = re.match(r"data:image/\w+;base64,(.+)$", str(data.get("data") or ""), re.S)
+    if not m:
+        return {"ok": False, "error": "image ?"}
+    raw = base64.b64decode(m.group(1))
+    if len(raw) > 3_000_000:
+        return {"ok": False, "error": "image trop lourde"}
+    with open(f, "wb") as fh:
+        fh.write(raw)
+    return {"ok": True}
+
+
+def r3e_dir():
+    if telemetry.R3E_DATA["dir"] is None:
+        try:
+            telemetry.R3E_DATA["dir"] = next((g[2] for g in steam_games() if g[0] == "211500"), "") or ""
+        except Exception:
+            telemetry.R3E_DATA["dir"] = ""
+    return telemetry.R3E_DATA["dir"]
+
+
 def r3e_car_name(cid):
     """ID du modele RaceRoom -> nom de la voiture (r3e-data.json du jeu)."""
     if cid is None or cid < 0:
         return None
-    if _R3E["cars"] is None:
-        _R3E["cars"] = {}
-        try:
-            d = next((g[2] for g in steam_games() if g[0] == "211500"), "")
-            j = load_json(os.path.join(d, "Game", "GameData", "General", "r3e-data.json"), {}) if d else {}
-            _R3E["cars"] = {int(k): v.get("Name") for k, v in (j.get("cars") or {}).items() if isinstance(v, dict)}
-        except Exception as e:
-            print("  ! RaceRoom : liste des voitures illisible :", e)
-    return _R3E["cars"].get(int(cid))
+    r3e_dir()
+    return telemetry.r3e_names()[0].get(int(cid))
+
+
+def r3e_migrate(st):
+    """seen_cars / assignments : "RaceRoom|model_1234" -> "RaceRoom|BMW M4 GT3" (une fois les noms connus)."""
+    if not any(k.startswith("RaceRoom|model_") for k in list(st.seen) + list(st.assign)):
+        return
+    r3e_dir()
+    cars, classes = telemetry.r3e_names()
+    if not cars:
+        return
+    def real(car):
+        m = re.match(r"model_(-?\d+)$", car or "")
+        return cars.get(int(m.group(1))) if m else None
+    n = 0
+    for k in [k for k in st.seen if k.startswith("RaceRoom|model_")]:
+        v = st.seen.pop(k)
+        name = real(v.get("car"))
+        if not name:
+            continue                                   # model_-1 (menus) : supprime
+        m = re.match(r"class_(-?\d+)$", v.get("cls") or "")
+        v["car"], v["cls"] = name, (classes.get(int(m.group(1))) if m else None) or v.get("cls") or ""
+        old = st.seen.get("RaceRoom|" + name)
+        if not old or old.get("last", 0) < v.get("last", 0):
+            st.seen["RaceRoom|" + name] = v
+        n += 1
+    for k in [k for k in st.assign if k.startswith("RaceRoom|model_")]:
+        name = real(k.split("|", 1)[1])
+        val = st.assign.pop(k)
+        if name:
+            st.assign.setdefault("RaceRoom|" + name, val)
+    save_json(SEEN, st.seen)
+    save_json(ASSIGN, st.assign)
+    print("  > RaceRoom : %d voitures renommees (vrais noms)" % n)
 
 
 def ffb_state_out(st):
