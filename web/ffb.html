@@ -187,8 +187,8 @@ const BASE = {
   formula: { angle: 360, spd: 70, damp: 15, fric: 5, iner: 100, sdd: 40, sdds: 150, sens: 7, eq: [100, 100, 100, 90, 85, 80, 70, 60, 55, 45] },
   road:    { angle: 900, spd: 50, damp: 20, fric: 15, iner: 130, sdd: 20, sdds: 80, sens: 7, eq: [100, 100, 100, 95, 90, 85, 75, 65, 60, 50] },
   drift:   { angle: 900, spd: 100, damp: 5, fric: 5, iner: 100, sdd: 0, sdds: 0, sens: 8, eq: [100, 100, 100, 100, 90, 90, 80, 70, 60, 50] },
-  // karting : direction directe sans assistance (≈ 200-270° de butée a butée), tres reactive, vibrations moteur / chassis bien presentes
-  kart:    { angle: 240, spd: 90, damp: 5, fric: 5, iner: 100, sdd: 30, sdds: 140, sens: 10, eq: [100, 100, 100, 95, 95, 100, 100, 95, 90, 80] }
+  // karting : direction directe sans assistance, 270° de butee a butee, tres reactive, vibrations moteur / chassis bien presentes
+  kart:    { angle: 270, spd: 90, damp: 5, fric: 5, iner: 100, sdd: 30, sdds: 140, sens: 10, eq: [100, 100, 100, 95, 95, 100, 100, 95, 90, 80] }
 };
 const LIN = [[10, 10], [30, 30], [50, 50], [73, 73], [100, 100]];
 const neutralBase = car => ({ angle: (BASE[car] || BASE.gt3).angle, spd: 100, damp: 0, fric: 0, iner: 100, sdd: 0, sdds: 0, sens: 10, interp: 0, eq: Array(10).fill(100) });
@@ -196,7 +196,7 @@ function compute() {
   if (!METHODS[S.method]) S.method = "neutre";
   const NEU = S.method === "neutre", b = NEU ? neutralBase(S.car) : Object.assign({ interp: 4 }, BASE[S.car] || BASE.gt3), why = [], o = { base: b };
   const W = fv("weight"), R = fv("road"), K = fv("kerb"), F = fv("front"), Rr = fv("rear"), C = fv("calm"), Ce = fv("center");
-  o.angle = S.car === "drift" ? 1080 : 900; o.carAngle = b.angle;
+  o.angle = S.car === "drift" ? 1080 : S.car === "kart" ? 270 : 900; o.carAngle = b.angle;     // kart : 270° aussi dans Pit House
   o.stopForce = NEU ? "Souple" : "Dure";
   o.intens = 100;
   o.torque = r5(clamp(FORCES[S.force][1] + W * 5 - (pb("tired") ? 10 : 0), 30, 100));

@@ -205,7 +205,7 @@ class TTS:
         try:
             self.p = subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-"],
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                      creationflags=0x08000000, text=True, encoding="utf-8", bufsize=1)
+                                      creationflags=0x08000000 | 0x00004000, text=True, encoding="utf-8", bufsize=1)   # priorite basse : pas de saccade en jeu
             # le script est envoye par stdin puis la boucle lit les phrases sur la meme entree
             self.p.stdin.write(PS.replace("\n", "\r\n") + "\r\n")
             self.p.stdin.flush()
@@ -322,8 +322,10 @@ class TTS:
                 except Exception:
                     pass
             self.plog = open(logf, "ab")
-            self.pp = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.plog,
-                                       creationflags=0x08000000 if sys.platform == "win32" else 0, cwd=os.path.dirname(self.piper_exe()))
+            env = dict(os.environ, OMP_NUM_THREADS="2", ORT_NUM_THREADS="2")      # la voix ne prend pas tous les coeurs du jeu
+            self.pp = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.plog, env=env,
+                                       creationflags=(0x08000000 | 0x00004000) if sys.platform == "win32" else 0,   # sans fenetre + priorite basse
+                                       cwd=os.path.dirname(self.piper_exe()))
             self.pkey = key
         out = os.path.join(self.tmp, "piper_%d.wav" % int(time.time() * 1000))
         self.pp.stdin.write((json.dumps({"text": text, "output_file": out}, ensure_ascii=False) + "\n").encode("utf-8"))

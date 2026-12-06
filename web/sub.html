@@ -9,10 +9,10 @@
   html, body { margin:0; height:100%; background:transparent; overflow:hidden; font-family:"Titillium Web","Segoe UI",Roboto,sans-serif; color:#fff; user-select:none; }
   #wrap { position:absolute; left:0; right:0; bottom:0; padding:calc(6px * var(--k)); display:flex; justify-content:center; }
   #box { position:relative; width:100%; max-width:calc(860px * var(--k)); background:linear-gradient(100deg, rgba(8,8,10,.94) 0%, rgba(18,18,22,.92) 70%, rgba(30,6,6,.9) 100%);
-    border-radius:calc(6px * var(--k)); overflow:hidden; box-shadow:0 calc(6px * var(--k)) calc(24px * var(--k)) rgba(0,0,0,.6);
-    border-left:calc(7px * var(--k)) solid #e10600; opacity:0; transform:translateY(calc(18px * var(--k))) skewX(-4deg);
-    transition:opacity .25s ease, transform .3s cubic-bezier(.2,.9,.3,1.2); }
-  #box.on { opacity:1; transform:translateY(0) skewX(-4deg); }
+    border-radius:calc(6px * var(--k)); overflow:hidden;
+    border-left:calc(7px * var(--k)) solid #e10600; visibility:hidden; transform:skewX(-4deg); }
+  /* leger pour ne pas faire saccader le jeu : pas d'ombre floue, pas d'animation en continu, pas de transition */
+  #box.on { visibility:visible; }
   #box > * { transform:skewX(4deg); }
   /* bande damier en haut + drapeau a droite */
   #chk { position:absolute; left:0; right:0; top:0; height:calc(7px * var(--k)); transform:none;
@@ -25,13 +25,11 @@
     font:italic 900 calc(14px * var(--k))/1 "Titillium Web","Segoe UI",sans-serif; letter-spacing:.08em; text-transform:uppercase; clip-path:polygon(0 0, 100% 0, 92% 100%, 0 100%); padding-right:calc(18px * var(--k)); }
   #eq { display:flex; align-items:flex-end; gap:calc(2px * var(--k)); height:calc(14px * var(--k)); }
   #eq i { width:calc(3px * var(--k)); background:#fff; height:30%; border-radius:1px; }
-  .talk #eq i { animation:eq .5s ease-in-out infinite alternate; } .talk #eq i:nth-child(2) { animation-delay:.15s } .talk #eq i:nth-child(3) { animation-delay:.3s } .talk #eq i:nth-child(4) { animation-delay:.05s }
-  @keyframes eq { from { height:20% } to { height:100% } }
+  .talk #eq i { height:80%; } .talk #eq i:nth-child(2) { height:45% } .talk #eq i:nth-child(3) { height:100% } .talk #eq i:nth-child(4) { height:60% }
   #ses { color:#bbb; font:600 calc(13px * var(--k)) "Titillium Web","Segoe UI",sans-serif; text-transform:uppercase; letter-spacing:.06em; }
   #txt { padding:calc(6px * var(--k)) calc(110px * var(--k)) calc(4px * var(--k)) calc(16px * var(--k)); font:italic 800 calc(27px * var(--k))/1.18 "Titillium Web","Segoe UI",sans-serif;
-    text-shadow:0 2px 6px rgba(0,0,0,.8); min-height:calc(34px * var(--k)); }
-  #txt .c { display:inline-block; width:calc(3px * var(--k)); height:.9em; background:#e10600; margin-left:3px; vertical-align:-.1em; animation:bl .6s steps(1) infinite; }
-  @keyframes bl { 50% { opacity:0 } }
+    min-height:calc(34px * var(--k)); }
+  #txt .c { display:inline-block; width:calc(3px * var(--k)); height:.9em; background:#e10600; margin-left:3px; vertical-align:-.1em; }
   #chips { display:flex; flex-wrap:wrap; gap:calc(8px * var(--k)); padding:calc(6px * var(--k)) calc(16px * var(--k)) calc(12px * var(--k)); }
   .ch { display:flex; flex-direction:column; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-bottom:calc(2px * var(--k)) solid #e10600;
     padding:calc(3px * var(--k)) calc(10px * var(--k)); border-radius:calc(4px * var(--k)); min-width:calc(70px * var(--k)); }
@@ -112,13 +110,13 @@ async function poll() {
     $("chips").style.display = CHIPS.length ? "" : "none";
     if (!vis && !CUR) $("txt").innerHTML = "";
   }
-  setTimeout(poll, 100);
+  setTimeout(poll, r && r.msg && r.msg.speaking ? 120 : 350);     // au repos : moins souvent
 }
 /* texte qui s'ecrit au rythme de la voix (~15 caracteres / s) */
-function type() {
+function type() {                          // 15 fois / s suffit (au lieu de 60 images / s)
   if (CUR) { const want = Math.min(CUR.length, Math.floor((Date.now() - T0) / 1000 * CPS) + 1);
     if (want !== SHOWN) { SHOWN = want; $("txt").innerHTML = esc(CUR.slice(0, SHOWN)) + (SHOWN < CUR.length ? '<span class="c"></span>' : ""); } }
-  requestAnimationFrame(type);
+  setTimeout(type, 66);
 }
 poll(); type();
 </script>
