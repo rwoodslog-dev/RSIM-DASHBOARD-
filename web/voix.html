@@ -813,7 +813,7 @@ async function ingLive() {
     ${box("📺", "Changer d'écran à la voix", `<div class="muted" style="font-size:13px">Dis « ${esc(S.wake || "ingénieur")} » puis : <b>page un… six</b>, <b>page suivante</b>, <b>dash auto</b>, <b>dash delta</b>, <b>dash voiture</b>, <b>dash classement</b>, <b>dash circuit</b>, <b>dash radar</b> (marche aussi avec « écran »).</div>
       <div style="margin-top:8px"><b style="font-size:13.5px">Mes dashs à appeler</b> <span class="muted" style="font-size:12.5px">— « ${esc(S.wake || "ingénieur")}… dash <i>nom</i> » met ce dash en page 1</span></div>
       <div id="dashFav" style="display:grid;gap:6px;margin-top:6px"></div>
-      <div class="row" style="gap:6px;margin-top:6px"><button id="dfAdd">＋ Ajouter un dash</button><button id="dfSave" class="pri">✓ Enregistrer la liste</button></div>
+      <div class="row" style="gap:6px;margin-top:6px"><button id="dfAdd" class="pri">＋ Ajouter un dash (choisir dans la galerie)</button><button id="dfSave">✓ Enregistrer la liste</button></div>
       <div class="muted" style="font-size:12.5px;margin-top:4px">Nom = des mots français simples (ex : « dirt rally », « karting », « gt trois », « rallye »).</div>`)}
     ${box(SUB ? 4 : 3, "🔊 Essayer", `<div class="row" style="gap:8px;flex-wrap:wrap">
         <button id="tSay" class="pri">▶ Entendre un message de course</button>
@@ -863,7 +863,7 @@ async function ingLive() {
     $("dashFav").querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { FAV.splice(+b.dataset.fx, 1); favDraw(); });
   };
   favDraw();
-  $("dfAdd").onclick = () => { FAV.push({ say: "", id: "auto" }); favDraw(); };
+  $("dfAdd").onclick = () => dashPicker(id => { FAV.push({ say: "", id }); favDraw().then(() => { const i = $("dashFav").querySelector(`[data-fs="${FAV.length - 1}"]`); if (i) i.focus(); }); });   /* galerie des dashs tout de suite */
   $("dfSave").onclick = () => { const l = FAV.filter(f => f.say.trim()); FAVD = null; save({ dashes: l }); };
   $("ingAsk").onclick = () => fetch("api/ing/ask", { method: "POST", body: JSON.stringify({ text: $("ingQ").value }) });
   clearTimeout(ING_T); ING_T = setTimeout(ingLive, S.on || (S.tts && S.tts.install && S.tts.install.busy) ? 1500 : 5000);
