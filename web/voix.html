@@ -718,6 +718,51 @@ function viewTestIng() {
 }
 /* ---------- ingenieur en course (PC) : activer, voix utilisee, ce qu'il a entendu ---------- */
 let ING_T = null, PROFS = null, FAVD = null;
+/* ---------- choisir un dash en images (comme la bibliotheque) ---------- */
+const DP_SAMPLE = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, speed: 187, throttle: 1, brake: 0, fuel: 42.6, fuelCap: 100, fuelPerLap: 3.1, fuelLaps: 13.7,
+  tc: 3, abs: 2, map: 1, bb: 52.4, lights: true, water: 91, oil: 104, tyreT: [62, 84, 92, 107], tyreP: [1.72, 1.74, 1.69, 1.7], brakeT: [450, 460, 380, 390],
+  tyreWear: [0.98, 0.98, 0.99, 0.99], lap: 7, pos: 4, cur: 41.233, last: 89.412, best: 88.903, delta: -0.214, sessionLeft: 2400 };
+const DP_CUST = {};
+function dpRsim() { return window.RSIM && window.RSIMC ? Promise.resolve() : new Promise(r => { const sc = document.createElement("script"); sc.src = "rsim.js"; sc.onload = () => { try { RSIMC.loadFonts(); } catch (e) {} r(); }; document.head.appendChild(sc); }); }
+async function dpThumb(cv, id) {
+  await dpRsim();
+  const c = cv.getContext("2d"), t = performance.now() / 1000, d = JSON.parse(JSON.stringify(DP_SAMPLE));
+  if (id === "auto") { c.fillStyle = "#111"; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = "#e10600"; c.font = "italic 900 120px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("AUTO", cv.width / 2, cv.height / 2); return; }
+  const p = (PROFS || []).find(x => x.id === id); if (!p) return;
+  try {
+    if (p.family === "custom") { const k = id.slice(7);
+      if (!DP_CUST[k]) DP_CUST[k] = await (await fetch("api/dashboard?id=" + encodeURIComponent(k))).json();
+      const dsh = DP_CUST[k]; if (dsh.w) { cv.width = dsh.w; cv.height = dsh.h; } RSIMC.draw(c, d, dsh, 0, t); }
+    else if (RSIM.FAMILIES[p.family]) { const a = RSIM.ASPECT && RSIM.ASPECT[p.family]; if (a && cv.width !== a[0]) { cv.width = a[0]; cv.height = a[1]; }
+      if (p.family === "analog") { d.maxRpm = ((p.theme || {}).tachMax || 8000) * 0.85; d.rpm = d.maxRpm * 0.8; }
+      RSIM.FAMILIES[p.family](c, d, p.theme, t); }
+  } catch (e) {}
+}
+async function dashPicker(cb) {
+  await dpRsim();
+  const m = document.createElement("div");
+  m.style.cssText = "position:fixed;inset:0;z-index:80;background:#0b0c0f;display:flex;flex-direction:column;padding:14px";
+  const L = [{ id: "auto", name: "🚗 Dash auto", cat: "Auto" }].concat((PROFS || []).filter(p => p.id !== "custom:__live" && p.cat !== "Multi-pages"));
+  const cats = ["Tous"].concat([...new Set(L.map(p => p.cat || "Autres"))]);
+  m.innerHTML = `<div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><b style="font-size:18px;flex:1">Choisis le dash</b><input id="dpQ" placeholder="🔍 Chercher" style="width:200px"><button id="dpX">✕</button></div>
+    <div id="dpC" class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">${cats.map((c, i) => `<button data-c="${esc(c)}" class="${i ? "" : "pri"}">${esc(c)}</button>`).join("")}</div>
+    <div id="dpG" style="flex:1 1 0;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));grid-auto-rows:max-content;gap:10px;align-content:start"></div>`;
+  document.body.appendChild(m);
+  let cat = "Tous", q = "", live = [];
+  const draw = () => {
+    const l = L.filter(p => (cat === "Tous" || (p.cat || "Autres") === cat) && (!q || (p.name || "").toLowerCase().includes(q))).slice(0, 120);
+    m.querySelector("#dpG").innerHTML = l.map((p, i) => `<div data-i="${i}" style="cursor:pointer;background:#15171c;border:1px solid #333;border-radius:10px;overflow:hidden">
+      <div style="aspect-ratio:20/9;background:#000;display:flex;align-items:center;justify-content:center"><canvas width="1000" height="450" style="max-width:100%;max-height:100%;display:block"></canvas></div><div style="padding:6px 8px;font-size:13px">${esc(p.name)}</div></div>`).join("");
+    live = [...m.querySelectorAll("[data-i]")].map(el => [el.querySelector("canvas"), l[+el.dataset.i].id]);
+    m.querySelectorAll("[data-i]").forEach(el => el.onclick = () => { cb(l[+el.dataset.i].id); m.remove(); });
+  };
+  const visible = cv => { const r = cv.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+  const loop = () => { if (!m.isConnected) return; live.filter(([cv]) => visible(cv)).slice(0, 30).forEach(([cv, id]) => dpThumb(cv, id)); setTimeout(loop, 700); };
+  m.querySelectorAll("#dpC [data-c]").forEach(b => b.onclick = () => { cat = b.dataset.c; m.querySelectorAll("#dpC [data-c]").forEach(x => x.classList.toggle("pri", x === b)); draw(); });
+  m.querySelector("#dpQ").oninput = e => { q = e.target.value.toLowerCase(); draw(); };
+  m.querySelector("#dpX").onclick = () => m.remove();
+  draw(); loop();
+}
 async function ingLive() {
   const c = $("ingLive"); if (!c) { clearTimeout(ING_T); return; }
   let S = null; try { const r = await fetch("api/ing", { cache: "no-store" }); S = r.ok ? await r.json() : null; } catch (e) {}
@@ -808,9 +853,13 @@ async function ingLive() {
     if (!PROFS) { try { PROFS = (await (await fetch("cars.json", { cache: "no-store" })).json()).profiles || []; } catch (e) { PROFS = []; } }
     const opts = sel => '<option value="auto"' + (sel === "auto" ? " selected" : "") + '>🚗 Dash auto</option>' + PROFS.filter(p => p.id !== "custom:__live").map(p => `<option value="${esc(p.id)}" ${p.id === sel ? "selected" : ""}>${esc(p.name)}</option>`).join("");
     $("dashFav").innerHTML = FAV.length ? FAV.map((f, i) => `<div class="row" style="gap:6px"><input type="text" data-fs="${i}" value="${esc(f.say)}" placeholder="nom dit" style="width:150px">
-      <select data-fi="${i}" style="flex:1;min-width:0">${opts(f.id)}</select><button data-fx="${i}">✕</button></div>`).join("") : '<div class="muted">Aucun pour l\'instant.</div>';
+      <button data-fi="${i}" style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-align:left;text-transform:none;letter-spacing:0;font-weight:600">
+        <span style="width:96px;aspect-ratio:20/9;background:#000;border-radius:4px;flex:none;display:flex;align-items:center;justify-content:center"><canvas data-ft="${i}" width="1000" height="450" style="max-width:100%;max-height:100%"></canvas></span>
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.id === "auto" ? "🚗 Dash auto" : (PROFS.find(p => p.id === f.id) || {}).name || f.id)}</span><span class="muted" style="margin-left:auto">▾ changer</span></button>
+      <button data-fx="${i}">✕</button></div>`).join("") : '<div class="muted">Aucun pour l\'instant.</div>';
     $("dashFav").querySelectorAll("[data-fs]").forEach(i => i.oninput = () => FAV[+i.dataset.fs].say = i.value);
-    $("dashFav").querySelectorAll("[data-fi]").forEach(i => i.onchange = () => FAV[+i.dataset.fi].id = i.value);
+    $("dashFav").querySelectorAll("[data-fi]").forEach(b => b.onclick = () => dashPicker(id => { FAV[+b.dataset.fi].id = id; favDraw(); }));
+    $("dashFav").querySelectorAll("[data-ft]").forEach(cv => { const f = FAV[+cv.dataset.ft]; dpThumb(cv, f.id); });
     $("dashFav").querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { FAV.splice(+b.dataset.fx, 1); favDraw(); });
   };
   favDraw();
