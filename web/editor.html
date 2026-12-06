@@ -162,7 +162,7 @@ function open(d) {
   cv.width = D.w || 1000; cv.height = D.h || 450;
   $("home").style.display = "none"; $("ed").style.display = "flex"; $("hAct").style.display = "inline-flex";
   $("hT").textContent = D.name || "Mon dash"; $("hS").textContent = (D.w || 1000) + "×" + (D.h || 450) + " · touche un élément pour le régler";
-  history.replaceState(null, "", "editor.html?id=" + encodeURIComponent(D.id)); ui();
+  history.replaceState(null, "", "editor.html?id=" + encodeURIComponent(D.id) + (Q.get("back") ? "&back=" + Q.get("back") : "")); ui();
 }
 const snap = (D_) => HIST.push(JSON.stringify(D_ || D)) > 40 && HIST.shift();
 function ui() {
@@ -337,7 +337,9 @@ $("bMenu").onclick = () => {
 };
 async function save() { try { const r = await post("api/dashboard", D); if (r && r.id) D.id = r.id; SAVED = JSON.stringify(D); LIST = []; toast("✓ Enregistré"); return true; } catch (e) { toast("PC injoignable : non enregistré"); return false; } }
 $("bSave").onclick = save;
-$("hBack").onclick = () => { if (D && $("ed").style.display !== "none") { if (JSON.stringify(D) !== SAVED && !confirm("Quitter sans enregistrer les derniers changements ?")) return; D = null; history.replaceState(null, "", "editor.html"); home(); } else location.href = "hub.html#dashes"; };
+const BACK = Q.get("back") === "live";                 /* ouvert depuis le dash (appui long) : retour direct au dash */
+$("hBack").onclick = () => { if (D && $("ed").style.display !== "none") { if (JSON.stringify(D) !== SAVED && !confirm("Quitter sans enregistrer les derniers changements ?")) return;
+    if (BACK) { location.href = "live.html"; return; } D = null; history.replaceState(null, "", "editor.html"); home(); } else location.href = BACK ? "live.html" : "hub.html#dashes"; };
 /* ouverture directe : editor.html?id=<dash> */
 (async () => { if (Q.get("id")) { try { const d = await (await fetch("api/dashboard?id=" + encodeURIComponent(Q.get("id")))).json(); if (d && d.pages) return open(d); } catch (e) {} } home(); })();
 </script>

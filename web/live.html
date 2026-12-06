@@ -29,7 +29,8 @@
 <div id="tap">Touchez pour passer en plein écran</div>
 <a id="homeBtn" href="index.html?home" title="Menu">⌂</a>
 <div id="menu">
-  <div id="carname">—</div><small id="how"></small>
+  <button id="edit" style="background:#e10600;border-color:#e10600;font-weight:800;margin-top:0">✏ Modifier ce dash</button>
+  <div id="carname" style="margin-top:8px">—</div><small id="how"></small>
   <small>📱 Cet appareil affiche</small>
   <select id="dev"></select>
   <small id="devTxt"></small>
@@ -522,6 +523,9 @@ async function openMenu() {
   $m("place").style.display = curView && curView.kind === "fam" && curView.p && curView.p.family === "simhub" ? "" : "none";
   $m("carname").textContent = frame.connected ? "[" + frame.game + "] " + (frame.car || "?") : "Aucun jeu connecté";
   $m("how").textContent = frame.connected ? "page 1 : " + frame.how : "";
+  const ed = curView && curView.kind === "custom" && curView.dsh && curView.dsh.id && curView.dsh.id !== "__live" ? curView.dsh.id : null;
+  $m("edit").textContent = ed ? "✏ Modifier ce dash" : "✏ Créer mon propre dash";
+  $m("edit").onclick = () => location.href = "editor.html?back=live" + (ed ? "&id=" + encodeURIComponent(ed) : "");
   $m("orient").value = orientPref; $m("fit").value = fitPref; $m("dev").value = devLock; devUI();
   $m("menu").style.display = "block";
   try { renderLive(await (await fetch("api/live")).json()); } catch (e) {}
