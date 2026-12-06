@@ -456,7 +456,10 @@ cv.addEventListener("pointerdown", e => {
   if (v && v.kind === "fam" && v.p && v.p.family === "simhub" && RSIM.SIMHUB)      // dash SimHub : zone tactile jouee au lacher du doigt,
     shTap = { id: e.pointerId, x, y, th: v.p.theme };                                //   pour qu'un glisser au milieu change de page
 
-  if (v && v.kind === "custom") {
+  if (v && v.kind === "custom") {                 // appui sur une carte GPS : bascule vue 2D eloignee <-> vue reglee (au lacher)
+    const pg0 = (v.dsh.pages || [])[v.page] || { widgets: [] };
+    const gw = pg0.widgets.slice().reverse().find(q => (q.type === "gps" || q.type === "stagemap") && x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
+    if (gw) gpsTap = { id: e.pointerId, w: gw, x, y };
     const w = RSIMC.hit(v.dsh, v.page, x, y);
     if (w) {
       clearTimeout(pressT); swipe = null; lastPress = { dash: v.dsh, x, y, t: performance.now() / 1000 };
@@ -492,7 +495,11 @@ cv.addEventListener("pointermove", e => {   // glisser = changer de page (ecrans
 window.rsimVol = d => { if (EMBED || !curView || !curView.multi) return; if (navigator.vibrate) navigator.vibrate(15);
   if (devLock) devPage += d > 0 ? 1 : -1; else sendAct(d > 0 ? "page_next" : "page_prev"); };
 try { if (!EMBED && window.RSIMNative && RSIMNative.volNav) { RSIMNative.volNav(true); addEventListener("pagehide", () => RSIMNative.volNav(false)); } } catch (e) {}
+let gpsTap = null;
 function release(e) {
+  if (gpsTap && gpsTap.id === e.pointerId) { const g = gpsTap; gpsTap = null;
+    if (e.type === "pointerup" && !longDone && swipe) { const k = g.w.id || g.w.x + "," + g.w.y; RSIMC.gpsAlt = RSIMC.gpsAlt || {};
+      RSIMC.gpsAlt[k] = !RSIMC.gpsAlt[k]; if (navigator.vibrate) navigator.vibrate(15); } }
   if (shTap && shTap.id === e.pointerId) { const st = shTap; shTap = null;
     if (e.type === "pointerup" && !longDone && RSIM.SIMHUB) { const acts = RSIM.SIMHUB.tap(st.th, st.x, st.y);
       if (acts && acts.length) { if (navigator.vibrate) navigator.vibrate(25); acts.forEach(sendAct); } } }
