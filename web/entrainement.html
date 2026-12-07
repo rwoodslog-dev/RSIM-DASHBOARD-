@@ -333,18 +333,22 @@ function render() {
 async function detail() {
   const it = LIST.find(x => x.id === SEL.track); if (!it) { SEL = null; return render(); }
   const s = it.srv, j = s ? await api(`api/training/laps?disc=${DISC}&track=${encodeURIComponent(s.key)}${SEL.cr ? "&car=" + encodeURIComponent(SEL.cr) : ""}${gq()}`) : null;
-  const seenC = new Set(), all = ((j && j.laps) || []).filter(l => { const k = l.ck || l.car; if (seenC.has(k)) return false; seenC.add(k); return true; });   /* meilleur tour valide de chaque voiture */
+  const V = SEL.view || "best", raw = (j && j.laps) || [], seenC = new Set();
+  /* best = meilleur tour valide de chaque voiture ; all = tous les tours complets valides (du + rapide) ; recent = tous, du + recent */
+  const all = V === "best" ? raw.filter(l => { const k = l.ck || l.car; if (seenC.has(k)) return false; seenC.add(k); return true; })
+    : V === "recent" ? raw.slice().sort((a, b) => b.at - a.at) : raw;
   const L = SEL.all ? all : all.slice(0, 25);
   $("tmBody").innerHTML = `<button class="chip" data-back>‹ ${DISC === "rally" ? "Spéciales" : "Circuits"}</button>
     <div class="det" style="margin-top:10px"><div class="card">${pic(it, true)}${osmLink(it) ? `<a class="chip osmbtn" href="${osmLink(it)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center">Ouvrir dans OpenStreetMap ↗</a>` : ""}<div class="mut">${esc(it.games.join(" · "))}</div>
       ${s ? `<div class="chips"><button class="chip ${!SEL.cr ? "on" : ""}" data-cc="">Toutes</button>${s.cars.map(c => `<button class="chip ${SEL.cr === c.key ? "on" : ""}" data-cc="${c.key}">${esc(c.name)} · ${ft(c.best)}</button>`).join("")}</div>` : ""}</div>
-    <div class="card">${L.length ? `<table><tr><th>#</th><th>Temps</th><th class="n">Écart</th>${SEL.cr ? "" : "<th>Voiture</th>"}<th class="n">Date</th></tr>${L.map((l, i) =>
-      `<tr><td>${i + 1}</td><td style="font-weight:700;font-variant-numeric:tabular-nums">${ft(l.time)}</td><td class="n mut">${i ? "+" + l.gap.toFixed(3) : ""}</td>${SEL.cr ? "" : `<td class="mut">${esc(l.car)}</td>`}<td class="n mut">${fd(l.at)}</td></tr>`).join("")}</table>${all.length > L.length ? `<button class="chip" data-all>Tous (${all.length})</button>` : ""}`
+    <div class="card"><div class="chips">${[["best", "Meilleur par voiture"], ["all", "Tous les tours"], ["recent", "Derniers tours"]].map(([v, n]) => `<button class="chip ${V === v ? "on" : ""}" data-view="${v}">${n}</button>`).join("")}</div>${L.length ? `<table><tr><th>#</th><th>Temps</th><th class="n">Écart</th>${SEL.cr ? "" : "<th>Voiture</th>"}<th class="n">Date</th></tr>${L.map((l, i) =>
+      `<tr><td>${i + 1}</td><td style="font-weight:700;font-variant-numeric:tabular-nums">${ft(l.time)}</td><td class="n mut">${l.gap ? "+" + l.gap.toFixed(3) : ""}</td>${SEL.cr ? "" : `<td class="mut">${esc(l.car)}</td>`}<td class="n mut">${fd(l.at)}</td></tr>`).join("")}</table>${all.length > L.length ? `<button class="chip" data-all>Tous (${all.length})</button>` : ""}`
       : `<div class="empty">Aucun chrono</div>`}</div></div>`;
   zoomable(document.querySelector(".ph.big"));
 }
 $("tmBody").onclick = e => {
   const f = e.target.closest("[data-cf]"); if (f) { CF = f.dataset.cf; return render(); }
+  const vw = e.target.closest("[data-view]"); if (vw) { SEL.view = vw.dataset.view; SEL.all = 0; return detail(); }
   const x = e.target.closest("[data-tr],[data-cr],[data-cc],[data-back],[data-all],[data-more]"); if (!x) return;
   if (x.dataset.more != null) { SEL = { more: 1 }; return render(); }
   if (x.dataset.all != null) { SEL.all = 1; return detail(); }
