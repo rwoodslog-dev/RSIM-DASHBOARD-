@@ -25,3 +25,29 @@
 13:06:54    overpass indisponible : overpass-api.de
 13:06:55    overpass indisponible : overpass.private.coffee
 13:07:22 ok Adelaide 6 trace(s)
+13:07:24 - Ascurra
+13:07:25    pas de position Ascurra
+13:07:25 - Auto Club Speedway
+13:07:27    overpass indisponible : overpass-api.de
+13:07:27    overpass indisponible : overpass.private.coffee
+13:07:34 ok Auto Club Speedway 6 trace(s)
+13:07:34 - Termas de Río Hondo
+13:07:36    overpass indisponible : overpass-api.de
+13:07:37    overpass indisponible : overpass.private.coffee
+13:07:42 ok Termas de Río Hondo 3 trace(s)
+13:07:42 - Buenos Aires
+13:07:45    overpass indisponible : overpass-api.de
+13:07:45    overpass indisponible : overpass.private.coffee
+13:07:54 ok Buenos Aires 27 trace(s)
+13:07:54 - Cadwell Park
+13:07:56    overpass indisponible : overpass-api.de
+13:07:57    overpass indisponible : overpass.private.coffee
+13:08:03 ok Cadwell Park 17 trace(s)
+13:08:03 - Campo Grande
+13:08:06    overpass indisponible : overpass-api.de
+13:08:07    overpass indisponible : overpass.private.coffee
+13:08:14 ok Campo Grande 0 trace(s)
+13:08:14 - Cleveland
+13:08:16    overpass indisponible : overpass-api.de
+13:08:17    overpass indisponible : overpass.private.coffee
+13:08:26 ok Cleveland 0 trace(s)
