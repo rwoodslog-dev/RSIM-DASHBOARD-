@@ -58,7 +58,7 @@
   #bar.on { display:block; }
   .pb { position:absolute; top:calc(var(--fs) * 2.4 + var(--top, 0px)); bottom:calc(var(--fs) * 4.4); left:50%; width:var(--w); transform:translateX(-50%); font-family:var(--font), "Segoe UI", sans-serif; }
   .pb .rail, .pb .fill { position:absolute; left:50%; transform:translateX(-50%); bottom:0; box-sizing:border-box; }
-  .pb .rail { top:0; width:var(--w); } .pb .fill { height:100%; transform:scaleY(0); transform-origin:50% 100%; transition:transform .25s linear; }
+  .pb .rail { top:0; width:var(--w); } .pb .fill { height:100%; transform:translateX(-50%) scaleY(0); transform-origin:50% 100%; transition:transform .25s linear; }
   .pb .fin, .pb .dep { position:absolute; left:50%; transform:translateX(-50%); font:800 calc(var(--fs) * .92) var(--font); letter-spacing:.1em; color:var(--tx); text-shadow:0 1px 3px #000; white-space:nowrap; }
   .pb .fin { top:calc(var(--fs) * -2.2); } .pb .dep { bottom:calc(var(--fs) * -2); opacity:.75; }
   .pb .logo { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(100% + var(--fs) * 2.4); max-width:96px; max-height:70px; filter:drop-shadow(0 2px 4px rgba(0,0,0,.7)); }
@@ -325,7 +325,7 @@ function renderBar(c, d) {
   const p = Math.max(0, Math.min(1, d.lapPct)), pb = el.querySelector(".pb");
   if (Math.abs(p - (pb._p == null ? -1 : pb._p)) < 0.0005) return;               /* rien n'a bouge : pas de rendu (CPU) */
   pb._p = p;
-  pb.querySelector(".fill").style.transform = `scaleY(${p})`;
+  pb.querySelector(".fill").style.transform = `translateX(-50%) scaleY(${p})`;
   pb.querySelector(".mk").style.transform = `translate(-50%, calc(50% - ${(p * pb.clientHeight).toFixed(1)}px))`;
   pb.querySelectorAll(".rail i").forEach((x, i, a) => x.classList.toggle("on", (i + 1) / a.length <= p + 0.0001));
   pb.querySelector(".rest").textContent = len ? km(Math.max(0, len * (1 - p))) : Math.round(p * 100) + " %";
