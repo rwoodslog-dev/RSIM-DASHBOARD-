@@ -49,3 +49,15 @@
 11:55:43 ok Suzuka 0 trace(s)
 11:55:43 - Mount Panorama (Bathurst)
 11:55:48 ok Mount Panorama (Bathurst) 0 trace(s)
+11:55:50 - Valencia (Ricardo Tormo)
+11:56:29 ok Valencia (Ricardo Tormo) 0 trace(s)
+11:56:29 - Watkins Glen
+11:56:34 ok Watkins Glen 0 trace(s)
+11:56:34 - Circuit of the Americas
+11:56:40 ok Circuit of the Americas 0 trace(s)
+11:56:40 - Indianapolis
+11:56:45 ok Indianapolis 0 trace(s)
+11:56:45 - Le Mans (La Sarthe)
+11:56:51 ok Le Mans (La Sarthe) 0 trace(s)
+11:56:51 - Fuji Speedway
+11:56:56 ok Fuji Speedway 15 trace(s)
