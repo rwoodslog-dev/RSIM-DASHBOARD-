@@ -1,1 +1,31 @@
 12:04:41 speciales ACR : reprises du cache
+12:04:43 - Magione
+12:04:44    pas de position Magione
+12:04:44 - Imola
+12:05:16    overpass indisponible : overpass-api.de
+12:05:17    overpass indisponible : overpass.private.coffee
+12:05:28    osm api : b'rien'
+12:05:33 ok Imola 0 trace(s)
+12:05:33 - Mugello
+12:06:05    overpass indisponible : overpass-api.de
+12:06:06    overpass indisponible : overpass.private.coffee
+12:06:13 ok Mugello 48 trace(s)
+12:06:13 - Monza
+12:06:16    overpass indisponible : overpass-api.de
+12:06:17    overpass indisponible : overpass.private.coffee
+12:06:26    osm api : b'rien'
+12:06:31 ok Monza 0 trace(s)
+12:06:31 - Vallelunga
+12:07:04    overpass indisponible : overpass-api.de
+12:07:04    overpass indisponible : overpass.private.coffee
+12:07:11 ok Vallelunga 36 trace(s)
+12:07:11 - Spa-Francorchamps
+12:07:14    overpass indisponible : overpass-api.de
+12:07:14    overpass indisponible : overpass.private.coffee
+12:07:24    osm api : b'rien'
+12:07:29 ok Spa-Francorchamps 0 trace(s)
+12:07:29 - Zandvoort
+12:07:31    overpass indisponible : overpass-api.de
+12:07:32    overpass indisponible : overpass.private.coffee
+12:07:42    osm api : b'rien'
+12:07:47 ok Zandvoort 0 trace(s)
