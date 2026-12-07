@@ -26,6 +26,7 @@ import macros
 import shimport
 import devices
 import optimize
+import acsuite
 import pithouse
 import analysis
 
@@ -815,6 +816,19 @@ def make_handler(st):
                 box = st.dashes.get("bbg_lmu") or {}
                 return self.send(200, dict(info, running=optimize.lmu_running(),
                                            gfx=optimize.lmu_plan(d, pc.get("tier", 2), mode, pc.get("hz")), keys=optimize.lmu_keys_plan(d, box)))
+            if p == "/api/ac":                             # espace Assetto Corsa : tout l'etat (?gfx=mode&style=)
+                ac = getattr(st, "ac", None)
+                if not ac:
+                    return self.send(503, {"error": "indisponible"})
+                q = parse_qs(urlparse(self.path).query)
+                pc = devices.pc_scan()
+                r = ac.overview(pc.get("hz"))
+                r["pc"] = {"gpu": pc.get("gpu"), "hz": pc.get("hz"), "tier": pc.get("tier")}
+                r["gfx"] = ac.gfx_plan((q.get("gfx") or [ac.cfg.get("gfx", "bal")])[0], pc.get("hz"))
+                r["ffb"] = ac.ffb_plan((q.get("style") or [ac.cfg.get("style", "gt3")])[0], (ac.cfg.get("over") or {}).get((q.get("style") or [ac.cfg.get("style", "gt3")])[0]))
+                if "dl" in q:
+                    r["downloads"] = ac.downloads()
+                return self.send(200, r)
             if p == "/api/pcscan":
                 force = "force" in urlparse(self.path).query
                 if not hasattr(st, "sims"):
@@ -1052,6 +1066,50 @@ def make_handler(st):
                 if fonts:
                     print("  > Polices SimHub ajoutees :", ", ".join(fonts))
                 return self.send(200, {"ok": True, "dash": infos[0] if infos else None, "dashes": infos, "fonts": fonts, "errors": errs})
+            if u.path == "/api/ac":                    # espace Assetto Corsa : {do: gfx|neck|ffb|keys|test|mod|session_*|backup|restore|undo|voice|launch}
+                ac = getattr(st, "ac", None)
+                if not ac:
+                    return self.send(503, {"ok": False, "error": "indisponible"})
+                b = json.loads(self.rfile.read(n) or b"{}")
+                do = b.get("do")
+                try:
+                    hz = devices.pc_scan().get("hz")
+                    if do == "gfx":
+                        r = ac.gfx_apply(b.get("mode", "bal"), hz)
+                    elif do == "neck":
+                        r = ac.neck_apply(b.get("on"), b.get("preset"), b.get("mul"))
+                    elif do == "ffb":
+                        r = ac.ffb_apply(b.get("style", "gt3"), b.get("over"))
+                    elif do == "keys":
+                        r = ac.keys_assign()
+                    elif do == "test":
+                        r = ac.test(b.get("id"))
+                    elif do == "mod":
+                        r = ac.mod_install(b.get("name"))
+                    elif do == "session_save":
+                        r = ac.session_save(b.get("name"))
+                    elif do == "session_launch":
+                        r = ac.session_launch(b.get("id"))
+                    elif do == "session_del":
+                        r = ac.session_delete(b.get("id"))
+                    elif do == "backup":
+                        r = ac.backup_now()
+                    elif do == "restore":
+                        r = ac.backup_restore(b.get("name"))
+                    elif do == "undo":
+                        r = ac.undo(b.get("name"))
+                    elif do == "voice":
+                        ac.cfg["voice"] = bool(b.get("on"))
+                        ac._save()
+                        r = {"ok": True}
+                    elif do == "launch":
+                        lid = "cm" if any(x["id"] == "cm" for x in launchers()) else "steam" + acsuite.APPID
+                        r = {"ok": bool(launch(lid))}
+                    else:
+                        r = {"ok": False, "error": "action inconnue"}
+                except Exception as e:
+                    r = {"ok": False, "error": str(e)}
+                return self.send(200, r)
             if u.path == "/api/optimize":              # reglages auto d'un jeu : appliquer / restaurer
                 b = json.loads(self.rfile.read(n) or b"{}")
                 gname = b.get("game") or "Le Mans Ultimate"
@@ -1988,6 +2046,8 @@ def main():
     st.voice.clip_of = st.pn.clip_path
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
+    st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
+    st.macros.ac = st.ac
     st.ing.macros = st.macros
     st.ing.on_act = st.action                       # « Tom… dash delta / page trois / dash dirt rally »
     st.hk = inputs.Hotkeys(st.action)

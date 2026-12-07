@@ -182,6 +182,7 @@ class Macros:
         self.current_ffb = None                   # % FFB suivi en interne (None = a calibrer : « calibrage volant cent cinquante »)
         self.levels = {"tc": None, "abs": None}   # niveau TC / ABS suivi (None = a calibrer : « calibrage TC trois »)
         self.cfg, self.defs = self._load()
+        self.ac = None                            # acsuite.ACSuite : en jeu sur Assetto Corsa, ses phrases passent en premier
         self._index()
         threading.Thread(target=self._worker, daemon=True).start()
 
@@ -320,6 +321,8 @@ class Macros:
                     out |= {"%s %s" % (s, WORDS[i]) for i in range(2, mx + 1) if i in WORDS}
                     out |= {"%s %s fois" % (s, WORDS[i]) for i in range(2, min(mx, 6) + 1) if i in WORDS}
         out |= set(self.cfg.get("cancel", []))
+        if self.ac:
+            out |= set(self.ac.grammar())
         return sorted(out)
 
     def key_for(self, d, key, game):
@@ -371,6 +374,9 @@ class Macros:
         """Appele par Engineer.hear. True si la phrase etait une macro (meme refusee : on ne la passe pas a l'ingenieur)."""
         if not self.enabled():
             return False
+        if self.ac and self.ac.active() and self.ac.handle(text):     # mode Assetto Corsa : phares, klaxon, NeckFX...
+            self.last["heard"] = text
+            return True
         cmds = self.parse_all(text)
         if not cmds:
             return False
