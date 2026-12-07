@@ -13,3 +13,15 @@
 11:53:27 ok Spa-Francorchamps 0 trace(s)
 11:53:27 - Zandvoort
 11:53:32 ok Zandvoort 0 trace(s)
+11:53:34 - Laguna Seca
+11:53:39 ok Laguna Seca 0 trace(s)
+11:53:39 - Nürburgring GP
+11:53:45 ok Nürburgring GP 0 trace(s)
+11:53:45 - Silverstone
+11:54:23 ok Silverstone 0 trace(s)
+11:54:23 - Trento-Bondone
+11:54:29 ok Trento-Bondone 0 trace(s)
+11:54:29 - Nürburgring Nordschleife
+11:54:34 ok Nürburgring Nordschleife 0 trace(s)
+11:54:34 - Barcelona-Catalunya
+11:54:39 ok Barcelona-Catalunya 0 trace(s)
