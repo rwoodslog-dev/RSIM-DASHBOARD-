@@ -140,3 +140,30 @@
 12:41:43    osm api : erreur 429
 12:41:45    osm api : erreur 429
 12:41:49 ok Brasília 4 trace(s)
+12:41:51 - Buenos Aires
+12:41:54    overpass indisponible : overpass-api.de
+12:41:54    overpass indisponible : overpass.private.coffee
+12:41:56    osm api : erreur 429
+12:42:00 ok Buenos Aires 0 trace(s)
+12:42:00 - Cadwell Park
+12:42:03    overpass indisponible : overpass-api.de
+12:42:03    overpass indisponible : overpass.private.coffee
+12:42:05    osm api : erreur 429
+12:42:10 ok Cadwell Park 0 trace(s)
+12:42:10 - Campo Grande
+12:42:43    overpass indisponible : overpass-api.de
+12:42:43    overpass indisponible : overpass.private.coffee
+12:42:50 ok Campo Grande 0 trace(s)
+12:42:50 - Canadian Tire Motorsport Park
+12:42:52    overpass indisponible : overpass-api.de
+12:42:57 ok Canadian Tire Motorsport Park 14 trace(s)
+12:42:57 - Cascais (Estoril)
+12:43:00    overpass indisponible : overpass-api.de
+12:43:00    overpass indisponible : overpass.private.coffee
+12:43:13    osm api : erreur 429
+12:43:16    osm api : erreur 429
+12:43:20 ok Cascais (Estoril) 13 trace(s)
+12:43:20 - Cascavel
+12:43:53    overpass indisponible : overpass-api.de
+12:43:53    overpass indisponible : overpass.private.coffee
+12:43:59 ok Cascavel 5 trace(s)
