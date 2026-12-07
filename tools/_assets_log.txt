@@ -332,3 +332,27 @@
 12:56:55    overpass indisponible : overpass-api.de
 12:56:56    overpass indisponible : overpass.private.coffee
 12:57:02 ok Mantorp Park 18 trace(s)
+12:57:04 - Mid-Ohio
+12:57:06    overpass indisponible : overpass-api.de
+12:57:06    overpass indisponible : overpass.private.coffee
+12:57:12 ok Mid-Ohio 9 trace(s)
+12:57:12 - Moscow Raceway
+12:57:15    overpass indisponible : overpass-api.de
+12:57:15    overpass indisponible : overpass.private.coffee
+12:57:21 ok Moscow Raceway 8 trace(s)
+12:57:21 - MotorLand Aragón
+12:57:53    overpass indisponible : overpass-api.de
+12:57:54    overpass indisponible : overpass.private.coffee
+12:58:00 ok MotorLand Aragón 20 trace(s)
+12:58:00 - Oschersleben
+12:58:32    overpass indisponible : overpass-api.de
+12:58:33    overpass indisponible : overpass.private.coffee
+12:58:41 ok Oschersleben 13 trace(s)
+12:58:41 - Ningbo
+12:58:44    overpass indisponible : overpass-api.de
+12:58:44    overpass indisponible : overpass.private.coffee
+12:58:49 ok Ningbo 6 trace(s)
+12:58:49 - Nogaro
+12:59:22    overpass indisponible : overpass-api.de
+12:59:22    overpass indisponible : overpass.private.coffee
+12:59:29 ok Nogaro 4 trace(s)
