@@ -304,3 +304,31 @@
 12:54:58    osm api : erreur 429
 12:55:01    osm api : erreur 429
 12:55:05 ok Dubai Autodrome 5 trace(s)
+12:55:07 - Estoril
+12:55:10    overpass indisponible : overpass-api.de
+12:55:10    overpass indisponible : overpass.private.coffee
+12:55:11    osm api : erreur 429
+12:55:16 ok Estoril 0 trace(s)
+12:55:16 - Falkenberg
+12:55:19    overpass indisponible : overpass-api.de
+12:55:19    overpass indisponible : overpass.private.coffee
+12:55:25 ok Falkenberg 8 trace(s)
+12:55:25 - Fliegerhorst Diepholz
+12:55:25    pas de position Fliegerhorst Diepholz
+12:55:25 - Gelleråsen Arena
+12:55:26    pas de position Gelleråsen Arena
+12:55:26 - Knutstorp
+12:55:58    overpass indisponible : overpass-api.de
+12:55:58    overpass indisponible : overpass.private.coffee
+12:56:04 ok Knutstorp 2 trace(s)
+12:56:04 - Lausitzring
+12:56:06    overpass indisponible : overpass-api.de
+12:56:07    overpass indisponible : overpass.private.coffee
+12:56:15 ok Lausitzring 19 trace(s)
+12:56:15 - Macao
+12:56:18    overpass indisponible : overpass-api.de
+12:56:23 ok Macao 0 trace(s)
+12:56:23 - Mantorp Park
+12:56:55    overpass indisponible : overpass-api.de
+12:56:56    overpass indisponible : overpass.private.coffee
+12:57:02 ok Mantorp Park 18 trace(s)
