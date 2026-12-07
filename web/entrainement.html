@@ -90,7 +90,8 @@
   <div class="chips" id="games"></div>
   <section data-s="wk" id="sWk"></section>
   <section data-s="tm">
-    <div class="seg" id="tmMode" style="align-self:flex-start"><button data-m="tr">Circuits</button><button data-m="car">Voitures</button></div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="seg" id="tmMode"><button data-m="tr">Circuits</button><button data-m="car">Voitures</button></div>
+      <input id="q" type="search" placeholder="Rechercher…" autocomplete="off" style="flex:1;min-width:160px;min-height:44px;border-radius:12px;border:1px solid var(--b);background:var(--p);color:var(--t);padding:0 14px;font:inherit;font-size:15px"></div>
     <div id="tmBody"></div>
   </section>
   <section data-s="pg">
@@ -246,8 +247,12 @@ async function times() {
 const card = (it, car) => `<button class="tc" data-tr="${esc(it.id)}"${car ? ` data-car="${car}"` : ""}>${pic(it)}
   <span class="t">${it.srv ? ft(car ? (it.srv.cars.find(c => c.key === car) || {}).best : it.srv.best) : "—"}</span>
   <small>${it.srv ? (car ? "" : esc(it.srv.bestCar) + " · ") + it.srv.n : esc(it.games.join(" · "))}</small></button>`;
+const Q = () => norm($("q").value);
+const hit = (...t) => { const q = Q(); return !q || t.some(x => norm(x).includes(q)); };
+$("q").oninput = () => { if (SEL) SEL = null; render(); };
 function render() {
   const b = $("tmBody");
+  $("q").style.display = SEL ? "none" : "";
   if (SEL && SEL.track) return detail();
   if (SEL && SEL.car) {
     const c = (T ? T.cars : []).find(x => x.key === SEL.car); if (!c) { SEL = null; return render(); }
@@ -256,12 +261,13 @@ function render() {
     return watch();
   }
   if (MODE === "car") {
-    const C = T ? T.cars : [];
+    const C = (T ? T.cars : []).filter(c => hit(c.name, ...c.tracks.map(t => t.name)));
     b.innerHTML = C.length ? `<div class="card" style="padding:4px 14px">${C.map((c, i) => `<button class="row" data-cr="${c.key}"><b>${esc(c.name)}</b>${i === 0 ? '<span class="tag">la plus roulée</span>' : ""}<small>${c.n} · ${c.tracks.length}</small><span>›</span></button>`).join("")}</div>`
       : `<div class="card empty">Aucune voiture roulée pour l'instant</div>`;
     return;
   }
-  b.innerHTML = `<div class="grid">${LIST.map(it => card(it)).join("")}</div><div class="credit">Cartes © contributeurs OpenStreetMap · hors-ligne : Sentinel-2 cloudless 2016 by EOX (CC BY 4.0) · spéciales : acrdaily.com</div>`;
+  const L = LIST.filter(it => hit(it.name, ...it.games, ...(it.srv ? it.srv.cars.map(c => c.name) : [])));
+  b.innerHTML = (L.length ? `<div class="grid">${L.map(it => card(it)).join("")}</div>` : `<div class="card empty">Aucun résultat</div>`) + `<div class="credit">Cartes © contributeurs OpenStreetMap · hors-ligne : Sentinel-2 cloudless 2016 by EOX (CC BY 4.0) · spéciales : acrdaily.com</div>`;
   watch();
 }
 async function detail() {
@@ -314,7 +320,7 @@ async function load() {
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.dataset.s === TAB)); games();
   if (TAB === "wk") week(); else if (TAB === "tm") times(); else progress();
 }
-$("disc").onclick = e => { const b = e.target.closest("[data-d]"); if (b) { DISC = b.dataset.d; GAME = localStorage.getItem("rsimTrGame_" + DISC) || ""; SEL = null; PGT = ""; times.again = 0; load(); } };
+$("disc").onclick = e => { const b = e.target.closest("[data-d]"); if (b) { $("q").value = ""; DISC = b.dataset.d; GAME = localStorage.getItem("rsimTrGame_" + DISC) || ""; SEL = null; PGT = ""; times.again = 0; load(); } };
 $("tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (b) { TAB = b.dataset.t; SEL = null; load(); } };
 load();
 </script>

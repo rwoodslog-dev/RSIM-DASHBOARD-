@@ -82,7 +82,7 @@ GAMES = {
         NOS, T("Norisring", "Norisring", "norisring"), NUR, PR, T("RaceRoom Hillclimb", None, "hillclimb"), RBR, RAM,
         T("Sachsenring", "Sachsenring", "sachsenring"), T("Salzburgring", "Salzburgring", "salzburg"), T("Scandinavian Raceway", "Anderstorp Raceway", "scandinavian", "anderstorp"),
         T("Shanghai", "Circuit international de Shanghai", "shanghai"), SIL, T("Slovakia Ring", "Slovakia Ring", "slovakia"),
-        T("Sonoma", "Sonoma Raceway", "sonoma"), SUZ, T("Assen", "TT Circuit Assen", "assen"), T("Motegi", "Twin Ring Motegi", "motegi"),
+        T("Sonoma", "Sonoma Raceway", "sonoma"), SPA, SUZ, T("Assen", "TT Circuit Assen", "assen"), T("Motegi", "Twin Ring Motegi", "motegi"),
         T("Våler", None, "valer"), WG, LAG, T("Zhejiang", None, "zhejiang"), T("Zhuhai", "Circuit international de Zhuhai", "zhuhai")]},
     "AC EVO": {"disc": "gt3", "tracks": [
         IMOLA, BH, SPA, COTA, DON, FUJI, KYA, LAG, BAT, RBR, SUZ, NOS, NUR, OUL, ATL, MONZA, WG, PR, SEB]},
