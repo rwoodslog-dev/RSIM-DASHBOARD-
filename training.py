@@ -1,4 +1,4 @@
-# RSIM - entrainement : planning (1 semaine = GT3 ou Rallye, choisi en debut de semaine), objectifs mesures
+# RSIM - entrainement : planning (1 semaine = Circuit ou Rallye, choisi en debut de semaine), objectifs mesures
 # automatiquement, courbes de progres (regularite, freinage degressif, sortie de virage, douceur volant),
 # temps ranges par circuit / speciale et par voiture (sans doublon), trace propre du circuit.
 import datetime
@@ -55,7 +55,7 @@ PROGRAM = {
          "o": [("runs", 12, "12 spéciales finies"), ("pb", 1, "1 record battu")]},
     ],
 }
-DISC = {"gt3": "GT3", "rally": "Rallye"}
+DISC = {"gt3": "Circuit", "rally": "Rallye"}
 MVER = 2
 
 

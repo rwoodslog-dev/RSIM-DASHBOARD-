@@ -7,7 +7,7 @@
 <link rel="icon" href="icon-192.png">
 <title>RSIM · Entraînement</title>
 <style>
-  /* RSIM · entrainement : semaine (GT3 ou Rallye), temps par circuit / voiture, progres */
+  /* RSIM · entrainement : semaine (Circuit ou Rallye), temps par circuit / voiture, progres */
   :root { --bg:#0E0F12; --p:#17191E; --p2:#121318; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2FD06B; --warn:#F5A623; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
@@ -88,7 +88,7 @@
 <body>
 <main>
   <div class="top"><a class="back" href="index.html?home">‹ Retour</a><h1>Entraînement</h1>
-    <div class="seg" id="disc"><button data-d="gt3">GT3</button><button data-d="rally">Rallye</button></div></div>
+    <div class="seg" id="disc"><button data-d="gt3">Circuit</button><button data-d="rally">Rallye</button></div></div>
   <div class="seg tabs" id="tabs"><button data-t="wk">Semaine</button><button data-t="tm">Temps</button><button data-t="pg">Progrès</button></div>
 
   <div class="chips" id="games"></div>
@@ -115,7 +115,7 @@ const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?
 async function api(u) { try { const r = await fetch(u, { cache: "no-store" }); if (!r.ok) return null; const j = await r.json(); return j && !j.error && !j.empty ? j : null; } catch (e) { return null; } }
 const stat = u => fetch(u).then(r => r.json()).catch(() => null);
 const post = b => fetch("api/training", { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).catch(() => ({}));
-const NAME = { gt3: "GT3", rally: "Rallye" };
+const NAME = { gt3: "Circuit", rally: "Rallye" };
 let TAB = "wk", DISC = localStorage.getItem("rsimTrDisc") || "gt3", MODE = "tr", SEL = null, PGT = "";
 let GAME = localStorage.getItem("rsimTrGame_" + DISC) || "", CAT = null, PROG = null, SRV = null, T = null, LIST = [];
 
