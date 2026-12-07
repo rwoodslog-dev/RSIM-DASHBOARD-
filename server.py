@@ -1768,10 +1768,41 @@ def car_photo_file(game, car):
 _AC_DIR = {"d": None}
 
 
+ACRPH = os.path.join(BASE, "photos_voitures", "acr")   # photos exactes des voitures AC Rally (gardees sur le PC, pas dans le depot)
+_ACR_AL = {"vw": "volkswagen", "integrale": "hf", "evo2": "evo2", "citroen": "citroen", "i20n": "i20 n", "mini": "mini", "quattro": "quattro"}
+_ACR_STOP = {"rally", "rally2", "r5", "wrc", "gr", "gr4", "group", "groupe", "b", "s", "the", "evo", "kit", "car", "1999", "2003", "2020", "1973", "1980", "1974", "1976", "16v"}
+
+
+def acr_photo(car):
+    """nom de voiture du jeu -> photo AC Rally la plus proche (meme marque, le plus de mots du modele en commun)"""
+    if not car or not os.path.isdir(ACRPH):
+        return None
+    toks = lambda n: [_ACR_AL.get(w, w) for w in re.sub(r"[^a-z0-9]+", " ", n.lower().replace("ë", "e").replace("é", "e")).split()]
+    want = " ".join(toks(car)).split()
+    if "s4" in want and ("evo" in want or "group" in want and "s" in want):
+        want.append("evo2")
+    best, sc = None, (0, 0)
+    for fn in os.listdir(ACRPH):
+        if not fn.lower().endswith((".jpg", ".png")):
+            continue
+        have = os.path.splitext(fn)[0].split("_")
+        if not want or have[0] != want[0] and not (want[0] in ("alfa",) and have[0] == "alfa"):
+            continue
+        common = len({w for w in want[1:] if w not in _ACR_STOP} & set(have[1:]))
+        k = (common, -len([w for w in have[1:] if w not in want]))
+        if common and k > sc:
+            best, sc = fn, k
+    return os.path.join(ACRPH, best) if best else None
+
+
 def car_photo(game, car):
     f = car_photo_file(game, car)
     if os.path.isfile(f):
         return f
+    if game_mode(game) == "rally":
+        f = acr_photo(car)
+        if f:
+            return f
     if game == "Assetto Corsa" and car and re.match(r"^[\w.-]+$", car):     # AC : image de la livree installee
         if _AC_DIR["d"] is None:
             try:

@@ -148,7 +148,8 @@ function carList() {
 }
 function carPic(c, big) {            /* photo officielle, sinon la voiture RaceRoom la plus proche (meme marque, meme categorie) */
   const ini = esc((c.brand || c.name).slice(0, 2).toUpperCase()), sz = big ? "big" : "small";
-  const img = (DISC === "rally" || c.game === "AC Rally") ? ""        /* rallye : photos exactes fournies par Remi (a venir) */
+  const img = (DISC === "rally" || c.game === "AC Rally")              /* rallye : photos exactes (gardees sur le PC) */
+    ? `<img alt="" loading="lazy" src="${(window.RSIMAPI && RSIMAPI.url ? RSIMAPI.url("api/carphoto") : "api/carphoto")}?game=AC%20Rally&car=${encodeURIComponent(c.name)}" onerror="this.remove()">`
     : c.img ? `<img alt="" loading="lazy" src="${carImg(c.img, sz)}" onerror="this.remove()">`
     : `<img alt="" loading="lazy" src="data:," data-car="${esc(c.name)}" onerror="RSIMCarImg.fallback(this,this.dataset.car,'${sz}')">`;
   return `<div class="cph${big ? " big" : ""}"><span>${ini}</span><div class="zm">${img}</div>${big ? '<span class="hint" style="color:#555;text-shadow:none">pince pour zoomer</span>' : ""}</div>`;
@@ -317,7 +318,7 @@ function render() {
     (CF ? [[CF === "★" ? "" : CF, C]] : cats.map(k => [k, C.filter(c => !c.srv && (c.cls || "Autres") === k)])).forEach(g => { if (g[1].length) groups.push(g); });
     setTimeout(() => { const sel = $("cfsel"); if (sel) sel.onchange = () => { CF = sel.value; render(); }; });
     b.innerHTML = bar + (C.length ? groups.map(([h, xs]) => `${h && groups.length > 1 ? `<div class="hh2">${esc(h)} <small>${xs.length}</small></div>` : ""}<div class="grid">${xs.map(tile).join("")}</div>`).join("")
-        + `<div class="credit">${DISC === "rally" ? "Photos rallye : à venir" : "Photos : boutique RaceRoom (en ligne, voiture la plus proche pour les autres jeux)"} · liste RaceRoom : données officielles Sector3</div>`
+        + `<div class="credit">${DISC === "rally" ? "Photos rallye : captures du jeu (PC)" : "Photos : boutique RaceRoom (en ligne, voiture la plus proche pour les autres jeux)"} · liste RaceRoom : données officielles Sector3</div>`
       : `<div class="card empty">Aucune voiture</div>`);
     return;
   }
