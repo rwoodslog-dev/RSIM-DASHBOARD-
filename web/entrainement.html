@@ -75,6 +75,7 @@
   .cph .zm { position:absolute; inset:0; transform-origin:0 0; } .cph.big { touch-action:none; } .cph .hint { position:absolute; right:10px; top:8px; font-size:11px; }
   .cph > span:first-child { color:#c8ccd2; font:800 28px/1 "Segoe UI", sans-serif; } .cph img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
   .cph.big { aspect-ratio:1.9; } .tc .cls { color:var(--m); font-size:11.5px; } .tc b.nmc { font-size:14px; line-height:1.2; }
+  .hh2 { font:700 15px/1.2 "Segoe UI", Roboto, sans-serif; margin:16px 2px 8px; color:#fff; } .hh2 small { color:var(--m); font-weight:400; }
   .credit { font-size:11px; color:#6b717b; text-align:center; padding:8px; }
   .tc .g { color:var(--m); font-size:11.5px; }
   .ph svg { position:absolute; right:6px; bottom:6px; width:34%; aspect-ratio:1; background:#0E0F12cc; border-radius:8px; }
@@ -87,7 +88,7 @@
 </head>
 <body>
 <main>
-  <div class="top"><a class="back" href="index.html?home">‹ Retour</a><h1>Entraînement</h1>
+  <div class="top"><a class="back" href="index.html?home" style="white-space:nowrap">‹ Retour</a><h1>Entraînement</h1>
     <div class="seg" id="disc"><button data-d="gt3">Circuit</button><button data-d="rally">Rallye</button></div></div>
   <div class="seg tabs" id="tabs"><button data-t="wk">Semaine</button><button data-t="tm">Temps</button><button data-t="pg">Progrès</button></div>
 
@@ -116,6 +117,7 @@ async function api(u) { try { const r = await fetch(u, { cache: "no-store" }); i
 const stat = u => fetch(u).then(r => r.json()).catch(() => null);
 const post = b => fetch("api/training", { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).catch(() => ({}));
 const NAME = { gt3: "Circuit", rally: "Rallye" };
+let CF = "";
 let TAB = "wk", DISC = localStorage.getItem("rsimTrDisc") || "gt3", MODE = "tr", SEL = null, PGT = "";
 let GAME = localStorage.getItem("rsimTrGame_" + DISC) || "", CAT = null, PROG = null, SRV = null, T = null, LIST = [];
 
@@ -128,12 +130,12 @@ const carImg = (l, size) => `https://game.raceroomracing.com/store/image_redirec
 function carList() {
   const out = new Map();
   if (DISC === "rally" && VOIT && (!GAME || GAME === "AC Rally"))
-    (VOIT["AC Rally"] || []).forEach(c => out.set(norm(c.n), { key: "acr_" + norm(c.n), name: c.n, brand: c.b, cls: c.c, game: "AC Rally", srv: null }));
+    (VOIT["AC Rally"] || []).forEach(c => out.set("acr_" + norm(c.n), { nk: norm(c.n), key: "acr_" + norm(c.n), name: c.n, brand: c.b, cls: c.c, game: "AC Rally", srv: null }));
   if (DISC === "gt3" && R3E && (!GAME || GAME === "RaceRoom"))
-    R3E.cars.forEach(c => out.set(norm(c.n), { key: "r3e_" + c.id, name: c.n, brand: c.b, cls: c.c, img: c.l, game: "RaceRoom", srv: null }));
+    R3E.cars.forEach(c => out.set("r3e_" + c.id, { nk: norm(c.n), key: "r3e_" + c.id, name: c.n, brand: c.b, cls: c.c, img: c.l, game: "RaceRoom", srv: null }));
   (T ? T.cars : []).forEach(c => {
-    const k = norm(c.name), hitk = [...out.keys()].find(x => x === k || x.includes(k) || k.includes(x));
-    if (hitk) out.get(hitk).srv = c; else out.set(k, { key: c.key, name: c.name, brand: "", cls: "", srv: c });
+    const k = norm(c.name), hit = [...out.values()].find(x => x.nk === k) || [...out.values()].find(x => x.nk && (x.nk.includes(k) || k.includes(x.nk)));
+    if (hit) hit.srv = c; else out.set("pc_" + k, { nk: k, key: c.key, name: c.name, brand: "", cls: "", srv: c });
   });
   return [...out.values()].sort((a, b) => (b.srv ? b.srv.n : 0) - (a.srv ? a.srv.n : 0) || (a.brand + a.name).localeCompare(b.brand + b.name, "fr"));
 }
@@ -151,7 +153,7 @@ function games() {
   $("games").style.display = TAB === "wk" ? "none" : "flex";
   $("games").innerHTML = `<button class="chip ${!GAME ? "on" : ""}" data-g="">Tous les jeux</button>` + g.map(x => `<button class="chip ${GAME === x ? "on" : ""}" data-g="${esc(x)}">${esc(x)}</button>`).join("");
 }
-$("games").onclick = e => { const b = e.target.closest("[data-g]"); if (!b) return; GAME = b.dataset.g; localStorage.setItem("rsimTrGame_" + DISC, GAME); SEL = null; PGT = ""; load(); };
+$("games").onclick = e => { const b = e.target.closest("[data-g]"); if (!b) return; CF = ""; GAME = b.dataset.g; localStorage.setItem("rsimTrGame_" + DISC, GAME); SEL = null; PGT = ""; load(); };
 const gq = () => GAME ? "&game=" + encodeURIComponent(GAME) : "";
 
 /* ---------------- photos : image du jeu (PC) ou Wikipédia (directement depuis le téléphone) */
@@ -290,17 +292,29 @@ function render() {
     zoomable(b.querySelector(".cph.big"));
     return;
   }
-  if (MODE === "car") {
-    const C = carList().filter(c => hit(c.name, c.brand, c.cls, ...(c.srv ? c.srv.tracks.map(t => t.name) : [])));
-    b.innerHTML = C.length ? `<div class="grid">${C.slice(0, SEL && SEL.more ? 9999 : 120).map(c => `<button class="tc" data-cr="${esc(c.key)}">${carPic(c)}<b class="nmc">${esc(c.name)}</b>
-        <span class="cls">${esc(c.cls || c.game || "")}</span><small>${c.srv ? c.srv.n + " · " + c.srv.tracks.length + (DISC === "rally" ? " spéciales" : " circuits") : "—"}</small></button>`).join("")}</div>
-        ${C.length > 120 && !(SEL && SEL.more) ? `<button class="chip" data-more>Toutes les voitures (${C.length})</button>` : ""}
-        <div class="credit">Photos : boutique RaceRoom (en ligne, voiture la plus proche pour les autres jeux) · liste RaceRoom : données officielles Sector3</div>`
-      : `<div class="card empty">Aucune voiture</div>`;
+  if (MODE === "car") {                 /* voitures rangees par categorie, celles deja roulees en tete ; filtres categorie / deja roulees */
+    let C = carList().filter(c => hit(c.name, c.brand, c.cls, ...(c.srv ? c.srv.tracks.map(t => t.name) : [])));
+    const cats = [...new Set(C.map(c => c.cls || "Autres"))].sort((x, y) => x.localeCompare(y, "fr")), nd = C.filter(c => c.srv).length;
+    if (CF && CF !== "★" && !cats.includes(CF)) CF = "";
+    const bar = `<div class="chips" id="cf" style="flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:10px">
+      <button class="chip ${!CF ? "on" : ""}" data-cf="" style="flex:none">Toutes (${C.length})</button>${nd ? `<button class="chip ${CF === "★" ? "on" : ""}" data-cf="★" style="flex:none">★ Déjà roulées (${nd})</button>` : ""}
+      ${cats.length > 1 ? cats.map(k => `<button class="chip ${CF === k ? "on" : ""}" data-cf="${esc(k)}" style="flex:none">${esc(k)}</button>`).join("") : ""}</div>`;
+    if (CF === "★") C = C.filter(c => c.srv); else if (CF) C = C.filter(c => (c.cls || "Autres") === CF);
+    const tile = c => `<button class="tc" data-cr="${esc(c.key)}">${carPic(c)}<b class="nmc">${esc(c.name)}</b>
+        <span class="cls">${esc(c.cls || c.game || "")}</span><small>${c.srv ? "★ " + c.srv.n + " · " + c.srv.tracks.length + (DISC === "rally" ? " spéciales" : " circuits") : "—"}</small></button>`;
+    const groups = [];
+    if (!CF && nd) groups.push(["★ Déjà roulées", C.filter(c => c.srv)]);
+    (CF ? [[CF === "★" ? "" : CF, C]] : cats.map(k => [k, C.filter(c => !c.srv && (c.cls || "Autres") === k)])).forEach(g => { if (g[1].length) groups.push(g); });
+    b.innerHTML = bar + (C.length ? groups.map(([h, xs]) => `${h && groups.length > 1 ? `<div class="hh2">${esc(h)} <small>${xs.length}</small></div>` : ""}<div class="grid">${xs.map(tile).join("")}</div>`).join("")
+        + `<div class="credit">Photos : boutique RaceRoom (en ligne, voiture la plus proche pour les autres jeux) · liste RaceRoom : données officielles Sector3</div>`
+      : `<div class="card empty">Aucune voiture</div>`);
     return;
   }
-  const L = LIST.filter(it => hit(it.name, ...it.games, ...(it.srv ? it.srv.cars.map(c => c.name) : [])));
-  b.innerHTML = (L.length ? `<div class="grid">${L.map(it => card(it)).join("")}</div>` : `<div class="card empty">Aucun résultat</div>`) + `<div class="credit">Cartes © contributeurs OpenStreetMap · hors-ligne : Sentinel-2 cloudless 2016 by EOX (CC BY 4.0) · spéciales : acrdaily.com</div>`;
+  let L = LIST.filter(it => hit(it.name, ...it.games, ...(it.srv ? it.srv.cars.map(c => c.name) : [])));
+  const nd = L.filter(it => it.srv).length;
+  if (CF === "★") L = L.filter(it => it.srv);
+  const bar = nd ? `<div class="chips" style="margin-bottom:10px"><button class="chip ${CF !== "★" ? "on" : ""}" data-cf="">Tous (${LIST.length})</button><button class="chip ${CF === "★" ? "on" : ""}" data-cf="★">★ Déjà roulés (${nd})</button></div>` : "";
+  b.innerHTML = bar + (L.length ? `<div class="grid">${L.map(it => card(it)).join("")}</div>` : `<div class="card empty">Aucun résultat</div>`) + `<div class="credit">Cartes © contributeurs OpenStreetMap · hors-ligne : Sentinel-2 cloudless 2016 by EOX (CC BY 4.0) · spéciales : acrdaily.com</div>`;
   watch();
 }
 async function detail() {
@@ -316,6 +330,7 @@ async function detail() {
   zoomable(document.querySelector(".ph.big"));
 }
 $("tmBody").onclick = e => {
+  const f = e.target.closest("[data-cf]"); if (f) { CF = f.dataset.cf; return render(); }
   const x = e.target.closest("[data-tr],[data-cr],[data-cc],[data-back],[data-all],[data-more]"); if (!x) return;
   if (x.dataset.more != null) { SEL = { more: 1 }; return render(); }
   if (x.dataset.all != null) { SEL.all = 1; return detail(); }
@@ -325,7 +340,7 @@ $("tmBody").onclick = e => {
   else if (x.dataset.cc != null) { SEL.cr = x.dataset.cc; SEL.all = 0; }
   render(); scrollTo(0, 0);
 };
-$("tmMode").onclick = e => { const b = e.target.closest("[data-m]"); if (b) { MODE = b.dataset.m; SEL = null; setSeg("tmMode", "m", MODE); render(); } };
+$("tmMode").onclick = e => { const b = e.target.closest("[data-m]"); if (b) { MODE = b.dataset.m; SEL = null; CF = ""; setSeg("tmMode", "m", MODE); render(); } };
 
 /* ---------------- progres : 4 courbes, vides tant qu'il n'y a pas de seance */
 const CH = [["reg", "Régularité"], ["trail", "Freinage dégressif"], ["exit", "Sortie de virage"], ["steer", "Douceur volant"]];
