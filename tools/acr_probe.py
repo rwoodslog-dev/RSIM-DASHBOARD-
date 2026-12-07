@@ -10,6 +10,7 @@ if i >= 0:
     out["names"] = list(fits)
     out["fits_sample"] = {k: fits[k] for k in list(fits)[:3]}
     out["fits_all"] = fits
+out["toLL"] = [html[max(0, m.start() - 200):m.start() + 900] for m in re.finditer(r"function toLL|toLL=|tileLayer", html)][:4]
 out["uses"] = [html[max(0, m.start() - 700):m.start() + 900] for m in re.finditer(r"FITS\[|FITS\.", html)][:4]
 out["scripts"] = re.findall(r'<script[^>]*src="([^"]+)"', html)
 for s in out["scripts"][:6]:
