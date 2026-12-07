@@ -139,6 +139,62 @@ def project(ways, b):
     return out
 
 
+# ------------------------------------------------------------------ speciales Assetto Corsa Rally (traces + calage satellite d'acrdaily.com)
+ACR_KEEP = ("Alsace", "Greece", "Monte Carlo", "Wales", "Sweden")          # rallyes du jeu (pas les speciales de mods / evenements)
+ACR_FR = [("Greece", "Grèce"), ("Monte Carlo", "Monte-Carlo"), ("Wales", "Pays de Galles"), ("Sweden", "Suède")]
+
+
+def to_ll(fit, x, z):
+    """Meme conversion que la carte satellite d'acrdaily : metres du jeu -> [lat, lon]."""
+    k = fit.get("scale") or 1
+    xm = (-x if fit.get("mirror") == "x" else x) * k
+    zm = (-z if fit.get("mirror") == "z" else z) * k
+    a = math.radians(fit["rotDeg"])
+    e, n = xm * math.cos(a) - zm * math.sin(a), xm * math.sin(a) + zm * math.cos(a)
+    return fit["lat"] + n / 111132.954, fit["lon"] + e / (111319.49 * math.cos(math.radians(fit["lat"])))
+
+
+def acr(data):
+    html = (get("https://acrdaily.com/lab/map") or b"").decode("utf-8", "replace")
+    i = html.find("FITS=")
+    if i < 0:
+        print("! acrdaily : pas de FITS")
+        return
+    fits = json.JSONDecoder().raw_decode(html[i + 5:])[0]
+    ids = []
+    for name, fit in fits.items():
+        if not fit.get("ok") or not name.startswith(ACR_KEEP):
+            continue
+        raw = get("https://acrdaily.com/api/route?track=" + urllib.parse.quote(name))
+        try:
+            route = json.loads(raw)["route"]
+        except Exception:
+            continue
+        if len(route) < 10:
+            continue
+        ll = [to_ll(fit, p[0], p[1]) for p in route]
+        fr = name
+        for en, f in ACR_FR:
+            fr = fr.replace(en, f, 1) if fr.startswith(en) else fr
+        cid = "acr_" + norm(name)
+        print("-", fr)
+        b = frame(ll[0], 1, [ll])
+        try:
+            render(b, os.path.join(IMG, cid + ".jpg"))
+        except Exception as e:
+            print("   ! image :", e)
+            continue
+        data["circuits"][cid] = {"n": fr, "d": "rally", "img": 1, "osm": project([ll], b), "geo": [round(ll[0][0], 5), round(ll[0][1], 5)],
+                                 "a": sorted({norm(name), norm(fr), norm(name.split(" ", 1)[-1])}), "km": None}
+        ids.append(cid)
+        time.sleep(0.5)
+    if ids:
+        data["games"]["AC Rally"] = {"disc": "rally", "ids": ids}
+        for k in [k for k, c in data["circuits"].items() if c.get("d") == "rally" and k not in ids]:
+            del data["circuits"][k]                     # anciennes entrees « lieu » remplacees par les vraies speciales
+    print("speciales ACR :", len(ids))
+
+
 def main():
     only = set(sys.argv[1:])
     data = json.load(open(CJ, encoding="utf-8"))
@@ -165,6 +221,8 @@ def main():
         c["osm"] = project(ways, b) if ways else []
         print("   ok, %d trace(s)" % len(c["osm"]))
         done += 1
+    if not only or "acr" in only:
+        acr(data)
     data["assets"] = {"made": time.strftime("%Y-%m-%d"), "imagery": "Sentinel-2 cloudless 2016 by EOX IT Services GmbH (CC BY 4.0)",
                       "traces": "© OpenStreetMap contributors (ODbL)", "positions": "Wikipédia"}
     json.dump(data, open(CJ, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))

@@ -91,18 +91,6 @@ GAMES = {
         T("Grèce · Loutraki", None, "loutraki", "theodori"), T("Monte-Carlo · Col de Turini", None, "turini", "bollene", "peira"),
         T("Monte-Carlo · Sisteron", None, "sisteron", "geniez", "mezien"), T("Pays de Galles · Hafren North", None, "hafren_north", "cwmbiga", "fedw", "banc_gwyn"),
         T("Pays de Galles · Hafren South", None, "hafren_south", "bidno", "severn"), T("Livigno (glace)", None, "livigno")]},
-    "EA WRC": {"disc": "rally", "tracks": [
-        T("Monte-Carlo", None, "monte"), T("Suède", None, "sweden", "suede"), T("Mexique", None, "mexico", "mexique"),
-        T("Croatie", None, "croatia", "croatie"), T("Portugal", None, "portugal"), T("Italie (Sardaigne)", None, "sardegna", "italy", "italie"),
-        T("Kenya (Safari)", None, "kenya", "safari"), T("Estonie", None, "estonia"), T("Finlande", None, "finland"),
-        T("Grèce (Acropole)", None, "greece", "acropolis"), T("Chili", None, "chile"), T("Japon", None, "japan"),
-        T("Europe centrale", None, "central"), T("Pologne", None, "poland"), T("Lettonie", None, "latvia"),
-        T("Océanie (fictif)", None, "oceania"), T("Ibérie (fictif)", None, "iberia"), T("Scandia (fictif)", None, "scandia"),
-        T("Pacifico (fictif)", None, "pacifico"), T("Mediterraneo (fictif)", None, "mediterraneo")]},
-    "DiRT Rally 2.0": {"disc": "rally", "tracks": [
-        T("Argentine", None, "argentina"), T("Australie", None, "australia"), T("Nouvelle-Zélande", None, "new_zealand"), T("Pologne", None, "poland"),
-        T("Espagne", None, "spain"), T("USA (Nouvelle-Angleterre)", None, "usa", "new_england"), T("Monte-Carlo", None, "monte"), T("Suède", None, "sweden"),
-        T("Pays de Galles", None, "wales"), T("Grèce", None, "greece"), T("Finlande", None, "finland"), T("Allemagne", None, "germany"), T("Écosse", None, "scotland")]},
 }
 
 # fictifs : jamais de vue satellite (trace du jeu sur fond noir)

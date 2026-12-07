@@ -58,6 +58,8 @@
   section { display:none; flex-direction:column; gap:14px; } section.on { display:flex; }
   .ph { width:100%; aspect-ratio:1.5; border-radius:10px; background:var(--p2) center/contain no-repeat; position:relative; overflow:hidden; }
   .ph { background-color:#000 !important; background-size:cover !important; background-position:center !important; filter:none; opacity:1; }
+  .ph .zm { position:absolute; inset:0; background-size:cover; background-position:center; transform-origin:0 0; will-change:transform; }
+  .ph.big { touch-action:none; cursor:grab; } .ph .hint { position:absolute; right:10px; top:10px; font-size:11px; color:#fff; text-shadow:0 0 3px #000; opacity:.85; }
   .ph svg.osm { position:absolute; inset:0; width:100%; height:100%; filter:drop-shadow(0 0 1px rgba(0,0,0,.6)); }
   .ph svg.tr { position:absolute; inset:8% 10% 22% 10%; width:80%; height:70%; background:none; }
   .ph .nm { position:absolute; left:0; right:0; bottom:0; padding:18px 10px 8px; color:#fff; font:800 15px/1.15 "Segoe UI", Roboto, sans-serif; text-align:left;
@@ -128,7 +130,27 @@ function pic(it, big) {            /* meme visuel partout : satellite + trace re
   const tr = !it.img && it.srv && it.srv.trace && it.srv.trace.length > 2 ? it.srv.trace : null;
   const svg = lines ? `<svg class="osm" viewBox="0 0 1500 1000" preserveAspectRatio="none">${lines.map(l => `<polyline points="${l.map(p => p.join(",")).join(" ")}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join("")}</svg>`
     : tr ? `<svg class="tr" viewBox="-40 -40 1080 1080" preserveAspectRatio="xMidYMid meet"><path d="${tr.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ")}" fill="none" stroke="#fff" stroke-width="${big ? 7 : 10}" stroke-linejoin="round" stroke-linecap="round"/></svg>` : "";
-  return `<div class="ph${big ? " big" : ""}"${it.img ? ` style="background-image:url('circuits/${esc(it.cid)}.jpg')"` : ""}>${svg}<div class="nm">${esc(it.name)}</div></div>`;
+  return `<div class="ph${big ? " big" : ""}"><div class="zm"${it.img ? ` style="background-image:url('circuits/${esc(it.cid)}.jpg')"` : ""}>${svg}</div><div class="nm">${esc(it.name)}</div>${big ? '<span class="hint">pince pour zoomer</span>' : ""}</div>`;
+}
+/* zoom sur la grande vue : pincer / molette / double-tap, glisser pour se deplacer */
+function zoomable(ph) {
+  const z = ph.querySelector(".zm"); if (!z) return;
+  let k = 1, tx = 0, ty = 0, last = 0; const P = new Map();
+  const apply = () => { const w = ph.clientWidth, h = ph.clientHeight; k = Math.min(8, Math.max(1, k));
+    tx = Math.min(0, Math.max(w - w * k, tx)); ty = Math.min(0, Math.max(h - h * k, ty)); z.style.transform = `translate(${tx}px,${ty}px) scale(${k})`;
+    const hn = ph.querySelector(".hint"); if (hn) hn.style.display = k > 1 ? "none" : ""; };
+  const at = (cx, cy, nk) => { const r = ph.getBoundingClientRect(), x = cx - r.left, y = cy - r.top; tx = x - (x - tx) * nk / k; ty = y - (y - ty) * nk / k; k = nk; apply(); };
+  ph.addEventListener("wheel", e => { e.preventDefault(); at(e.clientX, e.clientY, Math.min(8, Math.max(1, k * (e.deltaY < 0 ? 1.25 : 0.8)))); }, { passive: false });
+  ph.addEventListener("pointerdown", e => { ph.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]);
+    const now = Date.now(); if (P.size === 1 && now - last < 300) at(e.clientX, e.clientY, k > 1.5 ? 1 : 3); last = now; });
+  ph.addEventListener("pointermove", e => {
+    if (!P.has(e.pointerId)) return; const old = P.get(e.pointerId);
+    if (P.size === 1) { tx += e.clientX - old[0]; ty += e.clientY - old[1]; P.set(e.pointerId, [e.clientX, e.clientY]); return apply(); }
+    const [a, b] = [...P.values()], d0 = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    P.set(e.pointerId, [e.clientX, e.clientY]); const [c, d] = [...P.values()], d1 = Math.hypot(c[0] - d[0], c[1] - d[1]);
+    if (d0 > 0) at((c[0] + d[0]) / 2, (c[1] + d[1]) / 2, k * d1 / d0);
+  });
+  const up = e => P.delete(e.pointerId); ph.addEventListener("pointerup", up); ph.addEventListener("pointercancel", up);
 }
 function setSeg(id, attr, val) { document.querySelectorAll(`#${id} [data-${attr}]`).forEach(b => b.classList.toggle("on", b.dataset[attr] === val)); }
 
@@ -232,7 +254,7 @@ async function detail() {
     <div class="card">${L.length ? `<table><tr><th>#</th><th>Temps</th><th class="n">Écart</th>${SEL.cr ? "" : "<th>Voiture</th>"}<th class="n">Date</th></tr>${L.map((l, i) =>
       `<tr><td>${i + 1}</td><td style="font-weight:700;font-variant-numeric:tabular-nums">${ft(l.time)}</td><td class="n mut">${i ? "+" + l.gap.toFixed(3) : ""}</td>${SEL.cr ? "" : `<td class="mut">${esc(l.car)}</td>`}<td class="n mut">${fd(l.at)}</td></tr>`).join("")}</table>${all.length > L.length ? `<button class="chip" data-all>Tous (${all.length})</button>` : ""}`
       : `<div class="empty">Aucun chrono</div>`}</div></div>`;
-  watch();
+  zoomable(document.querySelector(".ph.big"));
 }
 $("tmBody").onclick = e => {
   const x = e.target.closest("[data-tr],[data-cr],[data-cc],[data-back],[data-all]"); if (!x) return;
