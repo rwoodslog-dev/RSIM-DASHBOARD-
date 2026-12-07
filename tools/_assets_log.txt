@@ -1,17 +1,3 @@
-12:27:58 speciales ACR : reprises du cache
-12:27:59 - Magione
-12:28:00    pas de position Magione
-12:28:00 - Imola
-12:28:03    overpass indisponible : overpass-api.de
-12:28:04    overpass indisponible : overpass.private.coffee
-12:28:25 ok Imola 35 trace(s)
-12:28:25 - Monza
-12:28:27    overpass indisponible : overpass-api.de
-12:28:28    overpass indisponible : overpass.private.coffee
-12:28:53 ok Monza 48 trace(s)
-12:28:53 - Spa-Francorchamps
-12:29:25    overpass indisponible : overpass-api.de
-12:29:25    overpass indisponible : overpass.private.coffee
 12:29:45 ok Spa-Francorchamps 31 trace(s)
 12:29:45 - Zandvoort
 12:29:47    overpass indisponible : overpass-api.de
@@ -387,3 +373,28 @@
 13:00:36    overpass indisponible : overpass.private.coffee
 13:00:37    osm api : erreur 429
 13:00:42 ok Slovakia Ring 0 trace(s)
+13:00:44 - Sonoma
+13:00:46    overpass indisponible : overpass-api.de
+13:00:47    overpass indisponible : overpass.private.coffee
+13:00:52 ok Sonoma 19 trace(s)
+13:00:52 - Assen
+13:00:54    overpass indisponible : overpass-api.de
+13:00:55    overpass indisponible : overpass.private.coffee
+13:01:03 ok Assen 9 trace(s)
+13:01:03 - Motegi
+13:01:05    overpass indisponible : overpass-api.de
+13:01:06    overpass indisponible : overpass.private.coffee
+13:01:07    osm api : erreur 429
+13:01:12 ok Motegi 0 trace(s)
+13:01:12 - Våler
+13:01:45    overpass indisponible : overpass-api.de
+13:01:45    overpass indisponible : overpass.private.coffee
+13:01:51 ok Våler 7 trace(s)
+13:01:51 - Zhejiang
+13:02:24    overpass indisponible : overpass-api.de
+13:02:24    overpass indisponible : overpass.private.coffee
+13:02:30 ok Zhejiang 3 trace(s)
+13:02:30 - Zhuhai
+13:02:33    overpass indisponible : overpass-api.de
+13:02:33    overpass indisponible : overpass.private.coffee
+13:02:40 ok Zhuhai 1 trace(s)
