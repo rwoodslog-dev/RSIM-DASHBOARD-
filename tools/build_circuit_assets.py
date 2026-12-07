@@ -24,14 +24,14 @@ TILE = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/
 W, H = 900, 600
 
 
-def get(url, data=None, tries=3):
+def get(url, data=None, tries=2, timeout=25):
     for i in range(tries):
         try:
             req = urllib.request.Request(url, data=data, headers=UA)
-            return urllib.request.urlopen(req, timeout=60).read()
+            return urllib.request.urlopen(req, timeout=timeout).read()
         except Exception as e:
             print("   ! %s (%s)" % (url[:80], e))
-            time.sleep(5 * (i + 1))
+            time.sleep(2 * (i + 1))
     return None
 
 
@@ -77,8 +77,12 @@ SKIP = re.compile(r"pit|kart|paddock|drag|parking|service|test|skid|offroad|moto
 
 
 def raceways(b):
-    q = '[out:json][timeout:60];way["highway"="raceway"](%f,%f,%f,%f);out geom;' % (b[1], b[0], b[3], b[2])
-    raw = get("https://overpass-api.de/api/interpreter", data=urllib.parse.urlencode({"data": q}).encode())
+    q = '[out:json][timeout:25];way["highway"="raceway"](%f,%f,%f,%f);out geom;' % (b[1], b[0], b[3], b[2])
+    raw = None
+    for ep in ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
+        raw = get(ep, data=urllib.parse.urlencode({"data": q}).encode(), tries=1, timeout=40)
+        if raw and raw.lstrip().startswith(b"{"):
+            break
     try:
         els = json.loads(raw)["elements"]
     except Exception:
@@ -119,11 +123,13 @@ def render(b, path):
     x0, x1, y0, y1 = mx(b[0], z), mx(b[2], z), my(b[3], z), my(b[1], z)
     tx0, tx1, ty0, ty1 = int(x0 // 256), int(x1 // 256), int(y0 // 256), int(y1 // 256)
     canvas = Image.new("RGB", ((tx1 - tx0 + 1) * 256, (ty1 - ty0 + 1) * 256))
-    for tx in range(tx0, tx1 + 1):
-        for ty in range(ty0, ty1 + 1):
-            raw = get(TILE.format(z=z, x=tx, y=ty))
-            if raw:
-                canvas.paste(Image.open(io.BytesIO(raw)).convert("RGB"), ((tx - tx0) * 256, (ty - ty0) * 256))
+    from concurrent.futures import ThreadPoolExecutor
+    cells = [(tx, ty) for tx in range(tx0, tx1 + 1) for ty in range(ty0, ty1 + 1)]
+    with ThreadPoolExecutor(12) as ex:                   # tuiles en parallele
+        raws = list(ex.map(lambda c: get(TILE.format(z=z, x=c[0], y=c[1])), cells))
+    for (tx, ty), raw in zip(cells, raws):
+        if raw:
+            canvas.paste(Image.open(io.BytesIO(raw)).convert("RGB"), ((tx - tx0) * 256, (ty - ty0) * 256))
     crop = canvas.crop((int(x0 - tx0 * 256), int(y0 - ty0 * 256), int(x1 - tx0 * 256), int(y1 - ty0 * 256)))
     crop.resize((W, H), Image.LANCZOS).save(path, "JPEG", quality=78, optimize=True, progressive=True)
 
@@ -187,7 +193,6 @@ def acr(data):
         data["circuits"][cid] = {"n": fr, "d": "rally", "img": 1, "osm": project([ll], b), "geo": [round(ll[0][0], 5), round(ll[0][1], 5)],
                                  "a": sorted({norm(name), norm(fr), norm(name.split(" ", 1)[-1])}), "km": None}
         ids.append(cid)
-        time.sleep(0.5)
     if ids:
         data["games"]["AC Rally"] = {"disc": "rally", "ids": ids}
         for k in [k for k, c in data["circuits"].items() if c.get("d") == "rally" and k not in ids]:
@@ -200,7 +205,9 @@ def main():
     data = json.load(open(CJ, encoding="utf-8"))
     os.makedirs(IMG, exist_ok=True)
     done = 0
-    for cid, c in data["circuits"].items():
+    if not only or "acr" in only:
+        acr(data)
+    for cid, c in list(data["circuits"].items()):
         if c.get("f") or c.get("d") != "gt3" or (only and cid not in only):
             continue
         print("-", c["n"])
@@ -210,7 +217,7 @@ def main():
             continue
         c["geo"] = [round(g[0], 5), round(g[1], 5)]
         ways = raceways(box(g, max(1.6, (c.get("km") or 1.3) * 1.3)))
-        time.sleep(2)
+        time.sleep(1)
         b = frame(g, c.get("km") or 1.3, ways)
         try:
             render(b, os.path.join(IMG, cid + ".jpg"))
@@ -221,8 +228,6 @@ def main():
         c["osm"] = project(ways, b) if ways else []
         print("   ok, %d trace(s)" % len(c["osm"]))
         done += 1
-    if not only or "acr" in only:
-        acr(data)
     data["assets"] = {"made": time.strftime("%Y-%m-%d"), "imagery": "Sentinel-2 cloudless 2016 by EOX IT Services GmbH (CC BY 4.0)",
                       "traces": "© OpenStreetMap contributors (ODbL)", "positions": "Wikipédia"}
     json.dump(data, open(CJ, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
