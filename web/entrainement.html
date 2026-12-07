@@ -97,7 +97,7 @@ const photo = t => `api/training/photo?disc=${t.disc}&track=${encodeURIComponent
 function games() {
   const g = GAMES[DISC] || [];
   if (GAME && !g.includes(GAME)) GAME = "";
-  $("games").style.display = TAB === "wk" || !g.length ? "none" : "flex";
+  $("games").style.display = g.length ? "flex" : "none";
   $("games").innerHTML = `<button class="chip ${!GAME ? "on" : ""}" data-g="">Tous les jeux</button>` + g.map(x => `<button class="chip ${GAME === x ? "on" : ""}" data-g="${esc(x)}">${esc(x)}</button>`).join("");
 }
 $("games").onclick = e => { const b = e.target.closest("[data-g]"); if (!b) return; GAME = b.dataset.g; localStorage.setItem("rsimTrGame_" + DISC, GAME); SEL = null; PGT = ""; load(); };
