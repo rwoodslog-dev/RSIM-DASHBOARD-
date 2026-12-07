@@ -87,3 +87,15 @@
 11:58:02 ok Cadwell Park 0 trace(s)
 11:58:02 - Campo Grande
 11:58:08 ok Campo Grande 0 trace(s)
+11:58:09 - Canadian Tire Motorsport Park
+11:58:15 ok Canadian Tire Motorsport Park 0 trace(s)
+11:58:15 - Cascais (Estoril)
+11:58:20 ok Cascais (Estoril) 0 trace(s)
+11:58:20 - Cascavel
+11:58:26 ok Cascavel 0 trace(s)
+11:58:26 - Cleveland
+11:58:31 ok Cleveland 0 trace(s)
+11:58:31 - Córdoba
+11:58:37 ok Córdoba 0 trace(s)
+11:58:37 - Curitiba
+11:58:43 ok Curitiba 0 trace(s)
