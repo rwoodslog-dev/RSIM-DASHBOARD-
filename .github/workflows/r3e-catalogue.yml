@@ -1,7 +1,7 @@
-name: "RaceRoom : sonde boutique"
+name: "RaceRoom : catalogue officiel"
 on:
   push:
-    paths: ["tools/r3e_probe.py", ".github/workflows/r3e-probe.yml"]
+    paths: ["tools/build_r3e_catalog.py", ".github/workflows/r3e-probe.yml"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python tools/r3e_probe.py
+      - run: python tools/build_r3e_catalog.py
       - run: |
           git config user.name "rsim-bot"; git config user.email "rsim-bot@users.noreply.github.com"
-          git add tools/_r3e_probe.json; git commit -m "RaceRoom : sonde (auto)" || exit 0
+          git add web/catalogue_r3e.json; git commit -m "RaceRoom : catalogue officiel (auto)" || exit 0
           for i in 1 2 3; do git pull --rebase origin main && git push && break; sleep 5; done
