@@ -60,7 +60,13 @@
   .ph { background-color:#000 !important; background-size:cover !important; background-position:center !important; filter:none; opacity:1; }
   .ph .zm { position:absolute; inset:0; background-size:cover; background-position:center; transform-origin:0 0; will-change:transform; }
   .ph.big { touch-action:none; cursor:grab; } .ph .hint { position:absolute; right:10px; top:10px; font-size:11px; color:#fff; text-shadow:0 0 3px #000; opacity:.85; }
-  .ph svg.osm { position:absolute; inset:0; width:100%; height:100%; filter:drop-shadow(0 0 1px rgba(0,0,0,.6)); }
+  .ph svg.osm { position:absolute; inset:0; width:100%; height:100%; z-index:2; }
+  .ph .map { position:absolute; inset:0; overflow:hidden; visibility:hidden; background:#f2efe9; z-index:1; }
+  .ph .map img { position:absolute; max-width:none; image-rendering:auto; }
+  .ph.on .map { visibility:visible; } .ph.on:not(.stage) svg.osm { display:none; } .ph.on.stage svg.osm polyline { stroke:#E10600; stroke-width:2.4; }
+  .ph.on .nm { color:#111; text-shadow:0 0 3px #fff, 0 0 6px #fff; }
+  .ph.on .hint { color:#111; text-shadow:0 0 3px #fff; }
+  .osmbtn { align-self:flex-start; }
   .ph svg.tr { position:absolute; inset:8% 10% 22% 10%; width:80%; height:70%; background:none; }
   .ph .nm { position:absolute; left:0; right:0; bottom:0; padding:18px 10px 8px; color:#fff; font:800 15px/1.15 "Segoe UI", Roboto, sans-serif; text-align:left;
     background:none; text-shadow:0 0 2px #000, 0 1px 4px rgba(0,0,0,.9); }
@@ -125,13 +131,26 @@ const gq = () => GAME ? "&game=" + encodeURIComponent(GAME) : "";
 /* vignettes integrees a l'appli (web/circuits/*.jpg + traces OpenStreetMap dans circuits.json) : rien a telecharger */
 function watch() {}
 
-function pic(it, big) {            /* meme visuel partout : satellite + trace reel en trait fin + nom ; sinon trace du jeu blanc sur noir + nom */
+/* rendu OpenStreetMap (en ligne) par-dessus l'image integree (hors-ligne : satellite + trace blanc) */
+const T2X = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z, T2Y = (lat, z) => (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * 256 * 2 ** z;
+function osmTiles(bb, big) {
+  let z = 18; while (z > 3 && T2X(bb[2], z) - T2X(bb[0], z) > (big ? 1300 : 520)) z--;
+  const x0 = T2X(bb[0], z), x1 = T2X(bb[2], z), y0 = T2Y(bb[3], z), y1 = T2Y(bb[1], z), W = x1 - x0, H = y1 - y0;
+  let h = "";
+  for (let tx = Math.floor(x0 / 256); tx <= Math.floor(x1 / 256); tx++) for (let ty = Math.floor(y0 / 256); ty <= Math.floor(y1 / 256); ty++)
+    h += `<img alt="" loading="lazy" src="https://tile.openstreetmap.org/${z}/${tx}/${ty}.png" style="left:${((tx * 256 - x0) / W * 100).toFixed(3)}%;top:${((ty * 256 - y0) / H * 100).toFixed(3)}%;width:${(25600 / W).toFixed(3)}%;height:${(25600 / H).toFixed(3)}%" onload="this.closest('.ph').classList.add('on')">`;
+  return `<div class="map">${h}</div>`;
+}
+function osmLink(it) {
+  const c = it.geo || (it.bb ? [(it.bb[1] + it.bb[3]) / 2, (it.bb[0] + it.bb[2]) / 2] : null);
+  return c ? `https://www.openstreetmap.org/?mlat=${c[0].toFixed(5)}&mlon=${c[1].toFixed(5)}#map=${it.stage ? 13 : 15}/${c[0].toFixed(5)}/${c[1].toFixed(5)}` : "";
+}
+function pic(it, big) {            /* meme visuel partout : carte OSM (ou satellite hors-ligne) + nom ; sinon trace du jeu blanc sur noir + nom */
   const lines = it.img && it.osm && it.osm.length ? it.osm : null;
   const tr = !it.img && it.srv && it.srv.trace && it.srv.trace.length > 2 ? it.srv.trace : null;
   const svg = lines ? `<svg class="osm" viewBox="0 0 1500 1000" preserveAspectRatio="none">${lines.map(l => `<polyline points="${l.map(p => p.join(",")).join(" ")}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join("")}</svg>`
     : tr ? `<svg class="tr" viewBox="-40 -40 1080 1080" preserveAspectRatio="xMidYMid meet"><path d="${tr.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ")}" fill="none" stroke="#fff" stroke-width="${big ? 7 : 10}" stroke-linejoin="round" stroke-linecap="round"/></svg>` : "";
-  const hd = it.bb ? `url('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${it.bb.join(",")}&bboxSR=4326&imageSR=3857&size=${big ? "1500,1000" : "750,500"}&format=jpg&f=image'), ` : "";
-  return `<div class="ph${big ? " big" : ""}"><div class="zm"${it.img ? ` style="background-image:${hd}url('circuits/${esc(it.cid)}.jpg')"` : ""}>${svg}</div><div class="nm">${esc(it.name)}</div>${big ? '<span class="hint">pince pour zoomer</span>' : ""}</div>`;
+  return `<div class="ph${big ? " big" : ""}${it.stage ? " stage" : ""}"><div class="zm"${it.img ? ` style="background-image:url('circuits/${esc(it.cid)}.jpg')"` : ""}>${it.bb ? osmTiles(it.bb, big) : ""}${svg}</div><div class="nm">${esc(it.name)}</div>${big ? '<span class="hint">pince pour zoomer</span>' : ""}</div>`;
 }
 /* zoom sur la grande vue : pincer / molette / double-tap, glisser pour se deplacer */
 function zoomable(ph) {
@@ -203,7 +222,7 @@ function catalog() {             /* un circuit = une carte, avec la liste des je
   const seen = new Map(), C = CAT.circuits || {};
   (GAME ? [GAME] : gamesOf(DISC)).forEach(g => ((CAT.games[g] || {}).ids || []).forEach(k => {
     const t = C[k]; if (!t) return;
-    const it = seen.get(k) || { id: "c_" + k, cid: k, name: t.n, img: t.img, osm: t.osm, bb: t.bb, al: [k, ...(t.a || [])], games: [], srv: null };
+    const it = seen.get(k) || { id: "c_" + k, cid: k, name: t.n, img: t.img, osm: t.osm, bb: t.bb, geo: t.geo, stage: t.d === "rally", al: [k, ...(t.a || [])], games: [], srv: null };
     if (!it.games.includes(g)) it.games.push(g); seen.set(k, it); }));
   return [...seen.values()];
 }
@@ -242,7 +261,7 @@ function render() {
       : `<div class="card empty">Aucune voiture roulée pour l'instant</div>`;
     return;
   }
-  b.innerHTML = `<div class="grid">${LIST.map(it => card(it)).join("")}</div><div class="credit">Satellite : Esri, Maxar, Earthstar Geographics (en ligne) · Sentinel-2 cloudless 2016 by EOX (CC BY 4.0, intégré) · tracés © OpenStreetMap, acrdaily.com</div>`;
+  b.innerHTML = `<div class="grid">${LIST.map(it => card(it)).join("")}</div><div class="credit">Cartes © contributeurs OpenStreetMap · hors-ligne : Sentinel-2 cloudless 2016 by EOX (CC BY 4.0) · spéciales : acrdaily.com</div>`;
   watch();
 }
 async function detail() {
@@ -250,7 +269,7 @@ async function detail() {
   const s = it.srv, j = s ? await api(`api/training/laps?disc=${DISC}&track=${encodeURIComponent(s.key)}${SEL.cr ? "&car=" + encodeURIComponent(SEL.cr) : ""}${gq()}`) : null;
   const all = (j && j.laps) || [], L = SEL.all ? all : all.slice(0, 25);
   $("tmBody").innerHTML = `<button class="chip" data-back>‹ ${DISC === "rally" ? "Spéciales" : "Circuits"}</button>
-    <div class="det" style="margin-top:10px"><div class="card">${pic(it, true)}<div class="mut">${esc(it.games.join(" · "))}</div>
+    <div class="det" style="margin-top:10px"><div class="card">${pic(it, true)}${osmLink(it) ? `<a class="chip osmbtn" href="${osmLink(it)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center">Ouvrir dans OpenStreetMap ↗</a>` : ""}<div class="mut">${esc(it.games.join(" · "))}</div>
       ${s ? `<div class="chips"><button class="chip ${!SEL.cr ? "on" : ""}" data-cc="">Toutes</button>${s.cars.map(c => `<button class="chip ${SEL.cr === c.key ? "on" : ""}" data-cc="${c.key}">${esc(c.name)} · ${ft(c.best)}</button>`).join("")}</div>` : ""}</div>
     <div class="card">${L.length ? `<table><tr><th>#</th><th>Temps</th><th class="n">Écart</th>${SEL.cr ? "" : "<th>Voiture</th>"}<th class="n">Date</th></tr>${L.map((l, i) =>
       `<tr><td>${i + 1}</td><td style="font-weight:700;font-variant-numeric:tabular-nums">${ft(l.time)}</td><td class="n mut">${i ? "+" + l.gap.toFixed(3) : ""}</td>${SEL.cr ? "" : `<td class="mut">${esc(l.car)}</td>`}<td class="n mut">${fd(l.at)}</td></tr>`).join("")}</table>${all.length > L.length ? `<button class="chip" data-all>Tous (${all.length})</button>` : ""}`
