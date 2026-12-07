@@ -197,23 +197,66 @@ def acr(data):
         data["games"]["AC Rally"] = {"disc": "rally", "ids": ids}
         for k in [k for k, c in data["circuits"].items() if c.get("d") == "rally" and k not in ids]:
             del data["circuits"][k]                     # anciennes entrees « lieu » remplacees par les vraies speciales
-    print("speciales ACR :", len(ids))
+    log("speciales ACR :", len(ids))
+
+
+CACHE = os.path.join(ROOT, "tools", "_assets_cache.json")      # deja fait (reprise si le travail est interrompu)
+LOG = []
+
+
+def log(*a):
+    t = " ".join(str(x) for x in a)
+    print(t, flush=True)
+    LOG.append(time.strftime("%H:%M:%S ") + t)
+
+
+def checkpoint(data, cache, final=False):
+    """Enregistre et pousse le travail deja fait (visible dans l'appli meme si la suite echoue)."""
+    json.dump(data, open(CJ, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    json.dump(cache, open(CACHE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    open(os.path.join(ROOT, "tools", "_assets_log.txt"), "w", encoding="utf-8").write("\n".join(LOG[-400:]))
+    if os.environ.get("COMMIT"):
+        import subprocess
+        sh = lambda *c: subprocess.run(c, cwd=ROOT, capture_output=True, text=True)
+        sh("git", "add", "web/circuits.json", "web/circuits", "tools/_assets_cache.json", "tools/_assets_log.txt")
+        if sh("git", "diff", "--cached", "--quiet").returncode:
+            sh("git", "commit", "-m", "Circuits : vues satellite et traces integres (auto%s)" % ("" if final else ", en cours"))
+            for _ in range(3):
+                sh("git", "pull", "--rebase", "origin", "main")
+                if sh("git", "push").returncode == 0:
+                    break
 
 
 def main():
     only = set(sys.argv[1:])
     data = json.load(open(CJ, encoding="utf-8"))
     os.makedirs(IMG, exist_ok=True)
+    try:
+        cache = json.load(open(CACHE, encoding="utf-8"))
+    except Exception:
+        cache = {}
     done = 0
     if not only or "acr" in only:
-        acr(data)
+        if cache.get("_acr") and all(os.path.isfile(os.path.join(IMG, i + ".jpg")) for i in cache["_acr"]["ids"]):
+            data["circuits"] = {k: v for k, v in data["circuits"].items() if v.get("d") != "rally"}
+            data["circuits"].update(cache["_acr"]["circuits"])
+            data["games"]["AC Rally"] = {"disc": "rally", "ids": cache["_acr"]["ids"]}
+            log("speciales ACR : reprises du cache")
+        else:
+            acr(data)
+            ids = data["games"]["AC Rally"]["ids"]
+            cache["_acr"] = {"ids": ids, "circuits": {i: data["circuits"][i] for i in ids if i in data["circuits"]}}
+        checkpoint(data, cache)
     for cid, c in list(data["circuits"].items()):
+        if cid in cache and os.path.isfile(os.path.join(IMG, cid + ".jpg")) and not only:
+            c.update(cache[cid])
+            continue
         if c.get("f") or c.get("d") != "gt3" or (only and cid not in only):
             continue
-        print("-", c["n"])
+        log("-", c["n"])
         g = coords(c)
         if not g:
-            print("   pas de position")
+            log("   pas de position", c["n"])
             continue
         c["geo"] = [round(g[0], 5), round(g[1], 5)]
         ways = raceways(box(g, max(1.6, (c.get("km") or 1.3) * 1.3)))
@@ -226,12 +269,15 @@ def main():
             print("   ! image :", e)
             continue
         c["osm"] = project(ways, b) if ways else []
-        print("   ok, %d trace(s)" % len(c["osm"]))
+        log("ok", c["n"], "%d trace(s)" % len(c["osm"]))
+        cache[cid] = {k: c[k] for k in ("geo", "img", "osm") if k in c}
         done += 1
+        if done % 6 == 0:
+            checkpoint(data, cache)
     data["assets"] = {"made": time.strftime("%Y-%m-%d"), "imagery": "Sentinel-2 cloudless 2016 by EOX IT Services GmbH (CC BY 4.0)",
                       "traces": "© OpenStreetMap contributors (ODbL)", "positions": "Wikipédia"}
-    json.dump(data, open(CJ, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    print("termine :", done, "circuits")
+    log("termine :", done, "nouveaux circuits")
+    checkpoint(data, cache, final=True)
 
 
 if __name__ == "__main__":
