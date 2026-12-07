@@ -72,7 +72,8 @@ class Course:
         self.maxpct = 0.0
         self.go = 0.0              # depuis quand la voiture roule
         self.last = 0.0
-        self.live = {"on": False, "rally": False}   # en jeu sur une speciale / un circuit -> fenetres montrees
+        self.live = {"on": False, "rally": False}
+        self.prog = None   # en jeu sur une speciale / un circuit -> fenetres montrees
 
     # ------------------------------------------------------------------ reglages
     def save(self):
@@ -184,7 +185,11 @@ class Course:
 
     def feed(self, d, now):
         rally = bool(self.rally_fn and self.rally_fn(d.get("game")))
-        self.prog = self.progress(d) if rally and not (d.get("lapPct") and d.get("trackLen")) else None
+        if not rally or (d.get("lapPct") and d.get("trackLen")):
+            self.prog = None
+        elif now - getattr(self, "_pt", 0) > 0.066:              # 15 fois / s suffit
+            self._pt = now
+            self.prog = self.progress(d)
         if self.prog:
             d = dict(d, lapPct=max(0.0, min(1.0, self.prog[0] / (self.prog[1] or 1))), trackLen=self.prog[1])
         on = bool(d.get("connected") and d.get("track"))
@@ -229,11 +234,17 @@ class Course:
              "track": d.get("track") or "", "len": d.get("trackLen"), "car": car, "carRaw": d.get("car") or "",
              "session": d.get("sessionName") or "", "numCars": d.get("numCars"), "laps": d.get("lapsTotal"),
              "left": d.get("sessionLeft"), "airT": d.get("airT"), "roadT": d.get("roadT")}
-        b.update(self.bests(b))
         if test and not b["track"]:
             b.update(rally=True, game="AC Rally", track="Alsace Forêt de Munster", len=6000, car="Subaru Impreza S3", carRaw="", best=None)
         self.brief = b
         self._notify()
+        import threading                       # meilleurs temps : lecture des sessions = lent -> jamais dans la boucle de telemetrie
+        def fill():
+            r = self.bests(b)
+            if self.brief is b:
+                b.update(r)
+                b["id"] = self.n = self.n + 1  # la page redessine avec les temps
+        threading.Thread(target=fill, daemon=True).start()
 
     def close_brief(self):
         if self.brief:
