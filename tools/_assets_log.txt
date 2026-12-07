@@ -25,3 +25,15 @@
 11:54:34 ok Nürburgring Nordschleife 0 trace(s)
 11:54:34 - Barcelona-Catalunya
 11:54:39 ok Barcelona-Catalunya 0 trace(s)
+11:54:41 - Brands Hatch
+11:54:47 ok Brands Hatch 0 trace(s)
+11:54:47 - Red Bull Ring
+11:54:52 ok Red Bull Ring 0 trace(s)
+11:54:52 - Hungaroring
+11:54:57 ok Hungaroring 7 trace(s)
+11:54:57 - Misano
+11:55:02 ok Misano 0 trace(s)
+11:55:02 - Paul Ricard
+11:55:07 ok Paul Ricard 0 trace(s)
+11:55:07 - Zolder
+11:55:13 ok Zolder 0 trace(s)
