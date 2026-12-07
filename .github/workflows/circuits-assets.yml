@@ -1,3 +1,4 @@
+# 2e passe : tracés manquants (limite OSM)
 # Vignettes des circuits integrees a l'appli : position, vue satellite et trace reel (tools/build_circuit_assets.py).
 # Se relance quand la liste des circuits change, ou a la main (Actions > "Circuits : satellite + traces" > Run workflow).
 name: "Circuits : satellite + traces"
