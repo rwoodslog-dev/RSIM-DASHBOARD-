@@ -48,3 +48,27 @@
 12:34:08    overpass indisponible : overpass-api.de
 12:34:08    overpass indisponible : overpass.private.coffee
 12:34:14 ok Oulton Park 31 trace(s)
+12:34:16 - Donington Park
+12:34:49    overpass indisponible : overpass-api.de
+12:34:49    overpass indisponible : overpass.private.coffee
+12:34:56 ok Donington Park 18 trace(s)
+12:34:56 - Kyalami
+12:34:58    overpass indisponible : overpass-api.de
+12:34:59    overpass indisponible : overpass.private.coffee
+12:35:05 ok Kyalami 24 trace(s)
+12:35:05 - Suzuka
+12:35:08    overpass indisponible : overpass-api.de
+12:35:08    overpass indisponible : overpass.private.coffee
+12:35:16 ok Suzuka 48 trace(s)
+12:35:16 - Mount Panorama (Bathurst)
+12:35:18    overpass indisponible : overpass-api.de
+12:35:19    overpass indisponible : overpass.private.coffee
+12:35:26 ok Mount Panorama (Bathurst) 0 trace(s)
+12:35:26 - Valencia (Ricardo Tormo)
+12:35:29    overpass indisponible : overpass-api.de
+12:35:29    overpass indisponible : overpass.private.coffee
+12:35:36 ok Valencia (Ricardo Tormo) 9 trace(s)
+12:35:36 - Watkins Glen
+12:36:08    overpass indisponible : overpass-api.de
+12:36:08    overpass indisponible : overpass.private.coffee
+12:36:14 ok Watkins Glen 21 trace(s)
