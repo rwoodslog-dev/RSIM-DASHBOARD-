@@ -77,3 +77,41 @@
 13:11:05    overpass indisponible : overpass-api.de
 13:11:06    overpass indisponible : overpass.private.coffee
 13:11:26 ok Londrina 7 trace(s)
+13:11:28 - Long Beach
+13:11:30    overpass indisponible : overpass-api.de
+13:11:30    overpass indisponible : overpass.private.coffee
+13:11:59 ok Long Beach 2 trace(s)
+13:11:59 - Montréal
+13:12:31    overpass indisponible : overpass-api.de
+13:12:31    overpass indisponible : overpass.private.coffee
+13:12:49    osm api : erreur 429
+13:12:52    osm api : erreur 429
+13:12:58    osm api : erreur 429
+13:13:01    osm api : erreur 429
+13:13:06 ok Montréal 1 trace(s)
+13:13:06 - Salvador
+13:13:09    overpass indisponible : overpass-api.de
+13:13:09    overpass indisponible : overpass.private.coffee
+13:13:11    osm api : erreur 429
+13:13:16 ok Salvador 0 trace(s)
+13:13:16 - Speedland
+13:13:17    pas de position Speedland
+13:13:17 - AVUS
+13:13:49    overpass indisponible : overpass-api.de
+13:13:49    overpass indisponible : overpass.private.coffee
+13:14:01    osm api : erreur 429
+13:14:04    osm api : erreur 429
+13:14:06    osm api : erreur 429
+13:14:09    osm api : erreur 429
+13:14:12    osm api : erreur 429
+13:14:14    osm api : erreur 429
+13:14:19 ok AVUS 0 trace(s)
+13:14:19 - Autodrom Most
+13:14:51    overpass indisponible : overpass-api.de
+13:14:51    overpass indisponible : overpass.private.coffee
+13:15:00 ok Autodrom Most 5 trace(s)
+13:15:00 - Bilster Berg
+13:15:03    overpass indisponible : overpass-api.de
+13:15:03    overpass indisponible : overpass.private.coffee
+13:15:05    osm api : erreur 429
+13:15:09 ok Bilster Berg 0 trace(s)
