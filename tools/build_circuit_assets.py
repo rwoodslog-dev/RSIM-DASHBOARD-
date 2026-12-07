@@ -1,0 +1,175 @@
+# Integre dans l'appli, pour chaque circuit reel de web/circuits.json :
+#  - sa position (Wikipedia, ou centre impose dans make_circuits.py),
+#  - son trace reel (OpenStreetMap, routes highway=raceway, sans stands / karting) -> "osm" (coordonnees image 1500 x 1000),
+#  - une vue satellite cadree sur ce trace -> web/circuits/<id>.jpg (Sentinel-2 cloudless 2016 par EOX, licence CC BY 4.0).
+# Tourne sur GitHub (Actions > "Circuits : satellite + traces") : rien n'est telecharge par le telephone ensuite.
+import io
+import json
+import math
+import os
+import re
+import sys
+import time
+import unicodedata
+import urllib.parse
+import urllib.request
+
+from PIL import Image
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+CJ = os.path.join(ROOT, "web", "circuits.json")
+IMG = os.path.join(ROOT, "web", "circuits")
+UA = {"User-Agent": "RSIM-Dash/1.0 (https://github.com/rwoodslog-dev ; outil de construction des vignettes circuits)"}
+TILE = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"
+W, H = 900, 600
+
+
+def get(url, data=None, tries=3):
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, data=data, headers=UA)
+            return urllib.request.urlopen(req, timeout=60).read()
+        except Exception as e:
+            print("   ! %s (%s)" % (url[:80], e))
+            time.sleep(5 * (i + 1))
+    return None
+
+
+def norm(s):
+    s = unicodedata.normalize("NFD", str(s or "").lower())
+    return re.sub(r"[^a-z0-9]+", "_", "".join(c for c in s if unicodedata.category(c) != "Mn")).strip("_")
+
+
+def wiki(lang, q):
+    b = get("https://%s.wikipedia.org/w/api.php?format=json&redirects=1&%s" % (lang, q))
+    try:
+        return sorted(json.loads(b)["query"]["pages"].values(), key=lambda p: p.get("index", 0))
+    except Exception:
+        return []
+
+
+def coords(c):
+    if c.get("c"):
+        return c["c"]
+    if c.get("w"):
+        p = (wiki("fr", "action=query&prop=coordinates|langlinks&lllang=en&titles=" + urllib.parse.quote(c["w"])) or [{}])[0]
+        if p.get("coordinates"):
+            return [p["coordinates"][0]["lat"], p["coordinates"][0]["lon"]]
+        if p.get("langlinks"):
+            e = (wiki("en", "action=query&prop=coordinates&titles=" + urllib.parse.quote(p["langlinks"][0]["*"])) or [{}])[0]
+            if e.get("coordinates"):
+                return [e["coordinates"][0]["lat"], e["coordinates"][0]["lon"]]
+    words = [w for w in norm(c["n"]).split("_") if len(w) > 3]
+    for lang, extra in (("en", " race track"), ("fr", " circuit automobile"), ("pt", " autódromo")):
+        for p in wiki(lang, "action=query&generator=search&gsrlimit=5&prop=coordinates&gsrsearch=" + urllib.parse.quote(c["n"] + extra)):
+            if p.get("coordinates") and words and any(w in norm(p["title"]) for w in words):
+                return [p["coordinates"][0]["lat"], p["coordinates"][0]["lon"]]
+    return None
+
+
+def box(c, km):
+    dy = km / 111.32
+    dx = km * 1.5 / (111.32 * math.cos(math.radians(c[0])))
+    return [c[1] - dx, c[0] - dy, c[1] + dx, c[0] + dy]
+
+
+SKIP = re.compile(r"pit|kart|paddock|drag|parking|service|test|skid|offroad|motocross|oval_infield", re.I)
+
+
+def raceways(b):
+    q = '[out:json][timeout:60];way["highway"="raceway"](%f,%f,%f,%f);out geom;' % (b[1], b[0], b[3], b[2])
+    raw = get("https://overpass-api.de/api/interpreter", data=urllib.parse.urlencode({"data": q}).encode())
+    try:
+        els = json.loads(raw)["elements"]
+    except Exception:
+        return []
+    out = []
+    for w in els:
+        t = w.get("tags") or {}
+        if t.get("area") == "yes" or SKIP.search(json.dumps(t)) or len(w.get("geometry") or []) < 2:
+            continue
+        out.append([(p["lat"], p["lon"]) for p in w["geometry"]])
+    return out
+
+
+mx = lambda lon, z: (lon + 180) / 360 * 256 * 2 ** z
+my = lambda lat, z: (1 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2 * 256 * 2 ** z
+
+
+def frame(c, km, ways):
+    """Cadre (lon0, lat0, lon1, lat1) : le trace entier + 10 %, format 3:2. Sans trace : la taille de la base."""
+    if not ways:
+        return box(c, km)
+    pts = [p for w in ways for p in w]
+    z = 20
+    xs, ys = [mx(p[1], z) for p in pts], [my(p[0], z) for p in pts]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * 1.12, (y1 - y0) * 1.12
+    h = max(h, w / 1.5, 270)
+    w = h * 1.5
+    inv_x = lambda x: x / (256 * 2 ** z) * 360 - 180
+    inv_y = lambda y: math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / (256 * 2 ** z)))))
+    return [inv_x(cx - w / 2), inv_y(cy + h / 2), inv_x(cx + w / 2), inv_y(cy - h / 2)]
+
+
+def render(b, path):
+    for z in range(16, 8, -1):
+        if mx(b[2], z) - mx(b[0], z) <= W * 1.2:
+            break
+    x0, x1, y0, y1 = mx(b[0], z), mx(b[2], z), my(b[3], z), my(b[1], z)
+    tx0, tx1, ty0, ty1 = int(x0 // 256), int(x1 // 256), int(y0 // 256), int(y1 // 256)
+    canvas = Image.new("RGB", ((tx1 - tx0 + 1) * 256, (ty1 - ty0 + 1) * 256))
+    for tx in range(tx0, tx1 + 1):
+        for ty in range(ty0, ty1 + 1):
+            raw = get(TILE.format(z=z, x=tx, y=ty))
+            if raw:
+                canvas.paste(Image.open(io.BytesIO(raw)).convert("RGB"), ((tx - tx0) * 256, (ty - ty0) * 256))
+    crop = canvas.crop((int(x0 - tx0 * 256), int(y0 - ty0 * 256), int(x1 - tx0 * 256), int(y1 - ty0 * 256)))
+    crop.resize((W, H), Image.LANCZOS).save(path, "JPEG", quality=78, optimize=True, progressive=True)
+
+
+def project(ways, b):
+    z = 20
+    X0, X1, Y0, Y1 = mx(b[0], z), mx(b[2], z), my(b[3], z), my(b[1], z)
+    out = []
+    for w in ways:
+        st = max(1, len(w) // 250)
+        pts = w[::st] + ([w[-1]] if (len(w) - 1) % st else [])
+        out.append([[round((mx(lon, z) - X0) / (X1 - X0) * 1500), round((my(lat, z) - Y0) / (Y1 - Y0) * 1000)] for lat, lon in pts])
+    return out
+
+
+def main():
+    only = set(sys.argv[1:])
+    data = json.load(open(CJ, encoding="utf-8"))
+    os.makedirs(IMG, exist_ok=True)
+    done = 0
+    for cid, c in data["circuits"].items():
+        if c.get("f") or c.get("d") != "gt3" or (only and cid not in only):
+            continue
+        print("-", c["n"])
+        g = coords(c)
+        if not g:
+            print("   pas de position")
+            continue
+        c["geo"] = [round(g[0], 5), round(g[1], 5)]
+        ways = raceways(box(g, max(1.6, (c.get("km") or 1.3) * 1.3)))
+        time.sleep(2)
+        b = frame(g, c.get("km") or 1.3, ways)
+        try:
+            render(b, os.path.join(IMG, cid + ".jpg"))
+            c["img"] = 1
+        except Exception as e:
+            print("   ! image :", e)
+            continue
+        c["osm"] = project(ways, b) if ways else []
+        print("   ok, %d trace(s)" % len(c["osm"]))
+        done += 1
+    data["assets"] = {"made": time.strftime("%Y-%m-%d"), "imagery": "Sentinel-2 cloudless 2016 by EOX IT Services GmbH (CC BY 4.0)",
+                      "traces": "© OpenStreetMap contributors (ODbL)", "positions": "Wikipédia"}
+    json.dump(data, open(CJ, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print("termine :", done, "circuits")
+
+
+if __name__ == "__main__":
+    main()

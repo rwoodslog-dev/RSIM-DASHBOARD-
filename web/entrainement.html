@@ -120,73 +120,15 @@ $("games").onclick = e => { const b = e.target.closest("[data-g]"); if (!b) retu
 const gq = () => GAME ? "&game=" + encodeURIComponent(GAME) : "";
 
 /* ---------------- photos : image du jeu (PC) ou Wikipédia (directement depuis le téléphone) */
-const GEO = LS.get("rsimGeo", {});
-const WP = (lang, q) => fetch(`https://${lang}.wikipedia.org/w/api.php?format=json&origin=*&redirects=1&${q}`).then(r => r.json());
-const firstPage = j => Object.values((j.query || {}).pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
-async function geo(it) {               /* position du circuit : base RSIM, sinon Wikipedia (fr puis en), gardee sur l'appareil */
-  if (it.c) return it.c;
-  if (it.cid in GEO) return GEO[it.cid];
-  let c = null;
-  try {
-    if (it.w) {
-      const j = await WP("fr", "action=query&prop=coordinates|langlinks&lllang=en&titles=" + encodeURIComponent(it.w)), p = firstPage(j)[0] || {};
-      if (p.coordinates) c = [p.coordinates[0].lat, p.coordinates[0].lon];
-      else if (p.langlinks) { const e = firstPage(await WP("en", "action=query&prop=coordinates&titles=" + encodeURIComponent(p.langlinks[0]["*"])))[0] || {};
-        if (e.coordinates) c = [e.coordinates[0].lat, e.coordinates[0].lon]; }
-    } else {
-      const words = norm(it.name).split("_").filter(w => w.length > 3);
-      for (const lang of ["fr", "en"]) {
-        const ps = firstPage(await WP(lang, "action=query&generator=search&gsrlimit=4&prop=coordinates&gsrsearch=" + encodeURIComponent(it.name + (lang === "fr" ? " circuit automobile" : " race track"))));
-        const p = ps.find(x => x.coordinates && words.some(w => norm(x.title).includes(w)));
-        if (p) { c = [p.coordinates[0].lat, p.coordinates[0].lon]; break; }
-      }
-    }
-  } catch (e) { return null; }
-  GEO[it.cid] = c; LS.set("rsimGeo", GEO); return c;
-}
-function box(c, km) { const k = km || 1.3, dy = k / 111.32, dx = k * 1.5 / (111.32 * Math.cos(c[0] * Math.PI / 180)); return [c[1] - dx, c[0] - dy, c[1] + dx, c[0] + dy]; }
-function satUrl(c, km, big) {          /* imagerie satellite Esri, cadree a la taille reelle du circuit */
-  const b = box(c, km), w = big ? 1200 : 600, h = big ? 800 : 400;
-  return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${b.join(",")}&bboxSR=4326&imageSR=3857&size=${w},${h}&format=jpg&f=image`;
-}
-/* trace reel du circuit (OpenStreetMap : routes « raceway ») en trait fin blanc par-dessus la vue satellite */
-const OSM = LS.get("rsimOsm", {}); let osmQ = Promise.resolve();
-const merc = la => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360));
-function osm(it, c) {
-  if (it.cid in OSM) return Promise.resolve(OSM[it.cid]);
-  const b = box(c, it.km), q = `[out:json][timeout:25];way["highway"="raceway"](${b[1]},${b[0]},${b[3]},${b[2]});out geom;`;
-  return osmQ = osmQ.then(async () => {               /* une requete a la fois (service gratuit) */
-    if (it.cid in OSM) return OSM[it.cid];
-    try {
-      const j = await (await fetch("https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(q))).json();
-      const y0 = merc(b[1]), y1 = merc(b[3]);
-      const lines = (j.elements || []).filter(w => w.geometry && !/pit|kart|paddock/i.test(JSON.stringify(w.tags || {})) && (w.tags || {}).area !== "yes")
-        .map(w => { const g = w.geometry, st = Math.max(1, Math.floor(g.length / 300));
-          return g.filter((p, i) => i % st === 0 || i === g.length - 1).map(p => [Math.round((p.lon - b[0]) / (b[2] - b[0]) * 1500), Math.round((y1 - merc(p.lat)) / (y1 - y0) * 1000)]); });
-      OSM[it.cid] = lines; LS.set("rsimOsm", OSM);
-      return lines;
-    } catch (e) { return null; }
-  });
-}
-function drawOsm(el, lines) {
-  if (!lines || !lines.length || el.querySelector(".osm")) return;
-  el.insertAdjacentHTML("afterbegin", `<svg class="osm" viewBox="0 0 1500 1000" preserveAspectRatio="none">${lines.map(l =>
-    `<polyline points="${l.map(p => p.join(",")).join(" ")}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join("")}</svg>`);
-}
-const IO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { IO.unobserve(e.target); fill(e.target); } }), { rootMargin: "300px" }) : null;
-async function fill(el) {
-  const it = LIST.find(x => x.cid === el.dataset.sat); if (!it) return;
-  const c = await geo(it); if (!c) return;
-  el.style.backgroundImage = `url('${satUrl(c, it.km, el.classList.contains("big"))}')`;
-  drawOsm(el, await osm(it, c));
-}
-function watch() { document.querySelectorAll(".ph[data-sat]").forEach(el => IO ? IO.observe(el) : fill(el)); }
+/* vignettes integrees a l'appli (web/circuits/*.jpg + traces OpenStreetMap dans circuits.json) : rien a telecharger */
+function watch() {}
 
-function pic(it, big) {            /* meme visuel partout : vue satellite + nom, sinon trace du jeu en blanc sur noir + nom */
-  const tr = it.srv && it.srv.trace && it.srv.trace.length > 2 ? it.srv.trace : null;
-  const sat = it.real ? ` data-sat="${esc(it.cid)}"` : "";
-  const d = tr && !it.real ? tr.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ") : "";
-  return `<div class="ph${big ? " big" : ""}"${sat}>${d ? `<svg class="tr" viewBox="-40 -40 1080 1080" preserveAspectRatio="xMidYMid meet"><path d="${d}" fill="none" stroke="#fff" stroke-width="${big ? 7 : 10}" stroke-linejoin="round" stroke-linecap="round"/></svg>` : ""}<div class="nm">${esc(it.name)}</div></div>`;
+function pic(it, big) {            /* meme visuel partout : satellite + trace reel en trait fin + nom ; sinon trace du jeu blanc sur noir + nom */
+  const lines = it.img && it.osm && it.osm.length ? it.osm : null;
+  const tr = !it.img && it.srv && it.srv.trace && it.srv.trace.length > 2 ? it.srv.trace : null;
+  const svg = lines ? `<svg class="osm" viewBox="0 0 1500 1000" preserveAspectRatio="none">${lines.map(l => `<polyline points="${l.map(p => p.join(",")).join(" ")}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join("")}</svg>`
+    : tr ? `<svg class="tr" viewBox="-40 -40 1080 1080" preserveAspectRatio="xMidYMid meet"><path d="${tr.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ")}" fill="none" stroke="#fff" stroke-width="${big ? 7 : 10}" stroke-linejoin="round" stroke-linecap="round"/></svg>` : "";
+  return `<div class="ph${big ? " big" : ""}"${it.img ? ` style="background-image:url('circuits/${esc(it.cid)}.jpg')"` : ""}>${svg}<div class="nm">${esc(it.name)}</div></div>`;
 }
 function setSeg(id, attr, val) { document.querySelectorAll(`#${id} [data-${attr}]`).forEach(b => b.classList.toggle("on", b.dataset[attr] === val)); }
 
@@ -238,7 +180,7 @@ function catalog() {             /* un circuit = une carte, avec la liste des je
   const seen = new Map(), C = CAT.circuits || {};
   (GAME ? [GAME] : gamesOf(DISC)).forEach(g => ((CAT.games[g] || {}).ids || []).forEach(k => {
     const t = C[k]; if (!t) return;
-    const it = seen.get(k) || { id: "c_" + k, cid: k, name: t.n, w: t.w, km: t.km, c: t.c, real: !t.f && t.d === "gt3", al: [k, ...(t.a || [])], games: [], srv: null };
+    const it = seen.get(k) || { id: "c_" + k, cid: k, name: t.n, img: t.img, osm: t.osm, al: [k, ...(t.a || [])], games: [], srv: null };
     if (!it.games.includes(g)) it.games.push(g); seen.set(k, it); }));
   return [...seen.values()];
 }
@@ -246,7 +188,7 @@ function merge() {
   const L = catalog();
   (T ? T.tracks : []).forEach(s => {
     const it = L.find(x => x.al.some(a => a && (s.key.includes(a) || a.includes(s.key))));
-    if (it && !it.srv) { it.srv = s; it.id = s.key; } else L.unshift({ id: s.key, cid: "pc_" + s.key, name: s.name, al: [s.key], games: s.games || [s.game], srv: s, real: false });
+    if (it && !it.srv) { it.srv = s; it.id = s.key; } else L.unshift({ id: s.key, cid: "pc_" + s.key, name: s.name, al: [s.key], games: s.games || [s.game], srv: s });
   });
   L.sort((a, b) => (b.srv ? b.srv.last : 0) - (a.srv ? a.srv.last : 0) || a.name.localeCompare(b.name, "fr"));
   return L;
@@ -277,7 +219,7 @@ function render() {
       : `<div class="card empty">Aucune voiture roulée pour l'instant</div>`;
     return;
   }
-  b.innerHTML = `<div class="grid">${LIST.map(it => card(it)).join("")}</div><div class="credit">Vues satellite : Esri, Maxar, Earthstar Geographics · tracés © OpenStreetMap · positions : Wikipédia</div>`;
+  b.innerHTML = `<div class="grid">${LIST.map(it => card(it)).join("")}</div><div class="credit">Satellite : Sentinel-2 cloudless 2016 by EOX (CC BY 4.0) · tracés © OpenStreetMap · positions : Wikipédia</div>`;
   watch();
 }
 async function detail() {
