@@ -35,6 +35,8 @@
   .ses.on i { background:var(--ok); border-color:var(--ok); } .ses.on span { color:var(--m); text-decoration:line-through; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
   th { text-align:left; color:var(--m); font-weight:600; font-size:12.5px; padding:4px 6px; } td { padding:9px 6px; border-top:1px solid #22252B; }
+  td { white-space:nowrap; } td.mut { max-width:140px; overflow:hidden; text-overflow:ellipsis; }
+  @media (max-width:600px) { .det tr > :last-child { display:none; } }
   td.n { text-align:right; font-variant-numeric:tabular-nums; } th.n { text-align:right; }
   .hist { display:flex; gap:5px; flex-wrap:wrap; } .hist span { width:22px; height:22px; border-radius:6px; background:var(--acc); font-size:10.5px; display:flex; align-items:center; justify-content:center; font-weight:700; }
   .hist span.r { background:#F2F3F5; color:#0E0F12; } .hist span.now { outline:2px solid #fff; outline-offset:2px; }
