@@ -58,6 +58,7 @@
   section { display:none; flex-direction:column; gap:14px; } section.on { display:flex; }
   .ph { width:100%; aspect-ratio:1.5; border-radius:10px; background:var(--p2) center/contain no-repeat; position:relative; overflow:hidden; }
   .ph { background-color:#000 !important; background-size:cover !important; background-position:center !important; }
+  .ph svg.osm { position:absolute; inset:0; width:100%; height:100%; filter:drop-shadow(0 0 1px rgba(0,0,0,.6)); }
   .ph svg.tr { position:absolute; inset:8% 10% 22% 10%; width:80%; height:70%; background:none; }
   .ph .nm { position:absolute; left:0; right:0; bottom:0; padding:18px 10px 8px; color:#fff; font:800 15px/1.15 "Segoe UI", Roboto, sans-serif; text-align:left;
     background:linear-gradient(transparent, rgba(0,0,0,.75)); text-shadow:0 1px 3px rgba(0,0,0,.8); }
@@ -143,12 +144,42 @@ async function geo(it) {               /* position du circuit : base RSIM, sinon
   } catch (e) { return null; }
   GEO[it.cid] = c; LS.set("rsimGeo", GEO); return c;
 }
+function box(c, km) { const k = km || 1.3, dy = k / 111.32, dx = k * 1.5 / (111.32 * Math.cos(c[0] * Math.PI / 180)); return [c[1] - dx, c[0] - dy, c[1] + dx, c[0] + dy]; }
 function satUrl(c, km, big) {          /* imagerie satellite Esri, cadree a la taille reelle du circuit */
-  const k = km || 1.3, dy = k / 111.32, dx = k * 1.5 / (111.32 * Math.cos(c[0] * Math.PI / 180)), w = big ? 1200 : 600, h = big ? 800 : 400;
-  return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${c[1] - dx},${c[0] - dy},${c[1] + dx},${c[0] + dy}&bboxSR=4326&imageSR=3857&size=${w},${h}&format=jpg&f=image`;
+  const b = box(c, km), w = big ? 1200 : 600, h = big ? 800 : 400;
+  return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${b.join(",")}&bboxSR=4326&imageSR=3857&size=${w},${h}&format=jpg&f=image`;
+}
+/* trace reel du circuit (OpenStreetMap : routes « raceway ») en trait fin blanc par-dessus la vue satellite */
+const OSM = LS.get("rsimOsm", {}); let osmQ = Promise.resolve();
+const merc = la => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360));
+function osm(it, c) {
+  if (it.cid in OSM) return Promise.resolve(OSM[it.cid]);
+  const b = box(c, it.km), q = `[out:json][timeout:25];way["highway"="raceway"](${b[1]},${b[0]},${b[3]},${b[2]});out geom;`;
+  return osmQ = osmQ.then(async () => {               /* une requete a la fois (service gratuit) */
+    if (it.cid in OSM) return OSM[it.cid];
+    try {
+      const j = await (await fetch("https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(q))).json();
+      const y0 = merc(b[1]), y1 = merc(b[3]);
+      const lines = (j.elements || []).filter(w => w.geometry && !/pit|kart|paddock/i.test(JSON.stringify(w.tags || {})) && (w.tags || {}).area !== "yes")
+        .map(w => { const g = w.geometry, st = Math.max(1, Math.floor(g.length / 300));
+          return g.filter((p, i) => i % st === 0 || i === g.length - 1).map(p => [Math.round((p.lon - b[0]) / (b[2] - b[0]) * 1500), Math.round((y1 - merc(p.lat)) / (y1 - y0) * 1000)]); });
+      OSM[it.cid] = lines; LS.set("rsimOsm", OSM);
+      return lines;
+    } catch (e) { return null; }
+  });
+}
+function drawOsm(el, lines) {
+  if (!lines || !lines.length || el.querySelector(".osm")) return;
+  el.insertAdjacentHTML("afterbegin", `<svg class="osm" viewBox="0 0 1500 1000" preserveAspectRatio="none">${lines.map(l =>
+    `<polyline points="${l.map(p => p.join(",")).join(" ")}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join("")}</svg>`);
 }
 const IO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { IO.unobserve(e.target); fill(e.target); } }), { rootMargin: "300px" }) : null;
-async function fill(el) { const it = LIST.find(x => x.cid === el.dataset.sat); if (!it) return; const c = await geo(it); if (c) el.style.backgroundImage = `url('${satUrl(c, it.km, el.classList.contains("big"))}')`; }
+async function fill(el) {
+  const it = LIST.find(x => x.cid === el.dataset.sat); if (!it) return;
+  const c = await geo(it); if (!c) return;
+  el.style.backgroundImage = `url('${satUrl(c, it.km, el.classList.contains("big"))}')`;
+  drawOsm(el, await osm(it, c));
+}
 function watch() { document.querySelectorAll(".ph[data-sat]").forEach(el => IO ? IO.observe(el) : fill(el)); }
 
 function pic(it, big) {            /* meme visuel partout : vue satellite + nom, sinon trace du jeu en blanc sur noir + nom */
@@ -246,7 +277,7 @@ function render() {
       : `<div class="card empty">Aucune voiture roulée pour l'instant</div>`;
     return;
   }
-  b.innerHTML = `<div class="grid">${LIST.map(it => card(it)).join("")}</div><div class="credit">Vues satellite : Esri, Maxar, Earthstar Geographics · positions : Wikipédia</div>`;
+  b.innerHTML = `<div class="grid">${LIST.map(it => card(it)).join("")}</div><div class="credit">Vues satellite : Esri, Maxar, Earthstar Geographics · tracés © OpenStreetMap · positions : Wikipédia</div>`;
   watch();
 }
 async function detail() {
