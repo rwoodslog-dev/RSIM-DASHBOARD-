@@ -74,6 +74,7 @@
   .cph { position:relative; width:100%; aspect-ratio:1.6; border-radius:10px; background:#fff; overflow:hidden; display:flex; align-items:center; justify-content:center; }
   .cph .zm { position:absolute; inset:0; transform-origin:0 0; } .cph.big { touch-action:none; } .cph .hint { position:absolute; right:10px; top:8px; font-size:11px; }
   .cph > span:first-child { color:#c8ccd2; font:800 28px/1 "Segoe UI", sans-serif; } .cph img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  .cph.rl { background:#1b1d22; } .cph.rl img { object-fit:cover; object-position:50% 58%; }   /* rallye : photo du jeu plein cadre */
   .cph.big { aspect-ratio:1.9; } .tc .cls { color:var(--m); font-size:11.5px; } .tc b.nmc { font-size:14px; line-height:1.2; }
   .hh2 { font:700 15px/1.2 "Segoe UI", Roboto, sans-serif; margin:16px 2px 8px; color:#fff; } .hh2 small { color:var(--m); font-weight:400; }
   .credit { font-size:11px; color:#6b717b; text-align:center; padding:8px; }
@@ -152,7 +153,7 @@ function carPic(c, big) {            /* photo officielle, sinon la voiture RaceR
     ? `<img alt="" loading="lazy" src="${(window.RSIMAPI && RSIMAPI.url ? RSIMAPI.url("api/carphoto") : "api/carphoto")}?game=AC%20Rally&car=${encodeURIComponent(c.name)}" onerror="this.remove()">`
     : c.img ? `<img alt="" loading="lazy" src="${carImg(c.img, sz)}" onerror="this.remove()">`
     : `<img alt="" loading="lazy" src="data:," data-car="${esc(c.name)}" onerror="RSIMCarImg.fallback(this,this.dataset.car,'${sz}')">`;
-  return `<div class="cph${big ? " big" : ""}"><span>${ini}</span><div class="zm">${img}</div>${big ? '<span class="hint" style="color:#555;text-shadow:none">pince pour zoomer</span>' : ""}</div>`;
+  return `<div class="cph${big ? " big" : ""}${(DISC === "rally" || c.game === "AC Rally") ? " rl" : ""}"><span>${ini}</span><div class="zm">${img}</div>${big ? '<span class="hint" style="color:#555;text-shadow:none">pince pour zoomer</span>' : ""}</div>`;
 }
 const gamesOf = d => Object.keys(CAT.games || {}).filter(g => CAT.games[g].disc === d);
 function games() {
