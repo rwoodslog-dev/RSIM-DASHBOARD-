@@ -89,7 +89,7 @@
 
   /* ---------- GPS : juste le trace ---------- */
   #gps { position:fixed; inset:0; display:none; } #gps.on { display:block; }
-  #gps svg { width:100%; height:100%; overflow:visible; }
+  #gps svg, #gps canvas { width:100%; height:100%; overflow:visible; display:block; }
   .prev .pg { position:relative; height:260px; border-radius:12px; overflow:hidden; background:#2c3a2e url("img/ss-neige.jpg") center/cover; }
 
   /* ---------- reglages ---------- */
@@ -153,12 +153,16 @@
   <div class="card">
     <h3>GPS (tracé seul)<span class="sp"></span><button class="sw" data-k="gps"></button></h3>
     <div class="mut">Juste le tracé de la spéciale ou du circuit et ta position, fond transparent, par-dessus le jeu.</div>
+    <div class="row"><span>Vue</span><div class="row" id="gpsView"></div></div>
+    <div class="row" id="rowZoom"><span>Zoom</span><input type="range" data-k="gpsZoom" min="0.4" max="3" step="0.05"></div>
+    <div class="row" id="rowTilt"><span>Inclinaison 3D</span><input type="range" data-k="gpsTilt" min="0.4" max="1.9" step="0.05"></div>
+    <div class="row"><span>Distance restante</span><button class="chip" data-tg="gpsInfo">Afficher km / %</button></div>
     <div class="row"><span>Position</span><div class="row" id="gpsPos"></div></div>
     <div class="row"><span>Taille</span><input type="range" data-k="gpsSize" min="0.4" max="3" step="0.05"></div>
     <div class="row"><span>Épaisseur</span><input type="range" data-k="gpsW" min="1" max="20" step="0.5"></div>
     <div class="row"><span>Opacité</span><input type="range" data-k="gpsOpacity" min="0.2" max="1" step="0.05"></div>
     <div class="row"><span>Tracé</span><input type="color" data-k="gpsColor"><div class="row cols" data-for="gpsColor"></div></div>
-    <div class="row"><span>Partie faite</span><input type="color" data-k="gpsDone"><div class="row cols" data-for="gpsDone"></div></div>
+    <div class="row"><span>Partie faite / trajectoire</span><input type="color" data-k="gpsDone"><div class="row cols" data-for="gpsDone"></div></div>
     <div class="row"><span>Ta position</span><input type="color" data-k="gpsCar"><input type="range" data-k="gpsCarSize" min="3" max="40" step="1"></div>
     <div class="row"><span>Ombre</span><button class="chip" data-tg="gpsShadow">Contour sombre</button></div>
     <div class="prev" style="grid-template-columns:1fr"><div class="pg"><iframe id="pgf" title="Aperçu GPS"></iframe></div></div>
@@ -166,10 +170,11 @@
 </main>
 <script src="api.js"></script>
 <script src="carimg.js"></script>
+<script>if (/[?&]w=gps/.test(location.search)) document.write('<script src="rsim.js"><\/script>');</script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const Q = new URLSearchParams(location.search), W = Q.get("w"), DEMO = Q.has("demo");
+const Q = new URLSearchParams(location.search), WMODE = Q.get("w"), DEMO = Q.has("demo");
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 const ft = t => { if (t == null || !(t > 0)) return "—"; const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ":" + (s < 10 ? "0" : "") : "") + s.toFixed(3); };
@@ -332,10 +337,22 @@ function barLoop() {
 
 /* ================= GPS : trace seul ================= */
 const GP = { key: "", pts: null, at: 0, busy: false, i: 0 };
+let GC = null;
 function renderGps(c, d) {
   c = Object.assign({}, DEF, c || {});
   const el = $("gps");
   if (!d || !d.track || c.gps === false && !DEMO) { el.className = ""; return; }
+  if (c.gpsView !== "full" && window.RSIMC && !DEMO) {               /* 3D / 2D suivie : le meme rendu que le GPS du dash, fond transparent */
+    if (!GC || !el.contains(GC)) { el.innerHTML = ""; GC = document.createElement("canvas"); el.appendChild(GC); }
+    const dpr = window.devicePixelRatio || 1, W = el.clientWidth || 320, H = el.clientHeight || 320;
+    if (GC.width !== Math.round(W * dpr)) { GC.width = Math.round(W * dpr); GC.height = Math.round(H * dpr); }
+    const x = GC.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+    RSIMC.drawWidget(x, { type: "gps", view: c.gpsView === "2d" ? "2d" : "3d", x: 0, y: 0, w: W, h: H, radius: 0, bg: "rgba(0,0,0,0)", sky: "rgba(0,0,0,0)",
+      color: c.gpsColor, arrow: c.gpsCar, acc: c.gpsDone, line: true, roadW: c.gpsW * 2, zoom: c.gpsZoom, tilt: c.gpsTilt, range: 300, opacity: c.gpsOpacity,
+      noInfo: !c.gpsInfo, showName: false, font: "Rajdhani" }, d, performance.now());
+    el.className = "on"; return;
+  }
+  if (GC) { GC = null; el.innerHTML = ""; }
   const key = (d.game || "") + "|" + d.track;
   if (!DEMO && !GP.busy && (key !== GP.key || !GP.pts) && performance.now() - GP.at > 4000) {
     GP.busy = true; GP.at = performance.now();
@@ -367,7 +384,7 @@ function gpsLoop() {
   const tick = async () => {
     const r = DEMO ? demo() : await get("api/course");
     if (r) renderGps(r.cfg, r.d);
-    setTimeout(tick, DEMO ? 150 : 250);
+    setTimeout(tick, DEMO ? 150 : 50);
   };
   tick();
 }
@@ -387,9 +404,10 @@ function demo() {
 let CFG = null;
 const DEF = { brief: true, briefAuto: true, briefScale: 1, bar: true, barStyle: "wrc", barColor: "#e10600", barLen: 0.8, barSide: "right", barScale: 1, marker: "car", icon: "helmet",
   barWidth: 16, tickW: 2, ticks: true, labels: true, rest: true, font: "Segoe UI", fontSize: 12, railColor: "#0a0c10", textColor: "#ffffff", arrowColor: "#e10600", markerSize: 44, topPng: false, v: 0, briefSec: 0,
-  gps: false, gpsSize: 1, gpsPos: "topright", gpsColor: "#ffffff", gpsDone: "#e10600", gpsW: 4, gpsCar: "#ffcc00", gpsCarSize: 10, gpsShadow: true, gpsOpacity: 1 };
+  gps: false, gpsSize: 1, gpsPos: "topright", gpsColor: "#ffffff", gpsDone: "#e10600", gpsW: 4, gpsCar: "#ffcc00", gpsCarSize: 10, gpsShadow: true, gpsOpacity: 1,
+  gpsView: "3d", gpsZoom: 1, gpsTilt: 1, gpsInfo: false };
 const PAL = ["#e10600", "#ffffff", "#ffcc00", "#2fd06b", "#1f8bff", "#ff2bd6", "#0a0c10"];
-const FONTS = ["Segoe UI", "Rajdhani", "Russo One", "Barlow Condensed", "Orbitron", "Consolas", "Impact"];
+const FONTLIST = ["Segoe UI", "Rajdhani", "Russo One", "Barlow Condensed", "Orbitron", "Consolas", "Impact"];
 /* image perso -> PNG max 512 px, gardee sur le PC (api/carphoto, jeu « _rsim ») */
 function upload(slot, file) {
   const rd = new FileReader();
@@ -407,8 +425,9 @@ async function cfgPage() {
   CFG = Object.assign({}, DEF, (r && r.cfg) || {});
   $("styles").innerHTML = [["wrc", "Réaliste WRC"], ["epure", "Épuré"], ["neon", "Néon"], ["jauge", "Jauge"]].map(([k, n]) => `<button class="chip" data-st="${k}">${n}</button>`).join("");
   document.querySelectorAll(".cols").forEach(d => d.innerHTML = PAL.map(c => `<button class="chip" data-col="${c}" data-ck="${d.dataset.for}" style="width:40px;padding:0;justify-content:center"><i style="width:18px;height:18px;border-radius:50%;background:${c};display:block;border:1px solid #555"></i></button>`).join(""));
-  $("font").innerHTML = FONTS.map(f => `<option style="font-family:'${f}'">${f}</option>`).join("");
+  $("font").innerHTML = FONTLIST.map(f => `<option style="font-family:'${f}'">${f}</option>`).join("");
   $("secs").innerHTML = [[0, "Au clic"], [5], [6], [7], [8], [9], [10], [20], [30]].map(([v, n]) => `<button class="chip" data-sec="${v}">${n || v + " s"}</button>`).join("");
+  $("gpsView").innerHTML = [["3d", "3D (comme le dash)"], ["2d", "2D suivie"], ["full", "Spéciale / circuit complet"]].map(([v, n]) => `<button class="chip" data-gv="${v}">${n}</button>`).join("");
   $("gpsPos").innerHTML = [["topleft", "Haut gauche"], ["topright", "Haut droite"], ["left", "Gauche"], ["right", "Droite"], ["bottomleft", "Bas gauche"], ["bottomright", "Bas droite"]].map(([v, n]) => `<button class="chip" data-gp="${v}">${n}</button>`).join("");
   $("ics").innerHTML = Object.keys(ICONS).map(k => `<button data-ic="${k}" title="${k}">${ICONS[k]}</button>`).join("");
   const save = window._save = async b => { Object.assign(CFG, b); paint(); const r2 = await post(b); if (r2 && r2.cfg) CFG = Object.assign({}, CFG, r2.cfg, b); };
@@ -418,6 +437,7 @@ async function cfgPage() {
     if (t.dataset.tg) return save({ [t.dataset.tg]: !CFG[t.dataset.tg] });
     if (t.dataset.sec) return save({ briefSec: +t.dataset.sec });
     if (t.dataset.gp) return save({ gpsPos: t.dataset.gp });
+    if (t.dataset.gv) return save({ gpsView: t.dataset.gv });
     if (t.dataset.st) return save({ barStyle: t.dataset.st });
     if (t.dataset.col) return save({ [t.dataset.ck]: t.dataset.col });
     if (t.dataset.side) return save({ barSide: t.dataset.side });
@@ -450,6 +470,8 @@ function paint() {
   document.querySelectorAll("[data-ic]").forEach(b => b.classList.toggle("on", CFG.marker === "icon" && b.dataset.ic === CFG.icon));
   document.querySelectorAll("[data-sec]").forEach(b => b.classList.toggle("on", +b.dataset.sec === +(CFG.briefSec || 0)));
   document.querySelectorAll("[data-gp]").forEach(b => b.classList.toggle("on", b.dataset.gp === CFG.gpsPos));
+  document.querySelectorAll("[data-gv]").forEach(b => b.classList.toggle("on", b.dataset.gv === CFG.gpsView));
+  $("rowTilt").style.display = CFG.gpsView === "3d" ? "" : "none"; $("rowZoom").style.display = CFG.gpsView === "full" ? "none" : "";
   $("ics").style.display = CFG.marker === "icon" ? "" : "none";
   $("rowPng").style.display = CFG.marker === "png" ? "" : "none";
   $("rowArrow").style.display = CFG.marker === "arrow" || CFG.marker === "car" ? "" : "none";
@@ -458,7 +480,7 @@ function paint() {
 }
 addEventListener("message", e => { if (e.data && e.data.rsimCfg) { window.DEMOCFG = e.data.rsimCfg; BK = ""; } });
 
-if (W === "brief") briefLoop(); else if (W === "bar") barLoop(); else if (W === "gps") gpsLoop(); else cfgPage();
+if (WMODE === "brief") briefLoop(); else if (WMODE === "bar") barLoop(); else if (WMODE === "gps") gpsLoop(); else cfgPage();
 </script>
 </body>
 </html>

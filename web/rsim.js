@@ -734,7 +734,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         if (G.sx == null || Math.hypot(rx0 - G.sx, rz0 - G.sz) > 40) { G.sx = rx0; G.sz = rz0; }
         else { const a = 1 - Math.exp(-dt * 12); G.sx += (rx0 - G.sx) * a; G.sz += (rz0 - G.sz) * a; } }
       const x = rx0 == null ? null : G.sx, z = rx0 == null ? null : G.sz;
-      if (!pts || pts.length < 2 || x == null) { txt(c, !d.track ? "En attente du jeu" : pts ? "Position de la voiture indisponible" : "Tracé en chargement… (ou roule : il s'enregistre)",
+      if (!pts || pts.length < 2 || x == null) { if (w.noInfo) return; txt(c, !d.track ? "En attente du jeu" : pts ? "Position de la voiture indisponible" : "Tracé en chargement… (ou roule : il s'enregistre)",
         w.x + w.w / 2, w.y + w.h / 2, f, Math.min(28, w.h * 0.06), "#9aa3ad", "center", true); return; }
       const n = pts.length, loop = !G.stage, at = i => pts[loop ? ((i % n) + n) % n : Math.max(0, Math.min(n - 1, i))];
       let bi = G.i, bd = 1e18;
@@ -779,6 +779,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         c.fillStyle = w.arrow || "#e10600"; c.fill(); }                                   // fleche rouge simple
       c.restore();
       const total = G.cum[n - 1] || 0, done = G.cum[bi] || 0, fs = Math.max(16, Math.min(34, w.h * 0.06));
+      if (w.noInfo) return;                                               // overlay : juste le trace
       c.fillStyle = "rgba(0,0,0,.55)"; c.fillRect(w.x, w.y + w.h - fs * 1.7, w.w, fs * 1.7);
       if (G.stage) { txt(c, ((total - done) / 1000).toFixed(2) + " km", w.x + 14, w.y + w.h - fs * 0.85, f, fs, "#fff", "left", true);
         txt(c, Math.round(done / (total || 1) * 100) + " %", w.x + w.w - 14, w.y + w.h - fs * 0.85, f, fs, "#ffb000", "right", true); }
@@ -806,7 +807,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       }
       const meR = d.posX == null ? (d.board || []).find(r => r.me && r.x != null) : null;
       const pts = SR.key === key ? SR.pts : null, x = meR ? meR.x : d.posX, z = meR ? meR.z : d.posZ;
-      if (!pts || pts.length < 2) { txt(c, d.track ? "Tracé de la spéciale en chargement…" : "Lance une spéciale", w.x + w.w / 2, w.y + w.h / 2, f, Math.min(28, w.h * 0.08), "#9aa3ad", "center", true); return; }
+      if (!pts || pts.length < 2) { if (w.noInfo) return; txt(c, d.track ? "Tracé de la spéciale en chargement…" : "Lance une spéciale", w.x + w.w / 2, w.y + w.h / 2, f, Math.min(28, w.h * 0.08), "#9aa3ad", "center", true); return; }
       // position sur le trace : recherche autour du dernier point (rapide), tout le trace si on a saute
       let bi = SR.i, bd = 1e18;
       const scan = (a, b) => { for (let i = Math.max(0, a); i < Math.min(pts.length, b); i++) { const q = pts[i], dd = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (dd < bd) { bd = dd; bi = i; } } };
@@ -845,6 +846,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       }
       c.restore();
       const left = Math.max(0, total - done), fs = Math.max(16, Math.min(34, w.h * 0.075));
+      if (w.noInfo) return;
       c.fillStyle = "rgba(0,0,0,.6)"; c.fillRect(w.x, w.y + w.h - fs * 1.7, w.w, fs * 1.7);
       txt(c, (left / 1000).toFixed(2) + " km", w.x + 14, w.y + w.h - fs * 0.85, f, fs, "#fff", "left", true);
       txt(c, Math.round(done / (total || 1) * 100) + " %", w.x + w.w - 14, w.y + w.h - fs * 0.85, f, fs, "#ffb000", "right", true);
