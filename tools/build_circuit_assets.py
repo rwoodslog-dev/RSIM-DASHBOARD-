@@ -92,21 +92,32 @@ def raceways(b):
             except Exception:
                 pass
         log("   overpass indisponible :", ep.split("/")[2])
+    ways = {}
+    _osm_api(b, ways, 0)
+    return list(ways.values())
+
+
+def _osm_api(b, ways, depth):
+    """API OSM : trop de donnees dans le cadre -> on le coupe en 4 (jusqu'a 3 fois)."""
     import xml.etree.ElementTree as ET
-    raw = get("https://api.openstreetmap.org/api/0.6/map?bbox=%f,%f,%f,%f" % (b[0], b[1], b[2], b[3]), tries=2, timeout=90)
+    raw = get("https://api.openstreetmap.org/api/0.6/map?bbox=%f,%f,%f,%f" % (b[0], b[1], b[2], b[3]), tries=1, timeout=90)
     if not raw or not raw.lstrip().startswith(b"<"):
-        log("   osm api :", (raw or b"rien")[:80])
-        return []
+        if depth >= 3:
+            log("   osm api : echec")
+            return
+        mx_, my_ = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        for q in ([b[0], b[1], mx_, my_], [mx_, b[1], b[2], my_], [b[0], my_, mx_, b[3]], [mx_, my_, b[2], b[3]]):
+            time.sleep(1)
+            _osm_api(q, ways, depth + 1)
+        return
     root = ET.fromstring(raw)
     nodes = {n.get("id"): (float(n.get("lat")), float(n.get("lon"))) for n in root.iter("node")}
-    out = []
     for w in root.iter("way"):
         t = {x.get("k"): x.get("v") for x in w.iter("tag")}
-        if _keep(t):
+        if _keep(t) and w.get("id") not in ways:
             pts = [nodes[nd.get("ref")] for nd in w.iter("nd") if nd.get("ref") in nodes]
             if len(pts) > 1:
-                out.append(pts)
-    return out
+                ways[w.get("id")] = pts
 
 
 mx = lambda lon, z: (lon + 180) / 360 * 256 * 2 ** z
