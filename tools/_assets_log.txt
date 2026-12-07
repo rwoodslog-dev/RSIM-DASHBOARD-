@@ -1,1 +1,27 @@
 13:03:23 speciales ACR : reprises du cache
+13:03:25 - Magione
+13:03:26    pas de position Magione
+13:03:26 - Mount Panorama (Bathurst)
+13:03:28    overpass indisponible : overpass-api.de
+13:03:29    overpass indisponible : overpass.private.coffee
+13:03:37 ok Mount Panorama (Bathurst) 0 trace(s)
+13:03:37 - Le Mans (La Sarthe)
+13:04:09    overpass indisponible : overpass-api.de
+13:04:10    overpass indisponible : overpass.private.coffee
+13:05:19 ok Le Mans (La Sarthe) 54 trace(s)
+13:05:19 - Portimão (Algarve)
+13:05:21    overpass indisponible : overpass-api.de
+13:05:22    overpass indisponible : overpass.private.coffee
+13:05:28 ok Portimão (Algarve) 60 trace(s)
+13:05:28 - Lusail (Qatar)
+13:06:00    overpass indisponible : overpass-api.de
+13:06:00    overpass indisponible : overpass.private.coffee
+13:06:07 ok Lusail (Qatar) 5 trace(s)
+13:06:07 - Interlagos
+13:06:10    overpass indisponible : overpass-api.de
+13:06:10    overpass indisponible : overpass.private.coffee
+13:06:52 ok Interlagos 27 trace(s)
+13:06:52 - Adelaide
+13:06:54    overpass indisponible : overpass-api.de
+13:06:55    overpass indisponible : overpass.private.coffee
+13:07:22 ok Adelaide 6 trace(s)
