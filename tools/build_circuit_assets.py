@@ -93,22 +93,34 @@ def raceways(b):
                 pass
         log("   overpass indisponible :", ep.split("/")[2])
     ways = {}
-    _osm_api(b, ways, 0)
+    _osm_api(b, ways, 0, time.time() + 120)
     return list(ways.values())
 
 
-def _osm_api(b, ways, depth):
-    """API OSM : trop de donnees dans le cadre -> on le coupe en 4 (jusqu'a 3 fois)."""
+def _osm_api(b, ways, depth, deadline):
+    """API OSM : trop de donnees dans le cadre (erreur 400) -> on le coupe en 4 (2 fois au plus, 2 min par circuit)."""
+    import urllib.error
     import xml.etree.ElementTree as ET
-    raw = get("https://api.openstreetmap.org/api/0.6/map?bbox=%f,%f,%f,%f" % (b[0], b[1], b[2], b[3]), tries=1, timeout=90)
+    if time.time() > deadline:
+        return
+    raw = None
+    try:
+        req = urllib.request.Request("https://api.openstreetmap.org/api/0.6/map?bbox=%f,%f,%f,%f" % (b[0], b[1], b[2], b[3]), headers=UA)
+        raw = urllib.request.urlopen(req, timeout=40).read()
+    except urllib.error.HTTPError as e:
+        if e.code != 400:
+            log("   osm api : erreur", e.code)
+            return
+    except Exception as e:
+        log("   osm api :", e)
+        return
     if not raw or not raw.lstrip().startswith(b"<"):
-        if depth >= 3:
-            log("   osm api : echec")
+        if depth >= 2:
             return
         mx_, my_ = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
         for q in ([b[0], b[1], mx_, my_], [mx_, b[1], b[2], my_], [b[0], my_, mx_, b[3]], [mx_, my_, b[2], b[3]]):
             time.sleep(1)
-            _osm_api(q, ways, depth + 1)
+            _osm_api(q, ways, depth + 1, deadline)
         return
     root = ET.fromstring(raw)
     nodes = {n.get("id"): (float(n.get("lat")), float(n.get("lon"))) for n in root.iter("node")}
