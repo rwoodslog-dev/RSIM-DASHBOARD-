@@ -51,3 +51,29 @@
 13:08:16    overpass indisponible : overpass-api.de
 13:08:17    overpass indisponible : overpass.private.coffee
 13:08:26 ok Cleveland 0 trace(s)
+13:08:28 - Córdoba
+13:08:31    overpass indisponible : overpass-api.de
+13:08:31    overpass indisponible : overpass.private.coffee
+13:08:36 ok Córdoba 0 trace(s)
+13:08:36 - Curitiba
+13:09:09    overpass indisponible : overpass-api.de
+13:09:09    overpass indisponible : overpass.private.coffee
+13:09:31 ok Curitiba 0 trace(s)
+13:09:31 - Curvelo
+13:10:04    overpass indisponible : overpass-api.de
+13:10:04    overpass indisponible : overpass.private.coffee
+13:10:10 ok Curvelo 0 trace(s)
+13:10:10 - Granja Viana
+13:10:11    pas de position Granja Viana
+13:10:11 - Jacarepaguá
+13:10:14    overpass indisponible : overpass-api.de
+13:10:14    overpass indisponible : overpass.private.coffee
+13:10:24 ok Jacarepaguá 0 trace(s)
+13:10:24 - Jerez
+13:10:26    overpass indisponible : overpass-api.de
+13:10:26    overpass indisponible : overpass.private.coffee
+13:10:33 ok Jerez 23 trace(s)
+13:10:33 - Londrina
+13:11:05    overpass indisponible : overpass-api.de
+13:11:06    overpass indisponible : overpass.private.coffee
+13:11:26 ok Londrina 7 trace(s)
