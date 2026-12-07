@@ -88,6 +88,9 @@
   .s-jauge .fill { display:none; }
   .noticks .tk { display:none; } .nolabels .fin, .nolabels .dep { display:none; } .norest .rest { display:none; }
 
+  /* mode « placer » : cadre pointille, glisser pour deplacer */
+  body.place::after { content:"Glisse pour placer"; position:fixed; inset:0; border:2px dashed rgba(255,255,255,.8); background:rgba(225,6,0,.12);
+    display:flex; align-items:flex-start; justify-content:center; padding-top:4px; font:700 12px "Segoe UI"; color:#fff; text-shadow:0 1px 2px #000; pointer-events:none; z-index:50; }
   /* ---------- GPS : juste le trace ---------- */
   #gps { position:fixed; inset:0; display:none; } #gps.on { display:block; }
   #gps svg, #gps canvas { width:100%; height:100%; overflow:visible; display:block; }
@@ -121,6 +124,19 @@
 <div id="gps"></div>
 <main id="cfg" style="display:none">
   <div class="top"><a href="index.html">‹ Accueil</a><h2>Overlays de course</h2></div>
+  <div class="card">
+    <h3>Position des overlays</h3>
+    <div class="mut">Active « Placer », puis glisse chaque overlay à la souris là où tu le veux sur l'écran du PC (briefing, barre, GPS, radio de l'ingénieur). Désactive pour figer : les clics repassent au jeu.</div>
+    <div class="row"><button class="chip" id="place">Placer les overlays à la souris</button><button class="chip" id="autoPos">Positions automatiques</button></div>
+  </div>
+  <div class="card">
+    <h3>Radio ingénieur<span class="sp"></span><button class="sw" id="subOn"></button></h3>
+    <div class="mut">Sous-titres de l'ingénieur + données (essence, écarts…) par-dessus le jeu.</div>
+    <div class="row"><span>Taille</span><button class="chip" data-ss="compact">Compacte</button><button class="chip" data-ss="large">Large</button><input type="range" id="subSc" min="0.6" max="2" step="0.05"></div>
+    <div class="row"><span>Position</span><div class="row" id="subPos"></div></div>
+    <div class="row"><span>Afficher</span><button class="chip" id="subD">Données</button><button class="chip" id="subA">Toujours visible</button></div>
+    <div class="row"><span>Durée d'un message</span><input type="range" id="subH" min="1" max="15" step="1"><b id="subHv"></b></div>
+  </div>
   <div class="card">
     <h3>Briefing au départ<span class="sp"></span><button class="sw" data-k="brief"></button></h3>
     <div class="mut">Grand écran au lancement d'une spéciale ou d'une course : tracé, voiture, infos. Un clic pour le fermer.</div>
@@ -273,15 +289,17 @@ function renderBrief(b, d) {
 }
 function briefLoop() {
   document.body.className = "ov";
-  const close = () => { renderBrief(null); if (!DEMO) post({ dismiss: true }); };
+  const close = () => { if (PLACE) return; renderBrief(null); if (!DEMO) post({ dismiss: true }); };
   $("brief").onclick = close; addEventListener("keydown", close);
   let shown = 0, sid = 0;
   const tick = async () => {
-    const r = DEMO ? demo() : await get("api/course");
+    let r = DEMO ? demo() : await get("api/course");
+    PLACE = !!(r && r.cfg && r.cfg.unlock && !DEMO); document.body.classList.toggle("place", PLACE);
+    if (PLACE) r = Object.assign(demo(), { cfg: r.cfg });
     if (r) { renderBrief(r.brief, r.d);
       const sec = +((r.cfg || {}).briefSec || 0);
       if (r.brief && r.brief.id !== sid) { sid = r.brief.id; shown = Date.now(); }
-      if (!DEMO && r.brief && sec > 0 && Date.now() - shown > sec * 1000) close(); }
+      if (!DEMO && !PLACE && r.brief && sec > 0 && Date.now() - shown > sec * 1000) close(); }
     clearTimeout(TT); TT = setTimeout(tick, DEMO ? 3000 : r && r.brief ? 500 : 1000);
   };
   let TT = 0; window.rsimPoke = () => { clearTimeout(TT); tick(); };          /* le PC montre la fenetre : affichage immediat */
@@ -333,7 +351,9 @@ function renderBar(c, d) {
 function barLoop() {
   document.body.className = "ov";
   const tick = async () => {
-    const r = DEMO ? demo() : await get("api/course");
+    let r = DEMO ? demo() : await get("api/course");
+    PLACE = !!(r && r.cfg && r.cfg.unlock && !DEMO); document.body.classList.toggle("place", PLACE);
+    if (PLACE) r = Object.assign(demo(), { cfg: r.cfg });
     if (r) renderBar(r.cfg, r.d);
     setTimeout(tick, DEMO ? 120 : r && r.d && r.d.rally ? 250 : 1500);
   };
@@ -342,12 +362,12 @@ function barLoop() {
 
 /* ================= GPS : trace seul ================= */
 const GP = { key: "", pts: null, at: 0, busy: false, i: 0 };
-let GC = null;
+let GC = null, PLACE = false;
 function renderGps(c, d) {
   c = Object.assign({}, DEF, c || {});
   const el = $("gps");
-  if (!d || !d.track || c.gps === false && !DEMO) { el.className = ""; return; }
-  if (c.gpsView !== "full" && window.RSIMC && !DEMO) {               /* 3D / 2D suivie : le meme rendu que le GPS du dash, fond transparent */
+  if (!d || !d.track || c.gps === false && !DEMO && !PLACE) { el.className = ""; return; }
+  if (c.gpsView !== "full" && window.RSIMC && !DEMO && !PLACE) {               /* 3D / 2D suivie : le meme rendu que le GPS du dash, fond transparent */
     if (!GC || !el.contains(GC)) { el.innerHTML = ""; GC = document.createElement("canvas"); el.appendChild(GC); }
     const dpr = window.devicePixelRatio || 1, W = el.clientWidth || 320, H = el.clientHeight || 320;
     if (GC.width !== Math.round(W * dpr)) { GC.width = Math.round(W * dpr); GC.height = Math.round(H * dpr); }
@@ -359,13 +379,13 @@ function renderGps(c, d) {
   }
   if (GC) { GC = null; el.innerHTML = ""; }
   const key = (d.game || "") + "|" + d.track;
-  if (!DEMO && !GP.busy && (key !== GP.key || !GP.pts) && performance.now() - GP.at > 4000) {
+  if (!DEMO && !PLACE && !GP.busy && (key !== GP.key || !GP.pts) && performance.now() - GP.at > 4000) {
     GP.busy = true; GP.at = performance.now();
     get("api/trackmap?game=" + encodeURIComponent(d.game || "") + "&track=" + encodeURIComponent(d.track)).then(j => {
       GP.key = key; const p = j && (j.pts || []).filter(Boolean); GP.pts = p && p.length > 10 ? p : null; GP.i = 0; GP.svg = "";
     }).finally(() => { GP.busy = false; });
   }
-  const pts = DEMO ? d.pts : GP.key === key ? GP.pts : null;
+  const pts = DEMO || PLACE ? d.pts : GP.key === key ? GP.pts : null;
   if (!pts) { el.className = ""; return; }
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   pts.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
@@ -390,7 +410,9 @@ function renderGps(c, d) {
 function gpsLoop() {
   document.body.className = "ov";
   const tick = async () => {
-    const r = DEMO ? demo() : await get("api/course");
+    let r = DEMO ? demo() : await get("api/course");
+    PLACE = !!(r && r.cfg && r.cfg.unlock && !DEMO); document.body.classList.toggle("place", PLACE);
+    if (PLACE) r = Object.assign(demo(), { cfg: Object.assign({}, r.cfg, { gpsView: "full" }) });
     if (r) renderGps(r.cfg, r.d);
     setTimeout(tick, DEMO ? 150 : r && r.d && r.d.track ? 100 : 1500);
   };
@@ -460,12 +482,38 @@ async function cfgPage() {
     i.addEventListener("change", () => save(v()));
   });
   document.querySelectorAll("input[data-up]").forEach(i => i.addEventListener("change", () => i.files[0] && upload(i.dataset.up, i.files[0])));
+  subInit();
   $("pbf").src = "course.html?w=brief&demo";
   $("pvf").src = "course.html?w=bar&demo";
   $("pvf").onload = live;
   $("pgf").src = "course.html?w=gps&demo"; $("pgf").onload = live;
   const fit = () => { const w = $("pbw").clientWidth; $("pbf").style.transform = `scale(${w / 1120})`; }; addEventListener("resize", fit); fit();
   paint();
+}
+/* ---- radio ingenieur (api/sub) ---- */
+let SUB = null;
+async function subLoad() { const r = await get("api/sub"); SUB = r && r.cfg; subPaint(); }
+async function sub(b) { Object.assign(SUB || (SUB = {}), b); subPaint(); try { const r = await (await fetch("api/sub", { method: "POST", body: JSON.stringify(b) })).json(); if (r && r.cfg) { SUB = r.cfg; subPaint(); } } catch (e) {} }
+function subPaint() {
+  $("place").classList.toggle("on", !!CFG.unlock); $("place").textContent = CFG.unlock ? "✓ Placement actif — cliquer pour figer" : "Placer les overlays à la souris";
+  $("subOn").closest(".card").style.opacity = SUB ? 1 : .5; if (!SUB) return;
+  $("subOn").classList.toggle("on", !!SUB.on);
+  document.querySelectorAll("[data-ss]").forEach(b => b.classList.toggle("on", b.dataset.ss === (SUB.size || "compact")));
+  document.querySelectorAll("[data-sp]").forEach(b => b.classList.toggle("on", b.dataset.sp === SUB.pos));
+  $("subD").classList.toggle("on", SUB.data !== false); $("subA").classList.toggle("on", !!SUB.always);
+  if (document.activeElement !== $("subSc")) $("subSc").value = SUB.scale || 1;
+  if (document.activeElement !== $("subH")) $("subH").value = SUB.hold || 4; $("subHv").textContent = (SUB.hold || 4) + " s";
+}
+function subInit() {
+  $("subPos").innerHTML = [["topleft", "Haut gauche"], ["top", "Haut"], ["topright", "Haut droite"], ["left", "Gauche"], ["right", "Droite"], ["bottom", "Bas"]].map(([v, n]) => `<button class="chip" data-sp="${v}">${n}</button>`).join("");
+  $("subOn").onclick = () => sub({ on: !(SUB && SUB.on) });
+  document.querySelectorAll("[data-ss]").forEach(b => b.onclick = () => sub({ size: b.dataset.ss }));
+  $("subPos").onclick = e => { const b = e.target.closest("[data-sp]"); if (b) sub({ pos: b.dataset.sp }); };
+  $("subD").onclick = () => sub({ data: !(SUB && SUB.data !== false) }); $("subA").onclick = () => sub({ always: !(SUB && SUB.always) });
+  $("subSc").onchange = () => sub({ scale: +$("subSc").value }); $("subH").onchange = () => sub({ hold: +$("subH").value });
+  $("place").onclick = () => { const on = !CFG.unlock; window._save({ unlock: on }); sub({ locked: !on }); };
+  $("autoPos").onclick = () => { window._save({ barX: null, barY: null, gpsX: null, gpsY: null, briefX: null, briefY: null }); sub({ pos: (SUB && SUB.pos !== "custom" ? SUB.pos : "topleft") }); };
+  subLoad();
 }
 function live() { ["pvf", "pgf"].forEach(id => { try { $(id).contentWindow.postMessage({ rsimCfg: CFG }, "*"); } catch (e) {} }); }
 function paint() {
@@ -484,7 +532,7 @@ function paint() {
   $("rowPng").style.display = CFG.marker === "png" ? "" : "none";
   $("rowArrow").style.display = CFG.marker === "arrow" || CFG.marker === "car" ? "" : "none";
   $("upMarker").src = `api/carphoto?game=_rsim&car=marker&v=${CFG.v}`; $("upTop").src = `api/carphoto?game=_rsim&car=top&v=${CFG.v}`;
-  live();
+  live(); subPaint();
 }
 addEventListener("message", e => { if (e.data && e.data.rsimCfg) { window.DEMOCFG = e.data.rsimCfg; BK = ""; } });
 

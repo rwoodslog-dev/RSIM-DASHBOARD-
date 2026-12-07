@@ -112,8 +112,16 @@ class Course:
                     pass
         if data.get("gpsPos") in ("topleft", "topright", "bottomleft", "bottomright", "left", "right"):
             c["gpsPos"] = data["gpsPos"]
+        for k in ("barX", "barY", "gpsX", "gpsY", "briefX", "briefY"):     # positions libres (deplacees a la souris), None = position auto
+            if k in data:
+                try:
+                    c[k] = None if data[k] is None else int(data[k])
+                except (TypeError, ValueError):
+                    pass
+        if "unlock" in data:
+            c["unlock"] = bool(data["unlock"])
         for k, v in data.items():      # reglages futurs ajoutes par la page (sans recompiler) : valeurs simples seulement
-            if k not in DEFAULT and k not in ("test", "dismiss", "frame") and re.match(r"^[a-zA-Z]\w{0,30}$", k) \
+            if k not in DEFAULT and k not in ("test", "dismiss", "frame", "quiet", "unlock") and not k.endswith(("X", "Y")) and re.match(r"^[a-zA-Z]\w{0,30}$", k) \
                     and (isinstance(v, (bool, int, float)) or isinstance(v, str) and len(v) <= 200):
                 c[k] = v
         for k in ("x", "y"):
@@ -124,7 +132,7 @@ class Course:
             self.open_brief(data.get("frame") or {}, test=True)
         elif data.get("dismiss"):
             self.close_brief()
-        else:
+        elif not data.get("quiet"):
             self._notify()
         return self.out({})
 

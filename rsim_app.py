@@ -336,7 +336,7 @@ def main():
             return 1920, 1080
 
     def co_win(title, url, ww, hh, x, y, hidden):
-        kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=False, transparent=True,
+        kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=True, transparent=True,
                   background_color="#000000", resizable=False, focus=False, hidden=hidden)
         for drop in ((), ("focus",), ("focus", "hidden")):
             for k_ in drop:
@@ -365,6 +365,28 @@ def main():
         except Exception:
             pass
 
+    TITLES = {"bar": "RSIM Progression", "gps": "RSIM GPS", "brief": "RSIM Briefing"}
+    CO["tm"] = {}
+
+    def co_moved(name):
+        def fn(x, y):                         # deplacee a la souris (mode « placer ») -> position gardee
+            if not CO["cfg"].get("unlock") or x < -10000 or y < -10000:
+                return
+            g = CO["geo"].get(name)
+            if g:
+                CO["geo"][name] = (g[0], g[1], x, y)
+            t = CO["tm"].get(name)
+            if t:
+                t.cancel()
+            def save():
+                try:
+                    server.APP["st"].course.set({name + "X": x, name + "Y": y, "quiet": True})
+                except Exception:
+                    pass
+            CO["tm"][name] = threading.Timer(0.4, save)
+            CO["tm"][name].start()
+        return fn
+
     def co_slot(name, want, title, url, geo, clickthrough):
         """fenetre `name` : creee si voulue (cachee), detruite sinon, deplacee si la taille / position change"""
         w = CO.get(name)
@@ -380,8 +402,13 @@ def main():
         if not w:
             w = co_win(title, url, *geo, hidden=True)
             CO[name], CO["geo"][name], CO["vis"][name] = w, geo, False
+            if w:
+                try:
+                    w.events.moved += co_moved(name)
+                except Exception:
+                    pass
             if w and clickthrough:
-                w.events.shown += lambda: threading.Thread(target=ov_clickthrough, args=(title, True), daemon=True).start()
+                w.events.shown += lambda: threading.Thread(target=ov_clickthrough, args=(title, not CO["cfg"].get("unlock")), daemon=True).start()
         elif CO["geo"].get(name) != geo:
             CO["geo"][name] = geo
             try:
@@ -391,7 +418,9 @@ def main():
                 pass
 
     def course(c, brief, live=None):
+        old_unlock = CO["cfg"].get("unlock")
         CO["cfg"] = c
+        P = lambda n, x, y: (int(c[n + "X"]), int(c[n + "Y"])) if c.get(n + "X") is not None and c.get(n + "Y") is not None else (x, y)
         live = live or {}
         sw, sh = co_screen()
         root = URL.rsplit("/", 1)[0]
@@ -399,17 +428,22 @@ def main():
         bw = int(max(130, float(c.get("markerSize") or 44) * 2.6 + 20, float(c.get("barWidth") or 16) + 90) * k)   # large assez pour la voiture detouree
         bh = int(sh * float(c.get("barLen") or 0.8))
         co_slot("bar", c.get("bar"), "RSIM Progression", root + "/course.html?w=bar",
-                (bw, bh, 12 if c.get("barSide") == "left" else sw - bw - 12, (sh - bh) // 2), True)
+                (bw, bh) + P("bar", 12 if c.get("barSide") == "left" else sw - bw - 12, (sh - bh) // 2), True)
         gw = int(320 * float(c.get("gpsSize") or 1))
         gx, gy = {"topleft": (20, 60), "topright": (sw - gw - 20, 60), "bottomleft": (20, sh - gw - 90), "bottomright": (sw - gw - 20, sh - gw - 90),
                   "left": (20, (sh - gw) // 2), "right": (sw - gw - 20, (sh - gw) // 2)}.get(c.get("gpsPos"), (sw - gw - 20, 60))
-        co_slot("gps", c.get("gps"), "RSIM GPS", root + "/course.html?w=gps", (gw, gw, gx, gy), True)
+        co_slot("gps", c.get("gps"), "RSIM GPS", root + "/course.html?w=gps", (gw, gw) + P("gps", gx, gy), True)
         kb = float(c.get("briefScale") or 1)
         ww, hh = min(sw - 40, int(1120 * kb)), min(sh - 40, int(640 * kb))
-        co_slot("brief", c.get("brief"), "RSIM Briefing", root + "/course.html?w=brief", (ww, hh, (sw - ww) // 2, (sh - hh) // 2), False)
-        co_vis("bar", bool(live.get("rally")))                 # seulement pendant une speciale
-        co_vis("gps", bool(live.get("on")))                    # seulement en jeu, sur une speciale / un circuit
-        co_vis("brief", bool(brief), poke=True)
+        co_slot("brief", c.get("brief"), "RSIM Briefing", root + "/course.html?w=brief", (ww, hh) + P("brief", (sw - ww) // 2, (sh - hh) // 2), False)
+        un = bool(c.get("unlock"))                             # mode « placer » : tout visible, deplacable a la souris
+        if bool(old_unlock) != un:
+            for n in ("bar", "gps"):
+                if CO.get(n):
+                    threading.Thread(target=ov_clickthrough, args=(TITLES[n], not un), daemon=True).start()
+        co_vis("bar", un or bool(live.get("rally")))           # seulement pendant une speciale
+        co_vis("gps", un or bool(live.get("on")))              # seulement en jeu, sur une speciale / un circuit
+        co_vis("brief", un or bool(brief), poke=True)
     server.APP["course"] = course
 
     def fin():                             # fenetre principale fermee -> on arrete proprement (video sauvee, ffmpeg ferme)
