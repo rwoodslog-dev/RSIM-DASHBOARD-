@@ -92,11 +92,11 @@ GAMES = {
         T("Monte-Carlo · Sisteron", None, "sisteron", "geniez", "mezien"), T("Pays de Galles · Hafren North", None, "hafren_north", "cwmbiga", "fedw", "banc_gwyn"),
         T("Pays de Galles · Hafren South", None, "hafren_south", "bidno", "severn"), T("Livigno (glace)", None, "livigno")]},
     "EA WRC": {"disc": "rally", "tracks": [
-        T("Monte-Carlo", "Rallye Monte-Carlo", "monte"), T("Suède", "Rallye de Suède", "sweden", "suede"), T("Mexique", "Rallye du Mexique", "mexico", "mexique"),
-        T("Croatie", "Rallye de Croatie", "croatia", "croatie"), T("Portugal", "Rallye du Portugal", "portugal"), T("Italie (Sardaigne)", "Rallye d'Italie", "sardegna", "italy", "italie"),
-        T("Kenya (Safari)", "Safari Rally", "kenya", "safari"), T("Estonie", "Rallye d'Estonie", "estonia"), T("Finlande", "Rallye de Finlande", "finland"),
-        T("Grèce (Acropole)", "Rallye de l'Acropole", "greece", "acropolis"), T("Chili", "Rallye du Chili", "chile"), T("Japon", "Rallye du Japon", "japan"),
-        T("Europe centrale", "Central European Rally", "central"), T("Pologne", "Rallye de Pologne", "poland"), T("Lettonie", None, "latvia"),
+        T("Monte-Carlo", None, "monte"), T("Suède", None, "sweden", "suede"), T("Mexique", None, "mexico", "mexique"),
+        T("Croatie", None, "croatia", "croatie"), T("Portugal", None, "portugal"), T("Italie (Sardaigne)", None, "sardegna", "italy", "italie"),
+        T("Kenya (Safari)", None, "kenya", "safari"), T("Estonie", None, "estonia"), T("Finlande", None, "finland"),
+        T("Grèce (Acropole)", None, "greece", "acropolis"), T("Chili", None, "chile"), T("Japon", None, "japan"),
+        T("Europe centrale", None, "central"), T("Pologne", None, "poland"), T("Lettonie", None, "latvia"),
         T("Océanie (fictif)", None, "oceania"), T("Ibérie (fictif)", None, "iberia"), T("Scandia (fictif)", None, "scandia"),
         T("Pacifico (fictif)", None, "pacifico"), T("Mediterraneo (fictif)", None, "mediterraneo")]},
     "DiRT Rally 2.0": {"disc": "rally", "tracks": [
@@ -105,7 +105,51 @@ GAMES = {
         T("Pays de Galles", None, "wales"), T("Grèce", None, "greece"), T("Finlande", None, "finland"), T("Allemagne", None, "germany"), T("Écosse", None, "scotland")]},
 }
 
-out = {"v": 1, "made": "2026-12-07", "games": GAMES}
+# fictifs : jamais de vue satellite (trace du jeu sur fond noir)
+FICTIF = {"black_cat_county", "drag_strip", "drift", "highlands", "azure_circuit", "raceroom_raceway", "lakeview_hillclimb", "stowe_circuit",
+          "paul_ville", "raceroom_hillclimb", "velo_citta", "tykki", "buskerud", "ortona"}
+# demi-hauteur de la vue satellite (km) : le circuit entier tient dans l'image (defaut 1,3 km)
+KM = {"nurburgring_nordschleife": 6.5, "le_mans_la_sarthe": 4.2, "spa_francorchamps": 2.2, "mount_panorama_bathurst": 1.6, "daytona": 1.5,
+      "road_america": 1.8, "suzuka": 1.5, "silverstone": 1.6, "monza": 1.7, "circuit_of_the_americas": 1.5, "paul_ricard": 1.7, "sebring": 1.6,
+      "fuji_speedway": 1.4, "trento_bondone": 4.0, "watkins_glen": 1.4, "indianapolis": 1.4, "auto_club_speedway": 1.2, "bahrein": 1.6,
+      "lusail_qatar": 1.4, "interlagos": 1.1, "imola": 1.3, "barcelona_catalunya": 1.3, "hockenheim": 1.3, "nurburgring_gp": 1.2,
+      "brands_hatch": 1.0, "laguna_seca": 0.9, "magione": 0.7, "oulton_park": 1.0, "snetterton": 1.0, "donington_park": 1.0,
+      "cadwell_park": 1.0, "zolder": 1.1, "zandvoort": 1.1, "mugello": 1.2, "vallelunga": 1.0, "macao": 1.4, "long_beach": 1.0,
+      "adelaide": 1.2, "montreal": 1.6, "norisring": 0.7, "avus": 4.5, "salzburgring": 1.2, "knutstorp": 0.7, "falkenberg": 0.7,
+      "mantorp_park": 0.8, "gelleraasen_arena": 0.8, "valer": 0.5, "nogaro": 0.8, "charade": 1.2, "scandinavian_raceway": 1.0}
+
+
+# centre impose quand l'article Wikipedia pointe ailleurs (ex. Nordschleife -> stand du GP)
+CENTRE = {"nurburgring_nordschleife": [50.357, 6.966], "le_mans_la_sarthe": [47.925, 0.212]}
+
+
+def nk(n):
+    import unicodedata
+    n = unicodedata.normalize("NFD", n.lower())
+    n = "".join(c for c in n if unicodedata.category(c) != "Mn")
+    import re as _r
+    return _r.sub(r"[^a-z0-9]+", "_", n).strip("_")
+
+
+CIRC, GL = {}, {}
+for g, d in GAMES.items():
+    ids = []
+    for t in d["tracks"]:
+        i = nk(t["n"])
+        c = CIRC.setdefault(i, {"n": t["n"], "d": d["disc"]})
+        if t.get("w") and i not in FICTIF and d["disc"] == "gt3":
+            c["w"] = t["w"]
+        if t.get("a"):
+            c["a"] = sorted(set(c.get("a", []) + t["a"]))
+        if i in KM:
+            c["km"] = KM[i]
+        if i in CENTRE:
+            c["c"] = CENTRE[i]
+        if i in FICTIF:
+            c["f"] = 1
+        ids.append(i)
+    GL[g] = {"disc": d["disc"], "ids": ids}
+out = {"v": 2, "made": "2026-12-07", "circuits": CIRC, "games": GL}
 p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "circuits.json")
 json.dump(out, open(p, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-print("ok", sum(len(g["tracks"]) for g in GAMES.values()))
+print("ok", len(CIRC), "circuits uniques,", sum(len(g["ids"]) for g in GL.values()), "entrees jeu", sum(1 for c in CIRC.values() if c.get("w")), "avec satellite")

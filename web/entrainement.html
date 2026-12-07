@@ -57,7 +57,12 @@
   .empty { padding:30px 10px; text-align:center; color:var(--m); }
   section { display:none; flex-direction:column; gap:14px; } section.on { display:flex; }
   .ph { width:100%; aspect-ratio:1.5; border-radius:10px; background:var(--p2) center/contain no-repeat; position:relative; overflow:hidden; }
-  .ph .no { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#3a4049; font:800 34px/1 "Segoe UI", sans-serif; }
+  .ph { background-color:#000 !important; background-size:cover !important; background-position:center !important; }
+  .ph svg.tr { position:absolute; inset:8% 10% 22% 10%; width:80%; height:70%; background:none; }
+  .ph .nm { position:absolute; left:0; right:0; bottom:0; padding:18px 10px 8px; color:#fff; font:800 15px/1.15 "Segoe UI", Roboto, sans-serif; text-align:left;
+    background:linear-gradient(transparent, rgba(0,0,0,.75)); text-shadow:0 1px 3px rgba(0,0,0,.8); }
+  .ph.big { aspect-ratio:1.5; } .ph.big .nm { font-size:24px; padding:30px 16px 12px; }
+  .credit { font-size:11px; color:#6b717b; text-align:center; padding:8px; }
   .tc .g { color:var(--m); font-size:11.5px; }
   .ph svg { position:absolute; right:6px; bottom:6px; width:34%; aspect-ratio:1; background:#0E0F12cc; border-radius:8px; }
   .bigph { width:100%; max-height:40vh; object-fit:contain; background:var(--p2); border-radius:12px; }
@@ -102,7 +107,7 @@ let GAME = localStorage.getItem("rsimTrGame_" + DISC) || "", CAT = null, PROG = 
 /* ---------------- donnees fixes : circuits officiels + programme (marchent sans le PC) */
 const boot = Promise.all([stat("circuits.json"), stat("entrainement_programme.json"), api("api/training")]).then(([c, p, s]) => {
   CAT = c || { games: {} }; PROG = p || { gt3: [], rally: [] }; SRV = s; });
-const gamesOf = d => Object.keys(CAT.games).filter(g => CAT.games[g].disc === d);
+const gamesOf = d => Object.keys(CAT.games || {}).filter(g => CAT.games[g].disc === d);
 function games() {
   const g = gamesOf(DISC);
   ((SRV && SRV.games && SRV.games[DISC]) || []).forEach(x => { if (!g.includes(x)) g.push(x); });
@@ -114,30 +119,43 @@ $("games").onclick = e => { const b = e.target.closest("[data-g]"); if (!b) retu
 const gq = () => GAME ? "&game=" + encodeURIComponent(GAME) : "";
 
 /* ---------------- photos : image du jeu (PC) ou Wikipédia (directement depuis le téléphone) */
-const WIKI = LS.get("rsimWiki", {});
-async function wiki(title) {
-  if (title in WIKI) return WIKI[title];
+const GEO = LS.get("rsimGeo", {});
+const WP = (lang, q) => fetch(`https://${lang}.wikipedia.org/w/api.php?format=json&origin=*&redirects=1&${q}`).then(r => r.json());
+const firstPage = j => Object.values((j.query || {}).pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+async function geo(it) {               /* position du circuit : base RSIM, sinon Wikipedia (fr puis en), gardee sur l'appareil */
+  if (it.c) return it.c;
+  if (it.cid in GEO) return GEO[it.cid];
+  let c = null;
   try {
-    const u = "https://fr.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages|info&inprop=url&piprop=thumbnail&pithumbsize=640&titles=" + encodeURIComponent(title);
-    const j = await (await fetch(u)).json(), pg = Object.values((j.query || {}).pages || {})[0] || {};
-    WIKI[title] = pg.thumbnail ? { src: pg.thumbnail.source, page: pg.fullurl || "" } : null;
+    if (it.w) {
+      const j = await WP("fr", "action=query&prop=coordinates|langlinks&lllang=en&titles=" + encodeURIComponent(it.w)), p = firstPage(j)[0] || {};
+      if (p.coordinates) c = [p.coordinates[0].lat, p.coordinates[0].lon];
+      else if (p.langlinks) { const e = firstPage(await WP("en", "action=query&prop=coordinates&titles=" + encodeURIComponent(p.langlinks[0]["*"])))[0] || {};
+        if (e.coordinates) c = [e.coordinates[0].lat, e.coordinates[0].lon]; }
+    } else {
+      const words = norm(it.name).split("_").filter(w => w.length > 3);
+      for (const lang of ["fr", "en"]) {
+        const ps = firstPage(await WP(lang, "action=query&generator=search&gsrlimit=4&prop=coordinates&gsrsearch=" + encodeURIComponent(it.name + (lang === "fr" ? " circuit automobile" : " race track"))));
+        const p = ps.find(x => x.coordinates && words.some(w => norm(x.title).includes(w)));
+        if (p) { c = [p.coordinates[0].lat, p.coordinates[0].lon]; break; }
+      }
+    }
   } catch (e) { return null; }
-  LS.set("rsimWiki", WIKI); return WIKI[title];
+  GEO[it.cid] = c; LS.set("rsimGeo", GEO); return c;
 }
-const IO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { IO.unobserve(e.target); fill(e.target); } }), { rootMargin: "200px" }) : null;
-async function fill(el) { const w = await wiki(el.dataset.w); if (w && w.src) { el.style.backgroundImage = `url('${w.src}')`; const n = el.querySelector(".no"); if (n) n.remove(); } }
-function watch() { document.querySelectorAll(".ph[data-w]").forEach(el => IO ? IO.observe(el) : fill(el)); }
+function satUrl(c, km, big) {          /* imagerie satellite Esri, cadree a la taille reelle du circuit */
+  const k = km || 1.3, dy = k / 111.32, dx = k * 1.5 / (111.32 * Math.cos(c[0] * Math.PI / 180)), w = big ? 1200 : 600, h = big ? 800 : 400;
+  return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${c[1] - dx},${c[0] - dy},${c[1] + dx},${c[0] + dy}&bboxSR=4326&imageSR=3857&size=${w},${h}&format=jpg&f=image`;
+}
+const IO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { IO.unobserve(e.target); fill(e.target); } }), { rootMargin: "300px" }) : null;
+async function fill(el) { const it = LIST.find(x => x.cid === el.dataset.sat); if (!it) return; const c = await geo(it); if (c) el.style.backgroundImage = `url('${satUrl(c, it.km, el.classList.contains("big"))}')`; }
+function watch() { document.querySelectorAll(".ph[data-sat]").forEach(el => IO ? IO.observe(el) : fill(el)); }
 
-function trSvg(tr, cls) {
-  if (!tr || tr.length < 3) return "";
-  const d = tr.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ");
-  return `<svg class="${cls || ""}" viewBox="-90 -90 1180 1180"><path d="${d}" fill="none" stroke="#3a4049" stroke-width="${cls ? 34 : 46}" stroke-linejoin="round" stroke-linecap="round"/>
-    <path d="${d}" fill="none" stroke="#F2F3F5" stroke-width="${cls ? 8 : 12}" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${tr[0][0]}" cy="${tr[0][1]}" r="${cls ? 26 : 34}" fill="#E10600"/></svg>`;
-}
-function pic(it) {
-  const s = it.srv, img = s && s.photo ? `api/training/photo?disc=${s.disc}&track=${encodeURIComponent(s.key)}` : "";
-  const ini = esc(it.name.replace(/^[^A-Za-zÀ-ÿ]+/, "").slice(0, 2).toUpperCase());
-  return `<div class="ph" ${img ? `style="background-image:url('${img}')"` : it.w ? `data-w="${esc(it.w)}"` : ""}>${img ? "" : `<span class="no">${ini}</span>`}${s ? trSvg(s.trace) : ""}</div>`;
+function pic(it, big) {            /* meme visuel partout : vue satellite + nom, sinon trace du jeu en blanc sur noir + nom */
+  const tr = it.srv && it.srv.trace && it.srv.trace.length > 2 ? it.srv.trace : null;
+  const sat = it.real ? ` data-sat="${esc(it.cid)}"` : "";
+  const d = tr && !it.real ? tr.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ") : "";
+  return `<div class="ph${big ? " big" : ""}"${sat}>${d ? `<svg class="tr" viewBox="-40 -40 1080 1080" preserveAspectRatio="xMidYMid meet"><path d="${d}" fill="none" stroke="#fff" stroke-width="${big ? 7 : 10}" stroke-linejoin="round" stroke-linecap="round"/></svg>` : ""}<div class="nm">${esc(it.name)}</div></div>`;
 }
 function setSeg(id, attr, val) { document.querySelectorAll(`#${id} [data-${attr}]`).forEach(b => b.classList.toggle("on", b.dataset[attr] === val)); }
 
@@ -185,10 +203,11 @@ $("sWk").onclick = async e => {
 };
 
 /* ---------------- temps : circuits officiels du jeu + tes chronos */
-function catalog() {
-  const seen = new Map();
-  (GAME ? [GAME] : gamesOf(DISC)).forEach(g => ((CAT.games[g] || {}).tracks || []).forEach(t => {
-    const k = norm(t.n); const it = seen.get(k) || { id: "c_" + k, name: t.n, w: t.w, al: [norm(t.n), ...(t.a || [])], games: [], srv: null };
+function catalog() {             /* un circuit = une carte, avec la liste des jeux ou il existe */
+  const seen = new Map(), C = CAT.circuits || {};
+  (GAME ? [GAME] : gamesOf(DISC)).forEach(g => ((CAT.games[g] || {}).ids || []).forEach(k => {
+    const t = C[k]; if (!t) return;
+    const it = seen.get(k) || { id: "c_" + k, cid: k, name: t.n, w: t.w, km: t.km, c: t.c, real: !t.f && t.d === "gt3", al: [k, ...(t.a || [])], games: [], srv: null };
     if (!it.games.includes(g)) it.games.push(g); seen.set(k, it); }));
   return [...seen.values()];
 }
@@ -196,7 +215,7 @@ function merge() {
   const L = catalog();
   (T ? T.tracks : []).forEach(s => {
     const it = L.find(x => x.al.some(a => a && (s.key.includes(a) || a.includes(s.key))));
-    if (it && !it.srv) { it.srv = s; it.id = s.key; } else L.unshift({ id: s.key, name: s.name, al: [s.key], games: s.games || [s.game], srv: s });
+    if (it && !it.srv) { it.srv = s; it.id = s.key; } else L.unshift({ id: s.key, cid: "pc_" + s.key, name: s.name, al: [s.key], games: s.games || [s.game], srv: s, real: false });
   });
   L.sort((a, b) => (b.srv ? b.srv.last : 0) - (a.srv ? a.srv.last : 0) || a.name.localeCompare(b.name, "fr"));
   return L;
@@ -209,7 +228,7 @@ async function times() {
   $("tmMode").children[0].textContent = DISC === "rally" ? "Spéciales" : "Circuits";
   render();
 }
-const card = (it, car) => `<button class="tc" data-tr="${esc(it.id)}"${car ? ` data-car="${car}"` : ""}>${pic(it)}<b>${esc(it.name)}</b>
+const card = (it, car) => `<button class="tc" data-tr="${esc(it.id)}"${car ? ` data-car="${car}"` : ""}>${pic(it)}
   <span class="t">${it.srv ? ft(car ? (it.srv.cars.find(c => c.key === car) || {}).best : it.srv.best) : "—"}</span>
   <small>${it.srv ? (car ? "" : esc(it.srv.bestCar) + " · ") + it.srv.n : esc(it.games.join(" · "))}</small></button>`;
 function render() {
@@ -227,17 +246,15 @@ function render() {
       : `<div class="card empty">Aucune voiture roulée pour l'instant</div>`;
     return;
   }
-  b.innerHTML = `<div class="grid">${LIST.map(it => card(it)).join("")}</div>`;
+  b.innerHTML = `<div class="grid">${LIST.map(it => card(it)).join("")}</div><div class="credit">Vues satellite : Esri, Maxar, Earthstar Geographics · positions : Wikipédia</div>`;
   watch();
 }
 async function detail() {
   const it = LIST.find(x => x.id === SEL.track); if (!it) { SEL = null; return render(); }
   const s = it.srv, j = s ? await api(`api/training/laps?disc=${DISC}&track=${encodeURIComponent(s.key)}${SEL.cr ? "&car=" + encodeURIComponent(SEL.cr) : ""}${gq()}`) : null;
   const all = (j && j.laps) || [], L = SEL.all ? all : all.slice(0, 25);
-  const w = it.w ? WIKI[it.w] : null;
   $("tmBody").innerHTML = `<button class="chip" data-back>‹ ${DISC === "rally" ? "Spéciales" : "Circuits"}</button>
-    <div class="det" style="margin-top:10px"><div class="card">${pic(it)}${w && w.page ? `<div class="cred"><a href="${esc(w.page)}" target="_blank">Wikipédia</a></div>` : s && s.photo && s.photo.credit ? `<div class="cred">${esc(s.photo.credit)}</div>` : ""}
-      <div class="big">${esc(it.name)}</div><div class="mut">${esc(it.games.join(" · "))}</div>
+    <div class="det" style="margin-top:10px"><div class="card">${pic(it, true)}<div class="mut">${esc(it.games.join(" · "))}</div>
       ${s ? `<div class="chips"><button class="chip ${!SEL.cr ? "on" : ""}" data-cc="">Toutes</button>${s.cars.map(c => `<button class="chip ${SEL.cr === c.key ? "on" : ""}" data-cc="${c.key}">${esc(c.name)} · ${ft(c.best)}</button>`).join("")}</div>` : ""}</div>
     <div class="card">${L.length ? `<table><tr><th>#</th><th>Temps</th><th class="n">Écart</th>${SEL.cr ? "" : "<th>Voiture</th>"}<th class="n">Date</th></tr>${L.map((l, i) =>
       `<tr><td>${i + 1}</td><td style="font-weight:700;font-variant-numeric:tabular-nums">${ft(l.time)}</td><td class="n mut">${i ? "+" + l.gap.toFixed(3) : ""}</td>${SEL.cr ? "" : `<td class="mut">${esc(l.car)}</td>`}<td class="n mut">${fd(l.at)}</td></tr>`).join("")}</table>${all.length > L.length ? `<button class="chip" data-all>Tous (${all.length})</button>` : ""}`
