@@ -245,3 +245,32 @@
 12:48:57 - Salvador
 12:49:00    overpass indisponible : overpass-api.de
 12:49:05 ok Salvador 0 trace(s)
+12:49:07 - Santa Cruz do Sul
+12:49:40    overpass indisponible : overpass-api.de
+12:49:40    overpass indisponible : overpass.private.coffee
+12:49:45 ok Santa Cruz do Sul 1 trace(s)
+12:49:45 - Speedland
+12:49:46    pas de position Speedland
+12:49:46 - Tarumã
+12:50:18    overpass indisponible : overpass-api.de
+12:50:19    overpass indisponible : overpass.private.coffee
+12:50:24 ok Tarumã 25 trace(s)
+12:50:24 - Velopark
+12:50:27    overpass indisponible : overpass-api.de
+12:50:27    overpass indisponible : overpass.private.coffee
+12:50:32 ok Velopark 15 trace(s)
+12:50:32 - Virginia International Raceway
+12:50:35    overpass indisponible : overpass-api.de
+12:50:35    overpass indisponible : overpass.private.coffee
+12:50:41 ok Virginia International Raceway 32 trace(s)
+12:50:41 - Sepang
+12:51:14    overpass indisponible : overpass-api.de
+12:51:14    overpass indisponible : overpass.private.coffee
+12:51:21 ok Sepang 24 trace(s)
+12:51:21 - AVUS
+12:51:23    overpass indisponible : overpass-api.de
+12:51:23    overpass indisponible : overpass.private.coffee
+12:52:15    osm api : erreur 429
+12:52:18    osm api : erreur 429
+12:52:21    osm api : erreur 429
+12:52:26 ok AVUS 0 trace(s)
