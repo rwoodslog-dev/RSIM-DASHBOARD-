@@ -2050,6 +2050,11 @@ def build_pack(st, laps=True, max_laps=400):
         pk["circuits"] = {fn[:-5]: load_json(os.path.join(circ, fn), {}) for fn in os.listdir(circ) if fn.endswith(".json")} if os.path.isdir(circ) else {}
     except Exception:
         pk["circuits"] = {}
+    try:                                         # entrainement (semaine, temps, courbes) lisible sans le PC
+        if getattr(st, "train", None):
+            pk["training"] = st.train.pack()
+    except Exception as e:
+        print("  ! Pack entrainement :", e)
     pk["_info"] = {"made": int(time.time()), "version": 1}
     return pk
 

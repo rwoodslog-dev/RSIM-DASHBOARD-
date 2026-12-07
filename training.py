@@ -326,7 +326,21 @@ class Training:
         its = [x for x in self.items() if x["disc"] == disc and x["tk"] == tk and (not ck or x["ck"] == ck) and (not game or x["game"] == game)]
         its.sort(key=lambda x: x["time"])
         best = its[0]["time"] if its else 0
-        return [{"time": x["time"], "at": x["at"], "car": pretty(x["car"]), "ck": x["ck"], "gap": round(x["time"] - best, 3), "ref": x["ref"]} for x in its[:200]]
+        return [{"time": x["time"], "at": x["at"], "car": pretty(x["car"]), "ck": x["ck"], "game": x["game"], "gap": round(x["time"] - best, 3), "ref": x["ref"]} for x in its[:200]]
+
+    def pack(self):
+        """Tout l'entrainement pour le telephone hors-ligne (synchro) : semaine, temps, courbes, tours par circuit."""
+        G = self.games()
+        out = {"info": {"week": self.week(), "car": self.most_car(), "carGt3": self.most_car("gt3"), "carRally": self.most_car("rally"), "games": G},
+               "times": {}, "curves": {}, "laps": {}}
+        for d in PROGRAM:
+            out["times"][d], out["curves"][d] = {}, {}
+            for g in [""] + G.get(d, []):
+                out["times"][d][g] = self.times(d, g or None)
+                out["curves"][d][g] = self.sessions(d, g or None)
+            for t in out["times"][d][""]["tracks"]:
+                out["laps"][d + "|" + t["key"]] = self.laps(d, t["key"])
+        return out
 
     # ------------------------------------------------------------------ photos des circuits
     # 1) l'image officielle fournie par le jeu installe (Assetto Corsa : content/tracks/<piste>/ui/preview.png)

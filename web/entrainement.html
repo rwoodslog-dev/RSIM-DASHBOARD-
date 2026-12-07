@@ -114,7 +114,9 @@ function setSeg(id, attr, val) { document.querySelectorAll(`#${id} [data-${attr}
 
 /* ---------------- semaine */
 async function week() {
-  const j = await get("api/training"); W = j.week; GAMES = j.games || {}; games();
+  let j; try { j = await get("api/training"); } catch (e) { j = {}; }
+  if (!j.week) { $("sWk").innerHTML = `<div class="card empty">${j.offline ? "Téléphone hors-ligne : connecte-le au PC, puis Réglages › Synchroniser avec le PC." : "PC injoignable"}</div>`; return; }
+  W = j.week; GAMES = j.games || {}; games();
   if (W.disc && !week.set) { week.set = 1; DISC = W.disc; setSeg("disc", "d", DISC); }
   const hist = `<div class="hist">${W.hist.map(h => `<span class="${h.disc === "rally" ? "r" : ""} ${h.key === W.key ? "now" : ""}" title="${h.key}">${h.n}</span>`).join("")}</div>`;
   if (!W.disc) {
@@ -134,13 +136,14 @@ async function week() {
 }
 $("sWk").onclick = async e => {
   const c = e.target.closest("[data-c]"), s = e.target.closest("[data-i]");
-  if (c) { await post({ do: "choose", disc: c.dataset.c }); week.set = 0; week(); }
-  if (s) { s.classList.toggle("on"); await post({ do: "tick", i: +s.dataset.i }); week(); }
+  if (c) { const r = await post({ do: "choose", disc: c.dataset.c }).catch(() => ({})); if (!r.ok) return alert("Il faut le PC pour choisir la semaine."); week.set = 0; week(); }
+  if (s) { s.classList.toggle("on"); await post({ do: "tick", i: +s.dataset.i }).catch(() => ({})); week(); }
 };
 
 /* ---------------- temps */
 async function times() {
-  T = await get("api/training/times?disc=" + DISC + gq());
+  try { T = await get("api/training/times?disc=" + DISC + gq()); } catch (e) { T = null; }
+  if (!T || !T.tracks) { T = { tracks: [], cars: [] }; }
   if (T.tracks.some(t => !t.photo) && !times.again) { times.again = 1; setTimeout(() => { if (TAB === "tm" && !SEL) times(); }, 5000); }
   setSeg("tmMode", "m", MODE);
   $("tmMode").children[0].textContent = DISC === "rally" ? "Spéciales" : "Circuits";
@@ -167,6 +170,7 @@ function render() {
 async function detail() {
   const t = T.tracks.find(x => x.key === SEL.track); if (!t) { SEL = null; return render(); }
   const j = await get(`api/training/laps?disc=${DISC}&track=${encodeURIComponent(t.key)}${SEL.cr ? "&car=" + encodeURIComponent(SEL.cr) : ""}${gq()}`);
+  j.laps = j.laps || [];
   const L = SEL.all ? j.laps : j.laps.slice(0, 25);
   $("tmBody").innerHTML = `<button class="chip" data-back>‹ ${DISC === "rally" ? "Spéciales" : "Circuits"}</button>
     <div class="det" style="margin-top:10px"><div class="card">${t.photo ? `<div class="ph" style="background-image:url('${photo(t)}')">${trSvg(t.trace)}</div><div class="cred">${t.photo.page ? `<a href="${esc(t.photo.page)}" target="_blank">${esc(t.photo.credit)}</a>` : esc(t.photo.credit)}</div>` : trSvg(t.trace, "bigtr")}<div class="big">${esc(t.name)}</div>
@@ -188,7 +192,8 @@ $("tmMode").onclick = e => { const b = e.target.closest("[data-m]"); if (b) { MO
 /* ---------------- progres */
 const CH = [["reg", "Régularité"], ["trail", "Freinage dégressif"], ["exit", "Sortie de virage"], ["steer", "Douceur volant"]];
 async function progress() {
-  const j = await get("api/training/curves?disc=" + DISC + gq()), S = j.sessions;
+  let j; try { j = await get("api/training/curves?disc=" + DISC + gq()); } catch (e) { j = {}; }
+  const S = j.sessions || [];
   const trs = [...new Set(S.map(s => s.track))];
   if (PGT && !trs.includes(PGT)) PGT = "";
   $("pgTr").innerHTML = trs.length > 1 ? `<button class="chip ${!PGT ? "on" : ""}" data-p="">Tous</button>` + trs.map(t => `<button class="chip ${PGT === t ? "on" : ""}" data-p="${esc(t)}">${esc(t)}</button>`).join("") : "";

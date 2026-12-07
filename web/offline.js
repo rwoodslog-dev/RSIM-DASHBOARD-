@@ -297,6 +297,17 @@
       if (path === "api/dashboard/delete") { delete S.dashes[body.id]; rev++; save(); return J({ ok: true }); }
       return J(NEED_PC);
     }
+    if (/^api\/training/.test(path)) {         /* entrainement : derniere synchro du PC (filtres jeu / voiture faits ici) */
+      const TR = P.training, d = q.get("disc") || "gt3", g = q.get("game") || "";
+      if (!TR) return J({ offline: true, empty: true });
+      if (path === "api/training") return J(Object.assign({ offline: true }, TR.info));
+      if (path === "api/training/times") return J(((TR.times || {})[d] || {})[g] || { tracks: [], cars: [] });
+      if (path === "api/training/curves") return J({ sessions: ((TR.curves || {})[d] || {})[g] || [] });
+      if (path === "api/training/laps") { const c = q.get("car"); let L = (TR.laps || {})[d + "|" + (q.get("track") || "")] || [];
+        L = L.filter(l => (!c || l.ck === c) && (!g || l.game === g)); const b = L.length ? L[0].time : 0;
+        return J({ laps: L.map(l => Object.assign({}, l, { gap: Math.round((l.time - b) * 1000) / 1000 })) }); }
+      return J({ error: "hors-ligne" }, 404);
+    }
     if (path === "cars.json") return J(Object.assign({}, carsJson(), { profiles: profiles() }));
     if (path === "api/live" || (path === "api/dashboard" && q.get("id") === "__live")) return J(liveDash());
     if (path === "api/dashboard") { const d = dashById(q.get("id") || ""); return d ? J(d) : J({ error: "introuvable" }, 404); }
