@@ -37,3 +37,15 @@
 11:55:07 ok Paul Ricard 0 trace(s)
 11:55:07 - Zolder
 11:55:13 ok Zolder 0 trace(s)
+11:55:15 - Snetterton
+11:55:20 ok Snetterton 0 trace(s)
+11:55:20 - Oulton Park
+11:55:26 ok Oulton Park 0 trace(s)
+11:55:26 - Donington Park
+11:55:32 ok Donington Park 0 trace(s)
+11:55:32 - Kyalami
+11:55:38 ok Kyalami 0 trace(s)
+11:55:38 - Suzuka
+11:55:43 ok Suzuka 0 trace(s)
+11:55:43 - Mount Panorama (Bathurst)
+11:55:48 ok Mount Panorama (Bathurst) 0 trace(s)
