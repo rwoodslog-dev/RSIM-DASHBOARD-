@@ -27,6 +27,7 @@ import shimport
 import devices
 import optimize
 import acsuite
+import training
 import pithouse
 import analysis
 
@@ -816,6 +817,23 @@ def make_handler(st):
                 box = st.dashes.get("bbg_lmu") or {}
                 return self.send(200, dict(info, running=optimize.lmu_running(),
                                            gfx=optimize.lmu_plan(d, pc.get("tier", 2), mode, pc.get("hz")), keys=optimize.lmu_keys_plan(d, box)))
+            if p.startswith("/api/training"):              # entrainement : semaine, temps par circuit / voiture, courbes
+                tr = getattr(st, "train", None)
+                if not tr:
+                    return self.send(503, {"error": "indisponible"})
+                q = parse_qs(urlparse(self.path).query)
+                g = lambda k: (q.get(k) or [""])[0] or None
+                try:
+                    if p == "/api/training":
+                        return self.send(200, {"week": tr.week(), "car": tr.most_car(), "carGt3": tr.most_car("gt3"), "carRally": tr.most_car("rally")})
+                    if p == "/api/training/times":
+                        return self.send(200, tr.times(g("disc")))
+                    if p == "/api/training/laps":
+                        return self.send(200, {"laps": tr.laps(g("disc") or "gt3", g("track") or "", g("car"))})
+                    if p == "/api/training/curves":
+                        return self.send(200, {"sessions": tr.sessions(g("disc") or "gt3")})
+                except Exception as e:
+                    return self.send(500, {"error": str(e)})
             if p == "/api/ac":                             # espace Assetto Corsa : tout l'etat (?gfx=mode&style=)
                 ac = getattr(st, "ac", None)
                 if not ac:
@@ -1066,6 +1084,12 @@ def make_handler(st):
                 if fonts:
                     print("  > Polices SimHub ajoutees :", ", ".join(fonts))
                 return self.send(200, {"ok": True, "dash": infos[0] if infos else None, "dashes": infos, "fonts": fonts, "errors": errs})
+            if u.path == "/api/training":              # {do: choose, disc} | {do: tick, i}
+                tr = getattr(st, "train", None)
+                b = json.loads(self.rfile.read(n) or b"{}")
+                if not tr:
+                    return self.send(503, {"ok": False})
+                return self.send(200, tr.choose(b.get("disc")) if b.get("do") == "choose" else tr.tick(b.get("i", 0)) if b.get("do") == "tick" else {"ok": False})
             if u.path == "/api/ac":                    # espace Assetto Corsa : {do: gfx|neck|ffb|keys|test|mod|session_*|backup|restore|undo|voice|launch}
                 ac = getattr(st, "ac", None)
                 if not ac:
@@ -2046,6 +2070,7 @@ def main():
     st.voice.clip_of = st.pn.clip_path
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
+    st.train = training.Training(BASE)                  # entrainement : planning, objectifs, temps, progres
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
     st.macros.ac = st.ac
     st.ing.macros = st.macros

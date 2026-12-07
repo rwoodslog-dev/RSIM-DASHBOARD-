@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E0F12">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Entraînement</title>
+<style>
+  /* RSIM · entrainement : semaine (GT3 ou Rallye), temps par circuit / voiture, progres */
+  :root { --bg:#0E0F12; --p:#17191E; --p2:#121318; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2FD06B; --warn:#F5A623; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
+  a { color:inherit; text-decoration:none; } button { font:inherit; color:inherit; cursor:pointer; }
+  main { max-width:1120px; margin:0 auto; padding:calc(14px + env(safe-area-inset-top)) 16px 50px; display:flex; flex-direction:column; gap:14px; }
+  .top { display:flex; align-items:center; gap:10px; }
+  .back { color:var(--m); font-size:14px; min-height:40px; display:flex; align-items:center; }
+  h1 { margin:0; font:800 22px/1 "Segoe UI", Roboto, sans-serif; flex:1; }
+  .seg { display:flex; background:var(--p); border:1px solid var(--b); border-radius:12px; padding:3px; gap:3px; }
+  .seg button { border:0; background:none; min-height:38px; padding:0 14px; border-radius:9px; font-weight:600; font-size:14px; color:#C9CDD3; }
+  .seg button.on { background:var(--acc); color:#fff; }
+  .tabs { display:grid; grid-template-columns:repeat(3, 1fr); }
+  .card { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .mut { color:var(--m); font-size:13px; } .ok { color:var(--ok); } .wr { color:var(--warn); }
+  .big { font:800 26px/1.1 "Segoe UI", Roboto, sans-serif; }
+  .choose { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .choose button { background:var(--p); border:1px solid var(--b); border-radius:16px; padding:22px 16px; text-align:left; display:flex; flex-direction:column; gap:6px; min-height:150px; justify-content:flex-end; }
+  .choose button b { font:800 30px/1 "Segoe UI", Roboto, sans-serif; } .choose button:hover { border-color:var(--acc); }
+  .choose button span { color:var(--m); font-size:14px; }
+  .wk { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+  .tag { display:inline-block; background:var(--acc); color:#fff; font-weight:700; font-size:12px; border-radius:999px; padding:3px 10px; }
+  .tag.r { background:#F2F3F5; color:#0E0F12; }
+  .ses { display:flex; align-items:center; gap:12px; min-height:50px; border-top:1px solid #22252B; font-size:15px; background:none; border-left:0; border-right:0; border-bottom:0; text-align:left; width:100%; padding:0; }
+  .ses i { width:26px; height:26px; border-radius:8px; border:2px solid #3A3F48; flex:none; display:flex; align-items:center; justify-content:center; font-style:normal; font-size:15px; color:#fff; }
+  .ses.on i { background:var(--ok); border-color:var(--ok); } .ses.on span { color:var(--m); text-decoration:line-through; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; color:var(--m); font-weight:600; font-size:12.5px; padding:4px 6px; } td { padding:9px 6px; border-top:1px solid #22252B; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; } th.n { text-align:right; }
+  .hist { display:flex; gap:5px; flex-wrap:wrap; } .hist span { width:22px; height:22px; border-radius:6px; background:var(--acc); font-size:10.5px; display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .hist span.r { background:#F2F3F5; color:#0E0F12; } .hist span.now { outline:2px solid #fff; outline-offset:2px; }
+  .kpi { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .kpi div { background:var(--p); border:1px solid var(--b); border-radius:12px; padding:12px; } .kpi small { display:block; color:var(--m); font-size:12px; } .kpi b { font-size:16px; }
+  .grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
+  .tc { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:10px; text-align:left; display:flex; flex-direction:column; gap:4px; }
+  .tc svg { width:100%; aspect-ratio:1.5; background:var(--p2); border-radius:10px; }
+  .tc b { font-size:15px; } .tc .t { font-variant-numeric:tabular-nums; font-weight:700; } .tc small { color:var(--m); font-size:12px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { min-height:38px; padding:0 13px; border-radius:999px; border:1px solid var(--b); background:#1D2026; font-weight:600; font-size:13.5px; color:#C9CDD3; }
+  .chip.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .row { display:flex; align-items:center; gap:10px; min-height:52px; border-top:1px solid #22252B; background:none; border-left:0; border-right:0; border-bottom:0; width:100%; text-align:left; padding:0 2px; }
+  .row b { flex:1; font-size:15px; } .row small { color:var(--m); } .row .t { font-variant-numeric:tabular-nums; font-weight:700; }
+  .crt { display:grid; grid-template-columns:1fr; gap:12px; }
+  .crt .card { gap:4px; } .crt h3 { margin:0; font-size:14px; font-weight:600; color:#C9CDD3; display:flex; justify-content:space-between; align-items:baseline; }
+  .crt h3 b { font:800 24px/1 "Segoe UI", Roboto, sans-serif; color:#fff; } .crt svg { width:100%; height:120px; }
+  .empty { padding:30px 10px; text-align:center; color:var(--m); }
+  section { display:none; flex-direction:column; gap:14px; } section.on { display:flex; }
+  .bigtr { width:100%; max-height:46vh; aspect-ratio:1.5; background:var(--p2); border-radius:12px; }
+  @media (min-width:800px) { .grid { grid-template-columns:repeat(4, minmax(0,1fr)); } .crt { grid-template-columns:1fr 1fr; } .kpi { grid-template-columns:repeat(4,1fr); }
+    .det { display:grid; grid-template-columns:1.2fr 1fr; gap:14px; align-items:start; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a class="back" href="index.html?home">‹ Retour</a><h1>Entraînement</h1>
+    <div class="seg" id="disc"><button data-d="gt3">GT3</button><button data-d="rally">Rallye</button></div></div>
+  <div class="seg tabs" id="tabs"><button data-t="wk">Semaine</button><button data-t="tm">Temps</button><button data-t="pg">Progrès</button></div>
+
+  <section data-s="wk" id="sWk"></section>
+  <section data-s="tm">
+    <div class="seg" id="tmMode" style="align-self:flex-start"><button data-m="tr">Circuits</button><button data-m="car">Voitures</button></div>
+    <div id="tmBody"></div>
+  </section>
+  <section data-s="pg">
+    <div class="chips" id="pgTr"></div>
+    <div class="crt" id="pgCh"></div>
+  </section>
+</main>
+<script src="api.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const ft = s => { if (s == null) return "—"; const m = Math.floor(s / 60), r = s - m * 60; return (m ? m + ":" + (r < 10 ? "0" : "") : "") + r.toFixed(3); };
+const fd = t => new Date(t * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+const get = u => fetch(u, { cache: "no-store" }).then(r => r.json());
+const post = b => fetch("api/training", { method: "POST", body: JSON.stringify(b) }).then(r => r.json());
+let TAB = "wk", DISC = localStorage.getItem("rsimTrDisc") || "gt3", MODE = "tr", W = null, T = null, SEL = null, PGT = "";
+const NAME = { gt3: "GT3", rally: "Rallye" };
+
+function trSvg(tr, cls, best) {
+  if (!tr || tr.length < 3) return `<svg class="${cls || ""}" viewBox="0 0 10 10"></svg>`;
+  const d = tr.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ");
+  return `<svg class="${cls || ""}" viewBox="-90 -90 1180 1180"><path d="${d}" fill="none" stroke="#3a4049" stroke-width="${cls ? 34 : 46}" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="${d}" fill="none" stroke="#F2F3F5" stroke-width="${cls ? 8 : 12}" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${tr[0][0]}" cy="${tr[0][1]}" r="${cls ? 26 : 34}" fill="#E10600"/></svg>`;
+}
+function setSeg(id, attr, val) { document.querySelectorAll(`#${id} [data-${attr}]`).forEach(b => b.classList.toggle("on", b.dataset[attr] === val)); }
+
+/* ---------------- semaine */
+async function week() {
+  const j = await get("api/training"); W = j.week;
+  if (W.disc && !week.set) { week.set = 1; DISC = W.disc; setSeg("disc", "d", DISC); }
+  const hist = `<div class="hist">${W.hist.map(h => `<span class="${h.disc === "rally" ? "r" : ""} ${h.key === W.key ? "now" : ""}" title="${h.key}">${h.n}</span>`).join("")}</div>`;
+  if (!W.disc) {
+    $("sWk").innerHTML = `<div class="big">Cette semaine</div><div class="choose">${["gt3", "rally"].map(d =>
+      `<button data-c="${d}"><span>Semaine ${W.next[d]}</span><b>${NAME[d]}</b><span>${esc(W.titles[d][(W.next[d] - 1) % W.titles[d].length])}</span></button>`).join("")}</div>${W.hist.length ? hist : ""}`;
+    return;
+  }
+  const done = new Set(W.done), car = DISC === "rally" ? j.carRally : j.carGt3;
+  $("sWk").innerHTML = `<div class="card"><div class="wk"><div><span class="tag ${W.disc === "rally" ? "r" : ""}">${NAME[W.disc]} · semaine ${W.n}</span><div class="big" style="margin-top:8px">${esc(W.title)}</div></div>
+      <button class="chip" data-c="${W.disc === "gt3" ? "rally" : "gt3"}">→ ${NAME[W.disc === "gt3" ? "rally" : "gt3"]}</button></div>
+      ${W.sessions.map((s, i) => `<button class="ses ${done.has(i) ? "on" : ""}" data-i="${i}"><i>${done.has(i) ? "✓" : ""}</i><span>${esc(s)}</span></button>`).join("")}</div>
+    <div class="card"><table><tr><th>Objectif</th><th class="n">Moi</th><th class="n"></th></tr>${W.objs.map(o =>
+      `<tr><td>${esc(o.label)}</td><td class="n">${o.val == null ? "—" : o.key === "gap" ? o.val.toFixed(2) + " s" : o.val}</td><td class="n">${o.ok ? '<b class="ok">✓</b>' : ""}</td></tr>`).join("")}</table></div>
+    <div class="kpi"><div><small>${W.disc === "rally" ? "Spéciales" : "Tours"} cette semaine</small><b>${W.count}</b></div><div><small>Séances</small><b>${done.size} / ${W.sessions.length}</b></div>
+      <div style="grid-column:span 2"><small>Voiture la plus roulée</small><b>${car ? esc(car.name) + ` <small style="display:inline">· ${car.n}</small>` : "—"}</b></div></div>
+    ${hist}`;
+}
+$("sWk").onclick = async e => {
+  const c = e.target.closest("[data-c]"), s = e.target.closest("[data-i]");
+  if (c) { await post({ do: "choose", disc: c.dataset.c }); week.set = 0; week(); }
+  if (s) { s.classList.toggle("on"); await post({ do: "tick", i: +s.dataset.i }); week(); }
+};
+
+/* ---------------- temps */
+async function times() {
+  T = await get("api/training/times?disc=" + DISC);
+  setSeg("tmMode", "m", MODE);
+  $("tmMode").children[0].textContent = DISC === "rally" ? "Spéciales" : "Circuits";
+  render();
+}
+function render() {
+  const b = $("tmBody");
+  if (SEL && SEL.track) return detail();
+  if (SEL && SEL.car) {
+    const c = T.cars.find(x => x.key === SEL.car); if (!c) { SEL = null; return render(); }
+    b.innerHTML = `<button class="chip" data-back>‹ ${esc(c.name)}</button><div class="grid" style="margin-top:10px">${c.tracks.map(t => {
+      const tt = T.tracks.find(x => x.key === t.key && x.disc === t.disc) || {};
+      return `<button class="tc" data-tr="${t.key}" data-car="${c.key}">${trSvg(tt.trace)}<b>${esc(t.name)}</b><span class="t">${ft(t.best)}</span><small>${t.n} ${DISC === "rally" ? "passages" : "tours"}</small></button>`; }).join("")}</div>`;
+    return;
+  }
+  if (MODE === "car") {
+    b.innerHTML = T.cars.length ? `<div class="card" style="padding:4px 14px">${T.cars.map((c, i) => `<button class="row" data-cr="${c.key}"><b>${esc(c.name)}</b>${i === 0 ? '<span class="tag">la plus roulée</span>' : ""}<small>${c.n} · ${c.tracks.length} ${DISC === "rally" ? "spéciales" : "circuits"}</small><span>›</span></button>`).join("")}</div>`
+      : `<div class="empty">Aucun temps</div>`;
+    return;
+  }
+  b.innerHTML = T.tracks.length ? `<div class="grid">${T.tracks.map(t => `<button class="tc" data-tr="${t.key}">${trSvg(t.trace)}<b>${esc(t.name)}</b><span class="t">${ft(t.best)}</span><small>${esc(t.bestCar)} · ${t.n}</small></button>`).join("")}</div>`
+    : `<div class="empty">Aucun temps</div>`;
+}
+async function detail() {
+  const t = T.tracks.find(x => x.key === SEL.track); if (!t) { SEL = null; return render(); }
+  const j = await get(`api/training/laps?disc=${DISC}&track=${encodeURIComponent(t.key)}${SEL.cr ? "&car=" + encodeURIComponent(SEL.cr) : ""}`);
+  const L = SEL.all ? j.laps : j.laps.slice(0, 25);
+  $("tmBody").innerHTML = `<button class="chip" data-back>‹ ${DISC === "rally" ? "Spéciales" : "Circuits"}</button>
+    <div class="det" style="margin-top:10px"><div class="card">${trSvg(t.trace, "bigtr")}<div class="big">${esc(t.name)}</div>
+      <div class="chips"><button class="chip ${!SEL.cr ? "on" : ""}" data-cc="">Toutes</button>${t.cars.map(c => `<button class="chip ${SEL.cr === c.key ? "on" : ""}" data-cc="${c.key}">${esc(c.name)} · ${ft(c.best)}</button>`).join("")}</div></div>
+    <div class="card"><table><tr><th>#</th><th>Temps</th><th class="n">Écart</th>${SEL.cr ? "" : "<th>Voiture</th>"}<th class="n">Date</th></tr>${L.map((l, i) =>
+      `<tr><td>${i + 1}</td><td style="font-weight:700;font-variant-numeric:tabular-nums">${ft(l.time)}</td><td class="n mut">${i ? "+" + l.gap.toFixed(3) : ""}</td>${SEL.cr ? "" : `<td class="mut">${esc(l.car)}</td>`}<td class="n mut">${fd(l.at)}</td></tr>`).join("")}</table>${j.laps.length > L.length ? `<button class="chip" data-all>Tous (${j.laps.length})</button>` : ""}</div></div>`;
+}
+$("tmBody").onclick = e => {
+  const x = e.target.closest("[data-tr],[data-cr],[data-cc],[data-back],[data-all]"); if (!x) return;
+  if (x.dataset.all != null) { SEL.all = 1; return detail(); }
+  if (x.dataset.back != null) { SEL = SEL && SEL.track && SEL.from ? { car: SEL.from } : null; }
+  else if (x.dataset.tr) SEL = { track: x.dataset.tr, cr: x.dataset.car || "", from: x.dataset.car || "" };
+  else if (x.dataset.cr) SEL = { car: x.dataset.cr };
+  else if (x.dataset.cc != null) { SEL.cr = x.dataset.cc; SEL.all = 0; }
+  render(); scrollTo(0, 0);
+};
+$("tmMode").onclick = e => { const b = e.target.closest("[data-m]"); if (b) { MODE = b.dataset.m; SEL = null; setSeg("tmMode", "m", MODE); render(); } };
+
+/* ---------------- progres */
+const CH = [["reg", "Régularité"], ["trail", "Freinage dégressif"], ["exit", "Sortie de virage"], ["steer", "Douceur volant"]];
+async function progress() {
+  const j = await get("api/training/curves?disc=" + DISC), S = j.sessions;
+  const trs = [...new Set(S.map(s => s.track))];
+  if (PGT && !trs.includes(PGT)) PGT = "";
+  $("pgTr").innerHTML = trs.length > 1 ? `<button class="chip ${!PGT ? "on" : ""}" data-p="">Tous</button>` + trs.map(t => `<button class="chip ${PGT === t ? "on" : ""}" data-p="${esc(t)}">${esc(t)}</button>`).join("") : "";
+  const ss = S.filter(s => !PGT || s.track === PGT);
+  if (!ss.length) { $("pgCh").innerHTML = `<div class="empty">Aucune séance</div>`; return; }
+  $("pgCh").innerHTML = CH.map(([k, l]) => {
+    const pts = ss.filter(s => s[k] != null), last = pts.length ? pts[pts.length - 1][k] : null, first = pts.length ? pts[0][k] : null;
+    const W = 600, H = 120, n = pts.length, X = i => n < 2 ? W / 2 : 10 + i * (W - 20) / (n - 1), Y = v => H - 10 - v / 100 * (H - 20);
+    const line = pts.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(p[k]).toFixed(1)).join(" ");
+    const diff = last != null && first != null && n > 1 ? last - first : null;
+    return `<div class="card"><h3>${l}<span><b>${last == null ? "—" : last}</b>${diff ? ` <small class="${diff > 0 ? "ok" : "wr"}">${diff > 0 ? "+" : ""}${diff}</small>` : ""}</span></h3>
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="M0 ${Y(50)} H${W}" stroke="#262A31" stroke-dasharray="4 6"/>${n ? `<path d="${line}" fill="none" stroke="#E10600" stroke-width="3" vector-effect="non-scaling-stroke"/>` : ""}
+      ${pts.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p[k])}" r="4" fill="#fff"><title>${fd(p.at)} · ${esc(p.track)} · ${esc(p.car)} : ${p[k]}</title></circle>`).join("")}</svg></div>`;
+  }).join("");
+}
+$("pgTr").onclick = e => { const b = e.target.closest("[data-p]"); if (b) { PGT = b.dataset.p; progress(); } };
+
+/* ---------------- navigation */
+function load() { localStorage.setItem("rsimTrDisc", DISC); setSeg("disc", "d", DISC); setSeg("tabs", "t", TAB);
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.dataset.s === TAB));
+  if (TAB === "wk") week(); else if (TAB === "tm") times(); else progress(); }
+$("disc").onclick = e => { const b = e.target.closest("[data-d]"); if (b) { DISC = b.dataset.d; SEL = null; PGT = ""; load(); } };
+$("tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (b) { TAB = b.dataset.t; load(); } };
+load();
+</script>
+</body>
+</html>
