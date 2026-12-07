@@ -71,6 +71,9 @@
   .ph .nm { position:absolute; left:0; right:0; bottom:0; padding:18px 10px 8px; color:#fff; font:800 15px/1.15 "Segoe UI", Roboto, sans-serif; text-align:left;
     background:none; text-shadow:0 0 2px #000, 0 1px 4px rgba(0,0,0,.9); }
   .ph.big { aspect-ratio:1.5; } .ph.big .nm { font-size:24px; padding:30px 16px 12px; }
+  .cph { position:relative; width:100%; aspect-ratio:1.6; border-radius:10px; background:#fff; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+  .cph span { color:#c8ccd2; font:800 28px/1 "Segoe UI", sans-serif; } .cph img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  .cph.big { aspect-ratio:1.9; } .tc .cls { color:var(--m); font-size:11.5px; } .tc b.nmc { font-size:14px; line-height:1.2; }
   .credit { font-size:11px; color:#6b717b; text-align:center; padding:8px; }
   .tc .g { color:var(--m); font-size:11.5px; }
   .ph svg { position:absolute; right:6px; bottom:6px; width:34%; aspect-ratio:1; background:#0E0F12cc; border-radius:8px; }
@@ -115,8 +118,25 @@ let TAB = "wk", DISC = localStorage.getItem("rsimTrDisc") || "gt3", MODE = "tr",
 let GAME = localStorage.getItem("rsimTrGame_" + DISC) || "", CAT = null, PROG = null, SRV = null, T = null, LIST = [];
 
 /* ---------------- donnees fixes : circuits officiels + programme (marchent sans le PC) */
-const boot = Promise.all([stat("circuits.json"), stat("entrainement_programme.json"), api("api/training")]).then(([c, p, s]) => {
-  CAT = c || { games: {} }; PROG = p || { gt3: [], rally: [] }; SRV = s; });
+let R3E = null;
+const boot = Promise.all([stat("circuits.json"), stat("entrainement_programme.json"), api("api/training"), stat("catalogue_r3e.json")]).then(([c, p, s, r]) => {
+  CAT = c || { games: {} }; PROG = p || { gt3: [], rally: [] }; SRV = s; R3E = r; });
+/* voitures : catalogue officiel du jeu (RaceRoom) + tes voitures roulees ; photos affichees depuis la boutique du jeu (en ligne) */
+const carImg = (l, size) => `https://game.raceroomracing.com/store/image_redirect?id=${l}&size=${size || "small"}`;
+function carList() {
+  const out = new Map();
+  if (DISC === "gt3" && R3E && (!GAME || GAME === "RaceRoom"))
+    R3E.cars.forEach(c => out.set(norm(c.n), { key: "r3e_" + c.id, name: c.n, brand: c.b, cls: c.c, img: c.l, game: "RaceRoom", srv: null }));
+  (T ? T.cars : []).forEach(c => {
+    const k = norm(c.name), hitk = [...out.keys()].find(x => x === k || x.includes(k) || k.includes(x));
+    if (hitk) out.get(hitk).srv = c; else out.set(k, { key: c.key, name: c.name, brand: "", cls: "", srv: c });
+  });
+  return [...out.values()].sort((a, b) => (b.srv ? b.srv.n : 0) - (a.srv ? a.srv.n : 0) || (a.brand + a.name).localeCompare(b.brand + b.name, "fr"));
+}
+function carPic(c, big) {
+  const ini = esc((c.brand || c.name).slice(0, 2).toUpperCase());
+  return `<div class="cph${big ? " big" : ""}">${c.img ? `<img alt="" loading="lazy" src="${carImg(c.img, big ? "big" : "small")}" onerror="this.remove()">` : ""}<span>${ini}</span></div>`;
+}
 const gamesOf = d => Object.keys(CAT.games || {}).filter(g => CAT.games[g].disc === d);
 function games() {
   const g = gamesOf(DISC);
@@ -249,21 +269,27 @@ const card = (it, car) => `<button class="tc" data-tr="${esc(it.id)}"${car ? ` d
   <small>${it.srv ? (car ? "" : esc(it.srv.bestCar) + " · ") + it.srv.n : esc(it.games.join(" · "))}</small></button>`;
 const Q = () => norm($("q").value);
 const hit = (...t) => { const q = Q(); return !q || t.some(x => norm(x).includes(q)); };
-$("q").oninput = () => { if (SEL) SEL = null; render(); };
+$("q").oninput = () => { if (SEL && !SEL.more) SEL = null; render(); };
 function render() {
   const b = $("tmBody");
-  $("q").style.display = SEL ? "none" : "";
+  $("q").style.display = SEL && !SEL.more ? "none" : "";
   if (SEL && SEL.track) return detail();
+  if (SEL && SEL.more && !SEL.car) SEL = SEL;
   if (SEL && SEL.car) {
-    const c = (T ? T.cars : []).find(x => x.key === SEL.car); if (!c) { SEL = null; return render(); }
-    const its = c.tracks.map(t => LIST.find(x => x.srv && x.srv.key === t.key)).filter(Boolean);
-    b.innerHTML = `<button class="chip" data-back>‹ ${esc(c.name)}</button><div class="grid" style="margin-top:10px">${its.map(it => card(it, c.key)).join("")}</div>`;
-    return watch();
+    const c = carList().find(x => x.key === SEL.car); if (!c) { SEL = null; return render(); }
+    const its = c.srv ? c.srv.tracks.map(t => LIST.find(x => x.srv && x.srv.key === t.key)).filter(Boolean) : [];
+    b.innerHTML = `<button class="chip" data-back>‹ Voitures</button><div class="card" style="margin-top:10px">${carPic(c, true)}
+      <div class="big">${esc(c.name)}</div><div class="mut">${esc([c.brand, c.cls, c.game].filter(Boolean).join(" · "))}</div></div>
+      ${its.length ? `<div class="grid" style="margin-top:10px">${its.map(it => card(it, c.srv.key).replace("<button ", `<button data-from="${esc(c.key)}" `)).join("")}</div>` : `<div class="card empty" style="margin-top:10px">Aucun chrono</div>`}`;
+    return;
   }
   if (MODE === "car") {
-    const C = (T ? T.cars : []).filter(c => hit(c.name, ...c.tracks.map(t => t.name)));
-    b.innerHTML = C.length ? `<div class="card" style="padding:4px 14px">${C.map((c, i) => `<button class="row" data-cr="${c.key}"><b>${esc(c.name)}</b>${i === 0 ? '<span class="tag">la plus roulée</span>' : ""}<small>${c.n} · ${c.tracks.length}</small><span>›</span></button>`).join("")}</div>`
-      : `<div class="card empty">Aucune voiture roulée pour l'instant</div>`;
+    const C = carList().filter(c => hit(c.name, c.brand, c.cls, ...(c.srv ? c.srv.tracks.map(t => t.name) : [])));
+    b.innerHTML = C.length ? `<div class="grid">${C.slice(0, SEL && SEL.more ? 9999 : 120).map(c => `<button class="tc" data-cr="${esc(c.key)}">${carPic(c)}<b class="nmc">${esc(c.name)}</b>
+        <span class="cls">${esc(c.cls || c.game || "")}</span><small>${c.srv ? c.srv.n + " · " + c.srv.tracks.length + (DISC === "rally" ? " spéciales" : " circuits") : "—"}</small></button>`).join("")}</div>
+        ${C.length > 120 && !(SEL && SEL.more) ? `<button class="chip" data-more>Toutes les voitures (${C.length})</button>` : ""}
+        <div class="credit">Photos : boutique RaceRoom (en ligne) · liste : données officielles Sector3</div>`
+      : `<div class="card empty">Aucune voiture</div>`;
     return;
   }
   const L = LIST.filter(it => hit(it.name, ...it.games, ...(it.srv ? it.srv.cars.map(c => c.name) : [])));
@@ -283,10 +309,11 @@ async function detail() {
   zoomable(document.querySelector(".ph.big"));
 }
 $("tmBody").onclick = e => {
-  const x = e.target.closest("[data-tr],[data-cr],[data-cc],[data-back],[data-all]"); if (!x) return;
+  const x = e.target.closest("[data-tr],[data-cr],[data-cc],[data-back],[data-all],[data-more]"); if (!x) return;
+  if (x.dataset.more != null) { SEL = { more: 1 }; return render(); }
   if (x.dataset.all != null) { SEL.all = 1; return detail(); }
   if (x.dataset.back != null) { SEL = SEL && SEL.track && SEL.from ? { car: SEL.from } : null; }
-  else if (x.dataset.tr) SEL = { track: x.dataset.tr, cr: x.dataset.car || "", from: x.dataset.car || "" };
+  else if (x.dataset.tr) SEL = { track: x.dataset.tr, cr: x.dataset.car || "", from: x.dataset.from || "" };
   else if (x.dataset.cr) SEL = { car: x.dataset.cr };
   else if (x.dataset.cc != null) { SEL.cr = x.dataset.cc; SEL.all = 0; }
   render(); scrollTo(0, 0);

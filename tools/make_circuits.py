@@ -8,7 +8,7 @@ T = lambda n, w=None, *a: {"n": n, **({"w": w} if w else {}), **({"a": list(a)} 
 
 SPA = T("Spa-Francorchamps", "Circuit de Spa-Francorchamps", "spa")
 MONZA = T("Monza", "Autodromo national de Monza", "monza")
-IMOLA = T("Imola", "Autodromo Enzo e Dino Ferrari", "imola")
+IMOLA = T("Imola", "Autodromo Enzo e Dino Ferrari", "imola", "enzo_e_dino")
 BH = T("Brands Hatch", "Brands Hatch", "brands")
 NUR = T("Nürburgring GP", "Nürburgring", "nurburgring", "nuerburgring")
 NOS = T("Nürburgring Nordschleife", "Nordschleife", "nordschleife")
@@ -30,7 +30,7 @@ SEB = T("Sebring", "Sebring International Raceway", "sebring")
 FUJI = T("Fuji Speedway", "Fuji Speedway", "fuji")
 LEMANS = T("Le Mans (La Sarthe)", "Circuit de la Sarthe", "le_mans", "sarthe")
 PORT = T("Portimão (Algarve)", "Autódromo Internacional do Algarve", "portimao", "algarve")
-INTER = T("Interlagos", "Autódromo José Carlos Pace", "interlagos")
+INTER = T("Interlagos", "Autódromo José Carlos Pace", "interlagos", "jose_carlos_pace")
 ATL = T("Road Atlanta", "Road Atlanta", "atlanta")
 HUN = T("Hungaroring", "Hungaroring", "hungaroring")
 ZOL = T("Zolder", "Circuit Zolder", "zolder")
@@ -78,7 +78,7 @@ GAMES = {
         T("Knutstorp", "Ring Knutstorp", "knutstorp"), T("Lausitzring", "Lausitzring", "lausitz"), T("Macao", "Circuit de Guia", "macau", "macao"),
         T("Mantorp Park", "Mantorp Park", "mantorp"), T("Mid-Ohio", "Mid-Ohio Sports Car Course", "mid_ohio"), MONZA,
         T("Moscow Raceway", "Moscow Raceway", "moscow"), T("MotorLand Aragón", "MotorLand Aragón", "aragon"),
-        T("Oschersleben", "Motorsport Arena Oschersleben", "oschersleben"), T("Ningbo", None, "ningbo"), T("Nogaro", "Circuit Paul-Armagnac", "nogaro"),
+        T("Oschersleben", "Motorsport Arena Oschersleben", "oschersleben"), T("Ningbo", None, "ningbo"), T("Nogaro", "Circuit Paul-Armagnac", "nogaro", "paul_armagnac"),
         NOS, T("Norisring", "Norisring", "norisring"), NUR, PR, T("RaceRoom Hillclimb", None, "hillclimb"), RBR, RAM,
         T("Sachsenring", "Sachsenring", "sachsenring"), T("Salzburgring", "Salzburgring", "salzburg"), T("Scandinavian Raceway", "Anderstorp Raceway", "scandinavian", "anderstorp"),
         T("Shanghai", "Circuit international de Shanghai", "shanghai"), SIL, T("Slovakia Ring", "Slovakia Ring", "slovakia"),
@@ -93,9 +93,40 @@ GAMES = {
         T("Pays de Galles · Hafren South", None, "hafren_south", "bidno", "severn"), T("Livigno (glace)", None, "livigno")]},
 }
 
+# RaceRoom : liste officielle (web/catalogue_r3e.json, genere depuis les donnees Sector3) a la place de la liste manuelle
+def _n(x):
+    import re as _r, unicodedata as _u
+    x = _u.normalize("NFD", x.lower())
+    return _r.sub(r"[^a-z0-9]+", "_", "".join(c for c in x if _u.category(c) != "Mn")).strip("_")
+
+
+_r3e = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "catalogue_r3e.json")
+if os.path.isfile(_r3e):
+    known = {}
+    for g in GAMES.values():
+        for t in g["tracks"]:
+            for a in [_n(t["n"])] + t.get("a", []):
+                known.setdefault(a, t)
+    known.pop("highlands", None)
+    keys = sorted(known, key=len, reverse=True)
+    ren = {"Circuit de Pau-Ville": "Pau-Ville", "Autódromo Fernanda Pires da Silva": "Estoril", "Guia Circuit": "Macao",
+           "Vålerbanen": "Våler", "Anderstorp Motorbana": "Scandinavian Raceway", "Falkenbergs Motorbana": "Falkenberg"}
+    lst, seen = [], set()
+    for tr in json.load(open(_r3e, encoding="utf-8"))["tracks"]:
+        full = tr["n"]
+        base = ren.get(full.split(" - ")[0], full.split(" - ")[0])
+        nf = _n(full)
+        hit = next((known[k] for k in keys if len(k) > 3 and (k in nf or k in _n(base))), None)
+        t = hit or known.setdefault("__" + _n(base), T(base, None, _n(base)))
+        if id(t) not in seen:
+            seen.add(id(t))
+            lst.append(t)
+    GAMES["RaceRoom"]["tracks"] = lst
+
+
 # fictifs : jamais de vue satellite (trace du jeu sur fond noir)
 FICTIF = {"black_cat_county", "drag_strip", "drift", "highlands", "azure_circuit", "raceroom_raceway", "lakeview_hillclimb", "stowe_circuit",
-          "paul_ville", "raceroom_hillclimb", "velo_citta", "tykki", "buskerud", "ortona"}
+          "twin_forest", "genting_highlands", "raceroom_hillclimb", "velo_citta", "tykki", "buskerud", "ortona"}
 # demi-hauteur de la vue satellite (km) : le circuit entier tient dans l'image (defaut 1,3 km)
 KM = {"nurburgring_nordschleife": 6.5, "le_mans_la_sarthe": 4.2, "spa_francorchamps": 2.2, "mount_panorama_bathurst": 1.6, "daytona": 1.5,
       "road_america": 1.8, "suzuka": 1.5, "silverstone": 1.6, "monza": 1.7, "circuit_of_the_americas": 1.5, "paul_ricard": 1.7, "sebring": 1.6,

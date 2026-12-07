@@ -1,7 +1,7 @@
 name: "RaceRoom : catalogue officiel"
 on:
   push:
-    paths: ["tools/build_r3e_catalog.py", ".github/workflows/r3e-probe.yml"]
+    paths: ["tools/build_r3e_catalog.py", ".github/workflows/r3e-catalogue.yml"]
   workflow_dispatch:
 permissions:
   contents: write
