@@ -212,6 +212,7 @@
 </main>
 <div class="toast" id="toast"></div>
 <script src="api.js"></script>
+<script src="carimg.js"></script>
 <script>if (RSIMAPI.needsSetup) location.href = "settings.html?first=1";</script>
 <script src="rsim.js"></script>
 <script>
@@ -437,7 +438,7 @@ function renderSeen() {                                   /* dash auto par voitu
   box.innerHTML = L.map((v, i) => { const k = v.game + "|" + v.car, man = A[k], pid = man || v.dash || v.autoDash, p = pOf(pid);
     return `<div class="cc ${f.connected && f.game === v.game && f.car === v.car ? "now" : ""}">
       <canvas class="big" data-ci="${i}" width="1000" height="450" title="Changer le dash"></canvas>
-      <div class="cr"><div class="ph sm"><i>${esc(initials(v.car))}</i><img loading="lazy" src="${phUrl(v)}" alt="" onerror="this.remove()"><button class="pb" data-cp="${i}" title="Photo de la voiture" aria-label="Photo de la voiture">📷</button></div>
+      <div class="cr"><div class="ph sm"><i>${esc(initials(v.car))}</i><img loading="lazy" src="${phUrl(v)}" alt="" data-car="${esc(v.car)}" onerror="RSIMCarImg.fallback(this,this.dataset.car)"><button class="pb" data-cp="${i}" title="Photo de la voiture" aria-label="Photo de la voiture">📷</button></div>
         <div style="min-width:0"><b>${esc(v.car)}</b><br><small>${esc(v.game)}${v.cls ? " · " + esc(v.cls) : ""}${f.connected && f.game === v.game && f.car === v.car ? ' · <span style="color:#21e05d">en piste</span>' : ""}</small><br>
         <small>${man ? '<span class="bF">CHOISI</span>' : '<span class="bA">AUTO</span>'} ${esc(p ? p.name.replace(/^[★🎛▤] /, "") : pid || "dash par défaut")}</small></div></div>
       <div class="row2"><button class="pri" data-cc="${i}">Changer le dash</button>${man ? `<button data-ca="${i}">↺ Auto</button>` : ""}</div></div>`; }).join("")
