@@ -167,3 +167,31 @@
 12:43:53    overpass indisponible : overpass-api.de
 12:43:53    overpass indisponible : overpass.private.coffee
 12:43:59 ok Cascavel 5 trace(s)
+12:44:01 - Cleveland
+12:44:04    overpass indisponible : overpass-api.de
+12:44:04    overpass indisponible : overpass.private.coffee
+12:44:13 ok Cleveland 0 trace(s)
+12:44:13 - Córdoba
+12:44:16    overpass indisponible : overpass-api.de
+12:44:17    overpass indisponible : overpass.private.coffee
+12:44:18    osm api : erreur 429
+12:44:23 ok Córdoba 0 trace(s)
+12:44:23 - Curitiba
+12:44:25    overpass indisponible : overpass-api.de
+12:44:26    overpass indisponible : overpass.private.coffee
+12:44:27    osm api : erreur 429
+12:44:31 ok Curitiba 0 trace(s)
+12:44:31 - Curvelo
+12:44:34    overpass indisponible : overpass-api.de
+12:44:35    overpass indisponible : overpass.private.coffee
+12:44:37    osm api : erreur 429
+12:44:41 ok Curvelo 0 trace(s)
+12:44:41 - Daytona
+12:45:13    overpass indisponible : overpass-api.de
+12:45:14    overpass indisponible : overpass.private.coffee
+12:45:24    osm api : erreur 429
+12:45:32 ok Daytona 23 trace(s)
+12:45:32 - Gateway (WWT Raceway)
+12:46:05    overpass indisponible : overpass-api.de
+12:46:05    overpass indisponible : overpass.private.coffee
+12:46:12 ok Gateway (WWT Raceway) 8 trace(s)
