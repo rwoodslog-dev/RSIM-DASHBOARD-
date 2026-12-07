@@ -130,7 +130,8 @@ function pic(it, big) {            /* meme visuel partout : satellite + trace re
   const tr = !it.img && it.srv && it.srv.trace && it.srv.trace.length > 2 ? it.srv.trace : null;
   const svg = lines ? `<svg class="osm" viewBox="0 0 1500 1000" preserveAspectRatio="none">${lines.map(l => `<polyline points="${l.map(p => p.join(",")).join(" ")}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join("")}</svg>`
     : tr ? `<svg class="tr" viewBox="-40 -40 1080 1080" preserveAspectRatio="xMidYMid meet"><path d="${tr.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ")}" fill="none" stroke="#fff" stroke-width="${big ? 7 : 10}" stroke-linejoin="round" stroke-linecap="round"/></svg>` : "";
-  return `<div class="ph${big ? " big" : ""}"><div class="zm"${it.img ? ` style="background-image:url('circuits/${esc(it.cid)}.jpg')"` : ""}>${svg}</div><div class="nm">${esc(it.name)}</div>${big ? '<span class="hint">pince pour zoomer</span>' : ""}</div>`;
+  const hd = it.bb ? `url('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${it.bb.join(",")}&bboxSR=4326&imageSR=3857&size=${big ? "1500,1000" : "750,500"}&format=jpg&f=image'), ` : "";
+  return `<div class="ph${big ? " big" : ""}"><div class="zm"${it.img ? ` style="background-image:${hd}url('circuits/${esc(it.cid)}.jpg')"` : ""}>${svg}</div><div class="nm">${esc(it.name)}</div>${big ? '<span class="hint">pince pour zoomer</span>' : ""}</div>`;
 }
 /* zoom sur la grande vue : pincer / molette / double-tap, glisser pour se deplacer */
 function zoomable(ph) {
@@ -202,7 +203,7 @@ function catalog() {             /* un circuit = une carte, avec la liste des je
   const seen = new Map(), C = CAT.circuits || {};
   (GAME ? [GAME] : gamesOf(DISC)).forEach(g => ((CAT.games[g] || {}).ids || []).forEach(k => {
     const t = C[k]; if (!t) return;
-    const it = seen.get(k) || { id: "c_" + k, cid: k, name: t.n, img: t.img, osm: t.osm, al: [k, ...(t.a || [])], games: [], srv: null };
+    const it = seen.get(k) || { id: "c_" + k, cid: k, name: t.n, img: t.img, osm: t.osm, bb: t.bb, al: [k, ...(t.a || [])], games: [], srv: null };
     if (!it.games.includes(g)) it.games.push(g); seen.set(k, it); }));
   return [...seen.values()];
 }
@@ -241,7 +242,7 @@ function render() {
       : `<div class="card empty">Aucune voiture roulée pour l'instant</div>`;
     return;
   }
-  b.innerHTML = `<div class="grid">${LIST.map(it => card(it)).join("")}</div><div class="credit">Satellite : Sentinel-2 cloudless 2016 by EOX (CC BY 4.0) · tracés © OpenStreetMap · positions : Wikipédia</div>`;
+  b.innerHTML = `<div class="grid">${LIST.map(it => card(it)).join("")}</div><div class="credit">Satellite : Esri, Maxar, Earthstar Geographics (en ligne) · Sentinel-2 cloudless 2016 by EOX (CC BY 4.0, intégré) · tracés © OpenStreetMap, acrdaily.com</div>`;
   watch();
 }
 async function detail() {

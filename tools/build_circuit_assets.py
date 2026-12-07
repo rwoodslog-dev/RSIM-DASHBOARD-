@@ -131,7 +131,10 @@ def render(b, path):
         if raw:
             canvas.paste(Image.open(io.BytesIO(raw)).convert("RGB"), ((tx - tx0) * 256, (ty - ty0) * 256))
     crop = canvas.crop((int(x0 - tx0 * 256), int(y0 - ty0 * 256), int(x1 - tx0 * 256), int(y1 - ty0 * 256)))
-    crop.resize((W, H), Image.LANCZOS).save(path, "JPEG", quality=78, optimize=True, progressive=True)
+    from PIL import ImageEnhance, ImageOps
+    im = ImageOps.autocontrast(crop.resize((W, H), Image.LANCZOS), cutoff=1)       # Sentinel-2 est sombre : couleurs reelles ravivees
+    im = ImageEnhance.Color(ImageEnhance.Brightness(im).enhance(1.12)).enhance(1.15)
+    im.save(path, "JPEG", quality=80, optimize=True, progressive=True)
 
 
 def project(ways, b):
@@ -190,7 +193,7 @@ def acr(data):
         except Exception as e:
             print("   ! image :", e)
             continue
-        data["circuits"][cid] = {"n": fr, "d": "rally", "img": 1, "osm": project([ll], b), "geo": [round(ll[0][0], 5), round(ll[0][1], 5)],
+        data["circuits"][cid] = {"n": fr, "d": "rally", "img": 1, "osm": project([ll], b), "bb": [round(v, 6) for v in b], "geo": [round(ll[0][0], 5), round(ll[0][1], 5)],
                                  "a": sorted({norm(name), norm(fr), norm(name.split(" ", 1)[-1])}), "km": None}
         ids.append(cid)
     if ids:
@@ -237,7 +240,7 @@ def main():
         cache = {}
     done = 0
     if not only or "acr" in only:
-        if cache.get("_acr") and all(os.path.isfile(os.path.join(IMG, i + ".jpg")) for i in cache["_acr"]["ids"]):
+        if cache.get("_acr", {}).get("v") == 2 and all(os.path.isfile(os.path.join(IMG, i + ".jpg")) for i in cache["_acr"]["ids"]):
             data["circuits"] = {k: v for k, v in data["circuits"].items() if v.get("d") != "rally"}
             data["circuits"].update(cache["_acr"]["circuits"])
             data["games"]["AC Rally"] = {"disc": "rally", "ids": cache["_acr"]["ids"]}
@@ -245,10 +248,10 @@ def main():
         else:
             acr(data)
             ids = data["games"]["AC Rally"]["ids"]
-            cache["_acr"] = {"ids": ids, "circuits": {i: data["circuits"][i] for i in ids if i in data["circuits"]}}
+            cache["_acr"] = {"v": 2, "ids": ids, "circuits": {i: data["circuits"][i] for i in ids if i in data["circuits"]}}
         checkpoint(data, cache)
     for cid, c in list(data["circuits"].items()):
-        if cid in cache and os.path.isfile(os.path.join(IMG, cid + ".jpg")) and not only:
+        if cid in cache and "bb" in cache[cid] and os.path.isfile(os.path.join(IMG, cid + ".jpg")) and not only:
             c.update(cache[cid])
             continue
         if c.get("f") or c.get("d") != "gt3" or (only and cid not in only):
@@ -269,8 +272,9 @@ def main():
             print("   ! image :", e)
             continue
         c["osm"] = project(ways, b) if ways else []
+        c["bb"] = [round(v, 6) for v in b]
         log("ok", c["n"], "%d trace(s)" % len(c["osm"]))
-        cache[cid] = {k: c[k] for k in ("geo", "img", "osm") if k in c}
+        cache[cid] = {k: c[k] for k in ("geo", "img", "osm", "bb") if k in c}
         done += 1
         if done % 6 == 0:
             checkpoint(data, cache)
