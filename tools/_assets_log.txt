@@ -356,3 +356,34 @@
 12:59:22    overpass indisponible : overpass-api.de
 12:59:22    overpass indisponible : overpass.private.coffee
 12:59:29 ok Nogaro 4 trace(s)
+12:59:32 - Norisring
+12:59:34    overpass indisponible : overpass-api.de
+12:59:34    overpass indisponible : overpass.private.coffee
+12:59:44    osm api : erreur 429
+12:59:47    osm api : erreur 429
+12:59:50    osm api : erreur 429
+12:59:55 ok Norisring 0 trace(s)
+12:59:55 - Sachsenring
+12:59:57    overpass indisponible : overpass-api.de
+12:59:57    overpass indisponible : overpass.private.coffee
+12:59:59    osm api : erreur 429
+13:00:03 ok Sachsenring 0 trace(s)
+13:00:03 - Salzburgring
+13:00:06    overpass indisponible : overpass-api.de
+13:00:06    overpass indisponible : overpass.private.coffee
+13:00:14 ok Salzburgring 12 trace(s)
+13:00:14 - Scandinavian Raceway
+13:00:16    overpass indisponible : overpass-api.de
+13:00:17    overpass indisponible : overpass.private.coffee
+13:00:19    osm api : erreur 429
+13:00:23 ok Scandinavian Raceway 0 trace(s)
+13:00:23 - Shanghai
+13:00:26    overpass indisponible : overpass-api.de
+13:00:26    overpass indisponible : overpass.private.coffee
+13:00:28    osm api : erreur 429
+13:00:33 ok Shanghai 0 trace(s)
+13:00:33 - Slovakia Ring
+13:00:35    overpass indisponible : overpass-api.de
+13:00:36    overpass indisponible : overpass.private.coffee
+13:00:37    osm api : erreur 429
+13:00:42 ok Slovakia Ring 0 trace(s)
