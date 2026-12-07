@@ -213,7 +213,7 @@ function hub() {
   const card = (go, ic, t, s, body) => `<div class="card tile" data-go="${go}"><h2><span style="display:flex;gap:10px;align-items:center"><svg viewBox="0 0 24 24" style="width:24px;height:24px;fill:none;stroke:#F2F3F5;stroke-width:2;stroke-linecap:round;stroke-linejoin:round">${IC[ic].replace('class="r"', 'style="stroke:#E10600"')}</svg>${t}</span><small>${s}</small></h2>${body}</div>`;
   $("hub").innerHTML =
     card("gfx", "gfx", "Graphismes", esc(m.name || ""), `<div class="mut">${esc(m.desc || "")}</div>`)
-    + card("neck", "neck", "NeckFX", D.neck.found ? (NECK.on ? "Activé" : "Coupé") : "CSP requis", `<div class="mut">Preset : <b style="color:#fff">${esc((D.neck.presets || {})[NECK.preset] || "—")}</b> · intensité ${Math.round(NECK.mul * 100)} %</div>`)
+    + card("neck", "neck", "NeckFX", D.neck.found ? (NECK.on ? "Activé" : "À zéro (siège réglable)") : "CSP requis", `<div class="mut">Preset : <b style="color:#fff">${esc((D.neck.presets || {})[NECK.preset] || "—")}</b> · intensité ${Math.round(NECK.mul * 100)} %</div>`)
     + card("ffb", "ffb", "Volant AC", esc(st.name || ""), `<div class="mut">Gain ${Math.round((st.g || 0) * 100)} % · vibreurs ${Math.round((st.cu || 0) * 100)} % · route ${Math.round((st.ro || 0) * 100)} %</div>`)
     + card("keys", "keys", "Touches & voix", n + " commandes prêtes", `<div class="mut">${K.need ? `<span class="wr">${K.need} sans touche</span> · ` : ""}« tom phares », « tom klaxon », « tom abs plus deux »…</div>`)
     + card("mods", "mods", "Mods", (D.status.carsMod || 0) + " voiture(s) · " + (D.status.tracksMod || 0) + " circuit(s)", `<div class="mut">Installe une archive de tes Téléchargements en 1 clic</div>`)
@@ -242,7 +242,7 @@ function neck() {
 $("nSw").onclick = () => { NECK.on = !NECK.on; neck(); };
 $("nPre").onclick = e => { const b = e.target.closest("[data-p]"); if (b) { NECK.preset = b.dataset.p; NECK.on = true; neck(); } };
 $("nMul").oninput = () => { NECK.mul = $("nMul").value / 100; $("nMulT").textContent = $("nMul").value + " %"; };
-$("nApply").onclick = async () => { const r = await post({ do: "neck", on: NECK.on, preset: NECK.preset, mul: NECK.mul }); r.ok ? msg("NeckFX " + (NECK.on ? "réglé" : "coupé") + (r.live ? " · pris en compte quand CSP recharge" : "")) : msg(r.error, false); load(); };
+$("nApply").onclick = async () => { const r = await post({ do: "neck", on: NECK.on, preset: NECK.preset, mul: NECK.mul }); r.ok ? msg("NeckFX " + (NECK.on ? "réglé" : "à zéro, siège toujours réglable") + (r.live ? " · pris en compte quand CSP recharge" : "")) : msg(r.error, false); load(); };
 const FSL = [["g", "Gain", 0, 1.5], ["mn", "Force minimale", 0, .2], ["fi", "Filtre", 0, .5], ["cu", "Vibreurs", 0, 1], ["ro", "Route", 0, 1], ["sl", "Patinage", 0, 1], ["ab", "ABS", 0, 1], ["dg", "Amortissement", 0, 1.5]];
 function ffb() {
   $("fStyles").innerHTML = Object.entries(D.styles).map(([k, s]) => `<button class="${k === STY ? "on" : ""}" data-st="${k}"><b>${s.name}</b>Rotation ${s.rot}° · gain ${Math.round(s.g * 100)} %</button>`).join("");

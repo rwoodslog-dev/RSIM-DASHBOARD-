@@ -467,6 +467,7 @@ class ACSuite:
         user = ini_parse(_read(uf)[0]) if os.path.isfile(uf) else {}
         en_sec = next((s for s in base if "ENABLED" in base[s]), None)
         on = _f((user.get(en_sec) or {}).get("ENABLED", (base.get(en_sec) or {}).get("ENABLED", 0))) > 0 if en_sec else False
+        on = on and self.cfg.get("neckOn", True)            # coupe = effets a 0 (ENABLED reste a 1 pour le siege)
         groups = {g: 0 for g in NECK_GROUPS}
         for s, kv in base.items():
             for k in kv:
@@ -506,11 +507,12 @@ class ACSuite:
         else:
             txt, enc, bk = "", "utf-8", None
         mults = NECK_PRESETS.get(self.cfg.get("neck"), NECK_PRESETS["realiste"])[1]
-        gm = float(self.cfg.get("neckMul", 1.0))
+        # « coupe » = effets a 0 mais NeckFX reste ACTIVE : sinon CSP ne gere plus le reglage du siege
+        gm = float(self.cfg.get("neckMul", 1.0)) if self.cfg.get("neckOn", True) else 0.0
         n = 0
         for s, kv in base.items():
             if "ENABLED" in kv:
-                txt, _ = ini_put(txt, s, "ENABLED", 1 if self.cfg.get("neckOn", True) else 0, create=True)
+                txt, _ = ini_put(txt, s, "ENABLED", 1, create=True)
             for k, v in kv.items():
                 g = self._neck_group(k, s)
                 if not g or not re.match(r"^-?\d+(\.\d+)?$", v.strip()):
@@ -725,7 +727,7 @@ class ACSuite:
     def _neck_voice(self, ident):
         if ident in ("_on", "_off"):
             r = self.neck_apply(on=ident == "_on")
-            msg = "NeckFX activé." if ident == "_on" else "NeckFX coupé."
+            msg = "NeckFX activé." if ident == "_on" else "NeckFX à zéro, siège toujours réglable."
         else:
             r = self.neck_apply(on=True, preset=ident)
             msg = "NeckFX %s." % NECK_PRESETS[ident][0]
