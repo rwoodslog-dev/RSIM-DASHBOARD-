@@ -48,3 +48,6 @@ entrainement.json
 entrainement_mesures.json
 ac_suite.json
 ac_sessions/
+
+# photos detourees AC Rally : gardees sur le PC
+web/voitures_acr/

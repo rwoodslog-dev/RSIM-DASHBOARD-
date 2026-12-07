@@ -348,7 +348,8 @@ def main():
         root = URL.rsplit("/", 1)[0]
         # barre verticale : toujours cliquable au travers, cachee par la page hors rallye
         k = float(c.get("barScale") or 1)
-        bw, bh = int(110 * k), int(sh * float(c.get("barLen") or 0.8))
+        bw = int(max(130, float(c.get("markerSize") or 44) * 2.6 + 20, float(c.get("barWidth") or 16) + 90) * k)   # large assez pour la voiture detouree
+        bh = int(sh * float(c.get("barLen") or 0.8))
         bx = 12 if c.get("barSide") == "left" else sw - bw - 12
         by = (sh - bh) // 2
         if not c.get("bar"):
@@ -362,7 +363,7 @@ def main():
             w = co_win("RSIM Progression", root + "/course.html?w=bar", bw, bh, bx, by)
             CO["bar"] = w
             w.events.shown += lambda: threading.Thread(target=ov_clickthrough, args=("RSIM Progression", True), daemon=True).start()
-        elif (old.get("barScale"), old.get("barLen"), old.get("barSide")) != (c.get("barScale"), c.get("barLen"), c.get("barSide")):
+        elif any(old.get(x) != c.get(x) for x in ("barScale", "barLen", "barSide", "markerSize", "barWidth")):
             try:
                 CO["bar"].resize(bw, bh)
                 CO["bar"].move(bx, by)

@@ -19,11 +19,28 @@ DEFAULT = {
     "barLen": 0.8,          # part de la hauteur de l'ecran
     "barSide": "right",     # left | right
     "barScale": 1.0,
-    "marker": "car",        # car (miniature de ta voiture) | arrow | icon
+    "marker": "car",        # car (voiture detouree) | arrow | icon | png (image perso, ex. logo de marque)
     "icon": "helmet",       # icone de la planche RS Dash
+    # personnalisation fine de la barre
+    "barWidth": 16,         # largeur du rail (px)
+    "tickW": 2,             # epaisseur des traits (graduations, contour)
+    "ticks": True,          # graduations au km
+    "labels": True,         # DEPART / ARRIVEE
+    "rest": True,           # distance restante
+    "font": "Segoe UI",     # police des chiffres
+    "fontSize": 12,
+    "railColor": "#0a0c10", # fond du rail
+    "textColor": "#ffffff",
+    "arrowColor": "#e10600",# couleur de la fleche (separee de la jauge)
+    "markerSize": 44,
+    "topPng": False,        # image perso (logo) en haut de la barre
+    "v": 0,
     "x": None, "y": None,
 }
 STYLES = ("wrc", "epure", "neon", "jauge")
+FONTS = ("Segoe UI", "Rajdhani", "Russo One", "Barlow Condensed", "Orbitron", "Consolas", "Impact")
+NUMS = {"barWidth": (2, 60), "tickW": (0, 8), "fontSize": (8, 30), "markerSize": (20, 120), "v": (0, 1e13)}   # v = version des images perso
+COLORS = ("barColor", "railColor", "textColor", "arrowColor")
 ICONS = ("helmet", "flag", "car", "wheel", "chevron", "star", "bolt", "number")
 
 
@@ -58,19 +75,28 @@ class Course:
 
     def set(self, data):
         c = self.cfg
-        for k in ("brief", "briefAuto", "bar"):
+        for k in ("brief", "briefAuto", "bar", "ticks", "labels", "rest", "topPng"):
             if k in data:
                 c[k] = bool(data[k])
         if data.get("barStyle") in STYLES:
             c["barStyle"] = data["barStyle"]
         if data.get("barSide") in ("left", "right"):
             c["barSide"] = data["barSide"]
-        if data.get("marker") in ("car", "arrow", "icon"):
+        if data.get("font") in FONTS:
+            c["font"] = data["font"]
+        for k, (lo, hi) in NUMS.items():
+            if k in data:
+                try:
+                    c[k] = max(lo, min(hi, float(data[k])))
+                except (TypeError, ValueError):
+                    pass
+        if data.get("marker") in ("car", "arrow", "icon", "png"):
             c["marker"] = data["marker"]
         if data.get("icon") in ICONS:
             c["icon"] = data["icon"]
-        if isinstance(data.get("barColor"), str) and re.match(r"^#[0-9a-fA-F]{6}$", data["barColor"]):
-            c["barColor"] = data["barColor"]
+        for k in COLORS:
+            if isinstance(data.get(k), str) and re.match(r"^#[0-9a-fA-F]{6}$", data[k]):
+                c[k] = data[k]
         for k, lo, hi in (("barLen", 0.3, 1.0), ("barScale", 0.5, 2.0), ("briefScale", 0.5, 1.6)):
             if k in data:
                 try:

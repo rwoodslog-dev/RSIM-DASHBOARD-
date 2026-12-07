@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0E0F12">
 <link rel="icon" href="icon-192.png">
 <title>RSIM · Overlays de course</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Russo+One&family=Barlow+Condensed:wght@600;800&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
 <style>
   /* Overlays de course : ?w=brief = briefing de depart (un clic pour fermer) ; ?w=bar = barre de progression de speciale ;
      sans parametre = reglages + apercus. Fenetres transparentes sur le PC (RSIM.exe), plein ecran sur le telephone. */
@@ -50,37 +51,39 @@
   @media (max-aspect-ratio:1/1) { .bf .vis { grid-template-columns:1fr; grid-template-rows:1.2fr 1fr; } .bf .ttl { right:28px; } .bf .ttl h1 { font-size:36px; }
     .bf .trk::after { background:linear-gradient(0deg, #08090b, transparent 50%); } .bf .line { font-size:18px; } }
 
-  /* ---------- barre de progression ---------- */
-  #bar { position:fixed; inset:0; display:none; }
+  /* ---------- barre de progression (tout est reglable : variables CSS) ---------- */
+  #bar { position:fixed; inset:0; display:none; --w:16px; --tw:2px; --rail:#0a0c10; --tx:#fff; --font:"Segoe UI"; --fs:12px; --ms:44px; --ac:#e10600; }
   #bar.on { display:block; }
-  .pb { position:absolute; top:34px; bottom:62px; left:50%; transform:translateX(-50%); }
-  .pb .rail, .pb .fill { position:absolute; left:50%; transform:translateX(-50%); bottom:0; }
-  .pb .rail { top:0; } .pb .fill { height:0; transition:height .25s linear; }
-  .pb .fin, .pb .dep { position:absolute; left:50%; transform:translateX(-50%); font:800 11px "Segoe UI"; letter-spacing:.1em; color:#fff; text-shadow:0 1px 3px #000; white-space:nowrap; }
-  .pb .fin { top:-28px; } .pb .dep { bottom:-24px; color:#bbb; }
-  .pb .tk { position:absolute; left:50%; height:2px; transform:translate(-50%, 1px); background:rgba(255,255,255,.7); }
-  .pb .tk span { position:absolute; left:calc(100% + 6px); top:-8px; font:700 11px "Segoe UI"; color:#eee; text-shadow:0 1px 2px #000; }
-  .side-left .pb .tk span { left:auto; right:calc(100% + 6px); }
+  .pb { position:absolute; top:calc(var(--fs) * 2.4 + var(--top, 0px)); bottom:calc(var(--fs) * 4.4); left:50%; width:var(--w); transform:translateX(-50%); font-family:var(--font), "Segoe UI", sans-serif; }
+  .pb .rail, .pb .fill { position:absolute; left:50%; transform:translateX(-50%); bottom:0; box-sizing:border-box; }
+  .pb .rail { top:0; width:var(--w); } .pb .fill { height:0; transition:height .25s linear; }
+  .pb .fin, .pb .dep { position:absolute; left:50%; transform:translateX(-50%); font:800 calc(var(--fs) * .92) var(--font); letter-spacing:.1em; color:var(--tx); text-shadow:0 1px 3px #000; white-space:nowrap; }
+  .pb .fin { top:calc(var(--fs) * -2.2); } .pb .dep { bottom:calc(var(--fs) * -2); opacity:.75; }
+  .pb .logo { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(100% + var(--fs) * 2.4); max-width:96px; max-height:70px; filter:drop-shadow(0 2px 4px rgba(0,0,0,.7)); }
+  .pb .tk { position:absolute; left:50%; width:calc(var(--w) + 14px); height:var(--tw); transform:translate(-50%, calc(var(--tw) / 2)); background:var(--tx); opacity:.8; }
+  .pb .tk span { position:absolute; left:calc(100% + 5px); top:calc(var(--fs) * -.62); font:700 var(--fs) var(--font); color:var(--tx); text-shadow:0 1px 2px #000; }
+  .side-left .pb .tk span { left:auto; right:calc(100% + 5px); }
   .pb .mk { position:absolute; left:50%; transform:translate(-50%, 50%); bottom:0; transition:bottom .25s linear; z-index:3; display:flex; align-items:center; justify-content:center; }
-  .pb .mk img { width:44px; height:44px; border-radius:50%; object-fit:cover; border:3px solid #fff; background:#111; box-shadow:0 0 0 2px var(--c), 0 3px 10px rgba(0,0,0,.7); }
-  .pb .mk svg { width:42px; height:42px; filter:drop-shadow(0 2px 4px rgba(0,0,0,.8)); }
-  .pb .rest { position:absolute; left:50%; transform:translateX(-50%); bottom:-48px; font:800 13px "Segoe UI"; font-variant-numeric:tabular-nums; color:#fff; text-shadow:0 1px 3px #000; white-space:nowrap; }
-  /* wrc : rail sombre epais, graduations km, remplissage couleur */
-  .s-wrc .rail { width:16px; background:rgba(10,12,16,.78); border:2px solid rgba(255,255,255,.85); border-radius:3px; }
-  .s-wrc .fill { width:10px; margin-bottom:3px; background:linear-gradient(0deg, var(--c), color-mix(in srgb, var(--c) 60%, #fff)); border-radius:1px; }
-  .s-wrc .tk { width:30px; }
-  /* epure : trait fin */
-  .s-epure .rail { width:4px; background:rgba(255,255,255,.28); border-radius:2px; } .s-epure .fill { width:4px; background:var(--c); border-radius:2px; }
-  .s-epure .tk { width:10px; background:rgba(255,255,255,.4); } .s-epure .tk span { display:none; }
-  .s-epure .mk img { width:34px; height:34px; border-width:2px; }
+  .pb .mk .cut { height:var(--ms); width:auto; max-width:calc(var(--ms) * 2.4); filter:drop-shadow(0 3px 6px rgba(0,0,0,.8)); }
+  .pb .mk .rnd { width:var(--ms); height:var(--ms); border-radius:50%; object-fit:cover; border:3px solid #fff; background:#111; box-shadow:0 0 0 2px var(--c), 0 3px 10px rgba(0,0,0,.7); }
+  .pb .mk .png { height:var(--ms); width:auto; max-width:calc(var(--ms) * 2); filter:drop-shadow(0 2px 5px rgba(0,0,0,.8)); }
+  .pb .mk svg { width:var(--ms); height:var(--ms); filter:drop-shadow(0 2px 4px rgba(0,0,0,.8)); }
+  .pb .rest { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--fs) * -3.9); font:800 calc(var(--fs) * 1.1) var(--font); font-variant-numeric:tabular-nums; color:var(--tx); text-shadow:0 1px 3px #000; white-space:nowrap; }
+  /* wrc : rail sombre avec contour, graduations, remplissage couleur */
+  .s-wrc .rail { background:color-mix(in srgb, var(--rail) 80%, transparent); border:var(--tw) solid rgba(255,255,255,.85); border-radius:3px; }
+  .s-wrc .fill { width:calc(var(--w) - var(--tw) * 2 - 4px); margin-bottom:calc(var(--tw) + 2px); background:linear-gradient(0deg, var(--c), color-mix(in srgb, var(--c) 60%, #fff)); border-radius:1px; }
+  /* epure : trait plein, sans contour */
+  .s-epure .rail { background:color-mix(in srgb, var(--rail) 45%, rgba(255,255,255,.3)); border-radius:99px; } .s-epure .fill { width:var(--w); background:var(--c); border-radius:99px; }
+  .s-epure .tk { width:calc(var(--w) + 6px); opacity:.45; }
   /* neon : lueur */
-  .s-neon .rail { width:6px; background:rgba(255,255,255,.08); border-radius:3px; box-shadow:0 0 0 1px rgba(255,255,255,.15); }
-  .s-neon .fill { width:6px; background:var(--c); border-radius:3px; box-shadow:0 0 10px var(--c), 0 0 22px var(--c); }
-  .s-neon .tk { width:14px; background:color-mix(in srgb, var(--c) 70%, #fff); box-shadow:0 0 6px var(--c); }
+  .s-neon .rail { background:color-mix(in srgb, var(--rail) 30%, transparent); border-radius:99px; box-shadow:0 0 0 var(--tw) rgba(255,255,255,.15); }
+  .s-neon .fill { width:var(--w); background:var(--c); border-radius:99px; box-shadow:0 0 10px var(--c), 0 0 22px var(--c); }
+  .s-neon .tk { background:color-mix(in srgb, var(--c) 70%, #fff); box-shadow:0 0 6px var(--c); }
   /* jauge : segments */
-  .s-jauge .rail { width:22px; display:flex; flex-direction:column-reverse; gap:3px; }
-  .s-jauge .rail i { flex:1; background:rgba(255,255,255,.14); border-radius:2px; } .s-jauge .rail i.on { background:var(--c); box-shadow:0 0 6px var(--c); }
-  .s-jauge .fill { display:none; } .s-jauge .tk { display:none; }
+  .s-jauge .rail { display:flex; flex-direction:column-reverse; gap:max(2px, var(--tw)); }
+  .s-jauge .rail i { flex:1; background:color-mix(in srgb, var(--rail) 50%, rgba(255,255,255,.2)); border-radius:2px; } .s-jauge .rail i.on { background:var(--c); box-shadow:0 0 6px var(--c); }
+  .s-jauge .fill { display:none; }
+  .noticks .tk { display:none; } .nolabels .fin, .nolabels .dep { display:none; } .norest .rest { display:none; }
 
   /* ---------- reglages ---------- */
   main { max-width:1100px; margin:0 auto; padding:calc(14px + env(safe-area-inset-top)) 16px 50px; display:flex; flex-direction:column; gap:14px; }
@@ -95,13 +98,13 @@
   input[type=range] { flex:1; min-width:140px; accent-color:var(--acc); } input[type=color] { width:52px; height:40px; border:0; background:none; padding:0; }
   .ics { display:flex; gap:8px; flex-wrap:wrap; } .ics button { width:54px; height:54px; border-radius:12px; background:#0b0c0f; border:1px solid #30343C; display:flex; align-items:center; justify-content:center; padding:0; }
   .ics button.on { border:2px solid var(--acc); } .ics svg { width:36px; height:36px; }
-  .prev { display:grid; grid-template-columns:120px 1fr; gap:12px; }
+  .prev { display:grid; grid-template-columns:170px 1fr; gap:12px; }
   .prev .pv { position:relative; background:#2c3a2e url("img/ss-terre.jpg") center/cover; border-radius:12px; overflow:hidden; height:420px; }
   .prev .pb2 { position:relative; border-radius:12px; overflow:hidden; aspect-ratio:1120/640; background:#000; }
   .prev iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; }
   .prev .pb2 iframe { width:1120px; height:640px; transform-origin:0 0; }
   .mut { color:var(--m); font-size:13px; }
-  @media (max-width:640px) { .prev { grid-template-columns:90px 1fr; } .prev .pv { height:320px; } }
+  @media (max-width:640px) { .prev { grid-template-columns:150px 1fr; } .prev .pv { height:320px; } }
 </style>
 </head>
 <body>
@@ -120,12 +123,21 @@
   <div class="card">
     <h3>Barre de spéciale (rallye)<span class="sp"></span><button class="sw" data-k="bar"></button></h3>
     <div class="row"><span>Design</span><div class="row" id="styles"></div></div>
-    <div class="row"><span>Couleur</span><input type="color" data-k="barColor"><div class="row" id="cols"></div></div>
     <div class="row"><span>Longueur</span><input type="range" data-k="barLen" min="0.3" max="1" step="0.05"></div>
-    <div class="row"><span>Taille</span><input type="range" data-k="barScale" min="0.5" max="2" step="0.05"></div>
+    <div class="row"><span>Largeur</span><input type="range" data-k="barWidth" min="2" max="60" step="1"></div>
+    <div class="row"><span>Finesse des traits</span><input type="range" data-k="tickW" min="0" max="8" step="0.5"></div>
+    <div class="row"><span>Taille globale</span><input type="range" data-k="barScale" min="0.5" max="2" step="0.05"></div>
     <div class="row"><span>Côté</span><button class="chip" data-side="left">Gauche</button><button class="chip" data-side="right">Droite</button></div>
-    <div class="row"><span>Repère</span><button class="chip" data-mk="car">Ma voiture</button><button class="chip" data-mk="arrow">Flèche</button><button class="chip" data-mk="icon">Icône</button></div>
+    <div class="row"><span>Couleur jauge</span><input type="color" data-k="barColor"><div class="row cols" data-for="barColor"></div></div>
+    <div class="row"><span>Fond du rail</span><input type="color" data-k="railColor"><div class="row cols" data-for="railColor"></div></div>
+    <div class="row"><span>Chiffres</span><select data-k="font" class="chip" id="font"></select><input type="range" data-k="fontSize" min="8" max="30" step="1" style="min-width:100px"><input type="color" data-k="textColor"></div>
+    <div class="row"><span>Afficher</span><button class="chip" data-tg="ticks">Graduations km</button><button class="chip" data-tg="labels">Départ / Arrivée</button><button class="chip" data-tg="rest">Distance restante</button></div>
+    <div class="row"><span>Repère</span><button class="chip" data-mk="car">Ma voiture (détourée)</button><button class="chip" data-mk="arrow">Flèche</button><button class="chip" data-mk="icon">Icône</button><button class="chip" data-mk="png">Image PNG</button></div>
+    <div class="row"><span>Taille du repère</span><input type="range" data-k="markerSize" min="20" max="120" step="2"></div>
+    <div class="row" id="rowArrow"><span>Couleur flèche</span><input type="color" data-k="arrowColor"><div class="row cols" data-for="arrowColor"></div></div>
     <div class="ics" id="ics"></div>
+    <div class="row" id="rowPng"><span>Image du repère</span><label class="chip">Choisir un PNG…<input type="file" accept="image/png,image/webp,image/jpeg" data-up="marker" hidden></label><img id="upMarker" alt="" style="height:40px"></div>
+    <div class="row"><span>Logo en haut</span><button class="chip" data-tg="topPng">Afficher</button><label class="chip">Choisir un PNG…<input type="file" accept="image/png,image/webp,image/jpeg" data-up="top" hidden></label><img id="upTop" alt="" style="height:40px"></div>
     <div class="prev"><div class="pv"><iframe id="pvf" title="Aperçu barre"></iframe></div>
       <div class="mut">Départ en bas, arrivée en haut. Le repère suit ta position dans la spéciale (distance du jeu). Sur le PC : fenêtre transparente au bord de l'écran, les clics passent au jeu.</div></div>
   </div>
@@ -174,8 +186,24 @@ function findTrack(name, rally) {
 }
 const trkBg = t => t && t.img ? `background-image:url('circuits/${esc(t.cid)}.jpg')` : "";
 const trkSvg = t => t && t.osm && t.osm.length ? `<svg viewBox="0 0 1500 1000" preserveAspectRatio="xMidYMid slice">${t.osm.map(l => `<polyline points="${l.map(p => p.join(",")).join(" ")}" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join("")}</svg>` : "";
-/* photo de la voiture : la tienne (Rallye : photos exactes) / preview Assetto Corsa ; circuit : voiture RaceRoom la plus proche */
+/* voitures detourees (AC Rally) : web/voitures_acr/<nom>.png, gardees sur le PC (pas dans le depot) */
+let CUTS = null;
+async function cuts() { if (!CUTS) { const j = await get("voitures_acr/index.json"); CUTS = (j && j.cars) || []; } return CUTS; }
+const AL = { vw: "volkswagen", integrale: "hf", i20n: "i20 n" }, STOP = new Set(["rally", "rally2", "r5", "wrc", "gr", "gr4", "group", "groupe", "b", "s", "the", "evo", "kit", "car", "1999", "2003", "2020", "1973", "1980", "1974", "1976", "16v"]);
+function cutFor(car) {
+  if (!car || !CUTS || !CUTS.length) return null;
+  const want = String(car).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").map(w => AL[w] || w).join(" ").split(" ");
+  if (want.includes("s4") && (want.includes("evo") || want.includes("s") && want.includes("group"))) want.push("evo2");
+  let best = null, sc = [0, 0];
+  CUTS.forEach(n => { const h = n.split("_"); if (h[0] !== want[0]) return;
+    const com = new Set(want.slice(1).filter(w => !STOP.has(w) && h.slice(1).includes(w))).size, k = [com, -h.slice(1).filter(w => !want.includes(w)).length];
+    if (com && (k[0] > sc[0] || k[0] === sc[0] && k[1] > sc[1])) { best = n; sc = k; } });
+  return best ? "voitures_acr/" + best + ".png" : null;
+}
+/* photo de la voiture : detouree (AC Rally) > la tienne / preview Assetto Corsa ; circuit : voiture RaceRoom la plus proche */
 function carImg(b, cls) {
+  const cut = cutFor(b.carRaw || b.car) || cutFor(b.car);
+  if (cut) return `<img class="${cls || ""}" alt="" src="${cut}" onerror="this.remove()">`;
   const src = `api/carphoto?game=${encodeURIComponent(b.game || "")}&car=${encodeURIComponent(b.carRaw || b.car || "")}`;
   const fb = b.rally ? "this.remove()" : "RSIMCarImg.fallback(this,this.dataset.car,'big')";
   return `<img class="${cls || ""}" alt="" src="${src}" data-car="${esc(b.car)}" onerror="this.onerror=function(){this.remove()};${fb}">`;
@@ -224,32 +252,44 @@ function briefLoop() {
     if (r) renderBrief(r.brief, r.d);
     setTimeout(tick, DEMO ? 3000 : 700);
   };
-  cat().then(tick);
+  Promise.all([cat(), cuts()]).then(tick);
 }
 
 /* ================= barre de progression ================= */
 let BK = "";
+const upURL = k => `api/carphoto?game=_rsim&car=${k}&v=${(CFG0.v || 0)}`;
+let CFG0 = {};
 function renderBar(c, d) {
-  const el = $("bar");
+  const el = $("bar"); c = Object.assign({}, DEF, c || {});
   const show = d && d.rally && d.lapPct != null && c.bar !== false;
   if (!show) { el.className = ""; return; }
-  document.documentElement.style.setProperty("--c", c.barColor || "#e10600");
-  const k = c.barScale || 1, len = d.trackLen || 0, key = [c.barStyle, c.barColor, c.marker, c.icon, c.barSide, k, Math.round(len / 100), d.car].join("|");
+  CFG0 = c;
+  const k = c.barScale || 1, px = v => (v * k) + "px", len = d.trackLen || 0;
+  const V = { "--c": c.barColor || "#e10600", "--w": px(c.barWidth || 16), "--tw": px(c.tickW == null ? 2 : c.tickW), "--rail": c.railColor || "#0a0c10",
+    "--tx": c.textColor || "#fff", "--font": `"${c.font || "Segoe UI"}"`, "--fs": px(c.fontSize || 12), "--ms": px(c.markerSize || 44), "--ac": c.arrowColor || c.barColor || "#e10600",
+    "--top": c.topPng ? px(80) : "0px" };
+  Object.entries(V).forEach(([a, v]) => el.style.setProperty(a, v));
+  document.documentElement.style.setProperty("--c", V["--c"]);
+  const key = [c.barStyle, c.marker, c.icon, c.arrowColor, c.topPng, c.v, Math.round(len / 100), d.car].join("|");
   if (key !== BK) {
     BK = key;
     const n = len ? Math.floor(len / 1000) : 0, ticks = [];
     for (let i = 1; i <= n && len; i++) if (i * 1000 < len - 300) ticks.push(i);
-    const mk = c.marker === "car" ? `<img alt="" src="api/carphoto?game=${encodeURIComponent(d.game || "")}&car=${encodeURIComponent(d.car || "")}" onerror="this.outerHTML=ARROW(getComputedStyle(document.documentElement).getPropertyValue('--c').trim())">`
-      : c.marker === "icon" ? (ICONS[c.icon] || ICONS.helmet) : ARROW(c.barColor || "#e10600");
-    el.innerHTML = `<div class="pb s-${esc(c.barStyle || "wrc")}" style="width:${40 * k}px;transform:translateX(-50%) scale(1);font-size:${k}em">
+    const arrow = ARROW(V["--ac"]), cut = cutFor(d.car);
+    const mk = c.marker === "car" ? (cut ? `<img class="cut" alt="" src="${cut}" onerror="this.outerHTML=ARROW('${V["--ac"]}')">`
+        : `<img class="rnd" alt="" src="api/carphoto?game=${encodeURIComponent(d.game || "")}&car=${encodeURIComponent(d.car || "")}" onerror="this.outerHTML=ARROW('${V["--ac"]}')">`)
+      : c.marker === "png" ? `<img class="png" alt="" src="${upURL("marker")}" onerror="this.outerHTML=ARROW('${V["--ac"]}')">`
+      : c.marker === "icon" ? (ICONS[c.icon] || ICONS.helmet) : arrow;
+    el.innerHTML = `<div class="pb s-${esc(c.barStyle || "wrc")}">
+      ${c.topPng ? `<img class="logo" alt="" src="${upURL("top")}" onerror="this.remove()">` : ""}
       <div class="dep">DÉPART</div><div class="fin">ARRIVÉE</div>
       <div class="rail">${c.barStyle === "jauge" ? Array.from({ length: 24 }, () => "<i></i>").join("") : ""}</div><div class="fill"></div>
       ${ticks.map(i => `<div class="tk" style="bottom:${i * 1000 / len * 100}%"><span>${i}</span></div>`).join("")}
-      <div class="mk" style="transform:translate(-50%,50%) scale(${k})">${mk}</div><div class="rest"></div></div>`;
+      <div class="mk">${mk}</div><div class="rest"></div></div>`;
   }
-  el.className = "on side-" + (c.barSide || "right");
+  el.className = "on side-" + (c.barSide || "right") + (c.ticks === false ? " noticks" : "") + (c.labels === false ? " nolabels" : "") + (c.rest === false ? " norest" : "");
   const p = Math.max(0, Math.min(1, d.lapPct)), pb = el.querySelector(".pb");
-  pb.querySelector(".fill").style.height = p * 100 + "%";
+  pb.querySelector(".fill").style.height = c.barStyle === "wrc" ? `calc(${p * 100}% - ${p * 2 * ((c.tickW == null ? 2 : c.tickW) * k + 2)}px)` : p * 100 + "%";
   pb.querySelector(".mk").style.bottom = p * 100 + "%";
   pb.querySelectorAll(".rail i").forEach((x, i, a) => x.classList.toggle("on", (i + 1) / a.length <= p + 0.0001));
   pb.querySelector(".rest").textContent = len ? km(Math.max(0, len * (1 - p))) : Math.round(p * 100) + " %";
@@ -261,56 +301,85 @@ function barLoop() {
     if (r) renderBar(r.cfg, r.d);
     setTimeout(tick, DEMO ? 120 : 200);
   };
-  tick();
+  cuts().then(tick);
 }
 
 /* ---- donnees d'apercu (reglages / ?demo) ---- */
 function demo() {
-  let c = {}; try { c = JSON.parse(Q.get("c") || "{}"); } catch (e) {}
+  let c = window.DEMOCFG || {}; try { if (!window.DEMOCFG) c = JSON.parse(Q.get("c") || "{}"); } catch (e) {}
   const p = ((Date.now() / 1000) % 40) / 40, rally = Q.get("disc") !== "gt3";
   const b = rally ? { id: 1, rally: true, game: "AC Rally", track: "Alsace Forêt de Munster", len: 6000, car: "Subaru Impreza S3", carRaw: "", best: 248.512, bestAll: 245.103, runs: 7 }
     : { id: 2, rally: false, game: "ACC", track: "Spa-Francorchamps", len: 7004, car: "Porsche 911 GT3 R", session: "Course", numCars: 24, laps: 12, airT: 21, roadT: 29, best: 138.441, bestAll: 137.9 };
-  return { cfg: Object.assign({ bar: true, barStyle: "wrc", barColor: "#e10600", barScale: 1, marker: "arrow", icon: "helmet" }, c), brief: b,
-    d: { rally: true, game: "AC Rally", car: "", lapPct: p, trackLen: 6000, tyreT: [58 + p * 30, 61 + p * 30, 55 + p * 28, 57 + p * 28] } };
+  return { cfg: Object.assign({}, DEF, c, { bar: true }), brief: b,
+    d: { rally: true, game: "AC Rally", car: "Subaru Impreza S3", lapPct: p, trackLen: 6000, tyreT: [58 + p * 30, 61 + p * 30, 55 + p * 28, 57 + p * 28] } };
 }
 
 /* ================= reglages ================= */
 let CFG = null;
+const DEF = { brief: true, briefAuto: true, briefScale: 1, bar: true, barStyle: "wrc", barColor: "#e10600", barLen: 0.8, barSide: "right", barScale: 1, marker: "car", icon: "helmet",
+  barWidth: 16, tickW: 2, ticks: true, labels: true, rest: true, font: "Segoe UI", fontSize: 12, railColor: "#0a0c10", textColor: "#ffffff", arrowColor: "#e10600", markerSize: 44, topPng: false, v: 0 };
+const PAL = ["#e10600", "#ffffff", "#ffcc00", "#2fd06b", "#1f8bff", "#ff2bd6", "#0a0c10"];
+const FONTS = ["Segoe UI", "Rajdhani", "Russo One", "Barlow Condensed", "Orbitron", "Consolas", "Impact"];
+/* image perso -> PNG max 512 px, gardee sur le PC (api/carphoto, jeu « _rsim ») */
+function upload(slot, file) {
+  const rd = new FileReader();
+  rd.onload = () => { const im = new Image(); im.onload = async () => {
+    const k = Math.min(1, 512 / Math.max(im.width, im.height)), cv = document.createElement("canvas");
+    cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+    await fetch("api/carphoto", { method: "POST", body: JSON.stringify({ game: "_rsim", car: slot, data: cv.toDataURL("image/png") }) }).catch(() => null);
+    const v = Date.now(); window._save(Object.assign({ v }, slot === "marker" ? { marker: "png" } : { topPng: true }));
+  }; im.src = rd.result; };
+  rd.readAsDataURL(file);
+}
 async function cfgPage() {
   document.body.className = "cfg"; $("cfg").style.display = "";
   const r = await get("api/course");
-  CFG = (r && r.cfg) || { brief: true, briefAuto: true, briefScale: 1, bar: true, barStyle: "wrc", barColor: "#e10600", barLen: 0.8, barSide: "right", barScale: 1, marker: "car", icon: "helmet" };
+  CFG = Object.assign({}, DEF, (r && r.cfg) || {});
   $("styles").innerHTML = [["wrc", "Réaliste WRC"], ["epure", "Épuré"], ["neon", "Néon"], ["jauge", "Jauge"]].map(([k, n]) => `<button class="chip" data-st="${k}">${n}</button>`).join("");
-  $("cols").innerHTML = ["#e10600", "#ffffff", "#ffcc00", "#2fd06b", "#1f8bff", "#ff2bd6"].map(c => `<button class="chip" data-col="${c}" style="width:40px;padding:0;justify-content:center"><i style="width:18px;height:18px;border-radius:50%;background:${c};display:block"></i></button>`).join("");
+  document.querySelectorAll(".cols").forEach(d => d.innerHTML = PAL.map(c => `<button class="chip" data-col="${c}" data-ck="${d.dataset.for}" style="width:40px;padding:0;justify-content:center"><i style="width:18px;height:18px;border-radius:50%;background:${c};display:block;border:1px solid #555"></i></button>`).join(""));
+  $("font").innerHTML = FONTS.map(f => `<option style="font-family:'${f}'">${f}</option>`).join("");
   $("ics").innerHTML = Object.keys(ICONS).map(k => `<button data-ic="${k}" title="${k}">${ICONS[k]}</button>`).join("");
-  const save = async b => { Object.assign(CFG, b); paint(); const r2 = await post(b); if (r2 && r2.cfg) CFG = r2.cfg; };
+  const save = window._save = async b => { Object.assign(CFG, b); paint(); const r2 = await post(b); if (r2 && r2.cfg) CFG = Object.assign({}, CFG, r2.cfg, b); };
   document.addEventListener("click", e => {
     const t = e.target.closest("button"); if (!t) return;
     if (t.classList.contains("sw")) return save({ [t.dataset.k]: !CFG[t.dataset.k] });
+    if (t.dataset.tg) return save({ [t.dataset.tg]: !CFG[t.dataset.tg] });
     if (t.dataset.st) return save({ barStyle: t.dataset.st });
-    if (t.dataset.col) return save({ barColor: t.dataset.col });
+    if (t.dataset.col) return save({ [t.dataset.ck]: t.dataset.col });
     if (t.dataset.side) return save({ barSide: t.dataset.side });
     if (t.dataset.mk) return save({ marker: t.dataset.mk });
     if (t.dataset.ic) return save({ icon: t.dataset.ic, marker: "icon" });
     if (t.id === "test") return post({ test: true });
     if (t.id === "close") return post({ dismiss: true });
   });
-  document.querySelectorAll("input[data-k]").forEach(i => i.addEventListener("change", () => save({ [i.dataset.k]: i.type === "range" ? +i.value : i.value })));
+  document.querySelectorAll("[data-k]:not(.sw)").forEach(i => {
+    const v = () => ({ [i.dataset.k]: i.type === "range" ? +i.value : i.value });
+    i.addEventListener("input", () => { Object.assign(CFG, v()); live(); });          /* apercu en direct pendant le glisser */
+    i.addEventListener("change", () => save(v()));
+  });
+  document.querySelectorAll("input[data-up]").forEach(i => i.addEventListener("change", () => i.files[0] && upload(i.dataset.up, i.files[0])));
   $("pbf").src = "course.html?w=brief&demo";
+  $("pvf").src = "course.html?w=bar&demo";
+  $("pvf").onload = live;
   const fit = () => { const w = $("pbw").clientWidth; $("pbf").style.transform = `scale(${w / 1120})`; }; addEventListener("resize", fit); fit();
   paint();
 }
+function live() { try { $("pvf").contentWindow.postMessage({ rsimCfg: CFG }, "*"); } catch (e) {} }
 function paint() {
   document.querySelectorAll(".sw[data-k]").forEach(b => b.classList.toggle("on", !!CFG[b.dataset.k]));
-  document.querySelectorAll("input[data-k]").forEach(i => { if (document.activeElement !== i) i.value = CFG[i.dataset.k]; });
+  document.querySelectorAll("[data-tg]").forEach(b => b.classList.toggle("on", !!CFG[b.dataset.tg]));
+  document.querySelectorAll("[data-k]:not(.sw)").forEach(i => { if (document.activeElement !== i) i.value = CFG[i.dataset.k]; });
   document.querySelectorAll("[data-st]").forEach(b => b.classList.toggle("on", b.dataset.st === CFG.barStyle));
   document.querySelectorAll("[data-side]").forEach(b => b.classList.toggle("on", b.dataset.side === CFG.barSide));
   document.querySelectorAll("[data-mk]").forEach(b => b.classList.toggle("on", b.dataset.mk === CFG.marker));
   document.querySelectorAll("[data-ic]").forEach(b => b.classList.toggle("on", CFG.marker === "icon" && b.dataset.ic === CFG.icon));
   $("ics").style.display = CFG.marker === "icon" ? "" : "none";
-  const src = "course.html?w=bar&demo&c=" + encodeURIComponent(JSON.stringify(Object.assign({}, CFG, { marker: CFG.marker === "car" ? "arrow" : CFG.marker })));
-  if ($("pvf").dataset.s !== src) { $("pvf").dataset.s = src; $("pvf").src = src; }
+  $("rowPng").style.display = CFG.marker === "png" ? "" : "none";
+  $("rowArrow").style.display = CFG.marker === "arrow" || CFG.marker === "car" ? "" : "none";
+  $("upMarker").src = `api/carphoto?game=_rsim&car=marker&v=${CFG.v}`; $("upTop").src = `api/carphoto?game=_rsim&car=top&v=${CFG.v}`;
+  live();
 }
+addEventListener("message", e => { if (e.data && e.data.rsimCfg) { window.DEMOCFG = e.data.rsimCfg; BK = ""; } });
 
 if (W === "brief") briefLoop(); else if (W === "bar") barLoop(); else cfgPage();
 </script>
