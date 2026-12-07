@@ -195,3 +195,27 @@
 12:46:05    overpass indisponible : overpass-api.de
 12:46:05    overpass indisponible : overpass.private.coffee
 12:46:12 ok Gateway (WWT Raceway) 8 trace(s)
+12:46:14 - Goiânia
+12:46:46    overpass indisponible : overpass-api.de
+12:46:51 ok Goiânia 6 trace(s)
+12:46:51 - Granja Viana
+12:46:52    pas de position Granja Viana
+12:46:52 - Guaporé
+12:46:54    overpass indisponible : overpass-api.de
+12:46:59 ok Guaporé 5 trace(s)
+12:46:59 - Hockenheim
+12:47:02    overpass indisponible : overpass-api.de
+12:47:07 ok Hockenheim 24 trace(s)
+12:47:07 - Ibarra
+12:47:10    overpass indisponible : overpass-api.de
+12:47:11    overpass indisponible : overpass.private.coffee
+12:47:18 ok Ibarra 1 trace(s)
+12:47:18 - Jacarepaguá
+12:47:21    overpass indisponible : overpass-api.de
+12:47:21    overpass indisponible : overpass.private.coffee
+12:47:31 ok Jacarepaguá 0 trace(s)
+12:47:31 - Jerez
+12:47:33    overpass indisponible : overpass-api.de
+12:47:33    overpass indisponible : overpass.private.coffee
+12:47:35    osm api : erreur 429
+12:47:40 ok Jerez 0 trace(s)
