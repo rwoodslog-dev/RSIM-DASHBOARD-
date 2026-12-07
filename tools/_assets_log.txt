@@ -1,1 +1,15 @@
 11:52:56 speciales ACR : 58
+11:52:58 - Magione
+11:52:59    pas de position Magione
+11:52:59 - Imola
+11:53:05 ok Imola 0 trace(s)
+11:53:05 - Mugello
+11:53:11 ok Mugello 0 trace(s)
+11:53:11 - Monza
+11:53:17 ok Monza 0 trace(s)
+11:53:17 - Vallelunga
+11:53:22 ok Vallelunga 0 trace(s)
+11:53:22 - Spa-Francorchamps
+11:53:27 ok Spa-Francorchamps 0 trace(s)
+11:53:27 - Zandvoort
+11:53:32 ok Zandvoort 0 trace(s)
