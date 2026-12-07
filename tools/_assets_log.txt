@@ -73,3 +73,17 @@
 11:57:25 ok Interlagos 0 trace(s)
 11:57:25 - Adelaide
 11:57:31 ok Adelaide 0 trace(s)
+11:57:33 - Ascurra
+11:57:34    pas de position Ascurra
+11:57:34 - Auto Club Speedway
+11:57:39 ok Auto Club Speedway 0 trace(s)
+11:57:39 - Termas de Río Hondo
+11:57:45 ok Termas de Río Hondo 0 trace(s)
+11:57:45 - Brasília
+11:57:50 ok Brasília 0 trace(s)
+11:57:50 - Buenos Aires
+11:57:56 ok Buenos Aires 0 trace(s)
+11:57:56 - Cadwell Park
+11:58:02 ok Cadwell Park 0 trace(s)
+11:58:02 - Campo Grande
+11:58:08 ok Campo Grande 0 trace(s)
