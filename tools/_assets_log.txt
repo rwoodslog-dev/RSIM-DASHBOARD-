@@ -1,1 +1,27 @@
 12:27:58 speciales ACR : reprises du cache
+12:27:59 - Magione
+12:28:00    pas de position Magione
+12:28:00 - Imola
+12:28:03    overpass indisponible : overpass-api.de
+12:28:04    overpass indisponible : overpass.private.coffee
+12:28:25 ok Imola 35 trace(s)
+12:28:25 - Monza
+12:28:27    overpass indisponible : overpass-api.de
+12:28:28    overpass indisponible : overpass.private.coffee
+12:28:53 ok Monza 48 trace(s)
+12:28:53 - Spa-Francorchamps
+12:29:25    overpass indisponible : overpass-api.de
+12:29:25    overpass indisponible : overpass.private.coffee
+12:29:45 ok Spa-Francorchamps 31 trace(s)
+12:29:45 - Zandvoort
+12:29:47    overpass indisponible : overpass-api.de
+12:29:47    overpass indisponible : overpass.private.coffee
+12:30:07 ok Zandvoort 27 trace(s)
+12:30:07 - Nürburgring Nordschleife
+12:30:09    overpass indisponible : overpass-api.de
+12:30:10    overpass indisponible : overpass.private.coffee
+12:31:32 ok Nürburgring Nordschleife 102 trace(s)
+12:31:32 - Brands Hatch
+12:31:34    overpass indisponible : overpass-api.de
+12:31:35    overpass indisponible : overpass.private.coffee
+12:31:42 ok Brands Hatch 45 trace(s)
