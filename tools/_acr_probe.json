@@ -1,0 +1,715 @@
+{
+ "len": 35044,
+ "names": [
+  "London Marylebone - Whitehall",
+  "London Whitehall - Marylebone",
+  "Alsace Descente",
+  "Alsace Forêt",
+  "Alsace Forêt de Munster",
+  "Alsace La Mossig",
+  "Alsace Luttenbach",
+  "Alsace Montée",
+  "Alsace Obersteigen",
+  "Alsace Petit Ballon",
+  "Alsace Sommet",
+  "Alsace Steigenbach",
+  "Greece Aghii Theodori",
+  "Greece Aghii Theodori - Loutraki",
+  "Greece Aghii Theodori Reverse",
+  "Greece Elatia",
+  "Greece Elatia - Zeli",
+  "Greece Elatia Reverse",
+  "Greece Loutraki - Aghii Theodori",
+  "Greece New Loutraki",
+  "Greece New Loutraki Reverse",
+  "Greece Zeli",
+  "Greece Zeli - Elatia",
+  "Greece Zeli Reverse",
+  "Monte Carlo La Bollène",
+  "Monte Carlo Mézien - Sisteron",
+  "Monte Carlo Mézien - St. Geniez",
+  "Monte Carlo Peïra Cava",
+  "Monte Carlo Peïra Cava - Turini",
+  "Monte Carlo Pra d'Alart",
+  "Monte Carlo Sisteron - Mézien",
+  "Monte Carlo Sisteron - St. Geniez",
+  "Monte Carlo Sommet de Turini",
+  "Monte Carlo St. Geniez - Mézien",
+  "Monte Carlo St. Geniez - Sisteron",
+  "Monte Carlo Turini - Peïra Cava",
+  "Monte Carlo Turini Descente",
+  "Monte Carlo Turini Montée",
+  "Wales Afon Bidno",
+  "Wales Afon Biga",
+  "Wales Banc Gwyn",
+  "Wales Cwmbiga",
+  "Wales Fedw Fain",
+  "Wales Hafren Forest",
+  "Wales Ospreys",
+  "Wales Severn",
+  "Portugal (Hattori Rally) Lousã",
+  "Thiérache S1",
+  "Sweden Gravendal",
+  "Sweden Gravendal East",
+  "Sweden Gravendal West",
+  "Sweden Ransbysätter",
+  "Sweden Ransbysätter East",
+  "Sweden Ransbysätter South",
+  "Sweden Ransbysätter West",
+  "Sweden Vargåsvägen",
+  "Sweden Vargåsvägen East",
+  "Sweden Vargåsvägen South",
+  "Sweden Vargåsvägen West",
+  "Sweden Yxtjärnshöjden",
+  "Sweden Yxtjärnshöjden East",
+  "Sweden Yxtjärnshöjden West"
+ ],
+ "fits_sample": {
+  "London Marylebone - Whitehall": {
+   "lat": 51.5042217,
+   "lon": -0.1358039,
+   "rotDeg": 92.51,
+   "mirror": "x",
+   "medianM": 0.8,
+   "p90M": 1.7,
+   "ok": true
+  },
+  "London Whitehall - Marylebone": {
+   "lat": 51.5042217,
+   "lon": -0.1358039,
+   "rotDeg": 92.51,
+   "mirror": "x",
+   "medianM": 0.8,
+   "p90M": 1.7,
+   "ok": true
+  },
+  "Alsace Descente": {
+   "lat": 48.0320364,
+   "lon": 7.120421,
+   "rotDeg": 267.39,
+   "mirror": "x",
+   "medianM": 6.1,
+   "p90M": 17.7,
+   "ok": true
+  }
+ },
+ "fits_all": {
+  "London Marylebone - Whitehall": {
+   "lat": 51.5042217,
+   "lon": -0.1358039,
+   "rotDeg": 92.51,
+   "mirror": "x",
+   "medianM": 0.8,
+   "p90M": 1.7,
+   "ok": true
+  },
+  "London Whitehall - Marylebone": {
+   "lat": 51.5042217,
+   "lon": -0.1358039,
+   "rotDeg": 92.51,
+   "mirror": "x",
+   "medianM": 0.8,
+   "p90M": 1.7,
+   "ok": true
+  },
+  "Alsace Descente": {
+   "lat": 48.0320364,
+   "lon": 7.120421,
+   "rotDeg": 267.39,
+   "mirror": "x",
+   "medianM": 6.1,
+   "p90M": 17.7,
+   "ok": true
+  },
+  "Alsace Forêt": {
+   "lat": 48.6558124,
+   "lon": 7.295497,
+   "rotDeg": 266.69,
+   "mirror": "x",
+   "medianM": 11.9,
+   "p90M": 34.8,
+   "ok": true,
+   "scale": 1.02
+  },
+  "Alsace Forêt de Munster": {
+   "lat": 48.0320364,
+   "lon": 7.120421,
+   "rotDeg": 267.39,
+   "mirror": "x",
+   "medianM": 7.2,
+   "p90M": 18.9,
+   "ok": true
+  },
+  "Alsace La Mossig": {
+   "lat": 48.6558124,
+   "lon": 7.295497,
+   "rotDeg": 266.69,
+   "mirror": "x",
+   "medianM": 5.1,
+   "p90M": 20.5,
+   "ok": true,
+   "scale": 1.02
+  },
+  "Alsace Luttenbach": {
+   "lat": 48.0320364,
+   "lon": 7.120421,
+   "rotDeg": 267.39,
+   "mirror": "x",
+   "medianM": 6.8,
+   "p90M": 18.8,
+   "ok": true
+  },
+  "Alsace Montée": {
+   "lat": 48.0320364,
+   "lon": 7.120421,
+   "rotDeg": 267.39,
+   "mirror": "x",
+   "medianM": 5.7,
+   "p90M": 17.9,
+   "ok": true
+  },
+  "Alsace Obersteigen": {
+   "lat": 48.6558124,
+   "lon": 7.295497,
+   "rotDeg": 266.69,
+   "mirror": "x",
+   "medianM": 4.8,
+   "p90M": 20.5,
+   "ok": true,
+   "scale": 1.02
+  },
+  "Alsace Petit Ballon": {
+   "lat": 48.0320364,
+   "lon": 7.120421,
+   "rotDeg": 267.39,
+   "mirror": "x",
+   "medianM": 4.3,
+   "p90M": 8.6,
+   "ok": true
+  },
+  "Alsace Sommet": {
+   "lat": 48.0320364,
+   "lon": 7.120421,
+   "rotDeg": 267.39,
+   "mirror": "x",
+   "medianM": 4.4,
+   "p90M": 8.6,
+   "ok": true
+  },
+  "Alsace Steigenbach": {
+   "lat": 48.6558124,
+   "lon": 7.295497,
+   "rotDeg": 266.69,
+   "mirror": "x",
+   "medianM": 11.6,
+   "p90M": 35.5,
+   "ok": true,
+   "scale": 1.02
+  },
+  "Greece Aghii Theodori": {
+   "lat": 37.9974855,
+   "lon": 23.0617882,
+   "rotDeg": 268.82,
+   "mirror": "x",
+   "medianM": 3,
+   "p90M": 6.4,
+   "ok": true
+  },
+  "Greece Aghii Theodori - Loutraki": {
+   "lat": 37.9974855,
+   "lon": 23.0617882,
+   "rotDeg": 268.82,
+   "mirror": "x",
+   "medianM": 2.4,
+   "p90M": 5.4,
+   "ok": true
+  },
+  "Greece Aghii Theodori Reverse": {
+   "lat": 37.9974855,
+   "lon": 23.0617882,
+   "rotDeg": 268.82,
+   "mirror": "x",
+   "medianM": 3,
+   "p90M": 6.3,
+   "ok": true
+  },
+  "Greece Elatia": {
+   "lat": 38.6424201,
+   "lon": 22.8264562,
+   "rotDeg": 268.95,
+   "mirror": "x",
+   "medianM": 2,
+   "p90M": 4.4,
+   "ok": true
+  },
+  "Greece Elatia - Zeli": {
+   "lat": 38.6424201,
+   "lon": 22.8264562,
+   "rotDeg": 268.95,
+   "mirror": "x",
+   "medianM": 2,
+   "p90M": 3.7,
+   "ok": true
+  },
+  "Greece Elatia Reverse": {
+   "lat": 38.6424201,
+   "lon": 22.8264562,
+   "rotDeg": 268.95,
+   "mirror": "x",
+   "medianM": 2,
+   "p90M": 4.5,
+   "ok": true
+  },
+  "Greece Loutraki - Aghii Theodori": {
+   "lat": 37.9974855,
+   "lon": 23.0617882,
+   "rotDeg": 268.82,
+   "mirror": "x",
+   "medianM": 2.5,
+   "p90M": 5.3,
+   "ok": true
+  },
+  "Greece New Loutraki": {
+   "lat": 37.9974855,
+   "lon": 23.0617882,
+   "rotDeg": 268.82,
+   "mirror": "x",
+   "medianM": 2.1,
+   "p90M": 4,
+   "ok": true
+  },
+  "Greece New Loutraki Reverse": {
+   "lat": 37.9974855,
+   "lon": 23.0617882,
+   "rotDeg": 268.82,
+   "mirror": "x",
+   "medianM": 2.1,
+   "p90M": 3.9,
+   "ok": true
+  },
+  "Greece Zeli": {
+   "lat": 38.6424201,
+   "lon": 22.8264562,
+   "rotDeg": 268.95,
+   "mirror": "x",
+   "medianM": 1.9,
+   "p90M": 3.4,
+   "ok": true
+  },
+  "Greece Zeli - Elatia": {
+   "lat": 38.6424201,
+   "lon": 22.8264562,
+   "rotDeg": 268.95,
+   "mirror": "x",
+   "medianM": 1.9,
+   "p90M": 3.9,
+   "ok": true
+  },
+  "Greece Zeli Reverse": {
+   "lat": 38.6424201,
+   "lon": 22.8264562,
+   "rotDeg": 268.95,
+   "mirror": "x",
+   "medianM": 2,
+   "p90M": 3.5,
+   "ok": true
+  },
+  "Monte Carlo La Bollène": {
+   "lat": 43.9661511,
+   "lon": 7.3564906,
+   "rotDeg": 267,
+   "mirror": "x",
+   "medianM": 2,
+   "p90M": 4.2,
+   "ok": true
+  },
+  "Monte Carlo Mézien - Sisteron": {
+   "lat": 44.2347386,
+   "lon": 6.0064018,
+   "rotDeg": 267.9,
+   "mirror": "x",
+   "medianM": 2.5,
+   "p90M": 5,
+   "ok": true
+  },
+  "Monte Carlo Mézien - St. Geniez": {
+   "lat": 44.2347386,
+   "lon": 6.0064018,
+   "rotDeg": 267.9,
+   "mirror": "x",
+   "medianM": 2.2,
+   "p90M": 5.7,
+   "ok": true
+  },
+  "Monte Carlo Peïra Cava": {
+   "lat": 43.9661511,
+   "lon": 7.3564906,
+   "rotDeg": 267,
+   "mirror": "x",
+   "medianM": 2,
+   "p90M": 4.2,
+   "ok": true
+  },
+  "Monte Carlo Peïra Cava - Turini": {
+   "lat": 43.9661511,
+   "lon": 7.3564906,
+   "rotDeg": 267,
+   "mirror": "x",
+   "medianM": 1.9,
+   "p90M": 3.6,
+   "ok": true
+  },
+  "Monte Carlo Pra d'Alart": {
+   "lat": 43.9661511,
+   "lon": 7.3564906,
+   "rotDeg": 267,
+   "mirror": "x",
+   "medianM": 1.7,
+   "p90M": 2.8,
+   "ok": true
+  },
+  "Monte Carlo Sisteron - Mézien": {
+   "lat": 44.2347386,
+   "lon": 6.0064018,
+   "rotDeg": 267.9,
+   "mirror": "x",
+   "medianM": 2.5,
+   "p90M": 4.8,
+   "ok": true
+  },
+  "Monte Carlo Sisteron - St. Geniez": {
+   "lat": 44.2347386,
+   "lon": 6.0064018,
+   "rotDeg": 267.9,
+   "mirror": "x",
+   "medianM": 2.4,
+   "p90M": 5.3,
+   "ok": true
+  },
+  "Monte Carlo Sommet de Turini": {
+   "lat": 43.9661511,
+   "lon": 7.3564906,
+   "rotDeg": 267,
+   "mirror": "x",
+   "medianM": 1.7,
+   "p90M": 2.8,
+   "ok": true
+  },
+  "Monte Carlo St. Geniez - Mézien": {
+   "lat": 44.2347386,
+   "lon": 6.0064018,
+   "rotDeg": 267.9,
+   "mirror": "x",
+   "medianM": 2.2,
+   "p90M": 5.7,
+   "ok": true
+  },
+  "Monte Carlo St. Geniez - Sisteron": {
+   "lat": 44.2347386,
+   "lon": 6.0064018,
+   "rotDeg": 267.9,
+   "mirror": "x",
+   "medianM": 2.3,
+   "p90M": 5.3,
+   "ok": true
+  },
+  "Monte Carlo Turini - Peïra Cava": {
+   "lat": 43.9661511,
+   "lon": 7.3564906,
+   "rotDeg": 267,
+   "mirror": "x",
+   "medianM": 1.9,
+   "p90M": 3.6,
+   "ok": true
+  },
+  "Monte Carlo Turini Descente": {
+   "lat": 43.9661511,
+   "lon": 7.3564906,
+   "rotDeg": 267,
+   "mirror": "x",
+   "medianM": 2,
+   "p90M": 4.4,
+   "ok": true
+  },
+  "Monte Carlo Turini Montée": {
+   "lat": 43.9661511,
+   "lon": 7.3564906,
+   "rotDeg": 267,
+   "mirror": "x",
+   "medianM": 2,
+   "p90M": 4.4,
+   "ok": true
+  },
+  "Wales Afon Bidno": {
+   "lat": 52.4645644,
+   "lon": -3.7050868,
+   "rotDeg": 269.6,
+   "mirror": "x",
+   "medianM": 9.5,
+   "p90M": 28.8,
+   "ok": true
+  },
+  "Wales Afon Biga": {
+   "lat": 52.4807874,
+   "lon": -3.7002606,
+   "rotDeg": 271.9,
+   "mirror": "x",
+   "medianM": 4.2,
+   "p90M": 10.2,
+   "ok": true
+  },
+  "Wales Banc Gwyn": {
+   "lat": 52.4807874,
+   "lon": -3.7002606,
+   "rotDeg": 271.9,
+   "mirror": "x",
+   "medianM": 4,
+   "p90M": 10.5,
+   "ok": true
+  },
+  "Wales Cwmbiga": {
+   "lat": 52.4807874,
+   "lon": -3.7002606,
+   "rotDeg": 271.9,
+   "mirror": "x",
+   "medianM": 4.3,
+   "p90M": 10.4,
+   "ok": true
+  },
+  "Wales Fedw Fain": {
+   "lat": 52.4807874,
+   "lon": -3.7002606,
+   "rotDeg": 271.9,
+   "mirror": "x",
+   "medianM": 4.3,
+   "p90M": 10,
+   "ok": true
+  },
+  "Wales Hafren Forest": {
+   "lat": 52.4807874,
+   "lon": -3.7002606,
+   "rotDeg": 271.9,
+   "mirror": "x",
+   "medianM": 4.4,
+   "p90M": 10.2,
+   "ok": true
+  },
+  "Wales Ospreys": {
+   "lat": 52.4807874,
+   "lon": -3.7002606,
+   "rotDeg": 271.9,
+   "mirror": "x",
+   "medianM": 4.1,
+   "p90M": 10.5,
+   "ok": true
+  },
+  "Wales Severn": {
+   "lat": 52.4645644,
+   "lon": -3.7050868,
+   "rotDeg": 269.6,
+   "mirror": "x",
+   "medianM": 10.1,
+   "p90M": 29.5,
+   "ok": true
+  },
+  "Portugal (Hattori Rally) Lousã": {
+   "lat": 40.1509334,
+   "lon": -8.160222,
+   "rotDeg": 100,
+   "mirror": "x",
+   "medianM": 1.9,
+   "p90M": 3.1,
+   "ok": true
+  },
+  "Thiérache S1": {
+   "lat": 49.8088826,
+   "lon": 3.9838069,
+   "rotDeg": 104.3,
+   "mirror": "x",
+   "medianM": 1.8,
+   "p90M": 3,
+   "ok": true
+  },
+  "Sweden Gravendal": {
+   "lat": 60.0473724,
+   "lon": 14.4083517,
+   "rotDeg": 270.5,
+   "mirror": "x",
+   "medianM": 3.5,
+   "p90M": 11.7,
+   "ok": true
+  },
+  "Sweden Gravendal East": {
+   "lat": 60.0473724,
+   "lon": 14.4083517,
+   "rotDeg": 270.5,
+   "mirror": "x",
+   "medianM": 2.6,
+   "p90M": 5.9,
+   "ok": true
+  },
+  "Sweden Gravendal West": {
+   "lat": 60.0473724,
+   "lon": 14.4083517,
+   "rotDeg": 270.5,
+   "mirror": "x",
+   "medianM": 5,
+   "p90M": 13.2,
+   "ok": true
+  },
+  "Sweden Ransbysätter": {
+   "lat": 60.0422147,
+   "lon": 13.3309976,
+   "rotDeg": 271.5,
+   "mirror": "x",
+   "medianM": 4.5,
+   "p90M": 11.3,
+   "ok": true
+  },
+  "Sweden Ransbysätter East": {
+   "lat": 60.0422147,
+   "lon": 13.3309976,
+   "rotDeg": 271.5,
+   "mirror": "x",
+   "medianM": 4.1,
+   "p90M": 13.1,
+   "ok": true
+  },
+  "Sweden Ransbysätter South": {
+   "lat": 60.0422147,
+   "lon": 13.3309976,
+   "rotDeg": 271.5,
+   "mirror": "x",
+   "medianM": 3.8,
+   "p90M": 9.4,
+   "ok": true
+  },
+  "Sweden Ransbysätter West": {
+   "lat": 60.0422147,
+   "lon": 13.3309976,
+   "rotDeg": 271.5,
+   "mirror": "x",
+   "medianM": 3.8,
+   "p90M": 8.4,
+   "ok": true
+  },
+  "Sweden Vargåsvägen": {
+   "lat": 60.0422147,
+   "lon": 13.3309976,
+   "rotDeg": 271.5,
+   "mirror": "x",
+   "medianM": 4.4,
+   "p90M": 11.6,
+   "ok": true
+  },
+  "Sweden Vargåsvägen East": {
+   "lat": 60.0422147,
+   "lon": 13.3309976,
+   "rotDeg": 271.5,
+   "mirror": "x",
+   "medianM": 4.4,
+   "p90M": 13.1,
+   "ok": true
+  },
+  "Sweden Vargåsvägen South": {
+   "lat": 60.0422147,
+   "lon": 13.3309976,
+   "rotDeg": 271.5,
+   "mirror": "x",
+   "medianM": 3.8,
+   "p90M": 9.3,
+   "ok": true
+  },
+  "Sweden Vargåsvägen West": {
+   "lat": 60.0422147,
+   "lon": 13.3309976,
+   "rotDeg": 271.5,
+   "mirror": "x",
+   "medianM": 3.8,
+   "p90M": 8.4,
+   "ok": true
+  },
+  "Sweden Yxtjärnshöjden": {
+   "lat": 60.0473724,
+   "lon": 14.4083517,
+   "rotDeg": 270.5,
+   "mirror": "x",
+   "medianM": 3.4,
+   "p90M": 11.6,
+   "ok": true
+  },
+  "Sweden Yxtjärnshöjden East": {
+   "lat": 60.0473724,
+   "lon": 14.4083517,
+   "rotDeg": 270.5,
+   "mirror": "x",
+   "medianM": 2.7,
+   "p90M": 5.9,
+   "ok": true
+  },
+  "Sweden Yxtjärnshöjden West": {
+   "lat": 60.0473724,
+   "lon": 14.4083517,
+   "rotDeg": 270.5,
+   "mirror": "x",
+   "medianM": 4.8,
+   "p90M": 13.5,
+   "ok": true
+  }
+ },
+ "uses": [
+  "FOLLOW=true,ELSE=[];\n// an event's or a cup's stage asked for (&ss=n, from a live map's satellite button): shown, not followed\nfunction first(){var w=+(QS.get('ss')||0);if(w&&stages[w]){FOLLOW=false;show(w)}else show(1)}\nfunction show(s){   // s: 1 or 2 (today's dailies, with live drivers; an event's SS1, SS2...) or 0 (a stage from the picker, no drivers)\n  slot=s;[].forEach.call(document.querySelectorAll('.tabs button'),function(b){b.className=+b.getAttribute('data-s')===s?'on':''});\n  var pk=document.getElementById('pick');if(s&&pk)pk.value='';\n  layer.clearLayers();cars={};PB=livePlayback(demo?400:DELAY,GAP);TRK=null;   // (the demo's cars: updated every 0.2 s)\n  var ch=stages[s],fit=ch&&FITS[ch.track];\n  var info=document.getElementById('info');\n  if(!ch){info.innerHTML='<h1>No stage</h1>';return}\n  if(EV&&s&&!ch.track){info.innerHTML='<h1>SS'+s+' · hidden</h1><div class=\"sub\">'+esc(EVNAME)+'</div><div class=\"note\">This event hides its stages until it ends.</div>';return}\n  if((EV||CUP)&&s&&!ch.route){fetch('/api/route?track='+encodeURIComponent(ch.track)).then(function(r){return r.json()}).then(function(j){ch.route=j.route||[];if(slot===s)show(s)})\n    .catch(function(){ch.route=[];if(slot===s)show(s)});info.innerHTML='<h1>Loading…</h1>';return}\n  var head='<h1>'+(s?'SS'+s+' · ':'')+''+esc(ch.menuName||ch.stageName||ch.track)+'</h1><div class=\"sub\">'+[EVNAME,TD(ch.rally),ch.lengthM?(ch.lengthM/1000).toFixed(1)+' km':'',ch.car].filter(Boolean).map(esc).join(' · ')+'</div>';\n  if(!fit||!fit.ok){info.innerHTML=head+'<div class=\"note\">'+esc(fit?F(\"This stage is not lined u",
+  "  tick();\n}\nfunction carIcon(d,col){\n  var R=d.avatar?13:8,fr=d.look&&d.look.frame,ring=fr?'border-color:'+fr.color+';border-width:'+fr.width+'px;'+(fr.dash?'border-style:dashed;':''):'border-color:'+col+';';\n  return L.divIcon({className:'',iconSize:[2*R,2*R],iconAnchor:[R,R],\n    html:'<div class=\"car '+esc(d.state||'')+'\" style=\"width:'+2*R+'px;height:'+2*R+'px;'+ring+(d.avatar?'background-image:url('+esc(d.avatar)+')':'background:'+col)+'\"></div>'+\n      '<div class=\"tag\" style=\"position:absolute;left:'+(2*R+4)+'px;top:'+(R-7)+'px\">'+tagHtml(d.look&&d.look.tag)+esc((d.look&&d.look.badge?d.look.badge+' ':'')+d.name)+'</div>'});\n}\nfunction place(list,srvNow){\n  var ch=stages[slot],fit=ch&&FITS[ch.track];if(!fit||!fit.ok||!PB||!TRK||!TRK.len)return;\n  var chosen={};list.forEach(function(d){if(d.look&&d.look.color)chosen[d.steamId]=d.look.color});   // (the shop)\n  var col=colours(list.map(function(d){return d.steamId}),chosen),now=Date.now();\n  PB.feed(list,srvNow||now,now);\n  list.forEach(function(d){\n    var id=String(d.steamId),m=cars[id];\n    if(!m){var st=PB.at(id,now)||{p:0,state:d.state},q=TRK.at(st.p);\n      m=cars[id]=L.marker(toLL(fit,q[0],q[1]),{icon:carIcon(d,col[id]),zIndexOffset:1000}).addTo(layer);m.st=d.state}\n    m.d=d;m.col=col[id];\n  });\n  if(!raf)raf=requestAnimationFrame(frame);\n  var who=document.getElementById('who'),note=document.getElementById('note');\n  if(who)who.innerHTML=list.map(function(d){return '<span><b style=\"background:'+col[d.steamId]+'\"></b>'+esc(d.name)+\n    (d.state==='finished'?' · '+esc(\"finished\"):d.state==='dnf'?' · '+esc(\"DNF\"):",
+  "s)+' %)':' ('+(d.state==='finished'?\"finished\":\"DNF\")+')')}).join(', ')+'.':'');\n}\n// a car to its place: Leaflet puts a marker on whole pixels (a car at 2 px a second would move a pixel, stop, move a\n// pixel), so to the fraction of a pixel here (latLngToLayerPoint rounds too); while the map zooms, Leaflet's own\n// animation places it (from _latlng)\nfunction moveCar(m,ll){m._latlng=ll;if(m._icon&&!map._animatingZoom)L.DomUtil.setPosition(m._icon,map.project(ll).subtract(map.getPixelOrigin()))}\n// every frame while there are cars: each where its playback has it (a car whose updates are all shown and that is off\n// the server's list goes)\nfunction frame(){\n  raf=0;var ch=stages[slot],fit=ch&&FITS[ch.track],now=Date.now(),any=false;if(!fit||!PB||!TRK||!TRK.len)return;\n  Object.keys(cars).forEach(function(id){var m=cars[id],st=PB.at(id,now);\n    if(!st){layer.removeLayer(m);delete cars[id];return}\n    any=true;var q=TRK.at(st.p);moveCar(m,toLL(fit,q[0],q[1]));\n    if(m.st!==st.state){m.st=st.state;m.setIcon(carIcon(Object.assign({},m.d,{state:st.state}),m.col))}});\n  if(any)raf=requestAnimationFrame(frame);\n}\nfunction demoCars(){   // three made-up drivers going round the route at slightly different paces\n  var r=route(stages[slot]);if(r.length<2)return [];\n  var now=Date.now(),t=(now-demoT0)/1000;\n  return [['Demo A',0.010,0.05,'7000001'],['Demo B',0.009,0.30,'7000004'],['Demo C',0.011,0.55,'7000007']].map(function(c){\n    var p=(c[2]+t*c[1]/10)%1,i=Math.min(r.length-1,Math.floor(p*(r.length-1)));\n    return {steamId:c[3],name:c[0],x:r[i][0],z:r[i][1],progress:p,state:'live',",
+  " d.stageNo+1!==slot});place(l.filter(function(d){return d.stageNo+1===slot}),j.now)})\n      .catch(function(){}).then(function(){busy=false});\n    return}\n  fetch('/api/live?slot='+slot).then(function(r){return r.json()}).then(function(j){if(!j||!j.drivers)return;\n    var l=j.drivers;anyCars=l.length>0;place(l,j.now)})\n    .catch(function(){}).then(function(){busy=false});\n}\n// every BUSY s while someone is on the stage, every IDLE s otherwise; nothing while the tab is hidden\nsetInterval(function(){if(!document.hidden&&n++%(anyCars?BUSY:IDLE)===0)tick()},1000);\nsetInterval(function(){if(demo)tick()},200);\nvar pick=document.getElementById('pick');\nObject.keys(FITS).sort(function(a,b){return (FITS[b].ok-FITS[a].ok)||a.localeCompare(b)}).forEach(function(t){\n  var o=document.createElement('option');o.value=t;o.textContent=t+(FITS[t].ok?'':' '+\"(not lined up)\");pick.appendChild(o)});\npick.onchange=function(){var t=pick.value;if(!t)return;\n  fetch('/api/route?track='+encodeURIComponent(t)).then(function(r){return r.json()}).then(function(j){\n    stages[0]={track:t,menuName:t,car:'',route:j.route||[]};fitted[0]=0;show(0)})};\ndocument.getElementById('t1').onclick=function(){FOLLOW=false;show(1)};\ndocument.getElementById('t2').onclick=function(){FOLLOW=false;show(2)};\nif(EV){   // a league event (a cup match): a tab a stage\n  fetch('/api/events/'+EV).then(function(r){if(!r.ok)throw r;return r.json()}).then(function(ev){\n    EVNAME=ev.name;document.title=ev.name+' · ACR Daily';var tabs=document.querySelector('.tabs');tabs.innerHTML='';\n    ev.stages.forEach(function(s,k){stages[k+1]"
+ ],
+ "scripts": [
+  "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js",
+  "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+ ],
+ "js": {
+  "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js": [
+   ":image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=\";function Y(t){return window[\"webkit\"+t]||window[\"moz\"+t]||window[\"ms\"+t]}var X=0;function J(t){var e=+new Date,i=Math.max(0,16-(e-X));return X=e+i,window.setTimeout(t,i)}var $=window.requestAnimationFrame||Y(\"RequestAnimationFrame\")||J,Q=window.cancelAnimationFrame||Y(\"CancelAnimationFrame\")||Y(\"CancelRequestAnimationFrame\")||function(t){window.clearTimeout(t)};function y(t,e,i){if(!i||$!==J)return $.call(window,a(t,e));t.call(e)}function r(t){t&&Q.call(window,t)}var tt={__proto__:null,extend:l,create:R,bind:a,get lastId(){return D},stamp:d,throttle:j,wrapNum:H,falseFn:_,formatNum:i,trim:W,splitWords:F,setOptions:h,getParamString:U,template:q,isArray:u,indexOf:G,emptyImageUrl:K,requestFn:$,cancelFn:Q,requestAnimFrame:y,cancelAnimFrame:r};function et(){}et.extend=function(t){function e(){h(this),this.initialize&&this.initialize.apply(this,arguments),this.callInitHooks()}var i,n=e.__super__=this.prototype,o=R(n);for(i in(o.constructor=e).prototype=o,this)Object.prototype.hasOwnProperty.call(this,i)&&\"prototype\"!==i&&\"__super__\"!==i&&(e[i]=this[i]);if(t.statics&&l(e,t.statics),t.includes){var s=t.includes;if(\"undefined\"!=typeof L&&L&&L.Mixin)for(var s=u(s)?s:[s],r=0;r<s.length;r++)s[r]===L.Mixin.Events&&console.warn(\"Deprecated include of L.Mixin.Events: this property will be removed in future releases, please inherit from L.Evented instead.\",(new Error).stack);l.apply(null,[o].concat(t.includes))}return l(o,t),delete o.statics,delete o.includes,o.options&&(o.options=n.options?R(n.options):{},l(o.options,t.options)),o._in",
+   "=e.fire,e.hasEventListeners=e.listens,et.extend(e));function p(t,e,i){this.x=i?Math.round(t):t,this.y=i?Math.round(e):e}var nt=Math.trunc||function(t){return 0<t?Math.floor(t):Math.ceil(t)};function m(t,e,i){return t instanceof p?t:u(t)?new p(t[0],t[1]):null==t?t:\"object\"==typeof t&&\"x\"in t&&\"y\"in t?new p(t.x,t.y):new p(t,e,i)}function f(t,e){if(t)for(var i=e?[t,e]:t,n=0,o=i.length;n<o;n++)this.extend(i[n])}function c(t,e){return!t||t instanceof f?t:new f(t,e)}function s(t,e){if(t)for(var i=e?[t,e]:t,n=0,o=i.length;n<o;n++)this.extend(i[n])}function g(t,e){return t instanceof s?t:new s(t,e)}function v(t,e,i){if(isNaN(t)||isNaN(e))throw new Error(\"Invalid LatLng object: (\"+t+\", \"+e+\")\");this.lat=+t,this.lng=+e,void 0!==i&&(this.alt=+i)}function x(t,e,i){return t instanceof v?t:u(t)&&\"object\"!=typeof t[0]?3===t.length?new v(t[0],t[1],t[2]):2===t.length?new v(t[0],t[1]):null:null==t?t:\"object\"==typeof t&&\"lat\"in t?new v(t.lat,\"lng\"in t?t.lng:t.lon,t.alt):void 0===e?null:new v(t,e,i)}p.prototype={clone:function(){return new p(this.x,this.y)},add:function(t){return this.clone()._add(m(t))},_add:function(t){return this.x+=t.x,this.y+=t.y,this},subtract:function(t){return this.clone()._subtract(m(t))},_subtract:function(t){return this.x-=t.x,this.y-=t.y,this},divideBy:function(t){return this.clone()._divideBy(t)},_divideBy:function(t){return this.x/=t,this.y/=t,this},multiplyBy:function(t){return this.clone()._multiplyBy(t)},_multiplyBy:function(t){return this.x*=t,this.y*=t,this},scaleBy:function(t){return new p(this.x*t.x,this.y*t.y)},unscaleBy:function(t){return new p(this.x/t.",
+   "sEventListeners=e.listens,et.extend(e));function p(t,e,i){this.x=i?Math.round(t):t,this.y=i?Math.round(e):e}var nt=Math.trunc||function(t){return 0<t?Math.floor(t):Math.ceil(t)};function m(t,e,i){return t instanceof p?t:u(t)?new p(t[0],t[1]):null==t?t:\"object\"==typeof t&&\"x\"in t&&\"y\"in t?new p(t.x,t.y):new p(t,e,i)}function f(t,e){if(t)for(var i=e?[t,e]:t,n=0,o=i.length;n<o;n++)this.extend(i[n])}function c(t,e){return!t||t instanceof f?t:new f(t,e)}function s(t,e){if(t)for(var i=e?[t,e]:t,n=0,o=i.length;n<o;n++)this.extend(i[n])}function g(t,e){return t instanceof s?t:new s(t,e)}function v(t,e,i){if(isNaN(t)||isNaN(e))throw new Error(\"Invalid LatLng object: (\"+t+\", \"+e+\")\");this.lat=+t,this.lng=+e,void 0!==i&&(this.alt=+i)}function x(t,e,i){return t instanceof v?t:u(t)&&\"object\"!=typeof t[0]?3===t.length?new v(t[0],t[1],t[2]):2===t.length?new v(t[0],t[1]):null:null==t?t:\"object\"==typeof t&&\"lat\"in t?new v(t.lat,\"lng\"in t?t.lng:t.lon,t.alt):void 0===e?null:new v(t,e,i)}p.prototype={clone:function(){return new p(this.x,this.y)},add:function(t){return this.clone()._add(m(t))},_add:function(t){return this.x+=t.x,this.y+=t.y,this},subtract:function(t){return this.clone()._subtract(m(t))},_subtract:function(t){return this.x-=t.x,this.y-=t.y,this},divideBy:function(t){return this.clone()._divideBy(t)},_divideBy:function(t){return this.x/=t,this.y/=t,this},multiplyBy:function(t){return this.clone()._multiplyBy(t)},_multiplyBy:function(t){return this.x*=t,this.y*=t,this},scaleBy:function(t){return new p(this.x*t.x,this.y*t.y)},unscaleBy:function(t){return new p(this.x/t.x,this.y/t.y",
+   " instanceof p?t:u(t)?new p(t[0],t[1]):null==t?t:\"object\"==typeof t&&\"x\"in t&&\"y\"in t?new p(t.x,t.y):new p(t,e,i)}function f(t,e){if(t)for(var i=e?[t,e]:t,n=0,o=i.length;n<o;n++)this.extend(i[n])}function c(t,e){return!t||t instanceof f?t:new f(t,e)}function s(t,e){if(t)for(var i=e?[t,e]:t,n=0,o=i.length;n<o;n++)this.extend(i[n])}function g(t,e){return t instanceof s?t:new s(t,e)}function v(t,e,i){if(isNaN(t)||isNaN(e))throw new Error(\"Invalid LatLng object: (\"+t+\", \"+e+\")\");this.lat=+t,this.lng=+e,void 0!==i&&(this.alt=+i)}function x(t,e,i){return t instanceof v?t:u(t)&&\"object\"!=typeof t[0]?3===t.length?new v(t[0],t[1],t[2]):2===t.length?new v(t[0],t[1]):null:null==t?t:\"object\"==typeof t&&\"lat\"in t?new v(t.lat,\"lng\"in t?t.lng:t.lon,t.alt):void 0===e?null:new v(t,e,i)}p.prototype={clone:function(){return new p(this.x,this.y)},add:function(t){return this.clone()._add(m(t))},_add:function(t){return this.x+=t.x,this.y+=t.y,this},subtract:function(t){return this.clone()._subtract(m(t))},_subtract:function(t){return this.x-=t.x,this.y-=t.y,this},divideBy:function(t){return this.clone()._divideBy(t)},_divideBy:function(t){return this.x/=t,this.y/=t,this},multiplyBy:function(t){return this.clone()._multiplyBy(t)},_multiplyBy:function(t){return this.x*=t,this.y*=t,this},scaleBy:function(t){return new p(this.x*t.x,this.y*t.y)},unscaleBy:function(t){return new p(this.x/t.x,this.y/t.y)},round:function(){return this.clone()._round()},_round:function(){return this.x=Math.round(this.x),this.y=Math.round(this.y),this},floor:function(){return this.clone()._floor()},_floor:function(){return",
+   "(t)?new p(t[0],t[1]):null==t?t:\"object\"==typeof t&&\"x\"in t&&\"y\"in t?new p(t.x,t.y):new p(t,e,i)}function f(t,e){if(t)for(var i=e?[t,e]:t,n=0,o=i.length;n<o;n++)this.extend(i[n])}function c(t,e){return!t||t instanceof f?t:new f(t,e)}function s(t,e){if(t)for(var i=e?[t,e]:t,n=0,o=i.length;n<o;n++)this.extend(i[n])}function g(t,e){return t instanceof s?t:new s(t,e)}function v(t,e,i){if(isNaN(t)||isNaN(e))throw new Error(\"Invalid LatLng object: (\"+t+\", \"+e+\")\");this.lat=+t,this.lng=+e,void 0!==i&&(this.alt=+i)}function x(t,e,i){return t instanceof v?t:u(t)&&\"object\"!=typeof t[0]?3===t.length?new v(t[0],t[1],t[2]):2===t.length?new v(t[0],t[1]):null:null==t?t:\"object\"==typeof t&&\"lat\"in t?new v(t.lat,\"lng\"in t?t.lng:t.lon,t.alt):void 0===e?null:new v(t,e,i)}p.prototype={clone:function(){return new p(this.x,this.y)},add:function(t){return this.clone()._add(m(t))},_add:function(t){return this.x+=t.x,this.y+=t.y,this},subtract:function(t){return this.clone()._subtract(m(t))},_subtract:function(t){return this.x-=t.x,this.y-=t.y,this},divideBy:function(t){return this.clone()._divideBy(t)},_divideBy:function(t){return this.x/=t,this.y/=t,this},multiplyBy:function(t){return this.clone()._multiplyBy(t)},_multiplyBy:function(t){return this.x*=t,this.y*=t,this},scaleBy:function(t){return new p(this.x*t.x,this.y*t.y)},unscaleBy:function(t){return new p(this.x/t.x,this.y/t.y)},round:function(){return this.clone()._round()},_round:function(){return this.x=Math.round(this.x),this.y=Math.round(this.y),this},floor:function(){return this.clone()._floor()},_floor:function(){return this.x=Math.floo",
+   "ew p(t[0],t[1]):null==t?t:\"object\"==typeof t&&\"x\"in t&&\"y\"in t?new p(t.x,t.y):new p(t,e,i)}function f(t,e){if(t)for(var i=e?[t,e]:t,n=0,o=i.length;n<o;n++)this.extend(i[n])}function c(t,e){return!t||t instanceof f?t:new f(t,e)}function s(t,e){if(t)for(var i=e?[t,e]:t,n=0,o=i.length;n<o;n++)this.extend(i[n])}function g(t,e){return t instanceof s?t:new s(t,e)}function v(t,e,i){if(isNaN(t)||isNaN(e))throw new Error(\"Invalid LatLng object: (\"+t+\", \"+e+\")\");this.lat=+t,this.lng=+e,void 0!==i&&(this.alt=+i)}function x(t,e,i){return t instanceof v?t:u(t)&&\"object\"!=typeof t[0]?3===t.length?new v(t[0],t[1],t[2]):2===t.length?new v(t[0],t[1]):null:null==t?t:\"object\"==typeof t&&\"lat\"in t?new v(t.lat,\"lng\"in t?t.lng:t.lon,t.alt):void 0===e?null:new v(t,e,i)}p.prototype={clone:function(){return new p(this.x,this.y)},add:function(t){return this.clone()._add(m(t))},_add:function(t){return this.x+=t.x,this.y+=t.y,this},subtract:function(t){return this.clone()._subtract(m(t))},_subtract:function(t){return this.x-=t.x,this.y-=t.y,this},divideBy:function(t){return this.clone()._divideBy(t)},_divideBy:function(t){return this.x/=t,this.y/=t,this},multiplyBy:function(t){return this.clone()._multiplyBy(t)},_multiplyBy:function(t){return this.x*=t,this.y*=t,this},scaleBy:function(t){return new p(this.x*t.x,this.y*t.y)},unscaleBy:function(t){return new p(this.x/t.x,this.y/t.y)},round:function(){return this.clone()._round()},_round:function(){return this.x=Math.round(this.x),this.y=Math.round(this.y),this},floor:function(){return this.clone()._floor()},_floor:function(){return this.x=Math.floor(thi"
+  ],
+  "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092": [
+   "\")||-1!==e.indexOf(\"Gecko/\")){t.be=\"Gecko\";const n=q.exec(e);n&&(t.bev=n[1]);const i=U.exec(e);i&&(t.bv=i[1]);const o=J.exec(e);o&&(t.ov=nt(\"macOS\",o[1]))}else if(-1!==e.indexOf(\"AppleWebKit/\")){t.be=\"WebKit\";const n=W.exec(e);n&&(t.bev=n[1]);const i=V.exec(e);i&&(t.bv=i[1]);const o=-1!==e.indexOf(\"CriOS/\"),r=-1!==e.indexOf(\"FxiOS/\");if(o||r){const n=o?X.exec(e):K.exec(e);n&&(t.bv=n[1]);const i=z.exec(e);i&&(t.ov=nt(\"iOS\",i[1]))}else if(i)t.ov=i[1];else{const n=z.exec(e);n&&(t.ov=nt(\"iOS\",n[1]))}}return t}();!function(t){try{\"undefined\"!=typeof navigator&&navigator.userAgentData&&\"function\"==typeof navigator.userAgentData.getHighEntropyValues&&navigator.userAgentData.getHighEntropyValues([\"platformVersion\"]).then(function(e){var n;e.platformVersion&&(t.ov=nt((null===(n=navigator.userAgentData)||void 0===n?void 0:n.platform)||\"\",e.platformVersion))}).catch(function(){})}catch(t){}}(st);let ct,lt=!1,dt=!1;const ut={};function ft(t){var e,n,i,o,r,a;const s=window.location.pathname;if(!dt){const e=\"string\"==typeof(c=t.navigationType)&&at.has(c)?t.navigationType:void 0;e&&function(t,e){const n=Tt(t);n&&(n.navigationType=e)}(T,e),dt=!0}var c;let l;switch(\"INP\"!==t.name&&(ut[t.name.toLowerCase()]={value:t.value,path:s}),t.name){case\"CLS\":l=t.attribution,l&&ut.cls&&(ut.cls.element=l.largestShiftTarget,ut.cls.currentRect=null===(e=l.largestShiftSource)||void 0===e?void 0:e.currentRect,ut.cls.previousRect=null===(n=l.largestShiftSource)||void 0===n?void 0:n.previousRect);break;case\"LCP\":l=t.attribution,l&&ut.lcp&&(ut.lcp.element=l.target,ut.lcp.size=null===(i=l.lcpEntry)||void 0===i?",
+   "onst n=q.exec(e);n&&(t.bev=n[1]);const i=U.exec(e);i&&(t.bv=i[1]);const o=J.exec(e);o&&(t.ov=nt(\"macOS\",o[1]))}else if(-1!==e.indexOf(\"AppleWebKit/\")){t.be=\"WebKit\";const n=W.exec(e);n&&(t.bev=n[1]);const i=V.exec(e);i&&(t.bv=i[1]);const o=-1!==e.indexOf(\"CriOS/\"),r=-1!==e.indexOf(\"FxiOS/\");if(o||r){const n=o?X.exec(e):K.exec(e);n&&(t.bv=n[1]);const i=z.exec(e);i&&(t.ov=nt(\"iOS\",i[1]))}else if(i)t.ov=i[1];else{const n=z.exec(e);n&&(t.ov=nt(\"iOS\",n[1]))}}return t}();!function(t){try{\"undefined\"!=typeof navigator&&navigator.userAgentData&&\"function\"==typeof navigator.userAgentData.getHighEntropyValues&&navigator.userAgentData.getHighEntropyValues([\"platformVersion\"]).then(function(e){var n;e.platformVersion&&(t.ov=nt((null===(n=navigator.userAgentData)||void 0===n?void 0:n.platform)||\"\",e.platformVersion))}).catch(function(){})}catch(t){}}(st);let ct,lt=!1,dt=!1;const ut={};function ft(t){var e,n,i,o,r,a;const s=window.location.pathname;if(!dt){const e=\"string\"==typeof(c=t.navigationType)&&at.has(c)?t.navigationType:void 0;e&&function(t,e){const n=Tt(t);n&&(n.navigationType=e)}(T,e),dt=!0}var c;let l;switch(\"INP\"!==t.name&&(ut[t.name.toLowerCase()]={value:t.value,path:s}),t.name){case\"CLS\":l=t.attribution,l&&ut.cls&&(ut.cls.element=l.largestShiftTarget,ut.cls.currentRect=null===(e=l.largestShiftSource)||void 0===e?void 0:e.currentRect,ut.cls.previousRect=null===(n=l.largestShiftSource)||void 0===n?void 0:n.previousRect);break;case\"LCP\":l=t.attribution,l&&ut.lcp&&(ut.lcp.element=l.target,ut.lcp.size=null===(i=l.lcpEntry)||void 0===i?void 0:i.size,ut.lcp.url=l.url,ut.lcp.rld=Ma",
+   ";o&&(t.ov=nt(\"macOS\",o[1]))}else if(-1!==e.indexOf(\"AppleWebKit/\")){t.be=\"WebKit\";const n=W.exec(e);n&&(t.bev=n[1]);const i=V.exec(e);i&&(t.bv=i[1]);const o=-1!==e.indexOf(\"CriOS/\"),r=-1!==e.indexOf(\"FxiOS/\");if(o||r){const n=o?X.exec(e):K.exec(e);n&&(t.bv=n[1]);const i=z.exec(e);i&&(t.ov=nt(\"iOS\",i[1]))}else if(i)t.ov=i[1];else{const n=z.exec(e);n&&(t.ov=nt(\"iOS\",n[1]))}}return t}();!function(t){try{\"undefined\"!=typeof navigator&&navigator.userAgentData&&\"function\"==typeof navigator.userAgentData.getHighEntropyValues&&navigator.userAgentData.getHighEntropyValues([\"platformVersion\"]).then(function(e){var n;e.platformVersion&&(t.ov=nt((null===(n=navigator.userAgentData)||void 0===n?void 0:n.platform)||\"\",e.platformVersion))}).catch(function(){})}catch(t){}}(st);let ct,lt=!1,dt=!1;const ut={};function ft(t){var e,n,i,o,r,a;const s=window.location.pathname;if(!dt){const e=\"string\"==typeof(c=t.navigationType)&&at.has(c)?t.navigationType:void 0;e&&function(t,e){const n=Tt(t);n&&(n.navigationType=e)}(T,e),dt=!0}var c;let l;switch(\"INP\"!==t.name&&(ut[t.name.toLowerCase()]={value:t.value,path:s}),t.name){case\"CLS\":l=t.attribution,l&&ut.cls&&(ut.cls.element=l.largestShiftTarget,ut.cls.currentRect=null===(e=l.largestShiftSource)||void 0===e?void 0:e.currentRect,ut.cls.previousRect=null===(n=l.largestShiftSource)||void 0===n?void 0:n.previousRect);break;case\"LCP\":l=t.attribution,l&&ut.lcp&&(ut.lcp.element=l.target,ut.lcp.size=null===(i=l.lcpEntry)||void 0===i?void 0:i.size,ut.lcp.url=l.url,ut.lcp.rld=Math.ceil(l.resourceLoadDelay),ut.lcp.rlt=Math.ceil(l.resourceLoadDuration),ut.lcp.er",
+   "cOS\",o[1]))}else if(-1!==e.indexOf(\"AppleWebKit/\")){t.be=\"WebKit\";const n=W.exec(e);n&&(t.bev=n[1]);const i=V.exec(e);i&&(t.bv=i[1]);const o=-1!==e.indexOf(\"CriOS/\"),r=-1!==e.indexOf(\"FxiOS/\");if(o||r){const n=o?X.exec(e):K.exec(e);n&&(t.bv=n[1]);const i=z.exec(e);i&&(t.ov=nt(\"iOS\",i[1]))}else if(i)t.ov=i[1];else{const n=z.exec(e);n&&(t.ov=nt(\"iOS\",n[1]))}}return t}();!function(t){try{\"undefined\"!=typeof navigator&&navigator.userAgentData&&\"function\"==typeof navigator.userAgentData.getHighEntropyValues&&navigator.userAgentData.getHighEntropyValues([\"platformVersion\"]).then(function(e){var n;e.platformVersion&&(t.ov=nt((null===(n=navigator.userAgentData)||void 0===n?void 0:n.platform)||\"\",e.platformVersion))}).catch(function(){})}catch(t){}}(st);let ct,lt=!1,dt=!1;const ut={};function ft(t){var e,n,i,o,r,a;const s=window.location.pathname;if(!dt){const e=\"string\"==typeof(c=t.navigationType)&&at.has(c)?t.navigationType:void 0;e&&function(t,e){const n=Tt(t);n&&(n.navigationType=e)}(T,e),dt=!0}var c;let l;switch(\"INP\"!==t.name&&(ut[t.name.toLowerCase()]={value:t.value,path:s}),t.name){case\"CLS\":l=t.attribution,l&&ut.cls&&(ut.cls.element=l.largestShiftTarget,ut.cls.currentRect=null===(e=l.largestShiftSource)||void 0===e?void 0:e.currentRect,ut.cls.previousRect=null===(n=l.largestShiftSource)||void 0===n?void 0:n.previousRect);break;case\"LCP\":l=t.attribution,l&&ut.lcp&&(ut.lcp.element=l.target,ut.lcp.size=null===(i=l.lcpEntry)||void 0===i?void 0:i.size,ut.lcp.url=l.url,ut.lcp.rld=Math.ceil(l.resourceLoadDelay),ut.lcp.rlt=Math.ceil(l.resourceLoadDuration),ut.lcp.erd=Math.ceil(l.el"
+  ]
+ },
+ "route_keys": [
+  "track",
+  "route"
+ ],
+ "route_head": {
+  "track": "London Marylebone - Whitehall",
+  "route": [
+   [
+    -1528.95,
+    1862.77
+   ],
+   [
+    -1531.34,
+    1857.65
+   ],
+   [
+    -1533.4,
+    1852.89
+   ],
+   [
+    -1535.93,
+    1847.23
+   ],
+   [
+    -1538.31,
+    1842.42
+   ]
+  ]
+ }
+}
