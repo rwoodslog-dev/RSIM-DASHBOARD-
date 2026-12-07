@@ -151,3 +151,22 @@
 13:16:57    overpass indisponible : overpass.private.coffee
 13:16:59    osm api : erreur 429
 13:17:04 ok Sachsenring 0 trace(s)
+13:17:06 - Scandinavian Raceway
+13:17:08    overpass indisponible : overpass-api.de
+13:17:08    overpass indisponible : overpass.private.coffee
+13:17:10    osm api : erreur 429
+13:17:15 ok Scandinavian Raceway 0 trace(s)
+13:17:15 - Shanghai
+13:17:17    overpass indisponible : overpass-api.de
+13:17:17    overpass indisponible : overpass.private.coffee
+13:17:19    osm api : erreur 429
+13:17:24 ok Shanghai 0 trace(s)
+13:17:24 - Slovakia Ring
+13:17:57    overpass indisponible : overpass-api.de
+13:17:57    overpass indisponible : overpass.private.coffee
+13:18:03 ok Slovakia Ring 22 trace(s)
+13:18:03 - Motegi
+13:18:05    overpass indisponible : overpass-api.de
+13:18:06    overpass indisponible : overpass.private.coffee
+13:18:12 ok Motegi 20 trace(s)
+13:18:12 termine : 34 nouveaux circuits
