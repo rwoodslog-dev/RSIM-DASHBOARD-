@@ -101,3 +101,42 @@
 12:38:57    overpass indisponible : overpass-api.de
 12:38:57    overpass indisponible : overpass.private.coffee
 12:39:06 ok Bahreïn 11 trace(s)
+12:39:08 - Lusail (Qatar)
+12:39:10    overpass indisponible : overpass-api.de
+12:39:11    overpass indisponible : overpass.private.coffee
+12:39:12    osm api : erreur 429
+12:39:17 ok Lusail (Qatar) 0 trace(s)
+12:39:17 - Interlagos
+12:39:49    overpass indisponible : overpass-api.de
+12:39:49    overpass indisponible : overpass.private.coffee
+12:39:58    osm api : erreur 429
+12:40:04    osm api : erreur 429
+12:40:06    osm api : erreur 429
+12:40:09    osm api : erreur 429
+12:40:12    osm api : erreur 429
+12:40:16 ok Interlagos 0 trace(s)
+12:40:16 - Adelaide
+12:40:18    overpass indisponible : overpass-api.de
+12:40:19    overpass indisponible : overpass.private.coffee
+12:40:29    osm api : erreur 429
+12:40:32    osm api : erreur 429
+12:40:35    osm api : erreur 429
+12:40:39 ok Adelaide 0 trace(s)
+12:40:39 - Ascurra
+12:40:40    pas de position Ascurra
+12:40:40 - Auto Club Speedway
+12:40:42    overpass indisponible : overpass-api.de
+12:40:43    overpass indisponible : overpass.private.coffee
+12:40:44    osm api : erreur 429
+12:40:49 ok Auto Club Speedway 0 trace(s)
+12:40:49 - Termas de Río Hondo
+12:40:51    overpass indisponible : overpass-api.de
+12:40:52    overpass indisponible : overpass.private.coffee
+12:40:53    osm api : erreur 429
+12:40:58 ok Termas de Río Hondo 0 trace(s)
+12:40:58 - Brasília
+12:41:30    overpass indisponible : overpass-api.de
+12:41:31    overpass indisponible : overpass.private.coffee
+12:41:43    osm api : erreur 429
+12:41:45    osm api : erreur 429
+12:41:49 ok Brasília 4 trace(s)
