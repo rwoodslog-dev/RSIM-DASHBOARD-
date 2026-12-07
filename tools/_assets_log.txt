@@ -1,14 +1,1 @@
-14:58:26 speciales ACR : reprises du cache
-14:58:28 - Magione
-14:58:29    pas de position Magione
-14:58:29 - Ascurra
-14:58:30    pas de position Ascurra
-14:58:30 - Granja Viana
-14:58:31    pas de position Granja Viana
-14:58:31 - Speedland
-14:58:32    pas de position Speedland
-14:58:32 - Fliegerhorst Diepholz
-14:58:33    pas de position Fliegerhorst Diepholz
-14:58:33 - Gelleråsen Arena
-14:58:33    pas de position Gelleråsen Arena
-14:58:33 termine : 0 nouveaux circuits
+15:04:36 speciales ACR : reprises du cache
