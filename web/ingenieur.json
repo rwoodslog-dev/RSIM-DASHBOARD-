@@ -808,6 +808,18 @@
    "auto": "spot"
   },
   {
+   "key": "i_m_approche_g",
+   "text": "Voiture en approche à gauche",
+   "sec": "Spotter",
+   "auto": "spot"
+  },
+  {
+   "key": "i_m_approche_d",
+   "text": "Voiture en approche à droite",
+   "sec": "Spotter",
+   "auto": "spot"
+  },
+  {
    "key": "i_m_double_g",
    "text": "Il te passe par la gauche",
    "sec": "Spotter",

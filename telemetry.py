@@ -861,11 +861,52 @@ class Spotter:
     def __init__(self):
         self.h, self.px, self.pz, self.cand, self.n, self.cur, self.clear_t = None, None, None, "", 0, "", 0.0
         self.prev, self.t, self.danger_t = {}, 0.0, 0.0       # distances precedentes par voiture -> collision
+        self.aprev, self.anew, self.at, self.near, self.near_t = {}, {}, 0.0, "", 0.0   # voitures en approche
+
+    def approach(self, d, rows, mx, mz, h, now):
+        """Voiture qui arrive vite par l'arriere (ou qui se decale) : « en approche a gauche / a droite » AVANT d'etre a cote.
+        ~1 a 3 s d'avance : distance derriere 5-35 m, vitesse de rapprochement > 2 m/s, cote = decalage lateral."""
+        cs, sn = math.cos(h), math.sin(h)
+        best = None
+        for r in rows:
+            if r.get("me") or r.get("x") is None or r.get("pit"):
+                continue
+            dx, dz = r["x"] - mx, r["z"] - mz
+            fwd, lat = dx * sn + dz * cs, dx * cs - dz * sn
+            key = r.get("n") or r.get("p") or id(r)
+            pf = self.aprev.get(key)
+            self.anew[key] = fwd
+            if pf is None or not (-35 < fwd < -4.5) or abs(lat) > 6:
+                continue
+            dt = now - self.at
+            if not 0 < dt < 0.5:
+                continue
+            close = (fwd - pf) / dt                          # m/s (>0 : il remonte sur moi)
+            if close < 2 or -fwd / close > 3.2:              # trop lent / plus de 3 s avant d'etre a cote
+                continue
+            side = "left" if lat < -0.9 else "right" if lat > 0.9 else ""
+            if side and (best is None or fwd > best[0]):
+                best = (fwd, side)
+        side = best[1] if best else ""
+        if side:
+            self.near, self.near_t = side, now
+        elif self.near and now - self.near_t > 1.0:
+            self.near = ""
+        d["spotNear"] = self.near
 
     def update(self, d):
-        if d.get("spot"):                                  # le jeu le donne deja
-            return d
         rows, mx, mz = d.get("board") or [], d.get("posX"), d.get("posZ")
+        if d.get("spot"):                                  # le jeu le donne deja (l'approche reste calculee ici)
+            me = next((r for r in rows if r.get("me")), None)
+            if mx is None and me:
+                mx, mz = me.get("x"), me.get("z")
+            h = d.get("heading", self.h)
+            if mx is not None and mz is not None and h is not None and rows and (d.get("speed") or 0) > 15:
+                now = time.time()
+                self.anew = {}
+                self.approach(d, rows, mx, mz, h, now)
+                self.aprev, self.at = self.anew, now
+            return d
         me = next((r for r in rows if r.get("me")), None)
         if mx is None and me:
             mx, mz = me.get("x"), me.get("z")
@@ -908,6 +949,9 @@ class Spotter:
                     left = True
                 else:
                     right = True
+        self.anew = {}
+        self.approach(d, rows, mx, mz, h, now)
+        self.aprev, self.at = self.anew, now
         if danger:
             self.danger_t = now
         d["spotDanger"] = now - self.danger_t < 0.8          # garde l'alerte un instant

@@ -556,7 +556,7 @@ def brief_text(D, items=None, mem=None):
 
 
 SPOT_KEYS = ("i_m_collision", "i_m_gauche", "i_m_droite", "i_m_gauche_droite", "i_m_trois_front", "i_m_degage", "i_m_degage_g", "i_m_degage_d",
-             "i_m_double_g", "i_m_double_d", "i_m_toujours_la")
+             "i_m_double_g", "i_m_double_d", "i_m_toujours_la", "i_m_approche_g", "i_m_approche_d")
 
 
 DASH_WORDS = ("dash", "écran", "affiche")
@@ -638,6 +638,9 @@ class Watcher:
             out.append((3, ["i_m_sc"]))
         if g("spotDanger") and not pg("spotDanger") and self.once("coll", 2500):         # contact imminent
             out.append((5, ["i_m_collision"]))
+        nr = g("spotNear") or ""                                                    # voiture qui arrive : prevenir AVANT qu'elle soit a cote
+        if nr and nr != (pg("spotNear") or "") and not (g("spot") or "") and self.once("near" + nr, 5000):
+            out.append((4, ["i_m_approche_g" if nr == "left" else "i_m_approche_d"]))
         sp = g("spot") or ""
         if sp != self.spot:
             was, self.spot = self.spot, sp

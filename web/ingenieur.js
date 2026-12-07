@@ -148,6 +148,8 @@
       if (D.flagChecker && !P.flagChecker) out.push({ p: 3, keys: ["i_m_damier"] });
       if (D.safetyCar && !P.safetyCar) out.push({ p: 3, keys: ["i_m_sc"] });
       // spotter (gauche / droite / degage)
+      const nr = D.spotNear || "";
+      if (nr && nr !== (P.spotNear || "") && !D.spot && once("near" + nr, 5000)) out.push({ p: 4, keys: [nr === "left" ? "i_m_approche_g" : "i_m_approche_d"] });
       const sp = D.spot || "";
       if (sp !== S.spot) { const was = S.spot; S.spot = sp;
         if (sp === "left") out.push({ p: 4, keys: ["i_m_gauche"] }); else if (sp === "right") out.push({ p: 4, keys: ["i_m_droite"] });
