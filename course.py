@@ -65,6 +65,7 @@ class Course:
         except Exception:
             c = {}
         self.cfg = dict(DEFAULT, **(c if isinstance(c, dict) else {}))
+        self.cfg["unlock"] = False             # le mode « placer » ne survit pas a un redemarrage
         self.brief = None          # briefing en cours (None = ferme)
         self.n = 0
         self.key = None

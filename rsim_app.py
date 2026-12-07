@@ -347,11 +347,14 @@ def main():
                 continue
         return None
 
+    OFF = -32000 + 1000                        # « cachee » = posee hors ecran (show/hide casse la transparence de WebView2)
+
     def co_vis(name, on, poke=False):
         w = CO.get(name)
         if not w or CO["vis"].get(name) == on:
             return
         CO["vis"][name] = on
+        g = CO["geo"].get(name)
         try:
             if on:
                 if poke:
@@ -359,33 +362,11 @@ def main():
                         w.evaluate_js("window.rsimPoke && rsimPoke()")
                     except Exception:
                         pass
-                w.show()
+                w.move(g[2], g[3])
             else:
-                w.hide()
+                w.move(OFF, OFF)
         except Exception:
             pass
-
-    TITLES = {"bar": "RSIM Progression", "gps": "RSIM GPS", "brief": "RSIM Briefing"}
-    CO["tm"] = {}
-
-    def co_moved(name):
-        def fn(x, y):                         # deplacee a la souris (mode « placer ») -> position gardee
-            if not CO["cfg"].get("unlock") or x < -10000 or y < -10000:
-                return
-            g = CO["geo"].get(name)
-            if g:
-                CO["geo"][name] = (g[0], g[1], x, y)
-            t = CO["tm"].get(name)
-            if t:
-                t.cancel()
-            def save():
-                try:
-                    server.APP["st"].course.set({name + "X": x, name + "Y": y, "quiet": True})
-                except Exception:
-                    pass
-            CO["tm"][name] = threading.Timer(0.4, save)
-            CO["tm"][name].start()
-        return fn
 
     def co_slot(name, want, title, url, geo, clickthrough):
         """fenetre `name` : creee si voulue (cachee), detruite sinon, deplacee si la taille / position change"""
@@ -400,7 +381,7 @@ def main():
                     pass
             return
         if not w:
-            w = co_win(title, url, *geo, hidden=True)
+            w = co_win(title, url, geo[0], geo[1], OFF, OFF, hidden=False)      # creee hors ecran, montree en la deplacant
             CO[name], CO["geo"][name], CO["vis"][name] = w, geo, False
             if w:
                 try:
@@ -413,7 +394,8 @@ def main():
             CO["geo"][name] = geo
             try:
                 w.resize(geo[0], geo[1])
-                w.move(geo[2], geo[3])
+                if CO["vis"].get(name):
+                    w.move(geo[2], geo[3])
             except Exception:
                 pass
 
