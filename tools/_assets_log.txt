@@ -1,1 +1,29 @@
 15:04:36 speciales ACR : reprises du cache
+15:04:37 - Magione
+15:04:38    pas de position Magione
+15:04:38 - Ascurra
+15:04:39    pas de position Ascurra
+15:04:39 - Granja Viana
+15:04:40    pas de position Granja Viana
+15:04:40 - Speedland
+15:04:41    pas de position Speedland
+15:04:41 - Adria International Raceway
+15:05:14    overpass indisponible : overpass-api.de
+15:05:20 ok Adria International Raceway 4 trace(s)
+15:05:20 - Alemannenring
+15:05:23    overpass indisponible : overpass-api.de
+15:05:23    overpass indisponible : overpass.private.coffee
+15:05:46 ok Alemannenring 1 trace(s)
+15:05:46 - Pau-Ville
+15:06:19    overpass indisponible : overpass-api.de
+15:06:20    overpass indisponible : overpass.private.coffee
+15:07:15 ok Pau-Ville 1 trace(s)
+15:07:15 - Fliegerhorst Diepholz
+15:07:16    pas de position Fliegerhorst Diepholz
+15:07:16 - Fliegerhorst Wunstorf
+15:07:17    pas de position Fliegerhorst Wunstorf
+15:07:17 - Gelleråsen Arena
+15:07:18    pas de position Gelleråsen Arena
+15:07:18 - Glasbachrennen
+15:07:18    pas de position Glasbachrennen
+15:07:18 termine : 3 nouveaux circuits
