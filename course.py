@@ -71,6 +71,7 @@ class Course:
         self.maxpct = 0.0
         self.go = 0.0              # depuis quand la voiture roule
         self.last = 0.0
+        self.live = {"on": False, "rally": False}   # en jeu sur une speciale / un circuit -> fenetres montrees
 
     # ------------------------------------------------------------------ reglages
     def save(self):
@@ -130,15 +131,60 @@ class Course:
     def _notify(self):
         if self.notify:
             try:
-                self.notify(dict(self.cfg), bool(self.brief))
+                self.notify(dict(self.cfg), bool(self.brief), dict(self.live))
             except Exception as e:
                 print("  ! Overlay course :", e)
 
     # ------------------------------------------------------------------ depart
+    def progress(self, d):
+        """AC Rally : ni distance ni longueur dans la telemetrie -> position de la voiture sur le vrai trace de la speciale
+        (se remet a zero tout seul quand on recommence). Sinon distance des notes, sinon rien."""
+        g, t = d.get("game"), d.get("track")
+        if not t:
+            return None
+        k = "%s|%s" % (g, t)
+        R = self._len.get(k)
+        if R is None and self.len_fn and time.time() - self._len.get(k + "|t", 0) > 3:
+            self._len[k + "|t"] = time.time()
+            try:
+                r = self.len_fn(g, t) or {}
+            except Exception:
+                r = {}
+            pts = [p for p in (r.get("pts") or []) if p]
+            if len(pts) > 10:
+                cum = [0.0]
+                for i in range(1, len(pts)):
+                    cum.append(cum[-1] + ((pts[i][0] - pts[i - 1][0]) ** 2 + (pts[i][1] - pts[i - 1][1]) ** 2) ** 0.5)
+                R = self._len[k] = {"pts": pts, "cum": cum, "i": 0, "len": r.get("len") or cum[-1]}
+            elif r.get("len"):
+                R = self._len[k] = {"pts": None, "len": r["len"]}
+        x, z = d.get("posX"), d.get("posZ")
+        if R and R.get("pts") and x is not None and z is not None:
+            pts, i0 = R["pts"], R["i"]
+            dd = lambda i: (pts[i][0] - x) ** 2 + (pts[i][1] - z) ** 2
+            bi = min(range(max(0, i0 - 20), min(len(pts), i0 + 60)), key=dd)
+            if dd(bi) > 40 ** 2:                                   # restart / saut : tout le trace
+                bi = min(range(len(pts)), key=dd)
+            R["i"] = bi
+            return R["cum"][bi], R["cum"][-1]
+        pn = d.get("pn") or {}
+        ln = pn.get("len") or (R or {}).get("len")
+        if pn.get("d") is not None and ln:
+            return float(pn["d"]), float(ln)
+        return None
+
     def feed(self, d, now):
+        rally = bool(self.rally_fn and self.rally_fn(d.get("game")))
+        self.prog = self.progress(d) if rally and not (d.get("lapPct") and d.get("trackLen")) else None
+        if self.prog:
+            d = dict(d, lapPct=max(0.0, min(1.0, self.prog[0] / (self.prog[1] or 1))), trackLen=self.prog[1])
+        on = bool(d.get("connected") and d.get("track"))
+        lv = {"on": on, "rally": on and rally}
+        if lv != self.live:
+            self.live = lv
+            self._notify()
         if not d.get("connected"):
             return
-        rally = bool(self.rally_fn and self.rally_fn(d.get("game")))
         key = (d.get("game"), norm(d.get("track")), norm(d.get("car")), "" if rally else norm(d.get("sessionName")))
         pct = d.get("lapPct")
         restart = rally and pct is not None and pct < 0.01 and self.maxpct > 0.15     # speciale relancee
@@ -208,24 +254,10 @@ class Course:
                 "numCars", "sessionName", "sessionLeft", "lapsTotal", "lap", "pos", "best", "last", "flag", "posX", "posZ", "heading")
         d = {k: f.get(k) for k in keys if f.get(k) is not None}
         d["rally"] = bool(self.rally_fn and self.rally_fn(f.get("game")))
-        pn = f.get("pn") or {}
-        if d["rally"] and pn.get("d") is not None and not (d.get("lapPct") and d.get("trackLen")):
-            # AC Rally ne donne ni distance ni longueur : distance calee sur le trace (notes) + longueur du trace connu
-            ln = pn.get("len") or d.get("trackLen")
-            k = "%s|%s" % (f.get("game"), f.get("track"))
-            if not ln and f.get("track") and self.len_fn:
-                ln = self._len.get(k)
-                if not ln and time.time() - self._len.get(k + "|t", 0) > 3:     # trace pas encore charge : on redemande toutes les 3 s
-                    self._len[k + "|t"] = time.time()
-                    try:
-                        ln = self.len_fn(f.get("game"), f.get("track")) or None
-                    except Exception:
-                        ln = None
-                    if ln:
-                        self._len[k] = ln
-            if ln:
-                d["trackLen"] = ln
-                d["lapPct"] = max(0.0, min(1.0, float(pn["d"]) / float(ln)))
+        pr = getattr(self, "prog", None)
+        if d["rally"] and pr and not (d.get("lapPct") and d.get("trackLen")):
+            d["trackLen"] = round(pr[1])
+            d["lapPct"] = max(0.0, min(1.0, pr[0] / (pr[1] or 1)))
         if d.get("lapPct") is not None and d.get("trackLen"):
             d["dist"] = round(d["lapPct"] * d["trackLen"])
         return {"cfg": dict(self.cfg), "brief": self.brief, "d": d}

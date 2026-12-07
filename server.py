@@ -2127,7 +2127,7 @@ def main():
     st.train = training.Training(BASE, st.ac.ac_dir)    # entrainement : planning, objectifs, temps, progres
     st.course = course.Course(BASE, st.train, lambda g: game_mode(g) == "rally",   # briefing de depart + barre de speciale
                               lambda c, b: APP.get("course") and APP["course"](c, b),
-                              lambda g, t: (st.routes.get(g, t) or {}).get("len"))
+                              lambda g, t: st.routes.get(g, t) or {})
     st.macros.ac = st.ac
     st.ing.macros = st.macros
     st.ing.on_act = st.action                       # « Tom… dash delta / page trois / dash dirt rally »

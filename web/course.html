@@ -58,22 +58,23 @@
   #bar.on { display:block; }
   .pb { position:absolute; top:calc(var(--fs) * 2.4 + var(--top, 0px)); bottom:calc(var(--fs) * 4.4); left:50%; width:var(--w); transform:translateX(-50%); font-family:var(--font), "Segoe UI", sans-serif; }
   .pb .rail, .pb .fill { position:absolute; left:50%; transform:translateX(-50%); bottom:0; box-sizing:border-box; }
-  .pb .rail { top:0; width:var(--w); } .pb .fill { height:0; transition:height .25s linear; }
+  .pb .rail { top:0; width:var(--w); } .pb .fill { height:100%; transform:scaleY(0); transform-origin:50% 100%; transition:transform .25s linear; }
   .pb .fin, .pb .dep { position:absolute; left:50%; transform:translateX(-50%); font:800 calc(var(--fs) * .92) var(--font); letter-spacing:.1em; color:var(--tx); text-shadow:0 1px 3px #000; white-space:nowrap; }
   .pb .fin { top:calc(var(--fs) * -2.2); } .pb .dep { bottom:calc(var(--fs) * -2); opacity:.75; }
   .pb .logo { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(100% + var(--fs) * 2.4); max-width:96px; max-height:70px; filter:drop-shadow(0 2px 4px rgba(0,0,0,.7)); }
   .pb .tk { position:absolute; left:50%; width:calc(var(--w) + 14px); height:var(--tw); transform:translate(-50%, calc(var(--tw) / 2)); background:var(--tx); opacity:.8; }
   .pb .tk span { position:absolute; left:calc(100% + 5px); top:calc(var(--fs) * -.62); font:700 var(--fs) var(--font); color:var(--tx); text-shadow:0 1px 2px #000; }
   .side-left .pb .tk span { left:auto; right:calc(100% + 5px); }
-  .pb .mk { position:absolute; left:50%; transform:translate(-50%, 50%); bottom:0; transition:bottom .25s linear; z-index:3; display:flex; align-items:center; justify-content:center; }
-  .pb .mk .cut { height:var(--ms); width:auto; max-width:calc(var(--ms) * 2.4); filter:drop-shadow(0 3px 6px rgba(0,0,0,.8)); }
+  .pb .mk { position:absolute; left:50%; transform:translate(-50%, 50%); bottom:0; transition:transform .25s linear; z-index:3; display:flex; align-items:center; justify-content:center; }
+  .pb .mk .cut { height:var(--ms); width:auto; max-width:calc(var(--ms) * 2.4); }
   .pb .mk .rnd { width:var(--ms); height:var(--ms); border-radius:50%; object-fit:cover; border:3px solid #fff; background:#111; box-shadow:0 0 0 2px var(--c), 0 3px 10px rgba(0,0,0,.7); }
-  .pb .mk .png { height:var(--ms); width:auto; max-width:calc(var(--ms) * 2); filter:drop-shadow(0 2px 5px rgba(0,0,0,.8)); }
-  .pb .mk svg { width:var(--ms); height:var(--ms); filter:drop-shadow(0 2px 4px rgba(0,0,0,.8)); }
+  .pb .mk .png { height:var(--ms); width:auto; max-width:calc(var(--ms) * 2); }
+  .pb .mk svg { width:var(--ms); height:var(--ms); }
+  .pb .mk, .pb .fill { will-change:transform; }
   .pb .rest { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--fs) * -3.9); font:800 calc(var(--fs) * 1.1) var(--font); font-variant-numeric:tabular-nums; color:var(--tx); text-shadow:0 1px 3px #000; white-space:nowrap; }
   /* wrc : rail sombre avec contour, graduations, remplissage couleur */
   .s-wrc .rail { background:color-mix(in srgb, var(--rail) 80%, transparent); border:var(--tw) solid rgba(255,255,255,.85); border-radius:3px; }
-  .s-wrc .fill { width:calc(var(--w) - var(--tw) * 2 - 4px); margin-bottom:calc(var(--tw) + 2px); background:linear-gradient(0deg, var(--c), color-mix(in srgb, var(--c) 60%, #fff)); border-radius:1px; }
+  .s-wrc .fill { width:calc(var(--w) - var(--tw) * 2 - 4px); height:calc(100% - var(--tw) * 2 - 4px); margin-bottom:calc(var(--tw) + 2px); background:linear-gradient(0deg, var(--c), color-mix(in srgb, var(--c) 60%, #fff)); border-radius:1px; }
   /* epure : trait plein, sans contour */
   .s-epure .rail { background:color-mix(in srgb, var(--rail) 45%, rgba(255,255,255,.3)); border-radius:99px; } .s-epure .fill { width:var(--w); background:var(--c); border-radius:99px; }
   .s-epure .tk { width:calc(var(--w) + 6px); opacity:.45; }
@@ -281,8 +282,9 @@ function briefLoop() {
       const sec = +((r.cfg || {}).briefSec || 0);
       if (r.brief && r.brief.id !== sid) { sid = r.brief.id; shown = Date.now(); }
       if (!DEMO && r.brief && sec > 0 && Date.now() - shown > sec * 1000) close(); }
-    setTimeout(tick, DEMO ? 3000 : 700);
+    clearTimeout(TT); TT = setTimeout(tick, DEMO ? 3000 : r && r.brief ? 500 : 1000);
   };
+  let TT = 0; window.rsimPoke = () => { clearTimeout(TT); tick(); };          /* le PC montre la fenetre : affichage immediat */
   Promise.all([cat(), cuts()]).then(tick);
 }
 
@@ -318,10 +320,13 @@ function renderBar(c, d) {
       ${ticks.map(i => `<div class="tk" style="bottom:${i * 1000 / len * 100}%"><span>${i}</span></div>`).join("")}
       <div class="mk">${mk}</div><div class="rest"></div></div>`;
   }
-  el.className = "on side-" + (c.barSide || "right") + (c.ticks === false ? " noticks" : "") + (c.labels === false ? " nolabels" : "") + (c.rest === false ? " norest" : "");
+  const cn = "on side-" + (c.barSide || "right") + (c.ticks === false ? " noticks" : "") + (c.labels === false ? " nolabels" : "") + (c.rest === false ? " norest" : "");
+  if (el.className !== cn) el.className = cn;
   const p = Math.max(0, Math.min(1, d.lapPct)), pb = el.querySelector(".pb");
-  pb.querySelector(".fill").style.height = c.barStyle === "wrc" ? `calc(${p * 100}% - ${p * 2 * ((c.tickW == null ? 2 : c.tickW) * k + 2)}px)` : p * 100 + "%";
-  pb.querySelector(".mk").style.bottom = p * 100 + "%";
+  if (Math.abs(p - (pb._p == null ? -1 : pb._p)) < 0.0005) return;               /* rien n'a bouge : pas de rendu (CPU) */
+  pb._p = p;
+  pb.querySelector(".fill").style.transform = `scaleY(${p})`;
+  pb.querySelector(".mk").style.transform = `translate(-50%, calc(50% - ${(p * pb.clientHeight).toFixed(1)}px))`;
   pb.querySelectorAll(".rail i").forEach((x, i, a) => x.classList.toggle("on", (i + 1) / a.length <= p + 0.0001));
   pb.querySelector(".rest").textContent = len ? km(Math.max(0, len * (1 - p))) : Math.round(p * 100) + " %";
 }
@@ -330,7 +335,7 @@ function barLoop() {
   const tick = async () => {
     const r = DEMO ? demo() : await get("api/course");
     if (r) renderBar(r.cfg, r.d);
-    setTimeout(tick, DEMO ? 120 : 200);
+    setTimeout(tick, DEMO ? 120 : r && r.d && r.d.rally ? 250 : 1500);
   };
   cuts().then(tick);
 }
@@ -370,6 +375,9 @@ function renderGps(c, d) {
   if (d.posX != null) { const sc = (a, b) => { for (let i = Math.max(0, a); i < Math.min(pts.length, b); i++) { const q = pts[i], dd = (q[0] - d.posX) ** 2 + (q[1] - d.posZ) ** 2; if (dd < bd) { bd = dd; bi = i; } } };
     sc(GP.i - 30, GP.i + 80); if (bd > 1600) sc(0, pts.length); GP.i = bi; }
   else if (d.lapPct != null) bi = Math.round(d.lapPct * (pts.length - 1));
+  const sig = [key, bi, d.posX == null ? "" : Math.round(d.posX) + "," + Math.round(d.posZ), JSON.stringify(c)].join("|");
+  if (sig === GP.sig && el.className === "on") return;                          /* rien n'a bouge : pas de rendu (CPU) */
+  GP.sig = sig;
   const line = (a, col, w) => `<polyline points="${a.map(p => P(p).join(",")).join(" ")}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
   const W = c.gpsW, sh = c.gpsShadow ? line(pts, "rgba(0,0,0,.55)", W + 4) : "";
   const me = d.posX != null ? P([d.posX, d.posZ]) : P(pts[bi] || pts[0]), r = c.gpsCarSize * S / Math.max(el.clientWidth || 320, 100);
@@ -384,7 +392,7 @@ function gpsLoop() {
   const tick = async () => {
     const r = DEMO ? demo() : await get("api/course");
     if (r) renderGps(r.cfg, r.d);
-    setTimeout(tick, DEMO ? 150 : 50);
+    setTimeout(tick, DEMO ? 150 : r && r.d && r.d.track ? 100 : 1500);
   };
   tick();
 }

@@ -324,7 +324,9 @@ def main():
             threading.Thread(target=ov_clickthrough, args=("RSIM Radio", c.get("locked", True)), daemon=True).start()
     server.APP["subov"] = subov
 
-    CO = {"bar": None, "brief": None, "cfg": {}}   # overlays de course : barre de speciale (rallye) + briefing de depart
+    # overlays de course : barre de speciale (rallye), GPS, briefing de depart.
+    # Fenetres creees UNE fois (cachees) puis montrees / cachees : ouverture instantanee, rien a l'ecran hors speciale (CPU du jeu).
+    CO = {"bar": None, "brief": None, "gps": None, "cfg": {}, "vis": {}, "geo": {}}
 
     def co_screen():
         try:
@@ -333,75 +335,81 @@ def main():
         except Exception:
             return 1920, 1080
 
-    def co_win(title, url, ww, hh, x, y):
+    def co_win(title, url, ww, hh, x, y, hidden):
         kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=False, transparent=True,
-                  background_color="#000000", resizable=False, focus=False)
-        try:
-            return webview.create_window(title, url, **kw)
-        except TypeError:
-            kw.pop("focus", None)
-            return webview.create_window(title, url, **kw)
+                  background_color="#000000", resizable=False, focus=False, hidden=hidden)
+        for drop in ((), ("focus",), ("focus", "hidden")):
+            for k_ in drop:
+                kw.pop(k_, None)
+            try:
+                return webview.create_window(title, url, **kw)
+            except TypeError:
+                continue
+        return None
 
-    def course(c, brief):
-        old, CO["cfg"] = CO["cfg"], c
+    def co_vis(name, on, poke=False):
+        w = CO.get(name)
+        if not w or CO["vis"].get(name) == on:
+            return
+        CO["vis"][name] = on
+        try:
+            if on:
+                if poke:
+                    try:
+                        w.evaluate_js("window.rsimPoke && rsimPoke()")
+                    except Exception:
+                        pass
+                w.show()
+            else:
+                w.hide()
+        except Exception:
+            pass
+
+    def co_slot(name, want, title, url, geo, clickthrough):
+        """fenetre `name` : creee si voulue (cachee), detruite sinon, deplacee si la taille / position change"""
+        w = CO.get(name)
+        if not want:
+            if w:
+                CO[name] = None
+                CO["vis"].pop(name, None)
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
+            return
+        if not w:
+            w = co_win(title, url, *geo, hidden=True)
+            CO[name], CO["geo"][name], CO["vis"][name] = w, geo, False
+            if w and clickthrough:
+                w.events.shown += lambda: threading.Thread(target=ov_clickthrough, args=(title, True), daemon=True).start()
+        elif CO["geo"].get(name) != geo:
+            CO["geo"][name] = geo
+            try:
+                w.resize(geo[0], geo[1])
+                w.move(geo[2], geo[3])
+            except Exception:
+                pass
+
+    def course(c, brief, live=None):
+        CO["cfg"] = c
+        live = live or {}
         sw, sh = co_screen()
         root = URL.rsplit("/", 1)[0]
-        # barre verticale : toujours cliquable au travers, cachee par la page hors rallye
         k = float(c.get("barScale") or 1)
         bw = int(max(130, float(c.get("markerSize") or 44) * 2.6 + 20, float(c.get("barWidth") or 16) + 90) * k)   # large assez pour la voiture detouree
         bh = int(sh * float(c.get("barLen") or 0.8))
-        bx = 12 if c.get("barSide") == "left" else sw - bw - 12
-        by = (sh - bh) // 2
-        if not c.get("bar"):
-            if CO["bar"]:
-                w, CO["bar"] = CO["bar"], None
-                try:
-                    w.destroy()
-                except Exception:
-                    pass
-        elif not CO["bar"]:
-            w = co_win("RSIM Progression", root + "/course.html?w=bar", bw, bh, bx, by)
-            CO["bar"] = w
-            w.events.shown += lambda: threading.Thread(target=ov_clickthrough, args=("RSIM Progression", True), daemon=True).start()
-        elif any(old.get(x) != c.get(x) for x in ("barScale", "barLen", "barSide", "markerSize", "barWidth")):
-            try:
-                CO["bar"].resize(bw, bh)
-                CO["bar"].move(bx, by)
-            except Exception:
-                pass
-        # GPS : juste le trace, fond transparent, clics au travers
-        gk = float(c.get("gpsSize") or 1)
-        gw = int(320 * gk)
+        co_slot("bar", c.get("bar"), "RSIM Progression", root + "/course.html?w=bar",
+                (bw, bh, 12 if c.get("barSide") == "left" else sw - bw - 12, (sh - bh) // 2), True)
+        gw = int(320 * float(c.get("gpsSize") or 1))
         gx, gy = {"topleft": (20, 60), "topright": (sw - gw - 20, 60), "bottomleft": (20, sh - gw - 90), "bottomright": (sw - gw - 20, sh - gw - 90),
                   "left": (20, (sh - gw) // 2), "right": (sw - gw - 20, (sh - gw) // 2)}.get(c.get("gpsPos"), (sw - gw - 20, 60))
-        if not c.get("gps"):
-            if CO.get("gps"):
-                w, CO["gps"] = CO["gps"], None
-                try:
-                    w.destroy()
-                except Exception:
-                    pass
-        elif not CO.get("gps"):
-            w = co_win("RSIM GPS", root + "/course.html?w=gps", gw, gw, gx, gy)
-            CO["gps"] = w
-            w.events.shown += lambda: threading.Thread(target=ov_clickthrough, args=("RSIM GPS", True), daemon=True).start()
-        elif (old.get("gpsSize"), old.get("gpsPos")) != (c.get("gpsSize"), c.get("gpsPos")):
-            try:
-                CO["gps"].resize(gw, gw)
-                CO["gps"].move(gx, gy)
-            except Exception:
-                pass
-        # briefing : grande fenetre au centre, cliquable (un clic = fermer)
-        if brief and not CO["brief"]:
-            k = float(c.get("briefScale") or 1)
-            ww, hh = min(sw - 40, int(1120 * k)), min(sh - 40, int(640 * k))
-            CO["brief"] = co_win("RSIM Briefing", root + "/course.html?w=brief", ww, hh, (sw - ww) // 2, (sh - hh) // 2)
-        elif not brief and CO["brief"]:
-            w, CO["brief"] = CO["brief"], None
-            try:
-                w.destroy()
-            except Exception:
-                pass
+        co_slot("gps", c.get("gps"), "RSIM GPS", root + "/course.html?w=gps", (gw, gw, gx, gy), True)
+        kb = float(c.get("briefScale") or 1)
+        ww, hh = min(sw - 40, int(1120 * kb)), min(sh - 40, int(640 * kb))
+        co_slot("brief", c.get("brief"), "RSIM Briefing", root + "/course.html?w=brief", (ww, hh, (sw - ww) // 2, (sh - hh) // 2), False)
+        co_vis("bar", bool(live.get("rally")))                 # seulement pendant une speciale
+        co_vis("gps", bool(live.get("on")))                    # seulement en jeu, sur une speciale / un circuit
+        co_vis("brief", bool(brief), poke=True)
     server.APP["course"] = course
 
     def fin():                             # fenetre principale fermee -> on arrete proprement (video sauvee, ffmpeg ferme)
@@ -425,8 +433,8 @@ def main():
                     ffbov(dict(st.ffbs))
                 if getattr(st, "subs", {}).get("on"):
                     subov(dict(st.subs))
-                if getattr(st, "course", None) and (st.course.cfg.get("bar") or st.course.cfg.get("gps")):
-                    course(dict(st.course.cfg), False)
+                if getattr(st, "course", None):
+                    course(dict(st.course.cfg), False, {})
                 return
             time.sleep(0.1)
     if not deja:
