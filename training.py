@@ -207,18 +207,29 @@ class Training:
             if not isinstance(s, dict):
                 continue
             game = s.get("game", "")
-            for l in s.get("laps", []):
-                t = l.get("time")
-                if not t or not l.get("valid", True) or l.get("pit"):
-                    continue
-                key = (norm(game), norm(s.get("track")), norm(s.get("car")), round(float(t), 3), int(l.get("at") or 0))
+            if game == "ACC / AC Rally":                     # tours sur circuit = ACC (le rallye se fait en speciales)
+                game = "ACC"
+            if RALLY_RE.search(game):
+                continue                                     # rallye : seulement les speciales Assetto Corsa Rally
+            car = self.car_name(s.get("car", ""))
+            laps = [l for l in s.get("laps", []) if l.get("time") and l.get("valid", True) and not l.get("pit")]
+            ts = sorted(float(l["time"]) for l in laps)
+            med = ts[len(ts) // 2] if ts else 0
+            for l in laps:
+                t = float(l["time"])
+                if len(ts) >= 3 and t < med * 0.93:
+                    continue                                 # tour incomplet (depart en cours de tour, retour au stand...)
+                key = (norm(game), norm(s.get("track")), norm(car), round(t, 3), int(l.get("at") or 0))
                 if key in seen:
                     continue
                 seen.add(key)
-                out.append({"kind": "lap", "disc": "rally" if RALLY_RE.search(game) else "gt3", "game": game,
-                            "track": s.get("track", ""), "car": s.get("car", ""), "tk": norm(s.get("track")), "ck": norm(s.get("car")),
+                out.append({"kind": "lap", "disc": "gt3", "game": game,
+                            "track": s.get("track", ""), "car": car, "tk": norm(s.get("track")), "ck": norm(car),
                             "time": float(t), "at": int(l.get("at") or s.get("start") or 0), "ref": "lap:%s/%s" % (sid, l["file"]), "sess": sid})
         for st in analysis.stages(f):
+            if st["game"] not in ("AC Rally", "ACC / AC Rally", "Assetto Corsa Rally"):
+                continue
+            st = dict(st, game="AC Rally")
             for c in st["cars"]:
                 for r in c["runs"]:
                     if not r.get("complete") or not r.get("time"):
@@ -233,6 +244,19 @@ class Training:
         out.sort(key=lambda x: x["at"])
         self._idx.update(t=time.time(), items=out)
         return out
+
+    def car_name(self, car):
+        """RaceRoom envoie « Model 13323 » : nom officiel depuis web/catalogue_r3e.json."""
+        m = re.match(r"^\s*Model\s+(\d+)\s*$", car or "")
+        if not m:
+            return car
+        if not hasattr(self, "_r3e"):
+            try:
+                cat = json.load(open(os.path.join(self.base, "web", "catalogue_r3e.json"), encoding="utf-8"))
+                self._r3e = {str(c["id"]): c["n"] for c in cat.get("cars", [])}
+            except Exception:
+                self._r3e = {}
+        return self._r3e.get(m.group(1), car)
 
     def _pts(self, ref):
         try:

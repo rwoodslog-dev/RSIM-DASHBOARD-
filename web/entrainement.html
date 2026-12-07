@@ -133,22 +133,31 @@ function carList() {
     (VOIT["AC Rally"] || []).forEach(c => out.set("acr_" + norm(c.n), { nk: norm(c.n), key: "acr_" + norm(c.n), name: c.n, brand: c.b, cls: c.c, game: "AC Rally", srv: null }));
   if (DISC === "gt3" && R3E && (!GAME || GAME === "RaceRoom"))
     R3E.cars.forEach(c => out.set("r3e_" + c.id, { nk: norm(c.n), key: "r3e_" + c.id, name: c.n, brand: c.b, cls: c.c, img: c.l, game: "RaceRoom", srv: null }));
+  const R3N = R3E ? Object.fromEntries(R3E.cars.map(x => [String(x.id), x.n])) : {};
+  const BR = { vw: "volkswagen", merc: "mercedes", mb: "mercedes", alfa: "alfa_romeo" };
+  const toks = n => norm(n).split("_").filter(w => w && !["rally", "gr", "group", "evo", "the"].includes(w));
+  const same = (a, b) => { const ta = toks(a), tb = toks(b); if (!ta.length || !tb.length) return false;
+    const ba = BR[ta[0]] || ta[0], bb = BR[tb[0]] || tb[0]; if (!(ba.startsWith(bb) || bb.startsWith(ba))) return false;
+    return ta.slice(1).some(w => tb.slice(1).some(v => v === w || (w.length > 2 && (v.startsWith(w) || w.startsWith(v))))); };
   (T ? T.cars : []).forEach(c => {
-    const k = norm(c.name), hit = [...out.values()].find(x => x.nk === k) || [...out.values()].find(x => x.nk && (x.nk.includes(k) || k.includes(x.nk)));
+    const m = /^model\s+(\d+)$/i.exec(c.name.trim()); if (m && R3N[m[1]]) c = Object.assign({}, c, { name: R3N[m[1]] });
+    const k = norm(c.name), hit = [...out.values()].find(x => x.nk === k) || [...out.values()].find(x => x.nk && !x.srv && same(x.name, c.name));
     if (hit) hit.srv = c; else out.set("pc_" + k, { nk: k, key: c.key, name: c.name, brand: "", cls: "", srv: c });
   });
   return [...out.values()].sort((a, b) => (b.srv ? b.srv.n : 0) - (a.srv ? a.srv.n : 0) || (a.brand + a.name).localeCompare(b.brand + b.name, "fr"));
 }
 function carPic(c, big) {            /* photo officielle, sinon la voiture RaceRoom la plus proche (meme marque, meme categorie) */
   const ini = esc((c.brand || c.name).slice(0, 2).toUpperCase()), sz = big ? "big" : "small";
-  const img = c.img ? `<img alt="" loading="lazy" src="${carImg(c.img, sz)}" onerror="this.remove()">`
+  const img = (DISC === "rally" || c.game === "AC Rally") ? ""        /* rallye : photos exactes fournies par Remi (a venir) */
+    : c.img ? `<img alt="" loading="lazy" src="${carImg(c.img, sz)}" onerror="this.remove()">`
     : `<img alt="" loading="lazy" src="data:," data-car="${esc(c.name)}" onerror="RSIMCarImg.fallback(this,this.dataset.car,'${sz}')">`;
   return `<div class="cph${big ? " big" : ""}"><span>${ini}</span><div class="zm">${img}</div>${big ? '<span class="hint" style="color:#555;text-shadow:none">pince pour zoomer</span>' : ""}</div>`;
 }
 const gamesOf = d => Object.keys(CAT.games || {}).filter(g => CAT.games[g].disc === d);
 function games() {
   const g = gamesOf(DISC);
-  ((SRV && SRV.games && SRV.games[DISC]) || []).forEach(x => { if (!g.includes(x)) g.push(x); });
+  if (DISC === "rally") { GAME = "AC Rally"; $("games").style.display = "none"; return; }     /* rallye : Assetto Corsa Rally seulement */
+  ((SRV && SRV.games && SRV.games[DISC]) || []).forEach(x => { if (!g.includes(x) && x !== "ACC / AC Rally" && !/rally|wrc|dirt/i.test(x)) g.push(x); });
   if (GAME && !g.includes(GAME)) GAME = "";
   $("games").style.display = TAB === "wk" ? "none" : "flex";
   $("games").innerHTML = `<button class="chip ${!GAME ? "on" : ""}" data-g="">Tous les jeux</button>` + g.map(x => `<button class="chip ${GAME === x ? "on" : ""}" data-g="${esc(x)}">${esc(x)}</button>`).join("");
@@ -296,17 +305,19 @@ function render() {
     let C = carList().filter(c => hit(c.name, c.brand, c.cls, ...(c.srv ? c.srv.tracks.map(t => t.name) : [])));
     const cats = [...new Set(C.map(c => c.cls || "Autres"))].sort((x, y) => x.localeCompare(y, "fr")), nd = C.filter(c => c.srv).length;
     if (CF && CF !== "★" && !cats.includes(CF)) CF = "";
-    const bar = `<div class="chips" id="cf" style="flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:10px">
-      <button class="chip ${!CF ? "on" : ""}" data-cf="" style="flex:none">Toutes (${C.length})</button>${nd ? `<button class="chip ${CF === "★" ? "on" : ""}" data-cf="★" style="flex:none">★ Déjà roulées (${nd})</button>` : ""}
-      ${cats.length > 1 ? cats.map(k => `<button class="chip ${CF === k ? "on" : ""}" data-cf="${esc(k)}" style="flex:none">${esc(k)}</button>`).join("") : ""}</div>`;
+    const bar = `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+      ${nd ? `<button class="chip ${CF === "★" ? "on" : ""}" data-cf="${CF === "★" ? "" : "★"}">★ Déjà roulées (${nd})</button>` : ""}
+      ${cats.length > 1 ? `<select id="cfsel" class="chip ${CF && CF !== "★" ? "on" : ""}" style="max-width:100%;padding-right:10px">
+        <option value="">Catégorie : toutes (${C.length})</option>${cats.map(k => `<option value="${esc(k)}" ${CF === k ? "selected" : ""}>${esc(k)} (${C.filter(c => (c.cls || "Autres") === k).length})</option>`).join("")}</select>` : ""}</div>`;
     if (CF === "★") C = C.filter(c => c.srv); else if (CF) C = C.filter(c => (c.cls || "Autres") === CF);
     const tile = c => `<button class="tc" data-cr="${esc(c.key)}">${carPic(c)}<b class="nmc">${esc(c.name)}</b>
         <span class="cls">${esc(c.cls || c.game || "")}</span><small>${c.srv ? "★ " + c.srv.n + " · " + c.srv.tracks.length + (DISC === "rally" ? " spéciales" : " circuits") : "—"}</small></button>`;
     const groups = [];
     if (!CF && nd) groups.push(["★ Déjà roulées", C.filter(c => c.srv)]);
     (CF ? [[CF === "★" ? "" : CF, C]] : cats.map(k => [k, C.filter(c => !c.srv && (c.cls || "Autres") === k)])).forEach(g => { if (g[1].length) groups.push(g); });
+    setTimeout(() => { const sel = $("cfsel"); if (sel) sel.onchange = () => { CF = sel.value; render(); }; });
     b.innerHTML = bar + (C.length ? groups.map(([h, xs]) => `${h && groups.length > 1 ? `<div class="hh2">${esc(h)} <small>${xs.length}</small></div>` : ""}<div class="grid">${xs.map(tile).join("")}</div>`).join("")
-        + `<div class="credit">Photos : boutique RaceRoom (en ligne, voiture la plus proche pour les autres jeux) · liste RaceRoom : données officielles Sector3</div>`
+        + `<div class="credit">${DISC === "rally" ? "Photos rallye : à venir" : "Photos : boutique RaceRoom (en ligne, voiture la plus proche pour les autres jeux)"} · liste RaceRoom : données officielles Sector3</div>`
       : `<div class="card empty">Aucune voiture</div>`);
     return;
   }
@@ -320,7 +331,8 @@ function render() {
 async function detail() {
   const it = LIST.find(x => x.id === SEL.track); if (!it) { SEL = null; return render(); }
   const s = it.srv, j = s ? await api(`api/training/laps?disc=${DISC}&track=${encodeURIComponent(s.key)}${SEL.cr ? "&car=" + encodeURIComponent(SEL.cr) : ""}${gq()}`) : null;
-  const all = (j && j.laps) || [], L = SEL.all ? all : all.slice(0, 25);
+  const seenC = new Set(), all = ((j && j.laps) || []).filter(l => { const k = l.ck || l.car; if (seenC.has(k)) return false; seenC.add(k); return true; });   /* meilleur tour valide de chaque voiture */
+  const L = SEL.all ? all : all.slice(0, 25);
   $("tmBody").innerHTML = `<button class="chip" data-back>‹ ${DISC === "rally" ? "Spéciales" : "Circuits"}</button>
     <div class="det" style="margin-top:10px"><div class="card">${pic(it, true)}${osmLink(it) ? `<a class="chip osmbtn" href="${osmLink(it)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center">Ouvrir dans OpenStreetMap ↗</a>` : ""}<div class="mut">${esc(it.games.join(" · "))}</div>
       ${s ? `<div class="chips"><button class="chip ${!SEL.cr ? "on" : ""}" data-cc="">Toutes</button>${s.cars.map(c => `<button class="chip ${SEL.cr === c.key ? "on" : ""}" data-cc="${c.key}">${esc(c.name)} · ${ft(c.best)}</button>`).join("")}</div>` : ""}</div>
