@@ -1690,6 +1690,17 @@ OV_THEMES = ("acr", "dr2", "classic", "arcade", "elegant", "real", "sign")      
 OV_KEYS = {"on": bool, "locked": bool, "style": str, "scale": float, "opacity": float, "count": int, "warn": int, "pos": str, "x": int, "y": int}
 
 
+def course_notify(c, brief, live=None):
+    """fenetres des overlays de course (rsim_app) : dans un fil a part, jamais dans la boucle de telemetrie (pas de blocage)"""
+    def run():
+        try:
+            if APP.get("course"):
+                APP["course"](c, brief, live)
+        except Exception as e:
+            print("  ! Overlay course :", e)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def overlay_set(st, data):
     for k, typ in OV_KEYS.items():
         if k in data and data[k] is not None:
@@ -2126,7 +2137,7 @@ def main():
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
     st.train = training.Training(BASE, st.ac.ac_dir)    # entrainement : planning, objectifs, temps, progres
     st.course = course.Course(BASE, st.train, lambda g: game_mode(g) == "rally",   # briefing de depart + barre de speciale
-                              lambda c, b: APP.get("course") and APP["course"](c, b),
+                              course_notify,
                               lambda g, t: st.routes.get(g, t) or {})
     st.macros.ac = st.ac
     st.ing.macros = st.macros

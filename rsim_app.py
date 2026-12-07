@@ -357,12 +357,14 @@ def main():
         g = CO["geo"].get(name)
         try:
             if on:
-                if poke:
-                    try:
-                        w.evaluate_js("window.rsimPoke && rsimPoke()")
-                    except Exception:
-                        pass
                 w.move(g[2], g[3])
+                if poke:                           # affichage immediat du briefing (sans attendre : evaluate_js peut bloquer)
+                    def pk():
+                        try:
+                            w.evaluate_js("window.rsimPoke && rsimPoke()")
+                        except Exception:
+                            pass
+                    threading.Thread(target=pk, daemon=True).start()
             else:
                 w.move(OFF, OFF)
         except Exception:
@@ -399,7 +401,13 @@ def main():
             except Exception:
                 pass
 
+    CO_LOCK = threading.Lock()
+
     def course(c, brief, live=None):
+        with CO_LOCK:                              # appels venus de fils differents : un a la fois
+            course_(c, brief, live)
+
+    def course_(c, brief, live=None):
         old_unlock = CO["cfg"].get("unlock")
         CO["cfg"] = c
         P = lambda n, x, y: (int(c[n + "X"]), int(c[n + "Y"])) if c.get(n + "X") is not None and c.get(n + "Y") is not None else (x, y)
