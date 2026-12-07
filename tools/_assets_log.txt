@@ -1,4 +1,3 @@
-12:29:45 ok Spa-Francorchamps 31 trace(s)
 12:29:45 - Zandvoort
 12:29:47    overpass indisponible : overpass-api.de
 12:29:47    overpass indisponible : overpass.private.coffee
@@ -398,3 +397,4 @@
 13:02:33    overpass indisponible : overpass-api.de
 13:02:33    overpass indisponible : overpass.private.coffee
 13:02:40 ok Zhuhai 1 trace(s)
+13:02:42 termine : 90 nouveaux circuits
