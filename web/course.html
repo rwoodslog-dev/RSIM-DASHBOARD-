@@ -91,6 +91,9 @@
   /* mode « placer » : cadre pointille, glisser pour deplacer */
   body.place::after { content:"Glisse pour placer"; position:fixed; inset:0; border:2px dashed rgba(255,255,255,.8); background:rgba(225,6,0,.12);
     display:flex; align-items:flex-start; justify-content:center; padding-top:4px; font:700 12px "Segoe UI"; color:#fff; text-shadow:0 1px 2px #000; pointer-events:none; z-index:50; }
+  #mv { display:none; position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:60; width:64px; height:64px; border-radius:50%;
+    background:#e10600; color:#fff; font:700 34px/64px "Segoe UI Symbol","Segoe UI",sans-serif; text-align:center; cursor:move; box-shadow:0 0 0 3px #fff, 0 4px 14px rgba(0,0,0,.6); }
+  body.place #mv { display:block; }
   /* ---------- GPS : juste le trace ---------- */
   #gps { position:fixed; inset:0; display:none; } #gps.on { display:block; }
   #gps svg, #gps canvas { width:100%; height:100%; overflow:visible; display:block; }
@@ -122,6 +125,7 @@
 <div id="brief"></div>
 <div id="bar"></div>
 <div id="gps"></div>
+<div id="mv" class="pywebview-drag-region" title="Cliquer-glisser pour déplacer">✥</div>
 <main id="cfg" style="display:none">
   <div class="top"><a href="index.html">‹ Accueil</a><h2>Overlays de course</h2></div>
   <div class="card">
