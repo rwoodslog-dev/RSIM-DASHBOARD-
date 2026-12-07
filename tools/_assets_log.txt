@@ -274,3 +274,33 @@
 12:52:18    osm api : erreur 429
 12:52:21    osm api : erreur 429
 12:52:26 ok AVUS 0 trace(s)
+12:52:28 - Autodrom Most
+12:52:30    overpass indisponible : overpass-api.de
+12:52:30    overpass indisponible : overpass.private.coffee
+12:52:32    osm api : erreur 429
+12:52:36 ok Autodrom Most 0 trace(s)
+12:52:36 - Bilster Berg
+12:52:39    overpass indisponible : overpass-api.de
+12:52:39    overpass indisponible : overpass.private.coffee
+12:52:41    osm api : erreur 429
+12:52:45 ok Bilster Berg 0 trace(s)
+12:52:45 - Brno
+12:53:17    overpass indisponible : overpass-api.de
+12:53:18    overpass indisponible : overpass.private.coffee
+12:53:26 ok Brno 14 trace(s)
+12:53:26 - Chang (Buriram)
+12:53:59    overpass indisponible : overpass-api.de
+12:53:59    overpass indisponible : overpass.private.coffee
+12:54:01    osm api : erreur 429
+12:54:05 ok Chang (Buriram) 0 trace(s)
+12:54:05 - Charade
+12:54:08    overpass indisponible : overpass-api.de
+12:54:08    overpass indisponible : overpass.private.coffee
+12:54:10    osm api : erreur 429
+12:54:14 ok Charade 0 trace(s)
+12:54:14 - Dubai Autodrome
+12:54:47    overpass indisponible : overpass-api.de
+12:54:47    overpass indisponible : overpass.private.coffee
+12:54:58    osm api : erreur 429
+12:55:01    osm api : erreur 429
+12:55:05 ok Dubai Autodrome 5 trace(s)
