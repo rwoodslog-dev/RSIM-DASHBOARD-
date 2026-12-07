@@ -29,3 +29,27 @@
 12:07:32    overpass indisponible : overpass.private.coffee
 12:07:42    osm api : b'rien'
 12:07:47 ok Zandvoort 0 trace(s)
+12:07:49 - Laguna Seca
+12:07:52    overpass indisponible : overpass-api.de
+12:07:52    overpass indisponible : overpass.private.coffee
+12:08:00 ok Laguna Seca 8 trace(s)
+12:08:00 - Nürburgring GP
+12:08:03    overpass indisponible : overpass-api.de
+12:08:03    overpass indisponible : overpass.private.coffee
+12:08:11 ok Nürburgring GP 57 trace(s)
+12:08:11 - Silverstone
+12:08:44    overpass indisponible : overpass-api.de
+12:08:44    overpass indisponible : overpass.private.coffee
+12:08:53 ok Silverstone 79 trace(s)
+12:08:53 - Trento-Bondone
+12:09:26    overpass indisponible : overpass-api.de
+12:09:31 ok Trento-Bondone 9 trace(s)
+12:09:31 - Nürburgring Nordschleife
+12:09:34    overpass indisponible : overpass-api.de
+12:09:34    overpass indisponible : overpass.private.coffee
+12:09:45    osm api : b'rien'
+12:09:50 ok Nürburgring Nordschleife 0 trace(s)
+12:09:50 - Barcelona-Catalunya
+12:09:53    overpass indisponible : overpass-api.de
+12:09:53    overpass indisponible : overpass.private.coffee
+12:10:03 ok Barcelona-Catalunya 38 trace(s)
