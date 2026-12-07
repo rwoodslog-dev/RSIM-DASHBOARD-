@@ -72,3 +72,32 @@
 12:36:08    overpass indisponible : overpass-api.de
 12:36:08    overpass indisponible : overpass.private.coffee
 12:36:14 ok Watkins Glen 21 trace(s)
+12:36:16 - Circuit of the Americas
+12:36:48    overpass indisponible : overpass-api.de
+12:36:49    overpass indisponible : overpass.private.coffee
+12:36:56 ok Circuit of the Americas 38 trace(s)
+12:36:56 - Indianapolis
+12:36:59    overpass indisponible : overpass-api.de
+12:36:59    overpass indisponible : overpass.private.coffee
+12:37:20 ok Indianapolis 28 trace(s)
+12:37:20 - Le Mans (La Sarthe)
+12:37:53    overpass indisponible : overpass-api.de
+12:37:53    overpass indisponible : overpass.private.coffee
+12:38:22    osm api : erreur 429
+12:38:25    osm api : erreur 429
+12:38:28    osm api : erreur 429
+12:38:31    osm api : erreur 429
+12:38:36 ok Le Mans (La Sarthe) 0 trace(s)
+12:38:36 - Sebring
+12:38:38    overpass indisponible : overpass-api.de
+12:38:39    overpass indisponible : overpass.private.coffee
+12:38:45 ok Sebring 26 trace(s)
+12:38:45 - Portimão (Algarve)
+12:38:47    overpass indisponible : overpass-api.de
+12:38:47    overpass indisponible : overpass.private.coffee
+12:38:50    osm api : erreur 429
+12:38:54 ok Portimão (Algarve) 0 trace(s)
+12:38:54 - Bahreïn
+12:38:57    overpass indisponible : overpass-api.de
+12:38:57    overpass indisponible : overpass.private.coffee
+12:39:06 ok Bahreïn 11 trace(s)
