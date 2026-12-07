@@ -862,37 +862,49 @@ class Spotter:
         self.h, self.px, self.pz, self.cand, self.n, self.cur, self.clear_t = None, None, None, "", 0, "", 0.0
         self.prev, self.t, self.danger_t = {}, 0.0, 0.0       # distances precedentes par voiture -> collision
         self.aprev, self.anew, self.at, self.near, self.near_t = {}, {}, 0.0, "", 0.0   # voitures en approche
+        self.warned, self.close_t, self.pass_t, self.near_id, self.pass_id, self.pass_side = {}, {}, {}, 0, 0, ""
 
     def approach(self, d, rows, mx, mz, h, now):
-        """Voiture qui arrive vite par l'arriere (ou qui se decale) : « en approche a gauche / a droite » AVANT d'etre a cote.
-        ~1 a 3 s d'avance : distance derriere 5-35 m, vitesse de rapprochement > 2 m/s, cote = decalage lateral."""
+        """Par voiture (pas a chaque fois qu'elle rentre dans le radar) :
+        - « en approche a gauche / a droite » : UNE fois par voiture qui remonte vite (5-35 m derriere, a cote dans < 3 s) ;
+          rearme seulement quand elle est repartie loin (> 60 m) depuis 8 s.
+        - « depassement a gauche / a droite » : une voiture qui etait a cote passe devant.
+        Evenements numerotes (spotNearId / spotPassId) : l'ingenieur parle une fois par evenement."""
         cs, sn = math.cos(h), math.sin(h)
-        best = None
+        dt = now - self.at
         for r in rows:
             if r.get("me") or r.get("x") is None or r.get("pit"):
                 continue
             dx, dz = r["x"] - mx, r["z"] - mz
             fwd, lat = dx * sn + dz * cs, dx * cs - dz * sn
             key = r.get("n") or r.get("p") or id(r)
-            pf = self.aprev.get(key)
-            self.anew[key] = fwd
-            if pf is None or not (-35 < fwd < -4.5) or abs(lat) > 6:
+            self.anew[key] = (fwd, lat)
+            if abs(fwd) < 60 and abs(lat) < 15:
+                self.close_t[key] = now
+            pv = self.aprev.get(key)
+            if pv is None or not 0 < dt < 0.5:
                 continue
-            dt = now - self.at
-            if not 0 < dt < 0.5:
+            pf, pl = pv
+            side = "left" if lat < -0.9 else "right" if lat > 0.9 else ""
+            # depassement : il etait a cote, il passe devant
+            if -5.2 < pf <= 5.2 and fwd > 5.2 and 1.0 < abs(lat) < 6.5 and now - self.pass_t.get(key, 0) > 8:
+                self.pass_t[key] = now
+                self.warned[key] = now
+                self.pass_id += 1
+                self.pass_side = "left" if lat < 0 else "right"
+                continue
+            # approche (une fois par voiture)
+            if not (-35 < fwd < -4.5) or abs(lat) > 6 or not side or key in self.warned:
                 continue
             close = (fwd - pf) / dt                          # m/s (>0 : il remonte sur moi)
-            if close < 2 or -fwd / close > 3.2:              # trop lent / plus de 3 s avant d'etre a cote
-                continue
-            side = "left" if lat < -0.9 else "right" if lat > 0.9 else ""
-            if side and (best is None or fwd > best[0]):
-                best = (fwd, side)
-        side = best[1] if best else ""
-        if side:
-            self.near, self.near_t = side, now
-        elif self.near and now - self.near_t > 1.0:
-            self.near = ""
-        d["spotNear"] = self.near
+            if close >= 2 and -fwd / close <= 3.2:
+                self.warned[key] = now
+                self.near_id += 1
+                self.near = side
+        for key in [k for k, t in self.warned.items() if now - self.close_t.get(k, 0) > 8]:   # repartie loin : rearmee
+            self.warned.pop(key, None)
+        d["spotNear"], d["spotNearId"] = self.near, self.near_id
+        d["spotPass"], d["spotPassId"] = self.pass_side, self.pass_id
 
     def update(self, d):
         rows, mx, mz = d.get("board") or [], d.get("posX"), d.get("posZ")
@@ -962,7 +974,7 @@ class Spotter:
             self.cand, self.n = new, 1
         if new and self.n >= 2:                             # 2 trames d'affilee : pas de fausse alerte
             self.cur, self.clear_t = new, now
-        elif not new and self.cur and now - self.clear_t > 0.6:   # degage depuis 0,6 s
+        elif not new and self.cur and now - self.clear_t > 1.2:   # degage depuis 1,2 s (pas de clignotement)
             self.cur = ""
         elif new:
             self.clear_t = now

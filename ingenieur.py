@@ -638,19 +638,20 @@ class Watcher:
             out.append((3, ["i_m_sc"]))
         if g("spotDanger") and not pg("spotDanger") and self.once("coll", 2500):         # contact imminent
             out.append((5, ["i_m_collision"]))
-        nr = g("spotNear") or ""                                                    # voiture qui arrive : prevenir AVANT qu'elle soit a cote
-        if nr and nr != (pg("spotNear") or "") and not (g("spot") or "") and self.once("near" + nr, 5000):
-            out.append((4, ["i_m_approche_g" if nr == "left" else "i_m_approche_d"]))
+        if (g("spotNearId") or 0) != (pg("spotNearId") or 0) and g("spotNearId") and not (g("spot") or ""):   # nouvelle voiture en approche (une fois)
+            out.append((4, ["i_m_approche_g" if g("spotNear") == "left" else "i_m_approche_d"]))
+        if (g("spotPassId") or 0) != (pg("spotPassId") or 0) and g("spotPassId"):                         # elle passe devant
+            out.append((4, ["i_m_double_g" if g("spotPass") == "left" else "i_m_double_d"]))
         sp = g("spot") or ""
         if sp != self.spot:
             was, self.spot = self.spot, sp
-            if sp == "left":
+            if sp == "left" and self.once("sp_l", 5000):              # pas de rafale quand la voiture fait l'accordeon
                 out.append((4, ["i_m_gauche"]))
-            elif sp == "right":
+            elif sp == "right" and self.once("sp_r", 5000):
                 out.append((4, ["i_m_droite"]))
-            elif sp == "both":
+            elif sp == "both" and self.once("sp_b", 5000):
                 out.append((4, ["i_m_gauche_droite"]))
-            elif not sp and was:
+            elif not sp and was and self.once("sp_c", 5000):
                 out.append((4, ["i_m_degage_g" if was == "left" else "i_m_degage_d" if was == "right" else "i_m_degage"]))
         if g("lap") != pg("lap") and g("lap"):
             if I["left"] == 1 and self.once("last", 60000):

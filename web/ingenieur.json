@@ -821,13 +821,13 @@
   },
   {
    "key": "i_m_double_g",
-   "text": "Il te passe par la gauche",
+   "text": "Dépassement à gauche",
    "sec": "Spotter",
    "auto": "spot"
   },
   {
    "key": "i_m_double_d",
-   "text": "Il te passe par la droite",
+   "text": "Dépassement à droite",
    "sec": "Spotter",
    "auto": "spot"
   },

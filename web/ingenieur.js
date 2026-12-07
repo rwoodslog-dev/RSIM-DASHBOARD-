@@ -148,12 +148,12 @@
       if (D.flagChecker && !P.flagChecker) out.push({ p: 3, keys: ["i_m_damier"] });
       if (D.safetyCar && !P.safetyCar) out.push({ p: 3, keys: ["i_m_sc"] });
       // spotter (gauche / droite / degage)
-      const nr = D.spotNear || "";
-      if (nr && nr !== (P.spotNear || "") && !D.spot && once("near" + nr, 5000)) out.push({ p: 4, keys: [nr === "left" ? "i_m_approche_g" : "i_m_approche_d"] });
+      if ((D.spotNearId || 0) !== (P.spotNearId || 0) && D.spotNearId && !D.spot) out.push({ p: 4, keys: [D.spotNear === "left" ? "i_m_approche_g" : "i_m_approche_d"] });
+      if ((D.spotPassId || 0) !== (P.spotPassId || 0) && D.spotPassId) out.push({ p: 4, keys: [D.spotPass === "left" ? "i_m_double_g" : "i_m_double_d"] });
       const sp = D.spot || "";
       if (sp !== S.spot) { const was = S.spot; S.spot = sp;
-        if (sp === "left") out.push({ p: 4, keys: ["i_m_gauche"] }); else if (sp === "right") out.push({ p: 4, keys: ["i_m_droite"] });
-        else if (sp === "both") out.push({ p: 4, keys: ["i_m_gauche_droite"] }); else if (!sp && was) out.push({ p: 4, keys: [was === "left" ? "i_m_degage_g" : was === "right" ? "i_m_degage_d" : "i_m_degage"] }); }
+        if (sp === "left") { if (once("sp_l", 5000)) out.push({ p: 4, keys: ["i_m_gauche"] }); } else if (sp === "right") { if (once("sp_r", 5000)) out.push({ p: 4, keys: ["i_m_droite"] }); }
+        else if (sp === "both") { if (once("sp_b", 5000)) out.push({ p: 4, keys: ["i_m_gauche_droite"] }); } else if (!sp && was && once("sp_c", 5000)) out.push({ p: 4, keys: [was === "left" ? "i_m_degage_g" : was === "right" ? "i_m_degage_d" : "i_m_degage"] }); }
       // course
       if (D.lap !== P.lap && D.lap) {
         if (I.left === 1 && once("last", 60000)) out.push({ p: 3, keys: ["i_m_dernier_tour"] });
