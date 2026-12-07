@@ -79,10 +79,16 @@ SKIP = re.compile(r"pit|kart|paddock|drag|parking|service|test|skid|offroad|moto
 def raceways(b):
     q = '[out:json][timeout:25];way["highway"="raceway"](%f,%f,%f,%f);out geom;' % (b[1], b[0], b[3], b[2])
     raw = None
-    for ep in ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
-        raw = get(ep, data=urllib.parse.urlencode({"data": q}).encode(), tries=1, timeout=40)
-        if raw and raw.lstrip().startswith(b"{"):
+    for attempt in range(4):                          # Overpass limite les requetes : on attend un creneau libre
+        for ep in ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"):
+            raw = get(ep, data=urllib.parse.urlencode({"data": q}).encode(), tries=1, timeout=90)
+            if raw and raw.lstrip().startswith(b"{"):
+                break
+            log("   overpass refuse", ep.split("/")[2], (raw or b"")[:80])
+            raw = None
+        if raw:
             break
+        time.sleep(20 * (attempt + 1))
     try:
         els = json.loads(raw)["elements"]
     except Exception:
@@ -251,7 +257,7 @@ def main():
             cache["_acr"] = {"v": 2, "ids": ids, "circuits": {i: data["circuits"][i] for i in ids if i in data["circuits"]}}
         checkpoint(data, cache)
     for cid, c in list(data["circuits"].items()):
-        if cid in cache and "bb" in cache[cid] and os.path.isfile(os.path.join(IMG, cid + ".jpg")) and not only:
+        if cid in cache and "bb" in cache[cid] and (cache[cid].get("osm") or cache[cid].get("tries", 0) >= 2) and os.path.isfile(os.path.join(IMG, cid + ".jpg")) and not only:
             c.update(cache[cid])
             continue
         if c.get("f") or c.get("d") != "gt3" or (only and cid not in only):
@@ -263,7 +269,7 @@ def main():
             continue
         c["geo"] = [round(g[0], 5), round(g[1], 5)]
         ways = raceways(box(g, max(1.6, (c.get("km") or 1.3) * 1.3)))
-        time.sleep(1)
+        time.sleep(4)
         b = frame(g, c.get("km") or 1.3, ways)
         try:
             render(b, os.path.join(IMG, cid + ".jpg"))
@@ -274,7 +280,7 @@ def main():
         c["osm"] = project(ways, b) if ways else []
         c["bb"] = [round(v, 6) for v in b]
         log("ok", c["n"], "%d trace(s)" % len(c["osm"]))
-        cache[cid] = {k: c[k] for k in ("geo", "img", "osm", "bb") if k in c}
+        cache[cid] = dict({k: c[k] for k in ("geo", "img", "osm", "bb") if k in c}, tries=(cache.get(cid) or {}).get("tries", 0) + (0 if c["osm"] else 1))
         done += 1
         if done % 6 == 0:
             checkpoint(data, cache)
