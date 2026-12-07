@@ -825,13 +825,20 @@ def make_handler(st):
                 g = lambda k: (q.get(k) or [""])[0] or None
                 try:
                     if p == "/api/training":
-                        return self.send(200, {"week": tr.week(), "car": tr.most_car(), "carGt3": tr.most_car("gt3"), "carRally": tr.most_car("rally")})
+                        return self.send(200, {"week": tr.week(), "car": tr.most_car(), "carGt3": tr.most_car("gt3"), "carRally": tr.most_car("rally"),
+                                               "games": tr.games()})
                     if p == "/api/training/times":
-                        return self.send(200, tr.times(g("disc")))
+                        return self.send(200, tr.times(g("disc"), g("game")))
                     if p == "/api/training/laps":
-                        return self.send(200, {"laps": tr.laps(g("disc") or "gt3", g("track") or "", g("car"))})
+                        return self.send(200, {"laps": tr.laps(g("disc") or "gt3", g("track") or "", g("car"), g("game"))})
                     if p == "/api/training/curves":
-                        return self.send(200, {"sessions": tr.sessions(g("disc") or "gt3")})
+                        return self.send(200, {"sessions": tr.sessions(g("disc") or "gt3", g("game"))})
+                    if p == "/api/training/photo":
+                        f = tr.photo_file(g("disc") or "gt3", g("track") or "")
+                        if not f:
+                            return self.send(404, {"error": "pas de photo"})
+                        with open(f, "rb") as fh:
+                            return self.send(200, fh.read(), "image/png" if f.endswith(".png") else "image/jpeg")
                 except Exception as e:
                     return self.send(500, {"error": str(e)})
             if p == "/api/ac":                             # espace Assetto Corsa : tout l'etat (?gfx=mode&style=)
@@ -2070,8 +2077,8 @@ def main():
     st.voice.clip_of = st.pn.clip_path
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
-    st.train = training.Training(BASE)                  # entrainement : planning, objectifs, temps, progres
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
+    st.train = training.Training(BASE, st.ac.ac_dir)    # entrainement : planning, objectifs, temps, progres
     st.macros.ac = st.ac
     st.ing.macros = st.macros
     st.ing.on_act = st.action                       # « Tom… dash delta / page trois / dash dirt rally »

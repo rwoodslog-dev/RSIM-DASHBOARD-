@@ -177,8 +177,8 @@ def trace(pts, game, n=160):
 
 # ------------------------------------------------------------------ index des temps
 class Training:
-    def __init__(self, base):
-        self.base = base
+    def __init__(self, base, ac_dir=None):
+        self.base, self.ac_dir = base, ac_dir
         self.folder = os.path.join(base, "telemetry")
         self.path = os.path.join(base, "entrainement.json")
         self.mpath = os.path.join(base, "entrainement_mesures.json")
@@ -259,12 +259,20 @@ class Training:
                 pass
 
     # ------------------------------------------------------------------ temps
-    def times(self, disc=None):
-        its = [x for x in self.items() if not disc or x["disc"] == disc]
+    def games(self):
+        g = {}
+        for x in self.items():
+            g.setdefault(x["disc"], {}).setdefault(x["game"], 0)
+            g[x["disc"]][x["game"]] += 1
+        return {d: sorted(v, key=lambda k: -v[k]) for d, v in g.items()}
+
+    def times(self, disc=None, game=None):
+        its = [x for x in self.items() if (not disc or x["disc"] == disc) and (not game or x["game"] == game)]
         tracks, cars = {}, {}
         for x in its:
             tk = (x["disc"], x["tk"])
-            t = tracks.setdefault(tk, {"key": x["tk"], "disc": x["disc"], "game": x["game"], "names": {}, "cars": {}, "n": 0, "best": None, "last": 0})
+            t = tracks.setdefault(tk, {"key": x["tk"], "disc": x["disc"], "game": x["game"], "games": set(), "names": {}, "cars": {}, "n": 0, "best": None, "last": 0})
+            t["games"].add(x["game"])
             t["names"][x["track"]] = t["names"].get(x["track"], 0) + 1
             t["n"] += 1
             t["last"] = max(t["last"], x["at"])
@@ -285,7 +293,8 @@ class Training:
             T.append({"key": t["key"], "disc": t["disc"], "game": t["game"], "name": pretty(max(t["names"], key=t["names"].get)), "n": t["n"],
                       "best": t["best"]["time"], "bestCar": pretty(t["best"]["car"]), "last": t["last"],
                       "cars": sorted(({"key": c["key"], "name": pretty(c["name"]), "n": c["n"], "best": c["best"]} for c in t["cars"].values()), key=lambda c: c["best"]),
-                      "trace": self.trace_for(t["disc"], t["key"])})
+                      "trace": self.trace_for(t["disc"], t["key"]), "games": sorted(t["games"]),
+                      "photo": self.photo_info(t["disc"], t["key"])})
         T.sort(key=lambda t: -t["last"])
         C = []
         for c in cars.values():
@@ -293,6 +302,7 @@ class Training:
                       "tracks": sorted(({"key": t["key"], "disc": t["disc"], "name": pretty(t["name"]), "n": t["n"], "best": t["best"]} for t in c["tracks"].values()), key=lambda t: -t["n"])})
         C.sort(key=lambda c: -c["n"])
         self._flush()
+        self._fetch_photos([(t["disc"], t["key"]) for t in T])
         return {"tracks": T, "cars": C}
 
     def trace_for(self, disc, tk):
@@ -312,18 +322,108 @@ class Training:
                 self._dirty = True
         return tr
 
-    def laps(self, disc, tk, ck=None):
-        its = [x for x in self.items() if x["disc"] == disc and x["tk"] == tk and (not ck or x["ck"] == ck)]
+    def laps(self, disc, tk, ck=None, game=None):
+        its = [x for x in self.items() if x["disc"] == disc and x["tk"] == tk and (not ck or x["ck"] == ck) and (not game or x["game"] == game)]
         its.sort(key=lambda x: x["time"])
         best = its[0]["time"] if its else 0
         return [{"time": x["time"], "at": x["at"], "car": pretty(x["car"]), "ck": x["ck"], "gap": round(x["time"] - best, 3), "ref": x["ref"]} for x in its[:200]]
 
+    # ------------------------------------------------------------------ photos des circuits
+    # 1) l'image officielle fournie par le jeu installe (Assetto Corsa : content/tracks/<piste>/ui/preview.png)
+    # 2) sinon le plan du circuit de son article Wikipedia (licence libre, credit affiche). Rien n'est dans le depot :
+    #    les images sont lues / telechargees sur le PC de l'utilisateur et gardees dans photos_circuits/.
+    def _pdir(self):
+        p = os.path.join(self.base, "photos_circuits")
+        os.makedirs(p, exist_ok=True)
+        return p
+
+    def photo_info(self, disc, tk):
+        m = self.mcache.get("photo:%s:%s" % (disc, tk))
+        if m and m.get("file") and os.path.isfile(os.path.join(self._pdir(), m["file"])):
+            return {"src": m.get("src"), "credit": m.get("credit", ""), "page": m.get("page", "")}
+        return None
+
+    def photo_file(self, disc, tk):
+        m = self.mcache.get("photo:%s:%s" % (disc, tk)) or {}
+        f = os.path.join(self._pdir(), os.path.basename(m.get("file") or ""))
+        return f if m.get("file") and os.path.isfile(f) else None
+
+    def _fetch_photos(self, keys):
+        todo = [k for k in keys if "photo:%s:%s" % k not in self.mcache or
+                (not self.mcache["photo:%s:%s" % k].get("file") and time.time() - self.mcache["photo:%s:%s" % k].get("t", 0) > 7 * 86400)]
+        if not todo or getattr(self, "_fetching", False):
+            return
+        self._fetching = True
+
+        def run():
+            try:
+                for disc, tk in todo:
+                    try:
+                        r = self._find_photo(disc, tk) or {}
+                    except Exception:
+                        r = {}
+                    r["t"] = time.time()
+                    with self.lock:
+                        self.mcache["photo:%s:%s" % (disc, tk)] = r
+                        self._dirty = True
+                self._flush()
+            finally:
+                self._fetching = False
+        threading.Thread(target=run, daemon=True).start()
+
+    def _find_photo(self, disc, tk):
+        its = [x for x in self.items() if x["disc"] == disc and x["tk"] == tk]
+        if not its:
+            return None
+        raw = sorted({x["track"] for x in its})
+        games = {x["game"] for x in its}
+        name = "%s_%s" % (disc, tk)
+        acd = self.ac_dir() if self.ac_dir and "Assetto Corsa" in games else ""
+        if acd:                                                   # image officielle du jeu installe
+            for r in raw:
+                for cand in (r, r.split("/")[0], re.sub(r"[-_ ]?(gp|indy|national|layout.*)$", "", r, flags=re.I)):
+                    d = os.path.join(acd, "content", "tracks", cand, "ui")
+                    if not os.path.isdir(d):
+                        continue
+                    hits = [os.path.join(d, "preview.png")] + sorted(os.path.join(d, x, "preview.png") for x in os.listdir(d))
+                    hit = next((h for h in hits if os.path.isfile(h)), None)
+                    if hit:
+                        import shutil
+                        shutil.copy2(hit, os.path.join(self._pdir(), name + ".png"))
+                        return {"file": name + ".png", "src": "jeu", "credit": "Assetto Corsa"}
+        if disc != "gt3":
+            return None                                           # speciales de rallye : pas d'article, le trace suffit
+        return self._wiki(pretty(max(raw, key=len)), name)
+
+    def _wiki(self, title, name):
+        import urllib.parse
+        import urllib.request
+        if not title or re.search(r"demo|test", norm(title)):
+            return None
+        q = "https://fr.wikipedia.org/w/api.php?" + urllib.parse.urlencode({
+            "action": "query", "format": "json", "generator": "search", "gsrsearch": title + " circuit automobile", "gsrlimit": 3,
+            "prop": "pageimages|info", "piprop": "thumbnail|name", "pithumbsize": 900, "inprop": "url"})
+        req = urllib.request.Request(q, headers={"User-Agent": "RSIM-Dash/1.0 (sim racing dashboard)"})
+        js = json.loads(urllib.request.urlopen(req, timeout=8).read().decode())
+        pages = sorted((js.get("query") or {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
+        words = [w for w in norm(title).split("_") if len(w) > 2]
+        ok = lambda p: p.get("thumbnail") and re.search(r"circuit|ring|raceway|autodrom|speedway|park|motorsport|hatch|international", norm(p.get("title")))
+        named = [p for p in pages if ok(p) and words and any(w in norm(p.get("title")) for w in words)]
+        first = [p for p in pages[:1] if ok(p)]                  # ex. « Imola » -> « Autodromo Enzo e Dino Ferrari »
+        for p in (named or first)[:1]:
+            url = p["thumbnail"]["source"]
+            ext = ".png" if url.lower().endswith(".png") else ".jpg"
+            data = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "RSIM-Dash/1.0"}), timeout=10).read()
+            open(os.path.join(self._pdir(), name + ext), "wb").write(data)
+            return {"file": name + ext, "src": "wikipedia", "credit": "Wikipédia · " + p.get("title", ""), "page": p.get("fullurl", "")}
+        return None
+
     # ------------------------------------------------------------------ progres
-    def sessions(self, disc):
+    def sessions(self, disc, game=None):
         """Une valeur par seance : regularite (ecart entre tours), scores moyens. Pour les courbes."""
         groups = {}
         for x in self.items():
-            if x["disc"] == disc:
+            if x["disc"] == disc and (not game or x["game"] == game):
                 groups.setdefault((x["sess"], x["ck"], x["tk"]), []).append(x)
         out = []
         for (sid, ck, tk), xs in groups.items():

@@ -56,6 +56,10 @@
   .crt h3 b { font:800 24px/1 "Segoe UI", Roboto, sans-serif; color:#fff; } .crt svg { width:100%; height:120px; }
   .empty { padding:30px 10px; text-align:center; color:var(--m); }
   section { display:none; flex-direction:column; gap:14px; } section.on { display:flex; }
+  .ph { width:100%; aspect-ratio:1.5; border-radius:10px; background:var(--p2) center/contain no-repeat; position:relative; }
+  .ph svg { position:absolute; right:6px; bottom:6px; width:34%; aspect-ratio:1; background:#0E0F12cc; border-radius:8px; }
+  .bigph { width:100%; max-height:40vh; object-fit:contain; background:var(--p2); border-radius:12px; }
+  .cred { font-size:11px; color:#6b717b; } .cred a { color:#6b717b; text-decoration:underline; }
   .bigtr { width:100%; max-height:46vh; aspect-ratio:1.5; background:var(--p2); border-radius:12px; }
   @media (min-width:800px) { .grid { grid-template-columns:repeat(4, minmax(0,1fr)); } .crt { grid-template-columns:1fr 1fr; } .kpi { grid-template-columns:repeat(4,1fr); }
     .det { display:grid; grid-template-columns:1.2fr 1fr; gap:14px; align-items:start; } }
@@ -67,6 +71,7 @@
     <div class="seg" id="disc"><button data-d="gt3">GT3</button><button data-d="rally">Rallye</button></div></div>
   <div class="seg tabs" id="tabs"><button data-t="wk">Semaine</button><button data-t="tm">Temps</button><button data-t="pg">Progrès</button></div>
 
+  <div class="chips" id="games"></div>
   <section data-s="wk" id="sWk"></section>
   <section data-s="tm">
     <div class="seg" id="tmMode" style="align-self:flex-start"><button data-m="tr">Circuits</button><button data-m="car">Voitures</button></div>
@@ -85,7 +90,17 @@ const ft = s => { if (s == null) return "—"; const m = Math.floor(s / 60), r =
 const fd = t => new Date(t * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 const get = u => fetch(u, { cache: "no-store" }).then(r => r.json());
 const post = b => fetch("api/training", { method: "POST", body: JSON.stringify(b) }).then(r => r.json());
-let TAB = "wk", DISC = localStorage.getItem("rsimTrDisc") || "gt3", MODE = "tr", W = null, T = null, SEL = null, PGT = "";
+let TAB = "wk", DISC = localStorage.getItem("rsimTrDisc") || "gt3", MODE = "tr", W = null, T = null, SEL = null, PGT = "", GAMES = {};
+let GAME = localStorage.getItem("rsimTrGame_" + DISC) || "";
+const gq = () => GAME ? "&game=" + encodeURIComponent(GAME) : "";
+const photo = t => `api/training/photo?disc=${t.disc}&track=${encodeURIComponent(t.key)}`;
+function games() {
+  const g = GAMES[DISC] || [];
+  if (GAME && !g.includes(GAME)) GAME = "";
+  $("games").style.display = TAB === "wk" || !g.length ? "none" : "flex";
+  $("games").innerHTML = `<button class="chip ${!GAME ? "on" : ""}" data-g="">Tous les jeux</button>` + g.map(x => `<button class="chip ${GAME === x ? "on" : ""}" data-g="${esc(x)}">${esc(x)}</button>`).join("");
+}
+$("games").onclick = e => { const b = e.target.closest("[data-g]"); if (!b) return; GAME = b.dataset.g; localStorage.setItem("rsimTrGame_" + DISC, GAME); SEL = null; PGT = ""; load(); };
 const NAME = { gt3: "GT3", rally: "Rallye" };
 
 function trSvg(tr, cls, best) {
@@ -99,7 +114,7 @@ function setSeg(id, attr, val) { document.querySelectorAll(`#${id} [data-${attr}
 
 /* ---------------- semaine */
 async function week() {
-  const j = await get("api/training"); W = j.week;
+  const j = await get("api/training"); W = j.week; GAMES = j.games || {}; games();
   if (W.disc && !week.set) { week.set = 1; DISC = W.disc; setSeg("disc", "d", DISC); }
   const hist = `<div class="hist">${W.hist.map(h => `<span class="${h.disc === "rally" ? "r" : ""} ${h.key === W.key ? "now" : ""}" title="${h.key}">${h.n}</span>`).join("")}</div>`;
   if (!W.disc) {
@@ -125,7 +140,8 @@ $("sWk").onclick = async e => {
 
 /* ---------------- temps */
 async function times() {
-  T = await get("api/training/times?disc=" + DISC);
+  T = await get("api/training/times?disc=" + DISC + gq());
+  if (T.tracks.some(t => !t.photo) && !times.again) { times.again = 1; setTimeout(() => { if (TAB === "tm" && !SEL) times(); }, 5000); }
   setSeg("tmMode", "m", MODE);
   $("tmMode").children[0].textContent = DISC === "rally" ? "Spéciales" : "Circuits";
   render();
@@ -137,7 +153,7 @@ function render() {
     const c = T.cars.find(x => x.key === SEL.car); if (!c) { SEL = null; return render(); }
     b.innerHTML = `<button class="chip" data-back>‹ ${esc(c.name)}</button><div class="grid" style="margin-top:10px">${c.tracks.map(t => {
       const tt = T.tracks.find(x => x.key === t.key && x.disc === t.disc) || {};
-      return `<button class="tc" data-tr="${t.key}" data-car="${c.key}">${trSvg(tt.trace)}<b>${esc(t.name)}</b><span class="t">${ft(t.best)}</span><small>${t.n} ${DISC === "rally" ? "passages" : "tours"}</small></button>`; }).join("")}</div>`;
+      return `<button class="tc" data-tr="${t.key}" data-car="${c.key}">${tt.photo ? `<div class="ph" style="background-image:url('${photo(tt)}')">${trSvg(tt.trace)}</div>` : trSvg(tt.trace)}<b>${esc(t.name)}</b><span class="t">${ft(t.best)}</span><small>${t.n} ${DISC === "rally" ? "passages" : "tours"}</small></button>`; }).join("")}</div>`;
     return;
   }
   if (MODE === "car") {
@@ -145,15 +161,15 @@ function render() {
       : `<div class="empty">Aucun temps</div>`;
     return;
   }
-  b.innerHTML = T.tracks.length ? `<div class="grid">${T.tracks.map(t => `<button class="tc" data-tr="${t.key}">${trSvg(t.trace)}<b>${esc(t.name)}</b><span class="t">${ft(t.best)}</span><small>${esc(t.bestCar)} · ${t.n}</small></button>`).join("")}</div>`
+  b.innerHTML = T.tracks.length ? `<div class="grid">${T.tracks.map(t => `<button class="tc" data-tr="${t.key}">${t.photo ? `<div class="ph" style="background-image:url('${photo(t)}')">${trSvg(t.trace)}</div>` : trSvg(t.trace)}<b>${esc(t.name)}</b><span class="t">${ft(t.best)}</span><small>${esc(t.bestCar)} · ${t.n}</small></button>`).join("")}</div>`
     : `<div class="empty">Aucun temps</div>`;
 }
 async function detail() {
   const t = T.tracks.find(x => x.key === SEL.track); if (!t) { SEL = null; return render(); }
-  const j = await get(`api/training/laps?disc=${DISC}&track=${encodeURIComponent(t.key)}${SEL.cr ? "&car=" + encodeURIComponent(SEL.cr) : ""}`);
+  const j = await get(`api/training/laps?disc=${DISC}&track=${encodeURIComponent(t.key)}${SEL.cr ? "&car=" + encodeURIComponent(SEL.cr) : ""}${gq()}`);
   const L = SEL.all ? j.laps : j.laps.slice(0, 25);
   $("tmBody").innerHTML = `<button class="chip" data-back>‹ ${DISC === "rally" ? "Spéciales" : "Circuits"}</button>
-    <div class="det" style="margin-top:10px"><div class="card">${trSvg(t.trace, "bigtr")}<div class="big">${esc(t.name)}</div>
+    <div class="det" style="margin-top:10px"><div class="card">${t.photo ? `<div class="ph" style="background-image:url('${photo(t)}')">${trSvg(t.trace)}</div><div class="cred">${t.photo.page ? `<a href="${esc(t.photo.page)}" target="_blank">${esc(t.photo.credit)}</a>` : esc(t.photo.credit)}</div>` : trSvg(t.trace, "bigtr")}<div class="big">${esc(t.name)}</div>
       <div class="chips"><button class="chip ${!SEL.cr ? "on" : ""}" data-cc="">Toutes</button>${t.cars.map(c => `<button class="chip ${SEL.cr === c.key ? "on" : ""}" data-cc="${c.key}">${esc(c.name)} · ${ft(c.best)}</button>`).join("")}</div></div>
     <div class="card"><table><tr><th>#</th><th>Temps</th><th class="n">Écart</th>${SEL.cr ? "" : "<th>Voiture</th>"}<th class="n">Date</th></tr>${L.map((l, i) =>
       `<tr><td>${i + 1}</td><td style="font-weight:700;font-variant-numeric:tabular-nums">${ft(l.time)}</td><td class="n mut">${i ? "+" + l.gap.toFixed(3) : ""}</td>${SEL.cr ? "" : `<td class="mut">${esc(l.car)}</td>`}<td class="n mut">${fd(l.at)}</td></tr>`).join("")}</table>${j.laps.length > L.length ? `<button class="chip" data-all>Tous (${j.laps.length})</button>` : ""}</div></div>`;
@@ -172,7 +188,7 @@ $("tmMode").onclick = e => { const b = e.target.closest("[data-m]"); if (b) { MO
 /* ---------------- progres */
 const CH = [["reg", "Régularité"], ["trail", "Freinage dégressif"], ["exit", "Sortie de virage"], ["steer", "Douceur volant"]];
 async function progress() {
-  const j = await get("api/training/curves?disc=" + DISC), S = j.sessions;
+  const j = await get("api/training/curves?disc=" + DISC + gq()), S = j.sessions;
   const trs = [...new Set(S.map(s => s.track))];
   if (PGT && !trs.includes(PGT)) PGT = "";
   $("pgTr").innerHTML = trs.length > 1 ? `<button class="chip ${!PGT ? "on" : ""}" data-p="">Tous</button>` + trs.map(t => `<button class="chip ${PGT === t ? "on" : ""}" data-p="${esc(t)}">${esc(t)}</button>`).join("") : "";
@@ -192,10 +208,11 @@ $("pgTr").onclick = e => { const b = e.target.closest("[data-p]"); if (b) { PGT 
 
 /* ---------------- navigation */
 function load() { localStorage.setItem("rsimTrDisc", DISC); setSeg("disc", "d", DISC); setSeg("tabs", "t", TAB);
-  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.dataset.s === TAB));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.dataset.s === TAB)); games();
   if (TAB === "wk") week(); else if (TAB === "tm") times(); else progress(); }
-$("disc").onclick = e => { const b = e.target.closest("[data-d]"); if (b) { DISC = b.dataset.d; SEL = null; PGT = ""; load(); } };
+$("disc").onclick = e => { const b = e.target.closest("[data-d]"); if (b) { DISC = b.dataset.d; GAME = localStorage.getItem("rsimTrGame_" + DISC) || ""; SEL = null; PGT = ""; times.again = 0; load(); } };
 $("tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (b) { TAB = b.dataset.t; load(); } };
+get("api/training").then(j => { GAMES = j.games || {}; games(); }).catch(() => {});
 load();
 </script>
 </body>
