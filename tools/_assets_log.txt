@@ -25,3 +25,26 @@
 12:31:34    overpass indisponible : overpass-api.de
 12:31:35    overpass indisponible : overpass.private.coffee
 12:31:42 ok Brands Hatch 45 trace(s)
+12:31:45 - Red Bull Ring
+12:31:47    overpass indisponible : overpass-api.de
+12:31:47    overpass indisponible : overpass.private.coffee
+12:31:55 ok Red Bull Ring 33 trace(s)
+12:31:55 - Misano
+12:31:57    overpass indisponible : overpass-api.de
+12:31:58    overpass indisponible : overpass.private.coffee
+12:32:06 ok Misano 37 trace(s)
+12:32:06 - Paul Ricard
+12:32:08    overpass indisponible : overpass-api.de
+12:32:09    overpass indisponible : overpass.private.coffee
+12:32:15 ok Paul Ricard 69 trace(s)
+12:32:15 - Zolder
+12:32:48    overpass indisponible : overpass-api.de
+12:32:48    overpass indisponible : overpass.private.coffee
+12:32:57 ok Zolder 24 trace(s)
+12:32:57 - Snetterton
+12:33:29    overpass indisponible : overpass-api.de
+12:33:36 ok Snetterton 26 trace(s)
+12:33:36 - Oulton Park
+12:34:08    overpass indisponible : overpass-api.de
+12:34:08    overpass indisponible : overpass.private.coffee
+12:34:14 ok Oulton Park 31 trace(s)
