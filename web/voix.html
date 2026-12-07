@@ -61,6 +61,8 @@
   .ovv { position:relative; height:200px; margin-top:8px; overflow:hidden; background:linear-gradient(180deg,#5c7894 0%,#9db3c4 45%,#6d6150 46%,#3e3a33 100%); }
   .ovv iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; }
   .rng { display:grid; grid-template-columns:110px minmax(0,1fr) 76px; gap:8px; align-items:center; } .rng input { width:100%; }
+  #ingMore > .card { border:0 !important; background:transparent !important; padding:0 !important; margin-top:12px; }
+  details.ibox > summary::-webkit-details-marker, #ingMore > summary::-webkit-details-marker { display:none; }
 </style>
 <link rel="stylesheet" href="theme.css">
 </head>
@@ -353,14 +355,11 @@ async function home() {
   DATA.presets = (DATA.presets || []).filter(p => ENG ? p.kind === "ing" : p.kind !== "ing");
   const c = DATA.cfg || { active: {} }; c.active = c.active || {};
   $("sub").textContent = "";
-  $("main").innerHTML = `<div id="msg" class="warn" style="display:none"></div>${ENG ? `<div class="card"><b>Ta voix d'ingénieur de course</b>
-      <div class="muted">Enregistre une fois les ${RSIMING.lines().length} lignes de l'ingénieur (drapeaux, spotter, course, essence, pneus, réponses, nombres).
-      En course, RSIM les enchaîne : messages automatiques (drapeau jaune secteur 2, voiture à gauche, dernier tour…) et réponses quand tu dis
-      « Ingénieur… » (combien de tours, position, écart, essence…). Marche sur tous les jeux : circuit et rallye (chrono, kilomètres restants, mi-spéciale…).</div></div>
-    <div class="card" id="ingLive"></div>
+  $("main").innerHTML = `<div id="msg" class="warn" style="display:none"></div>${ENG ? `<div class="card" id="ingLive"></div>
     <div class="card" id="ingMacros"></div>` : `<div class="card"><b>Ta voix à la place du copilote</b>
       <div class="muted">Enregistre une fois les ${VOCAB.length} mots et phrases du copilote (prompteur ou mot par mot). RSIM les enchaîne pour dire chaque note
       au bon moment pendant la spéciale, sur le PC. Coupe la voix du copilote dans le menu son du jeu (garde-la seulement pour « Apprendre les notes »).</div></div>`}
+    ${ENG ? `<details class="card" id="ingMore"><summary style="cursor:pointer;font-weight:700;min-height:32px;display:flex;align-items:center">🎙 Ma voix enregistrée et jeux <span class="muted" style="font-weight:400;margin-left:6px">· facultatif</span><span style="margin-left:auto;color:#9AA1AB">▾</span></summary>` : ""}
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Mes voix</h2>
       <div class="row"><button id="bNew" class="pri">+ Nouvelle voix</button><button id="bImp">Importer une voix (.zip)</button></div></div>
       <div id="newF" style="display:none;margin-top:10px" class="row"><input type="text" id="nName" placeholder="${ENG ? "Nom (ex : Rémi ingénieur)" : "Nom (ex : Rémi FR)"}" maxlength="40">
@@ -381,7 +380,7 @@ async function home() {
         <div style="display:grid;gap:8px;margin-top:8px">${GAMES.map(g => { const o = +((c.start || {})[g] || 0);
           return `<label class="rng" style="grid-template-columns:120px minmax(0,1fr) 64px auto"><span>${g}</span><input type="range" data-st="${g}" min="-2" max="2" step="0.1" value="${o}"><b>${o > 0 ? "+" : ""}${o.toFixed(1)} s</b><button data-cd="${g}">▶ Test</button></label>`; }).join("")}</div>
         <div id="cdBig" style="display:none;text-align:center;font:900 64px/1.1 sans-serif;margin-top:8px"></div></div>`}
-      ${DATA.offline ? '<div class="warn" style="margin-top:10px">Hors-ligne : tu peux enregistrer ta voix ici ; la lecture en course se règle quand le PC est connecté.</div>' : ""}</div>`;
+      ${DATA.offline ? '<div class="warn" style="margin-top:10px">Hors-ligne : tu peux enregistrer ta voix ici ; la lecture en course se règle quand le PC est connecté.</div>' : ""}</div>${ENG ? "</details>" : ""}`;
   if (ENG) { ingLive(); macLive(true); }
   $("bNew").onclick = () => { $("newF").style.display = "flex"; $("nName").focus(); };
   $("nOk").onclick = async () => { const name = $("nName").value.trim() || "Ma voix"; const r = await post("api/voices/preset", { name, game: $("nGame").value, kind: ENG ? "ing" : "copilote" });
@@ -790,7 +789,7 @@ async function ingLive() {
   if (c.contains(document.activeElement) && (/SELECT/.test(document.activeElement.tagName) || (document.activeElement.tagName === "INPUT" && document.activeElement.type === "text"))) { clearTimeout(ING_T); ING_T = setTimeout(ingLive, 1500); return; }   /* pas de rafraichissement pendant la saisie */
   if (!S || S.status === "indisponible") { c.innerHTML = '<b>Ingénieur en course</b><div class="muted">Disponible quand cette page est ouverte depuis le PC (RSIM à jour).</div>'; return; }
   const P = DATA.presets || [], T = S.tts || {}, VM = S.voiceMode || "auto";
-  const box = (n, title, body) => `<div style="margin-top:10px;padding:10px 12px;border:1px solid #333;border-radius:10px"><div style="font-weight:800;margin-bottom:6px"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#e10600;text-align:center;line-height:22px;font-size:12px;margin-right:6px">${n}</span>${title}</div>${body}</div>`;
+  const box = (n, title, body) => `<details class="ibox" ${n === 1 ? "open" : ""} style="margin-top:10px;padding:10px 12px;border:1px solid #2E333B;border-radius:12px"><summary style="font-weight:700;cursor:pointer;min-height:32px;display:flex;align-items:center;gap:8px;list-style:none">${typeof n === "number" ? `<span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#e10600;text-align:center;line-height:22px;font-size:12px">${n}</span>` : ""}${title}<span style="margin-left:auto;color:#9AA1AB">▾</span></summary><div style="margin-top:8px">${body}</div></details>`;   /* sections repliables : une a la fois */
   const opt = (v, ic, t, d, rec) => `<button data-vm="${v}" style="flex:1;min-width:180px;text-align:left;text-transform:none;letter-spacing:0;font-weight:400;padding:10px;border-radius:10px;border:2px solid ${VM === v ? "#e10600" : "#333"};background:${VM === v ? "#2a0f0e" : "#15171c"}">
       <div style="font-size:18px">${ic}</div><b>${t}</b>${rec ? ' <span style="font-size:11px;background:#e10600;padding:1px 6px;border-radius:8px">conseillé</span>' : ""}<div class="muted" style="font-size:12.5px;margin-top:3px;font-weight:400">${d}</div></button>`;
   const pv = T.pvoices || [], curP = pv.find(v => v.id === T.pvoice) || {};
@@ -849,8 +848,9 @@ async function ingLive() {
     ${box(SUB ? 5 : 4, "🎤 Micro", `<select id="ingMic"><option value="">Automatique (évite le micro mains libres Bluetooth)</option>${(S.mics || []).map(m => `<option value="${esc(m)}" ${m === S.mic ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
       <div class="muted" style="margin-top:6px;font-size:12.5px">${S.micUsed ? "Micro utilisé : " + esc(S.micUsed) + ". " : ""}Évite le micro du casque Bluetooth : Windows couperait le son du jeu.</div>`)}`;
   c.querySelectorAll("details").forEach((d, k) => { if (openD[k]) d.open = true; }); if (openD.some(Boolean)) scrollTo(0, sy);
-  if (location.hash === "#phrases" && !window._phr) { window._phr = 1; const d = [...c.querySelectorAll("details")].find(x => /Tout ce que/.test(x.textContent));   /* lien « Toutes les phrases » de l'accueil */
-    if (d) { d.open = true; setTimeout(() => d.scrollIntoView({ block: "start" }), 50); } }
+  if (location.hash === "#phrases" && !window._phr) { window._phr = 1; const d = [...c.querySelectorAll("details")].find(x => /Tout ce que/.test((x.querySelector("summary") || {}).textContent || ""));   /* lien « Toutes les phrases » de l'accueil */
+    if (d) { for (let x = d; x; x = x.parentElement && x.parentElement.closest("details")) x.open = true; setTimeout(() => d.scrollIntoView({ block: "start" }), 50); } }
+  c.querySelectorAll("details.ibox").forEach(d => d.ontoggle = () => { if (d.open) c.querySelectorAll("details.ibox").forEach(o => { if (o !== d) o.open = false; }); });
   const save = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => ingLive());
   const ping = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => setTimeout(ingLive, 500));
   $("ingOn").onclick = () => save({ on: !S.on, pid: $("ingPid") ? $("ingPid").value : S.pid });

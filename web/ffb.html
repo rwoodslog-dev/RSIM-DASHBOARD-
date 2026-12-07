@@ -99,7 +99,7 @@
 <body class="ui">
 <div id="ovp" class="pywebview-drag-region"></div>
 <header><a href="index.html?home">⌂ Menu</a><h1>Réglage FFB · Moza R12 V2</h1></header>
-<main>
+<main data-open="2">
   <div class="card" id="presets"></div>
   <div class="card" id="ovCard"></div>
   <div class="card">
@@ -136,6 +136,7 @@
 </main>
 
 <script src="api.js"></script>
+<script src="steps.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id), esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);

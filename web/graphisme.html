@@ -43,10 +43,10 @@
 </head>
 <body class="ui">
 <header><a href="index.html?home">‹ Retour</a><h1>Réglage graphique</h1></header>
-<main>
+<main data-open="2">
   <div class="card"><h2>1 · Ton PC <small>· détecté automatiquement</small></h2><div id="pc" class="muted">Analyse du PC…</div></div>
-  <div class="card"><h2>2 · Le jeu</h2><div class="chips" id="games"></div><div class="muted" id="gameTxt" style="margin-top:6px"></div></div>
-  <div class="card"><h2>3 · Ce que tu veux</h2><div class="modes" id="modes"></div></div>
+  <div class="card" data-next><h2>2 · Le jeu</h2><div class="chips" id="games"></div><div class="muted" id="gameTxt" style="margin-top:6px"></div></div>
+  <div class="card" data-next><h2>3 · Ce que tu veux</h2><div class="modes" id="modes"></div></div>
   <div class="card"><h2>4 · Ce qui va changer <small>· valeur actuelle → réglage RSIM</small></h2><div id="plan" class="muted">Choisis un jeu.</div>
     <div class="acts"><button class="pri" id="apply" disabled>✓ Appliquer au jeu</button>
       <select id="bk"></select><button id="restore" disabled>↺ Restaurer</button><span id="msg"></span></div>
@@ -54,6 +54,7 @@
   </div>
 </main>
 <script src="api.js"></script>
+<script src="steps.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id), esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
