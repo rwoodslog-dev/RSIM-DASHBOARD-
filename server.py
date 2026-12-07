@@ -28,6 +28,7 @@ import devices
 import optimize
 import acsuite
 import training
+import course
 import pithouse
 import analysis
 
@@ -531,6 +532,11 @@ class State:
             self.laps.feed(d, now)
         except Exception as e:
             print("  ! Enregistrement tour :", e)
+        if getattr(self, "course", None):
+            try:
+                self.course.feed(d, now)                     # briefing au depart (nouvelle speciale / course)
+            except Exception as e:
+                print("  ! Overlay course :", e)
         if getattr(self, "ing", None):
             try:
                 self.ing.tick(d)                             # ingenieur en direct (tous les jeux)
@@ -927,6 +933,8 @@ def make_handler(st):
                 return self.send(200, {"frame": fr, "seen": sorted(st.seen.values(), key=lambda x: -x["last"]),
                                        "assign": st.assign, "demo": st.demo is not None, "phoneUrl": st.phone_url,
                                        "mode": game_mode(fr.get("game")) if fr.get("connected") else ""})
+            if p == "/api/course":                         # briefing de depart + barre de progression de speciale
+                return self.send(200, st.course.out(st.frame or {}))
             if p == "/api/sub":                            # overlay radio : reglages + phrase en cours + donnees
                 return self.send(200, sub_out(st))
             if p == "/api/ffbstate":
@@ -1341,6 +1349,8 @@ def make_handler(st):
                     return self.send(200, pithouse.export(data.get("name"), data.get("params") or {}, data.get("game")))
                 except Exception as e:
                     return self.send(400, {"error": str(e)})
+            if p == "/api/course":                         # {brief?, bar?, barStyle?, ..., test?, dismiss?}
+                return self.send(200, st.course.set(dict(data, frame=st.frame or {})))
             if p == "/api/sub":                            # {on?, locked?, pos?, scale?, data?, hold?, x?, y?}
                 return self.send(200, sub_set(st, data))
             if p == "/api/ffbstate":                       # {S?, sel?, on?, locked?, auto?, pos?, scale?}
@@ -2084,6 +2094,8 @@ def main():
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
     st.train = training.Training(BASE, st.ac.ac_dir)    # entrainement : planning, objectifs, temps, progres
+    st.course = course.Course(BASE, st.train, lambda g: game_mode(g) == "rally",   # briefing de depart + barre de speciale
+                              lambda c, b: APP.get("course") and APP["course"](c, b))
     st.macros.ac = st.ac
     st.ing.macros = st.macros
     st.ing.on_act = st.action                       # « Tom… dash delta / page trois / dash dirt rally »

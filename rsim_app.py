@@ -324,6 +324,63 @@ def main():
             threading.Thread(target=ov_clickthrough, args=("RSIM Radio", c.get("locked", True)), daemon=True).start()
     server.APP["subov"] = subov
 
+    CO = {"bar": None, "brief": None, "cfg": {}}   # overlays de course : barre de speciale (rallye) + briefing de depart
+
+    def co_screen():
+        try:
+            sc = webview.screens[0]
+            return sc.width, sc.height
+        except Exception:
+            return 1920, 1080
+
+    def co_win(title, url, ww, hh, x, y):
+        kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=False, transparent=True,
+                  background_color="#000000", resizable=False, focus=False)
+        try:
+            return webview.create_window(title, url, **kw)
+        except TypeError:
+            kw.pop("focus", None)
+            return webview.create_window(title, url, **kw)
+
+    def course(c, brief):
+        old, CO["cfg"] = CO["cfg"], c
+        sw, sh = co_screen()
+        root = URL.rsplit("/", 1)[0]
+        # barre verticale : toujours cliquable au travers, cachee par la page hors rallye
+        k = float(c.get("barScale") or 1)
+        bw, bh = int(110 * k), int(sh * float(c.get("barLen") or 0.8))
+        bx = 12 if c.get("barSide") == "left" else sw - bw - 12
+        by = (sh - bh) // 2
+        if not c.get("bar"):
+            if CO["bar"]:
+                w, CO["bar"] = CO["bar"], None
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
+        elif not CO["bar"]:
+            w = co_win("RSIM Progression", root + "/course.html?w=bar", bw, bh, bx, by)
+            CO["bar"] = w
+            w.events.shown += lambda: threading.Thread(target=ov_clickthrough, args=("RSIM Progression", True), daemon=True).start()
+        elif (old.get("barScale"), old.get("barLen"), old.get("barSide")) != (c.get("barScale"), c.get("barLen"), c.get("barSide")):
+            try:
+                CO["bar"].resize(bw, bh)
+                CO["bar"].move(bx, by)
+            except Exception:
+                pass
+        # briefing : grande fenetre au centre, cliquable (un clic = fermer)
+        if brief and not CO["brief"]:
+            k = float(c.get("briefScale") or 1)
+            ww, hh = min(sw - 40, int(1120 * k)), min(sh - 40, int(640 * k))
+            CO["brief"] = co_win("RSIM Briefing", root + "/course.html?w=brief", ww, hh, (sw - ww) // 2, (sh - hh) // 2)
+        elif not brief and CO["brief"]:
+            w, CO["brief"] = CO["brief"], None
+            try:
+                w.destroy()
+            except Exception:
+                pass
+    server.APP["course"] = course
+
     def fin():                             # fenetre principale fermee -> on arrete proprement (video sauvee, ffmpeg ferme)
         if not deja:
             try:
@@ -345,6 +402,8 @@ def main():
                     ffbov(dict(st.ffbs))
                 if getattr(st, "subs", {}).get("on"):
                     subov(dict(st.subs))
+                if getattr(st, "course", None) and st.course.cfg.get("bar"):
+                    course(dict(st.course.cfg), False)
                 return
             time.sleep(0.1)
     if not deja:
