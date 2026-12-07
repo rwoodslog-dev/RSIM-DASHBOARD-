@@ -76,29 +76,36 @@ def box(c, km):
 SKIP = re.compile(r"pit|kart|paddock|drag|parking|service|test|skid|offroad|motocross|oval_infield", re.I)
 
 
+def _keep(t):
+    return t.get("highway") == "raceway" and t.get("area") != "yes" and not SKIP.search(json.dumps(t))
+
+
 def raceways(b):
+    """Routes « raceway » d'OpenStreetMap dans le cadre : Overpass, sinon l'API principale d'OSM (meme donnees)."""
     q = '[out:json][timeout:25];way["highway"="raceway"](%f,%f,%f,%f);out geom;' % (b[1], b[0], b[3], b[2])
-    raw = None
-    for attempt in range(4):                          # Overpass limite les requetes : on attend un creneau libre
-        for ep in ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"):
-            raw = get(ep, data=urllib.parse.urlencode({"data": q}).encode(), tries=1, timeout=90)
-            if raw and raw.lstrip().startswith(b"{"):
-                break
-            log("   overpass refuse", ep.split("/")[2], (raw or b"")[:80])
-            raw = None
-        if raw:
-            break
-        time.sleep(20 * (attempt + 1))
-    try:
-        els = json.loads(raw)["elements"]
-    except Exception:
+    for ep in ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"):
+        raw = get(ep, data=urllib.parse.urlencode({"data": q}).encode(), tries=1, timeout=30)
+        if raw and raw.lstrip().startswith(b"{"):
+            try:
+                return [[(p["lat"], p["lon"]) for p in w["geometry"]] for w in json.loads(raw)["elements"]
+                        if _keep(w.get("tags") or {}) and len(w.get("geometry") or []) > 1]
+            except Exception:
+                pass
+        log("   overpass indisponible :", ep.split("/")[2])
+    import xml.etree.ElementTree as ET
+    raw = get("https://api.openstreetmap.org/api/0.6/map?bbox=%f,%f,%f,%f" % (b[0], b[1], b[2], b[3]), tries=2, timeout=90)
+    if not raw or not raw.lstrip().startswith(b"<"):
+        log("   osm api :", (raw or b"rien")[:80])
         return []
+    root = ET.fromstring(raw)
+    nodes = {n.get("id"): (float(n.get("lat")), float(n.get("lon"))) for n in root.iter("node")}
     out = []
-    for w in els:
-        t = w.get("tags") or {}
-        if t.get("area") == "yes" or SKIP.search(json.dumps(t)) or len(w.get("geometry") or []) < 2:
-            continue
-        out.append([(p["lat"], p["lon"]) for p in w["geometry"]])
+    for w in root.iter("way"):
+        t = {x.get("k"): x.get("v") for x in w.iter("tag")}
+        if _keep(t):
+            pts = [nodes[nd.get("ref")] for nd in w.iter("nd") if nd.get("ref") in nodes]
+            if len(pts) > 1:
+                out.append(pts)
     return out
 
 
