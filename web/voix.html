@@ -797,6 +797,7 @@ async function ingLive() {
   const synthSel = `<select id="ingSyn"><optgroup label="Voix naturelles (conseillé)">${pv.map(v => `<option value="p:${v.id}" ${T.engine === "piper" && v.id === T.pvoice ? "selected" : ""}>${esc(v.name.replace(" (naturelle)", ""))}${v.ready ? "" : " — à télécharger"}</option>`).join("")}</optgroup>
       ${(T.voices || []).some(v => /^fr/i.test(v.lang) && v.gender === "Male") ? `<optgroup label="Voix Windows (robotiques)">${(T.voices || []).filter(v => /^fr/i.test(v.lang) && v.gender === "Male").map(v => `<option value="w:${esc(v.name)}" ${T.engine !== "piper" && v.name === T.voice ? "selected" : ""}>Windows · ${esc(v.name.replace(/^Microsoft /, "").replace(/ Desktop.*$/, ""))}</option>`).join("")}</optgroup>` : ""}</select>`;
   const needDl = T.engine === "piper" && !curP.ready;
+  const openD = [...c.querySelectorAll("details")].map(d => d.open), sy = scrollY;      /* garder ouvertes les listes deja ouvertes (rafraichissement auto) */
   c.innerHTML = `<div class="row" style="justify-content:space-between"><div><b style="font-size:17px">🎧 Ingénieur en course</b>
       <div class="muted">${S.on ? (S.listening ? (S.open ? "<b style='color:#2fd06b'>🎧 micro ouvert</b> · parle directement, sans le mot d'appel · « " + esc(S.wake || "ingénieur") + " pause » pour couper · " : "") + "<b style='color:#2fd06b'>● j'écoute</b> · dis « " + esc((S.wake || "ingénieur").replace(/^./, x => x.toUpperCase())) + "… » puis ta question" : esc(S.status || "prêt")) : "Désactivé"}${S.heard ? " · entendu : « " + esc(S.heard) + " »" : ""}</div>
       <label class="muted"><input type="checkbox" id="ingAuto" ${S.auto ? "checked" : ""}> il parle tout seul (drapeaux, essence, écarts, fin de séance…)</label>
@@ -847,6 +848,9 @@ async function ingLive() {
       <details style="margin-top:6px"><summary class="muted">💬 Tout ce que tu peux lui dire, par catégorie</summary>${phraseGuide(S)}</details>`)}
     ${box(SUB ? 5 : 4, "🎤 Micro", `<select id="ingMic"><option value="">Automatique (évite le micro mains libres Bluetooth)</option>${(S.mics || []).map(m => `<option value="${esc(m)}" ${m === S.mic ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
       <div class="muted" style="margin-top:6px;font-size:12.5px">${S.micUsed ? "Micro utilisé : " + esc(S.micUsed) + ". " : ""}Évite le micro du casque Bluetooth : Windows couperait le son du jeu.</div>`)}`;
+  c.querySelectorAll("details").forEach((d, k) => { if (openD[k]) d.open = true; }); if (openD.some(Boolean)) scrollTo(0, sy);
+  if (location.hash === "#phrases" && !window._phr) { window._phr = 1; const d = [...c.querySelectorAll("details")].find(x => /Tout ce que/.test(x.textContent));   /* lien « Toutes les phrases » de l'accueil */
+    if (d) { d.open = true; setTimeout(() => d.scrollIntoView({ block: "start" }), 50); } }
   const save = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => ingLive());
   const ping = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => setTimeout(ingLive, 500));
   $("ingOn").onclick = () => save({ on: !S.on, pid: $("ingPid") ? $("ingPid").value : S.pid });
