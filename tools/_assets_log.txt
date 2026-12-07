@@ -219,3 +219,29 @@
 12:47:33    overpass indisponible : overpass.private.coffee
 12:47:35    osm api : erreur 429
 12:47:40 ok Jerez 0 trace(s)
+12:47:42 - Londrina
+12:47:44    overpass indisponible : overpass-api.de
+12:47:45    overpass indisponible : overpass.private.coffee
+12:47:46    osm api : erreur 429
+12:47:51 ok Londrina 0 trace(s)
+12:47:51 - Long Beach
+12:47:53    overpass indisponible : overpass-api.de
+12:47:54    overpass indisponible : overpass.private.coffee
+12:47:55    osm api : erreur 429
+12:48:00 ok Long Beach 0 trace(s)
+12:48:00 - Montréal
+12:48:02    overpass indisponible : overpass-api.de
+12:48:02    overpass indisponible : overpass.private.coffee
+12:48:04    osm api : erreur 429
+12:48:09 ok Montréal 0 trace(s)
+12:48:09 - Road America
+12:48:11    overpass indisponible : overpass-api.de
+12:48:11    overpass indisponible : overpass.private.coffee
+12:48:18 ok Road America 28 trace(s)
+12:48:18 - Road Atlanta
+12:48:50    overpass indisponible : overpass-api.de
+12:48:50    overpass indisponible : overpass.private.coffee
+12:48:57 ok Road Atlanta 4 trace(s)
+12:48:57 - Salvador
+12:49:00    overpass indisponible : overpass-api.de
+12:49:05 ok Salvador 0 trace(s)
