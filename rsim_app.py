@@ -369,6 +369,28 @@ def main():
                 CO["bar"].move(bx, by)
             except Exception:
                 pass
+        # GPS : juste le trace, fond transparent, clics au travers
+        gk = float(c.get("gpsSize") or 1)
+        gw = int(320 * gk)
+        gx, gy = {"topleft": (20, 60), "topright": (sw - gw - 20, 60), "bottomleft": (20, sh - gw - 90), "bottomright": (sw - gw - 20, sh - gw - 90),
+                  "left": (20, (sh - gw) // 2), "right": (sw - gw - 20, (sh - gw) // 2)}.get(c.get("gpsPos"), (sw - gw - 20, 60))
+        if not c.get("gps"):
+            if CO.get("gps"):
+                w, CO["gps"] = CO["gps"], None
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
+        elif not CO.get("gps"):
+            w = co_win("RSIM GPS", root + "/course.html?w=gps", gw, gw, gx, gy)
+            CO["gps"] = w
+            w.events.shown += lambda: threading.Thread(target=ov_clickthrough, args=("RSIM GPS", True), daemon=True).start()
+        elif (old.get("gpsSize"), old.get("gpsPos")) != (c.get("gpsSize"), c.get("gpsPos")):
+            try:
+                CO["gps"].resize(gw, gw)
+                CO["gps"].move(gx, gy)
+            except Exception:
+                pass
         # briefing : grande fenetre au centre, cliquable (un clic = fermer)
         if brief and not CO["brief"]:
             k = float(c.get("briefScale") or 1)
@@ -403,7 +425,7 @@ def main():
                     ffbov(dict(st.ffbs))
                 if getattr(st, "subs", {}).get("on"):
                     subov(dict(st.subs))
-                if getattr(st, "course", None) and st.course.cfg.get("bar"):
+                if getattr(st, "course", None) and (st.course.cfg.get("bar") or st.course.cfg.get("gps")):
                     course(dict(st.course.cfg), False)
                 return
             time.sleep(0.1)

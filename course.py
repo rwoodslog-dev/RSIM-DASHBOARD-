@@ -13,6 +13,7 @@ DEFAULT = {
     "brief": True,          # briefing au depart
     "briefAuto": True,      # se ferme tout seul quand la voiture part (> 30 km/h)
     "briefScale": 1.0,
+    "briefSec": 0,          # fermeture auto apres N secondes (0 = au clic / au depart seulement)
     "bar": True,            # barre de progression (rallye)
     "barStyle": "wrc",      # wrc | epure | neon | jauge
     "barColor": "#e10600",
@@ -35,12 +36,16 @@ DEFAULT = {
     "markerSize": 44,
     "topPng": False,        # image perso (logo) en haut de la barre
     "v": 0,
+    # overlay GPS : juste le trace, fond transparent
+    "gps": False, "gpsSize": 1.0, "gpsPos": "topright", "gpsColor": "#ffffff", "gpsDone": "#e10600", "gpsW": 4,
+    "gpsCar": "#ffcc00", "gpsCarSize": 10, "gpsShadow": True, "gpsOpacity": 1.0,
     "x": None, "y": None,
 }
 STYLES = ("wrc", "epure", "neon", "jauge")
 FONTS = ("Segoe UI", "Rajdhani", "Russo One", "Barlow Condensed", "Orbitron", "Consolas", "Impact")
-NUMS = {"barWidth": (2, 60), "tickW": (0, 8), "fontSize": (8, 30), "markerSize": (20, 120), "v": (0, 1e13)}   # v = version des images perso
-COLORS = ("barColor", "railColor", "textColor", "arrowColor")
+NUMS = {"barWidth": (2, 60), "tickW": (0, 8), "fontSize": (8, 30), "markerSize": (20, 120), "v": (0, 1e13),
+        "briefSec": (0, 120), "gpsSize": (0.4, 3), "gpsW": (1, 20), "gpsCarSize": (3, 40), "gpsOpacity": (0.2, 1)}   # v = version des images perso
+COLORS = ("barColor", "railColor", "textColor", "arrowColor", "gpsColor", "gpsDone", "gpsCar")
 ICONS = ("helmet", "flag", "car", "wheel", "chevron", "star", "bolt", "number")
 
 
@@ -51,8 +56,9 @@ def norm(s):
 
 
 class Course:
-    def __init__(self, base, train=None, rally_fn=None, notify=None):
-        self.base, self.train, self.rally_fn, self.notify = base, train, rally_fn, notify
+    def __init__(self, base, train=None, rally_fn=None, notify=None, len_fn=None):
+        self.base, self.train, self.rally_fn, self.notify, self.len_fn = base, train, rally_fn, notify, len_fn
+        self._len = {}             # longueur des speciales (trace connu), par jeu|speciale
         self.file = os.path.join(base, "course_overlay.json")
         try:
             c = json.load(open(self.file, encoding="utf-8"))
@@ -75,7 +81,7 @@ class Course:
 
     def set(self, data):
         c = self.cfg
-        for k in ("brief", "briefAuto", "bar", "ticks", "labels", "rest", "topPng"):
+        for k in ("brief", "briefAuto", "bar", "ticks", "labels", "rest", "topPng", "gps", "gpsShadow"):
             if k in data:
                 c[k] = bool(data[k])
         if data.get("barStyle") in STYLES:
@@ -103,6 +109,12 @@ class Course:
                     c[k] = max(lo, min(hi, float(data[k])))
                 except (TypeError, ValueError):
                     pass
+        if data.get("gpsPos") in ("topleft", "topright", "bottomleft", "bottomright", "left", "right"):
+            c["gpsPos"] = data["gpsPos"]
+        for k, v in data.items():      # reglages futurs ajoutes par la page (sans recompiler) : valeurs simples seulement
+            if k not in DEFAULT and k not in ("test", "dismiss", "frame") and re.match(r"^[a-zA-Z]\w{0,30}$", k) \
+                    and (isinstance(v, (bool, int, float)) or isinstance(v, str) and len(v) <= 200):
+                c[k] = v
         for k in ("x", "y"):
             if k in data:
                 c[k] = None if data[k] is None else int(data[k])
@@ -136,6 +148,9 @@ class Course:
             self.key = key
             if self.cfg.get("brief") and now - self.last > 20:
                 self.open_brief(d)
+        sec = float(self.cfg.get("briefSec") or 0)
+        if self.brief and sec > 0 and now - self.brief.get("at", now) > sec:
+            self.close_brief()
         if self.brief and self.cfg.get("briefAuto") and not self.brief.get("test"):
             if (d.get("speed") or 0) > 30:
                 self.go = self.go or now
@@ -190,9 +205,27 @@ class Course:
     # ------------------------------------------------------------------ etat pour les pages
     def out(self, f):
         keys = ("connected", "game", "track", "car", "carName", "lapPct", "trackLen", "speed", "tyreT", "airT", "roadT",
-                "numCars", "sessionName", "sessionLeft", "lapsTotal", "lap", "pos", "best", "last", "flag")
+                "numCars", "sessionName", "sessionLeft", "lapsTotal", "lap", "pos", "best", "last", "flag", "posX", "posZ", "heading")
         d = {k: f.get(k) for k in keys if f.get(k) is not None}
         d["rally"] = bool(self.rally_fn and self.rally_fn(f.get("game")))
+        pn = f.get("pn") or {}
+        if d["rally"] and pn.get("d") is not None and not (d.get("lapPct") and d.get("trackLen")):
+            # AC Rally ne donne ni distance ni longueur : distance calee sur le trace (notes) + longueur du trace connu
+            ln = pn.get("len") or d.get("trackLen")
+            k = "%s|%s" % (f.get("game"), f.get("track"))
+            if not ln and f.get("track") and self.len_fn:
+                ln = self._len.get(k)
+                if not ln and time.time() - self._len.get(k + "|t", 0) > 3:     # trace pas encore charge : on redemande toutes les 3 s
+                    self._len[k + "|t"] = time.time()
+                    try:
+                        ln = self.len_fn(f.get("game"), f.get("track")) or None
+                    except Exception:
+                        ln = None
+                    if ln:
+                        self._len[k] = ln
+            if ln:
+                d["trackLen"] = ln
+                d["lapPct"] = max(0.0, min(1.0, float(pn["d"]) / float(ln)))
         if d.get("lapPct") is not None and d.get("trackLen"):
             d["dist"] = round(d["lapPct"] * d["trackLen"])
         return {"cfg": dict(self.cfg), "brief": self.brief, "d": d}
