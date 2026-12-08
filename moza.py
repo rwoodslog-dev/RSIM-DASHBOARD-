@@ -115,12 +115,29 @@ class Moza:
                     break
             print("  > SDK MOZA : %s (code %d, angle %d)" % (ERR.get(code, "?"), code, a.value))
             if code:
-                self.error = "SDK MOZA : %s (code %d) — Pit House ouvert et base allumée ?" % (ERR.get(code, "?"), code)
+                self.error = ("SDK MOZA : base introuvable (code 2) — Pit House doit tourner en mode SDK : bouton « Reconnecter »"
+                              if code == 2 else "SDK MOZA : %s (code %d)" % (ERR.get(code, "?"), code))
                 self.ready = True                         # on garde le SDK charge : la base peut arriver plus tard
                 self.found = False
                 return True
             self.ready, self.found, self.error = True, True, ""
             return True
+
+    def pithouse_sdk(self):
+        """Le SDK parle a Pit House lance en MODE SDK (« MOZA Pit House.exe -m --sdk », il le lance lui-meme).
+        Un Pit House ouvert normalement ne repond pas au SDK (code 2) : on le ferme puis on relance le SDK."""
+        import subprocess
+        with self.lock:
+            self.reset()
+            try:
+                subprocess.run(["taskkill", "/IM", "MOZA Pit House.exe", "/F"], capture_output=True, timeout=10,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except Exception:
+                pass
+            time.sleep(2.5)
+            self.error = ""
+        ok = self.start()
+        return dict(self.status(), ok=ok and self.found)
 
     def reset(self):
         """Pit House relance / base rebranchee : on recharge le SDK au prochain appel."""

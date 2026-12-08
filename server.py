@@ -1363,9 +1363,8 @@ def make_handler(st):
                     return self.send(200, st.rigs.set_over(data.get("game"), data.get("cat"), data.get("vals") or {}))
                 if d_ == "reset":
                     return self.send(200, st.rigs.set_over(data.get("game"), data.get("cat"), None))
-                if d_ == "sdk":
-                    st.moza.reset()
-                    return self.send(200, dict(st.moza.status(), ok=st.moza.start()))
+                if d_ == "sdk":                            # relance Pit House en mode SDK puis reconnecte
+                    return self.send(200, st.moza.pithouse_sdk())
                 return self.send(400, {"error": "action inconnue"})
             if p == "/api/course":                         # {brief?, bar?, barStyle?, ..., test?, dismiss?}
                 return self.send(200, st.course.set(dict(data, frame=st.frame or {})))
