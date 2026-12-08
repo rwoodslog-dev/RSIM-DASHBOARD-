@@ -154,15 +154,19 @@ FFB_KEYS = [("FF", "GAIN", "g", "Gain"), ("FF", "FILTER", "fi", "Filtre"), ("FF"
             ("FF_EXPERIMENTAL", "DAMPER_MIN_LEVEL", "dm", "Amortissement mini")]
 # rot = rotation du volant = celle du preset Pit House de la meme categorie (AC doit connaitre l'angle reel du volant ;
 # CSP ramene ensuite chaque voiture a son propre angle). Les memes noms dans Pit House (« RSIM · Assetto Corsa · ... »).
-STYLES = {
+STYLES = {           # meme liste et memes noms que les presets Pit House « RSIM - Assetto Corsa - ... »
     "gt3":     {"name": "GT3", "rot": 900, "g": .80, "fi": 0, "mn": .03, "cu": .20, "ro": .10, "sl": .05, "ab": .25, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
-    "gt":      {"name": "GT / GT4", "rot": 900, "g": .75, "fi": 0, "mn": .03, "cu": .20, "ro": .15, "sl": .10, "ab": .30, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
-    "formule": {"name": "Formule", "rot": 900, "g": .90, "fi": 0, "mn": .02, "cu": .30, "ro": .05, "sl": 0, "ab": .20, "us": 0, "gy": 0, "dg": .8, "dm": 0},
-    "drift":   {"name": "Drift", "rot": 1080, "g": .65, "fi": 0, "mn": .03, "cu": .10, "ro": .10, "sl": .40, "ab": 0, "us": 0, "gy": 1, "dg": .6, "dm": 0},
-    "rallye":  {"name": "Rallye", "rot": 900, "g": .70, "fi": 0, "mn": .04, "cu": .10, "ro": .40, "sl": .15, "ab": .20, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
-    "route":   {"name": "Route", "rot": 900, "g": .60, "fi": .05, "mn": .03, "cu": .15, "ro": .15, "sl": .05, "ab": .30, "us": 0, "gy": 0, "dg": 1.0, "dm": .10},
-    "kart":    {"name": "Karting", "rot": 270, "g": .85, "fi": 0, "mn": .02, "cu": .30, "ro": .50, "sl": .10, "ab": 0, "us": 0, "gy": 0, "dg": 0, "dm": 0},
+    "gt":      {"name": "GT4", "rot": 900, "g": .75, "fi": 0, "mn": .03, "cu": .20, "ro": .15, "sl": .10, "ab": .30, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
+    "proto":   {"name": "Proto / LMH", "rot": 900, "g": .85, "fi": 0, "mn": .02, "cu": .25, "ro": .05, "sl": .02, "ab": .20, "us": 0, "gy": 0, "dg": .9, "dm": 0},
+    "formule": {"name": "F1 / monoplace", "rot": 900, "g": .90, "fi": 0, "mn": .02, "cu": .30, "ro": .05, "sl": 0, "ab": .20, "us": 0, "gy": 0, "dg": .8, "dm": 0},
     "vintage": {"name": "Vintage", "rot": 900, "g": .75, "fi": 0, "mn": .04, "cu": .15, "ro": .25, "sl": .10, "ab": 0, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
+    "dtm":     {"name": "DTM / Tourisme", "rot": 900, "g": .80, "fi": 0, "mn": .03, "cu": .25, "ro": .15, "sl": .10, "ab": .25, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
+    "rallye":  {"name": "Rallye", "rot": 900, "g": .70, "fi": 0, "mn": .04, "cu": .10, "ro": .40, "sl": .15, "ab": .20, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
+    "kart":    {"name": "Karting", "rot": 270, "g": .85, "fi": 0, "mn": .02, "cu": .30, "ro": .50, "sl": .10, "ab": 0, "us": 0, "gy": 0, "dg": 0, "dm": 0},
+    "offroad": {"name": "Tout-terrain 4x4", "rot": 900, "g": .65, "fi": 0, "mn": .04, "cu": .10, "ro": .50, "sl": .15, "ab": .10, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
+    "drift":   {"name": "Drift", "rot": 1080, "g": .65, "fi": 0, "mn": .03, "cu": .10, "ro": .10, "sl": .40, "ab": 0, "us": 0, "gy": 1, "dg": .6, "dm": 0},
+    "route":   {"name": "Route", "rot": 900, "g": .60, "fi": .05, "mn": .03, "cu": .15, "ro": .15, "sl": .05, "ab": .30, "us": 0, "gy": 0, "dg": 1.0, "dm": .10},
+    "truck":   {"name": "Camion", "rot": 1080, "g": .55, "fi": .08, "mn": .04, "cu": .10, "ro": .20, "sl": .05, "ab": .20, "us": 0, "gy": 0, "dg": 1.2, "dm": .15},
 }
 
 
@@ -605,7 +609,7 @@ class ACSuite:
             for sec, key, kk, _label in FFB_KEYS:
                 txt, _ = ini_put(txt, sec, key, str(int(st[kk])) if kk == "gy" else _fmt(float(st[kk])))
             txt, _ = ini_put(txt, "STEER", "LOCK", str(int(st["rot"])))
-            name = "RSIM - %s.ini" % st["name"].replace("/", "-")
+            name = "RSIM - Assetto Corsa - %s.ini" % st["name"].replace(" / ", " - ").replace("/", "-")
             _write(os.path.join(d, name), txt, enc)
             out.append(name)
         return {"ok": True, "dir": d, "files": out}

@@ -48,8 +48,8 @@ BASE = {
 GAME_ANGLE = {("DiRT Rally 2.0", "rally"): 540, ("EA WRC", "rally"): 540, ("DiRT Rally 2.0", "offroad"): 720}
 
 # AC (controls.ini via acsuite.ffb_apply) : style par categorie
-AC_STYLE = {"gt3": "gt3", "gt4": "gt", "proto": "gt3", "dtm": "gt3", "formula": "formule", "vintage": "vintage",
-            "rally": "rallye", "offroad": "rallye", "kart": "kart", "drift": "drift", "road": "route", "truck": "route"}
+AC_STYLE = {"gt3": "gt3", "gt4": "gt", "proto": "proto", "dtm": "dtm", "formula": "formule", "vintage": "vintage",
+            "rally": "rallye", "offroad": "offroad", "kart": "kart", "drift": "drift", "road": "route", "truck": "truck"}
 # ACC (controls.json) : gain 0-1, amortissement dynamique 0-1, effets route 0-1, force mini 0-1
 ACC = {"gt3": {"gain": .75, "dyn": 1.0, "road": 0.0, "min": 0.0}, "gt4": {"gain": .70, "dyn": 1.0, "road": 0.0, "min": 0.0}}
 
