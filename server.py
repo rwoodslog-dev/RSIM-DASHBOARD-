@@ -29,6 +29,7 @@ import optimize
 import acsuite
 import training
 import coaching
+import acserver
 import course
 import moza
 import rigs
@@ -979,6 +980,23 @@ def make_handler(st):
             if p == "/api/ffbpresets":
                 l = load_json(FFBP_FILE, [])
                 return self.send(200, l if isinstance(l, list) else [])
+            if p.startswith("/api/acserver"):              # serveur Assetto Corsa entre amis (Radmin VPN)
+                sv = getattr(st, "acsrv", None)
+                if not sv:
+                    return self.send(503, {"error": "indisponible"})
+                try:
+                    if p == "/api/acserver":
+                        return self.send(200, sv.out())
+                    if p == "/api/acserver/content":
+                        return self.send(200, {"tracks": sv.tracks(), "cars": ac_cars().get("cars", [])})
+                    if p == "/api/acserver/img":
+                        f = sv.track_img((q.get("track") or [""])[0], (q.get("layout") or [""])[0], (q.get("kind") or [""])[0])
+                        if not f:
+                            return self.send(404, {"error": "pas d'image"})
+                        with open(f, "rb") as fh:
+                            return self.send(200, fh.read(), "image/png")
+                except Exception as e:
+                    return self.send(500, {"error": str(e)})
             if p == "/api/ac/cars":                        # Chrono : toutes les voitures d'Assetto Corsa (Kunos + mods), photos = api/carphoto
                 try:
                     return self.send(200, ac_cars())
@@ -1136,6 +1154,27 @@ def make_handler(st):
                 if fonts:
                     print("  > Polices SimHub ajoutees :", ", ".join(fonts))
                 return self.send(200, {"ok": True, "dash": infos[0] if infos else None, "dashes": infos, "fonts": fonts, "errors": errs})
+            if u.path == "/api/acserver":              # {do: set|start|stop|firewall, cfg, preset, save, load, delete}
+                sv = getattr(st, "acsrv", None)
+                b = json.loads(self.rfile.read(n) or b"{}")
+                if not sv:
+                    return self.send(503, {"ok": False})
+                d = b.get("do")
+                try:
+                    if d == "start":
+                        if b.get("cfg"):
+                            sv.set(b)
+                        r = sv.start()
+                    elif d == "stop":
+                        r = sv.stop()
+                    elif d == "firewall":
+                        r = sv.firewall()
+                    else:
+                        r = {"ok": True}
+                        sv.set(b)
+                    return self.send(200, dict(sv.out(), result=r))
+                except Exception as e:
+                    return self.send(500, {"ok": False, "error": str(e)})
             if u.path == "/api/coach":                 # {do: cfg, lock, rim, n}
                 co = getattr(st, "coach", None)
                 b = json.loads(self.rfile.read(n) or b"{}")
@@ -2266,6 +2305,7 @@ def main():
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
+    st.acsrv = acserver.ACServer(BASE, st.ac.ac_dir)                 # serveur AC entre amis (Radmin VPN)
     st.train = training.Training(BASE, st.ac.ac_dir)    # entrainement : planning, objectifs, temps, progres
     st.coach = coaching.Coaching(BASE, st.train, rigs_fn=lambda: getattr(st, "rigs", None))        # coaching : analyse virage par virage, boucle du jour, bilans
     st.moza = moza.Moza(BASE)                       # SDK MOZA officiel (dossier moza_sdk/, hors depot)

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E0F12">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Serveur AC</title>
+<style>
+  /* Serveur Assetto Corsa entre amis (Radmin VPN) : circuit, voitures, regles -> Lancer ; lien « Rejoindre » pour les potes */
+  :root { --bg:#0E0F12; --p:#17191E; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2fd06b; --warn:#ffb020; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
+  button, input, select { font:inherit; color:inherit; } button { cursor:pointer; }
+  main { max-width:1100px; margin:0 auto; padding:calc(14px + env(safe-area-inset-top)) 16px 60px; display:flex; flex-direction:column; gap:14px; }
+  .top { display:flex; align-items:center; gap:10px; } .top a { color:var(--m); text-decoration:none; font-size:14px; } h2 { margin:0; font:800 22px "Segoe UI"; flex:1; }
+  .card { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:14px 16px; }
+  .card h3 { margin:0 0 10px; font:800 16px "Segoe UI"; display:flex; align-items:center; gap:8px; } .card h3 small { margin-left:auto; color:var(--m); font-weight:600; font-size:12.5px; }
+  .mut { color:var(--m); font-size:13.5px; }
+  .st { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .dot { width:14px; height:14px; border-radius:50%; background:#555; flex:none; } .dot.on { background:var(--ok); box-shadow:0 0 10px var(--ok); }
+  .st b { font:800 18px "Segoe UI"; }
+  .big { border:0; border-radius:12px; padding:13px 22px; font-weight:800; font-size:16px; background:var(--acc); color:#fff; margin-left:auto; }
+  .big.stop { background:#2a2d34; }
+  .btn { background:#1E2127; border:1px solid #30343C; border-radius:10px; padding:9px 13px; font-weight:700; }
+  .btn.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { background:#1E2127; border:1px solid #30343C; border-radius:999px; padding:8px 14px; font-weight:700; font-size:14px; white-space:nowrap; }
+  .chip.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .join { display:grid; gap:8px; } .join .l { display:flex; gap:8px; align-items:center; background:#111318; border:1px solid #2a2e36; border-radius:10px; padding:8px 10px; }
+  .join code { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; } .join .l span { color:var(--m); font-size:12.5px; min-width:92px; }
+  .row { display:grid; grid-template-columns:170px 1fr 70px; gap:10px; align-items:center; margin:8px 0; font-size:14px; } .row > span:first-child { color:var(--m); }
+  .row output { text-align:right; font-weight:800; } input[type=range] { width:100%; accent-color:var(--acc); }
+  input[type=text], input[type=search], select { background:#111318; border:1px solid #2a2e36; border-radius:10px; padding:9px 11px; width:100%; }
+  .seg { display:flex; gap:6px; flex-wrap:wrap; } .seg button { background:#1E2127; border:1px solid #30343C; border-radius:9px; padding:7px 12px; font-weight:700; font-size:13.5px; }
+  .seg button.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .tg { display:flex; gap:8px; flex-wrap:wrap; } .tg button { background:#1E2127; border:1px solid #30343C; border-radius:9px; padding:7px 12px; font-size:13.5px; }
+  .tg button.on { border-color:var(--ok); color:var(--ok); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; max-height:420px; overflow:auto; padding:2px; }
+  .it { background:#111318; border:2px solid #2a2e36; border-radius:12px; padding:6px; text-align:left; display:flex; flex-direction:column; gap:4px; position:relative; }
+  .it.on { border-color:var(--acc); } .it.on::after { content:"✓"; position:absolute; top:6px; right:9px; color:#fff; background:var(--acc); border-radius:50%; width:20px; height:20px; text-align:center; font-weight:800; font-size:13px; line-height:20px; }
+  .it .im { aspect-ratio:16/9; background:#0a0b0d; border-radius:8px; overflow:hidden; display:flex; align-items:center; justify-content:center; color:#444; font-weight:800; }
+  .it .im img { width:100%; height:100%; object-fit:cover; }
+  .it b { font-size:13px; line-height:1.2; } .it small { color:var(--m); font-size:11.5px; }
+  .sel { display:flex; gap:12px; align-items:center; } .sel img { width:120px; aspect-ratio:16/9; object-fit:cover; border-radius:8px; background:#0a0b0d; }
+  pre { background:#0a0b0d; border-radius:10px; padding:10px; font-size:12px; max-height:260px; overflow:auto; white-space:pre-wrap; margin:0; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; } @media (max-width:760px) { .two { grid-template-columns:1fr; } .row { grid-template-columns:120px 1fr 56px; } }
+  .warn { background:#2a2214; border:1px solid #4a3a1c; border-radius:10px; padding:9px 12px; color:#ffd58a; font-size:13.5px; }
+  .ok { color:var(--ok); } details summary { cursor:pointer; font-weight:700; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#222; border:1px solid #444; padding:10px 16px; border-radius:10px; display:none; z-index:9; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a href="index.html">‹ Accueil</a><h2>Serveur Assetto Corsa</h2></div>
+  <div id="msg" class="mut">Chargement…</div>
+
+  <div class="card" id="stC" hidden>
+    <div class="st"><span class="dot" id="dot"></span><div><b id="stT">Arrêté</b><div class="mut" id="stS"></div></div><button class="big" id="go">▶ Lancer le serveur</button></div>
+    <div id="stW"></div>
+  </div>
+
+  <div class="card" id="joinC" hidden>
+    <h3>Pour tes potes <small>Radmin VPN : même réseau que toi</small></h3>
+    <div class="join" id="join"></div>
+    <div class="chips" style="margin-top:10px"><button class="btn" id="cpMsg">📋 Copier le message à envoyer</button><button class="btn" id="fw">🛡 Ouvrir le pare-feu Windows</button></div>
+    <div class="mut" style="margin-top:8px">Tes potes : Radmin VPN allumé et connecté à ton réseau → ils cliquent le lien (Content Manager s'ouvre et rejoint), ou Content Manager › En ligne › « + » › colle l'adresse.</div>
+  </div>
+
+  <div class="card" id="cfgC" hidden>
+    <h3>Départ rapide <small>règles + sessions toutes prêtes</small></h3>
+    <div class="chips" id="presets"></div>
+    <div class="chips" style="margin-top:10px" id="saved"></div>
+  </div>
+
+  <div class="two" id="cfg2" hidden>
+    <div class="card">
+      <h3>Serveur</h3>
+      <div class="row"><span>Nom du serveur</span><input type="text" data-k="name" maxlength="60"><span></span></div>
+      <div class="row"><span>Mot de passe</span><input type="text" data-k="password" placeholder="aucun" maxlength="30"><span></span></div>
+      <div class="row"><span>Mot de passe admin</span><input type="text" data-k="adminPassword" maxlength="30"><button class="btn" id="newAdm" title="Nouveau">↻</button></div>
+      <div class="row"><span>Places</span><input type="range" data-k="slots" min="0" max="40" step="1"><output id="o_slots"></output></div>
+      <div class="mut">0 = autant que de stands du circuit.</div>
+    </div>
+    <div class="card">
+      <h3>Sessions</h3>
+      <div class="row"><span>Essais (min)</span><input type="range" data-k="practice" min="0" max="180" step="5"><output id="o_practice"></output></div>
+      <div class="row"><span>Qualif (min)</span><input type="range" data-k="qualify" min="0" max="60" step="5"><output id="o_qualify"></output></div>
+      <div class="row"><span>Course</span><input type="range" data-k="race" min="0" max="120" step="1"><output id="o_race"></output></div>
+      <div class="row"><span>Course en</span><div class="seg" id="raceBy"><button data-v="laps">Tours</button><button data-v="time">Minutes</button></div><span></span></div>
+      <div class="row"><span>Options</span><div class="tg"><button data-b="pickup">Rejoindre à tout moment</button><button data-b="loop">Recommencer en boucle</button><button data-b="dynTrack">Piste évolutive</button></div><span></span></div>
+    </div>
+  </div>
+
+  <div class="card" id="trC" hidden>
+    <h3>Circuit <small id="trN"></small></h3>
+    <div class="sel" id="trSel"></div>
+    <input type="search" id="trQ" placeholder="Chercher un circuit…" style="margin:10px 0">
+    <div class="grid" id="trG"></div>
+  </div>
+
+  <div class="card" id="carC" hidden>
+    <h3>Voitures <small id="carN"></small></h3>
+    <div class="chips" id="carSel"></div>
+    <input type="search" id="carQ" placeholder="Chercher une voiture (marque, modèle, GT3…)" style="margin:10px 0">
+    <div class="grid" id="carG"></div>
+  </div>
+
+  <div class="two" id="cfg3" hidden>
+    <div class="card">
+      <h3>Règles</h3>
+      <div class="row"><span>ABS</span><div class="seg" data-seg="abs"><button data-v="0">Interdit</button><button data-v="1">D'usine</button><button data-v="2">Forcé</button></div><span></span></div>
+      <div class="row"><span>Antipatinage</span><div class="seg" data-seg="tc"><button data-v="0">Interdit</button><button data-v="1">D'usine</button><button data-v="2">Forcé</button></div><span></span></div>
+      <div class="row"><span>Dégâts</span><input type="range" data-k="damage" min="0" max="100" step="10"><output id="o_damage"></output></div>
+      <div class="row"><span>Consommation</span><input type="range" data-k="fuel" min="0" max="300" step="10"><output id="o_fuel"></output></div>
+      <div class="row"><span>Usure pneus</span><input type="range" data-k="tyreWear" min="0" max="300" step="10"><output id="o_tyreWear"></output></div>
+      <div class="row"><span>Roues hors piste</span><input type="range" data-k="tyresOut" min="0" max="4" step="1"><output id="o_tyresOut"></output></div>
+      <div class="row"><span>Faux départ</span><div class="seg" data-seg="jumpStart"><button data-v="0">Bloqué</button><button data-v="1">Pénalité</button><button data-v="2">Drive-through</button></div><span></span></div>
+      <div class="row"><span>Aides</span><div class="tg"><button data-b="stability">ESP</button><button data-b="autoclutch">Embrayage auto</button><button data-b="blankets">Couvertures</button><button data-b="mirror">Rétro virtuel</button></div><span></span></div>
+    </div>
+    <div class="card">
+      <h3>Météo</h3>
+      <div class="row"><span>Heure</span><input type="range" data-k="hour" min="8" max="18" step="1"><output id="o_hour"></output></div>
+      <div class="row"><span>Vitesse du temps</span><input type="range" data-k="timeMult" min="1" max="10" step="1"><output id="o_timeMult"></output></div>
+      <div class="row"><span>Ciel</span><select data-k="weather" id="wth"></select><span></span></div>
+      <div class="row"><span>Air (°C)</span><input type="range" data-k="tempAir" min="0" max="40" step="1"><output id="o_tempAir"></output></div>
+      <div class="row"><span>Piste (°C)</span><input type="range" data-k="tempRoad" min="0" max="55" step="1"><output id="o_tempRoad"></output></div>
+      <details style="margin-top:10px"><summary>Ports (avancé)</summary>
+        <div class="row"><span>UDP / TCP</span><input type="text" data-k="udp"><span></span></div>
+        <div class="row"><span>TCP</span><input type="text" data-k="tcp"><span></span></div>
+        <div class="row"><span>HTTP</span><input type="text" data-k="http"><span></span></div>
+      </details>
+    </div>
+  </div>
+
+  <div class="card" id="logC" hidden><details><summary>Console du serveur</summary><pre id="log"></pre></details></div>
+</main>
+<div class="toast" id="toast"></div>
+<script src="api.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const U = u => (window.RSIMAPI && RSIMAPI.url ? RSIMAPI.url(u) : u);
+let S = null, CT = null, T = null, PEND = null;
+const get = u => fetch(u, { cache: "no-store" }).then(r => r.json()).catch(() => null);
+const post = b => fetch("api/acserver", { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).catch(() => null);
+const toast = t => { const e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = "none", 2600); };
+const copy = t => { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast("Copié ✓")).catch(() => { prompt("Copie :", t); }); };
+const FMT = { slots: v => +v ? v : "auto", practice: v => +v ? v + " min" : "non", qualify: v => +v ? v + " min" : "non", damage: v => v + " %", fuel: v => v + " %", tyreWear: v => v + " %",
+  tyresOut: v => v, hour: v => v + " h", timeMult: v => "×" + v, tempAir: v => v + "°", tempRoad: v => v + "°" };
+
+async function load() {
+  const [s, c] = await Promise.all([get("api/acserver"), CT ? Promise.resolve(CT) : get("api/acserver/content")]);
+  if (!s || s.error) { $("msg").textContent = "Ouvre cette page depuis le PC (RSIM à jour) : le serveur tourne sur ton PC."; return; }
+  S = s; CT = c && !c.error ? c : { tracks: [], cars: [] };
+  $("msg").hidden = true;
+  ["stC", "joinC", "cfgC", "cfg2", "trC", "carC", "cfg3", "logC"].forEach(id => $(id).hidden = false);
+  paint(); pollSoon();
+}
+function pollSoon() { clearTimeout(T); T = setTimeout(async () => { const s = await get("api/acserver"); if (s && !s.error) { S = s; paintStatus(); } pollSoon(); }, S && S.running ? 3000 : 8000); }
+
+function paintStatus() {
+  const r = S.running, I = S.info;
+  $("dot").classList.toggle("on", r);
+  $("stT").textContent = r ? "En ligne" : "Arrêté";
+  const tr = CT.tracks.find(t => t.id === S.cfg.track && t.layout === S.cfg.layout);
+  $("stS").textContent = r ? `${tr ? tr.name : S.cfg.track} · ${S.cfg.cars.length} voiture(s)${I ? " · " + I.clients + "/" + I.max + " connecté(s)" : ""} · depuis ${new Date(S.since * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`
+    : "Règle tout ci-dessous, puis Lancer.";
+  $("go").textContent = r ? "■ Arrêter" : "▶ Lancer le serveur"; $("go").classList.toggle("stop", r);
+  let w = "";
+  if (!S.server) w += `<div class="warn" style="margin-top:10px">acServer.exe introuvable : dans Steam › Bibliothèque › Outils, installe « Assetto Corsa Dedicated Server » (gratuit), ou vérifie le dossier assettocorsa\\server.</div>`;
+  if (!S.ips.radmin) w += `<div class="warn" style="margin-top:10px">Radmin VPN pas détecté (aucune IP 26.x.x.x) : ouvre Radmin et connecte-toi à ton réseau. ${S.ips.lan ? "En attendant : IP réseau local " + S.ips.lan + "." : ""}</div>`;
+  if (!S.fw) w += `<div class="warn" style="margin-top:10px">Pare-feu : clique « Ouvrir le pare-feu Windows » une fois (fenêtre admin), sinon tes potes ne pourront pas se connecter.</div>`;
+  $("stW").innerHTML = w;
+  const J = S.join;
+  $("join").innerHTML = J ? `<div class="l"><span>Lien 1 clic</span><code>${esc(J.web)}</code><button class="btn" data-cp="${esc(J.web)}">Copier</button></div>
+    <div class="l"><span>Lien CM direct</span><code>${esc(J.cm)}</code><button class="btn" data-cp="${esc(J.cm)}">Copier</button></div>
+    <div class="l"><span>Adresse</span><code>${esc(J.addr)}</code><button class="btn" data-cp="${esc(J.addr)}">Copier</button></div>
+    ${S.cfg.password ? `<div class="l"><span>Mot de passe</span><code>${esc(S.cfg.password)}</code><button class="btn" data-cp="${esc(S.cfg.password)}">Copier</button></div>` : ""}`
+    : `<div class="mut">Pas d'IP Radmin : lance Radmin VPN.</div>`;
+  $("fw").innerHTML = S.fw ? "🛡 Pare-feu ouvert ✓" : "🛡 Ouvrir le pare-feu Windows";
+  const lg = $("log"); const atEnd = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 20; lg.textContent = (S.log || []).join("\n"); if (atEnd) lg.scrollTop = lg.scrollHeight;
+}
+function paint() {
+  const c = S.cfg;
+  paintStatus();
+  $("presets").innerHTML = Object.entries(S.presets).map(([k, n]) => `<button class="chip" data-pre="${k}">${esc(n)}</button>`).join("");
+  $("saved").innerHTML = (S.saved.length ? S.saved.map(n => `<span class="chip" style="display:inline-flex;gap:8px;align-items:center"><button data-load="${esc(n)}" style="background:none;border:0;font-weight:700;padding:0">📁 ${esc(n)}</button><button data-del="${esc(n)}" style="background:none;border:0;color:var(--m);padding:0" title="Supprimer">✕</button></span>`).join("") : "")
+    + `<button class="chip" id="saveAs">💾 Enregistrer cette config…</button>`;
+  document.querySelectorAll("[data-k]").forEach(i => { if (document.activeElement !== i) i.value = c[i.dataset.k]; const o = $("o_" + i.dataset.k); if (o) o.textContent = (FMT[i.dataset.k] || (v => v))(c[i.dataset.k]); });
+  document.querySelectorAll("[data-b]").forEach(b => b.classList.toggle("on", !!c[b.dataset.b]));
+  document.querySelectorAll("[data-seg]").forEach(g => g.querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.v === +c[g.dataset.seg])));
+  $("raceBy").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === c.raceBy));
+  $("o_race").textContent = +c.race ? c.race + (c.raceBy === "time" ? " min" : " tours") : "non";
+  if (!$("wth").options.length) $("wth").innerHTML = S.weathers.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join("");
+  $("wth").value = c.weather;
+  tracks(); cars();
+}
+const trImg = (t, k) => U(`api/acserver/img?track=${encodeURIComponent(t.id)}&layout=${encodeURIComponent(t.layout)}&kind=${k || "preview"}`);
+function tracks() {
+  const c = S.cfg, q = $("trQ").value.trim().toLowerCase();
+  const cur = CT.tracks.find(t => t.id === c.track && t.layout === c.layout);
+  $("trSel").innerHTML = cur ? `<img src="${trImg(cur)}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(cur.name)}</b><div class="mut">${cur.pits || "?"} stands${cur.len ? " · " + esc(cur.len) + " m" : ""}${cur.kunos ? " · Kunos" : " · mod"}</div></div>` : `<span class="mut">Aucun circuit choisi</span>`;
+  $("trN").textContent = CT.tracks.length + " installés";
+  const L = CT.tracks.filter(t => !q || (t.name + " " + t.id).toLowerCase().includes(q));
+  $("trG").innerHTML = L.slice(0, 200).map(t => `<button class="it ${t.id === c.track && t.layout === c.layout ? "on" : ""}" data-tr="${esc(t.id)}|${esc(t.layout)}"><div class="im"><img loading="lazy" src="${trImg(t)}" alt="" onerror="this.remove()"></div><b>${esc(t.name)}</b><small>${t.pits || "?"} stands${t.kunos ? " · Kunos" : ""}</small></button>`).join("")
+    || `<div class="mut">Aucun circuit trouvé (Assetto Corsa installé ?)</div>`;
+}
+const carImg = id => U(`api/carphoto?game=Assetto%20Corsa&car=${encodeURIComponent(id)}`);
+function cars() {
+  const c = S.cfg, q = $("carQ").value.trim().toLowerCase(), N = Object.fromEntries(CT.cars.map(x => [x.id, x]));
+  $("carSel").innerHTML = c.cars.map(id => `<button class="chip on" data-rm="${esc(id)}">${esc(N[id] ? N[id].n : id)} ✕</button>`).join("") || `<span class="mut">Choisis une ou plusieurs voitures (les places sont réparties entre elles).</span>`;
+  $("carN").textContent = c.cars.length + " choisie(s) · " + CT.cars.length + " installées";
+  const L = CT.cars.filter(x => !q || (x.n + " " + x.b + " " + x.c + " " + x.id).toLowerCase().includes(q));
+  $("carG").innerHTML = L.slice(0, 160).map(x => `<button class="it ${c.cars.includes(x.id) ? "on" : ""}" data-car="${esc(x.id)}"><div class="im"><img loading="lazy" src="${carImg(x.id)}" alt="" onerror="this.remove()"></div><b>${esc(x.n)}</b><small>${esc([x.c, x.k ? "Kunos" : "mod"].filter(Boolean).join(" · "))}</small></button>`).join("")
+    + (L.length > 160 ? `<div class="mut">… ${L.length - 160} autres : affine la recherche</div>` : "");
+}
+/* enregistrement differe (curseurs) */
+function save(part) { Object.assign(S.cfg, part); clearTimeout(PEND); PEND = setTimeout(async () => { const r = await post({ do: "set", cfg: S.cfg }); if (r && r.cfg) { S = r; } }, 400); paint(); }
+document.addEventListener("input", e => { const i = e.target.closest("[data-k]"); if (!i) return; const k = i.dataset.k; const v = i.type === "range" ? +i.value : i.value; const o = $("o_" + k); if (o) o.textContent = (FMT[k] || (x => x))(v); S.cfg[k] = v; if (k === "race") $("o_race").textContent = +v ? v + (S.cfg.raceBy === "time" ? " min" : " tours") : "non"; });
+document.addEventListener("change", e => { const i = e.target.closest("[data-k]"); if (i) save({ [i.dataset.k]: i.type === "range" ? +i.value : i.value }); });
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.cp) return copy(b.dataset.cp);
+  if (b.dataset.b) return save({ [b.dataset.b]: !S.cfg[b.dataset.b] });
+  const sg = b.closest("[data-seg]"); if (sg) return save({ [sg.dataset.seg]: +b.dataset.v });
+  if (b.closest("#raceBy")) return save({ raceBy: b.dataset.v });
+  if (b.dataset.tr) { const [id, lay] = b.dataset.tr.split("|"); return save({ track: id, layout: lay }); }
+  if (b.dataset.car) { const L = S.cfg.cars.includes(b.dataset.car) ? S.cfg.cars.filter(x => x !== b.dataset.car) : S.cfg.cars.concat(b.dataset.car); return save({ cars: L }); }
+  if (b.dataset.rm) return save({ cars: S.cfg.cars.filter(x => x !== b.dataset.rm) });
+  if (b.dataset.pre) { const r = await post({ do: "set", preset: b.dataset.pre }); if (r && r.cfg) { S = r; paint(); toast("Départ rapide appliqué"); } return; }
+  if (b.dataset.load) { const r = await post({ do: "set", load: b.dataset.load }); if (r && r.cfg) { S = r; paint(); toast("Config chargée"); } return; }
+  if (b.dataset.del) { if (!confirm("Supprimer « " + b.dataset.del + " » ?")) return; const r = await post({ do: "set", delete: b.dataset.del }); if (r && r.cfg) { S = r; paint(); } return; }
+  if (b.id === "saveAs") { const n = prompt("Nom de la config (ex : GT3 Monza du mardi)", S.cfg.name); if (!n) return; const r = await post({ do: "set", cfg: S.cfg, save: n }); if (r && r.cfg) { S = r; paint(); toast("Enregistrée"); } return; }
+  if (b.id === "newAdm") { const r = await post({ do: "set", newAdmin: true }); if (r && r.cfg) { S = r; paint(); } return; }
+  if (b.id === "fw") { toast("Accepte la fenêtre administrateur de Windows"); const r = await post({ do: "firewall" }); if (r) { S = r.cfg ? r : S; paint(); toast(r.result && r.result.ok ? "Pare-feu ouvert ✓" : (r.result && r.result.error) || "Échec"); } return; }
+  if (b.id === "cpMsg") { const J = S.join; if (!J) return toast("Pas d'IP Radmin"); const tr = CT.tracks.find(t => t.id === S.cfg.track && t.layout === S.cfg.layout);
+    return copy(`🏁 Serveur AC « ${S.cfg.name} » — ${tr ? tr.name : S.cfg.track}\nRadmin VPN allumé, puis clique : ${J.web}\n(ou Content Manager › En ligne › + › ${J.addr})${S.cfg.password ? "\nMot de passe : " + S.cfg.password : ""}`); }
+  if (b.id === "go") {
+    b.disabled = true; clearTimeout(PEND);
+    const r = S.running ? await post({ do: "stop" }) : await post({ do: "start", cfg: S.cfg });
+    b.disabled = false;
+    if (r && r.cfg) { S = r; paint(); pollSoon(); }
+    if (r && r.result && r.result.error) toast(r.result.error); else if (r && r.result && r.result.slots) toast("Serveur lancé · " + r.result.slots + " places");
+  }
+});
+$("trQ").oninput = tracks; $("carQ").oninput = cars;
+load();
+</script>
+</body>
+</html>
