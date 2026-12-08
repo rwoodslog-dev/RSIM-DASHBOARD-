@@ -869,6 +869,14 @@ def make_handler(st):
                             return self.send(200, fh.read(), "image/png" if f.endswith(".png") else "image/jpeg")
                 except Exception as e:
                     return self.send(500, {"error": str(e)})
+            if p == "/api/ac/keys":                        # macros vocales > Assetto Corsa : phrases RSIM + toutes les touches du controls.ini
+                ac = getattr(st, "ac", None)
+                if not ac:
+                    return self.send(503, {"error": "indisponible"})
+                try:
+                    return self.send(200, {"voice": ac.keys_plan(), "all": ac.all_keys(), "running": ac.running()})
+                except Exception as e:
+                    return self.send(500, {"error": str(e)})
             if p == "/api/ac":                             # espace Assetto Corsa : tout l'etat (?gfx=mode&style=)
                 ac = getattr(st, "ac", None)
                 if not ac:
@@ -971,6 +979,11 @@ def make_handler(st):
             if p == "/api/ffbpresets":
                 l = load_json(FFBP_FILE, [])
                 return self.send(200, l if isinstance(l, list) else [])
+            if p == "/api/ac/cars":                        # Chrono : toutes les voitures d'Assetto Corsa (Kunos + mods), photos = api/carphoto
+                try:
+                    return self.send(200, ac_cars())
+                except Exception as e:
+                    return self.send(500, {"error": str(e)})
             if p == "/api/carphoto":                       # photo d'une voiture (la tienne, sinon preview.jpg d'Assetto Corsa)
                 f = car_photo((q.get("game") or [""])[0], (q.get("car") or [""])[0])
                 if not f:
@@ -1870,6 +1883,72 @@ def car_photo(game, car):
     return None
 
 
+_AC_CARS = {"t": 0, "n": -1, "cars": []}
+KUNOS_BRANDS = None
+
+
+def _ac_dir():
+    if _AC_DIR["d"] is None:
+        try:
+            _AC_DIR["d"] = next((g[2] for g in steam_games() if g[0] == "244210"), "") or ""
+        except Exception:
+            _AC_DIR["d"] = ""
+    return _AC_DIR["d"]
+
+
+def _lenient_json(path):
+    """ui_car.json d'AC : souvent du JSON abime (retours a la ligne dans les textes, virgules en trop)."""
+    try:
+        raw = open(path, "rb").read().decode("utf-8-sig", "replace")
+    except Exception:
+        return {}
+    try:
+        return json.loads(raw, strict=False)
+    except Exception:
+        pass
+    out = {}
+    for k in ("name", "brand", "class", "author", "year"):
+        m = re.search(r'"%s"\s*:\s*"?([^",\n]*)' % k, raw)
+        if m:
+            out[k] = m.group(1).strip()
+    m = re.search(r'"tags"\s*:\s*\[([^\]]*)\]', raw)
+    if m:
+        out["tags"] = re.findall(r'"([^"]+)"', m.group(1))
+    return out
+
+
+def ac_cars():
+    """Toutes les voitures installees dans Assetto Corsa (Kunos + mods), relu toute seule quand une voiture est ajoutee."""
+    d = _ac_dir()
+    root = os.path.join(d, "content", "cars") if d else ""
+    if not root or not os.path.isdir(root):
+        return {"cars": [], "found": False}
+    try:
+        ids = [x for x in os.listdir(root) if os.path.isdir(os.path.join(root, x))]
+    except Exception:
+        ids = []
+    if len(ids) == _AC_CARS["n"] and time.time() - _AC_CARS["t"] < 600:
+        return {"cars": _AC_CARS["cars"], "found": True}
+    cars = []
+    for cid in ids:
+        j = _lenient_json(os.path.join(root, cid, "ui", "ui_car.json"))
+        if not j and not os.path.isdir(os.path.join(root, cid, "skins")):
+            continue
+        tags = [str(t).lstrip("#").lower() for t in (j.get("tags") or []) if isinstance(t, str)]
+        author = str(j.get("author") or "")
+        kunos = cid.startswith("ks_") or "kunos" in author.lower()
+        cls = str(j.get("class") or "")
+        for t in ("gt3", "gt2", "gt4", "gte", "lmp1", "lmp2", "f1", "formula", "drift", "rally", "kart", "vintage", "touring", "dtm", "tcr"):
+            if t in tags:
+                cls = t.upper() if len(t) <= 4 else t.capitalize()
+                break
+        cars.append({"id": cid, "n": str(j.get("name") or cid), "b": str(j.get("brand") or ""), "c": cls or ("Route" if "street" in tags or "road" in tags else ""),
+                     "y": j.get("year") or "", "k": kunos})
+    cars.sort(key=lambda c: (c["b"].lower(), c["n"].lower()))
+    _AC_CARS.update(t=time.time(), n=len(ids), cars=cars)
+    return {"cars": cars, "found": True}
+
+
 def car_photo_set(st, data):
     game, car = str(data.get("game") or ""), str(data.get("car") or "")
     if not car:
@@ -2150,6 +2229,10 @@ def build_pack(st, laps=True, max_laps=400):
             pk["training"] = st.train.pack()
     except Exception as e:
         print("  ! Pack entrainement :", e)
+    try:                                         # Chrono : liste des voitures d'Assetto Corsa (photos : seulement avec le PC)
+        pk["api/ac/cars"] = ac_cars()
+    except Exception:
+        pass
     try:                                         # coaching (planning, jour, bilans, analyses) lisible sans le PC
         if getattr(st, "coach", None):
             pk["coaching"] = st.coach.pack()

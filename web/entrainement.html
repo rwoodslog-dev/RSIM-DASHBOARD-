@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E0F12">
 <link rel="icon" href="icon-192.png">
-<title>RSIM · Entraînement</title>
+<title>RSIM · Chrono</title>
 <style>
   /* RSIM · entrainement : semaine (Circuit ou Rallye), temps par circuit / voiture, progres */
   :root { --bg:#0E0F12; --p:#17191E; --p2:#121318; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2FD06B; --warn:#F5A623; }
@@ -89,9 +89,9 @@
 </head>
 <body>
 <main>
-  <div class="top"><a class="back" href="index.html?home" style="white-space:nowrap">‹ Retour</a><h1>Entraînement</h1>
+  <div class="top"><a class="back" href="index.html?home" style="white-space:nowrap">‹ Retour</a><h1>Chrono</h1>
     <div class="seg" id="disc"><button data-d="gt3">Circuit</button><button data-d="rally">Rallye</button></div></div>
-  <div class="seg tabs" id="tabs"><button data-t="wk">Semaine</button><button data-t="tm">Temps</button><button data-t="pg">Progrès</button></div>
+  <div class="seg tabs" id="tabs" style="display:none"><button data-t="wk">Semaine</button><button data-t="tm">Temps</button><button data-t="pg">Progrès</button></div>
 
   <div class="chips" id="games"></div>
   <section data-s="wk" id="sWk"></section>
@@ -119,19 +119,22 @@ const stat = u => fetch(u).then(r => r.json()).catch(() => null);
 const post = b => fetch("api/training", { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).catch(() => ({}));
 const NAME = { gt3: "Circuit", rally: "Rallye" };
 let CF = "";
-let TAB = "wk", DISC = localStorage.getItem("rsimTrDisc") || "gt3", MODE = "tr", SEL = null, PGT = "";
+let TAB = "tm", DISC = localStorage.getItem("rsimTrDisc") || "gt3", MODE = "tr", SEL = null, PGT = "";
 let GAME = localStorage.getItem("rsimTrGame_" + DISC) || "", CAT = null, PROG = null, SRV = null, T = null, LIST = [];
 
 /* ---------------- donnees fixes : circuits officiels + programme (marchent sans le PC) */
 let R3E = null, VOIT = null;
-const boot = Promise.all([stat("circuits.json"), stat("entrainement_programme.json"), api("api/training"), stat("catalogue_r3e.json"), stat("catalogue_voitures.json")]).then(([c, p, s, r, v]) => {
-  CAT = c || { games: {} }; PROG = p || { gt3: [], rally: [] }; SRV = s; R3E = r; VOIT = v || {}; });
+let ACC_ = null;                          /* toutes les voitures d'Assetto Corsa installees (Kunos + mods), photos du jeu */
+const boot = Promise.all([stat("circuits.json"), stat("entrainement_programme.json"), api("api/training"), stat("catalogue_r3e.json"), stat("catalogue_voitures.json"), api("api/ac/cars")]).then(([c, p, s, r, v, a]) => {
+  CAT = c || { games: {} }; PROG = p || { gt3: [], rally: [] }; SRV = s; R3E = r; VOIT = v || {}; ACC_ = a && a.cars ? a.cars : null; });
 /* voitures : catalogue officiel du jeu (RaceRoom) + tes voitures roulees ; photos affichees depuis la boutique du jeu (en ligne) */
 const carImg = (l, size) => `https://game.raceroomracing.com/store/image_redirect?id=${l}&size=${size || "small"}`;
 function carList() {
   const out = new Map();
   if (DISC === "rally" && VOIT && (!GAME || GAME === "AC Rally"))
     (VOIT["AC Rally"] || []).forEach(c => out.set("acr_" + norm(c.n), { nk: norm(c.n), key: "acr_" + norm(c.n), name: c.n, brand: c.b, cls: c.c, game: "AC Rally", srv: null }));
+  if (DISC === "gt3" && ACC_ && (!GAME || GAME === "Assetto Corsa"))
+    ACC_.forEach(c => out.set("ac_" + c.id, { nk: norm(c.n), key: "ac_" + c.id, name: c.n, brand: c.b, cls: c.c || (c.k ? "Kunos" : "Mods"), acid: c.id, kunos: c.k, game: "Assetto Corsa", srv: null }));
   if (DISC === "gt3" && R3E && (!GAME || GAME === "RaceRoom"))
     R3E.cars.forEach(c => out.set("r3e_" + c.id, { nk: norm(c.n), key: "r3e_" + c.id, name: c.n, brand: c.b, cls: c.c, img: c.l, game: "RaceRoom", srv: null }));
   const R3N = R3E ? Object.fromEntries(R3E.cars.map(x => [String(x.id), x.n])) : {};
@@ -151,6 +154,7 @@ function carPic(c, big) {            /* photo officielle, sinon la voiture RaceR
   const ini = esc((c.brand || c.name).slice(0, 2).toUpperCase()), sz = big ? "big" : "small";
   const img = (DISC === "rally" || c.game === "AC Rally")              /* rallye : photos exactes (gardees sur le PC) */
     ? `<img alt="" loading="lazy" src="${(window.RSIMAPI && RSIMAPI.url ? RSIMAPI.url("api/carphoto") : "api/carphoto")}?game=AC%20Rally&car=${encodeURIComponent(c.name)}" onerror="this.remove()">`
+    : c.acid ? `<img alt="" loading="lazy" src="${(window.RSIMAPI && RSIMAPI.url ? RSIMAPI.url("api/carphoto") : "api/carphoto")}?game=Assetto%20Corsa&car=${encodeURIComponent(c.acid)}" onerror="this.remove()">`
     : c.img ? `<img alt="" loading="lazy" src="${carImg(c.img, sz)}" onerror="this.remove()">`
     : `<img alt="" loading="lazy" src="data:," data-car="${esc(c.name)}" onerror="RSIMCarImg.fallback(this,this.dataset.car,'${sz}')">`;
   return `<div class="cph${big ? " big" : ""}${(DISC === "rally" || c.game === "AC Rally") ? " rl" : ""}"><span>${ini}</span><div class="zm">${img}</div>${big ? '<span class="hint" style="color:#555;text-shadow:none">pince pour zoomer</span>' : ""}</div>`;
@@ -313,7 +317,7 @@ function render() {
         <option value="">Catégorie : toutes (${C.length})</option>${cats.map(k => `<option value="${esc(k)}" ${CF === k ? "selected" : ""}>${esc(k)} (${C.filter(c => (c.cls || "Autres") === k).length})</option>`).join("")}</select>` : ""}</div>`;
     if (CF === "★") C = C.filter(c => c.srv); else if (CF) C = C.filter(c => (c.cls || "Autres") === CF);
     const tile = c => `<button class="tc" data-cr="${esc(c.key)}">${carPic(c)}<b class="nmc">${esc(c.name)}</b>
-        <span class="cls">${esc(c.cls || c.game || "")}</span><small>${c.srv ? "★ " + c.srv.n + " · " + c.srv.tracks.length + (DISC === "rally" ? " spéciales" : " circuits") : "—"}</small></button>`;
+        <span class="cls">${esc(c.cls || c.game || "")}${c.kunos ? " · Kunos" : c.acid ? " · mod" : ""}</span><small>${c.srv ? "★ " + c.srv.n + " · " + c.srv.tracks.length + (DISC === "rally" ? " spéciales" : " circuits") : "—"}</small></button>`;
     const groups = [];
     if (!CF && nd) groups.push(["★ Déjà roulées", C.filter(c => c.srv)]);
     (CF ? [[CF === "★" ? "" : CF, C]] : cats.map(k => [k, C.filter(c => !c.srv && (c.cls || "Autres") === k)])).forEach(g => { if (g[1].length) groups.push(g); });

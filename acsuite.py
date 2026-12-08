@@ -94,6 +94,15 @@ def _f(v, d=0.0):
         return d
 
 
+def _key(v):
+    """KEY de controls.ini : « 65 », « 0x41 ; A » (CM ecrit en hexa avec un commentaire) -> code VK, -1 si aucun."""
+    t = str(v if v is not None else "").split(";")[0].strip()
+    try:
+        return int(t, 0)
+    except ValueError:
+        return int(_f(t, -1))
+
+
 def _fmt(v):
     return ("%.3f" % v).rstrip("0").rstrip(".") if isinstance(v, float) else str(v)
 
@@ -143,14 +152,17 @@ FFB_KEYS = [("FF", "GAIN", "g", "Gain"), ("FF", "FILTER", "fi", "Filtre"), ("FF"
             ("FF_ENHANCEMENT_2", "UNDERSTEER", "us", "Sous-virage"),
             ("FF_EXPERIMENTAL", "ENABLE_GYRO", "gy", "Gyroscope"), ("FF_EXPERIMENTAL", "DAMPER_GAIN", "dg", "Amortissement"),
             ("FF_EXPERIMENTAL", "DAMPER_MIN_LEVEL", "dm", "Amortissement mini")]
+# rot = rotation du volant = celle du preset Pit House de la meme categorie (AC doit connaitre l'angle reel du volant ;
+# CSP ramene ensuite chaque voiture a son propre angle). Les memes noms dans Pit House (« RSIM · Assetto Corsa · ... »).
 STYLES = {
-    "gt3":     {"name": "GT3 / GT", "rot": 540, "g": .80, "fi": 0, "mn": .03, "cu": .20, "ro": .10, "sl": .05, "ab": .25, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
-    "formule": {"name": "Formule", "rot": 360, "g": .90, "fi": 0, "mn": .02, "cu": .30, "ro": .05, "sl": 0, "ab": .20, "us": 0, "gy": 0, "dg": .8, "dm": 0},
-    "drift":   {"name": "Drift", "rot": 900, "g": .65, "fi": 0, "mn": .03, "cu": .10, "ro": .10, "sl": .40, "ab": 0, "us": 0, "gy": 1, "dg": .6, "dm": 0},
-    "rallye":  {"name": "Rallye", "rot": 540, "g": .70, "fi": 0, "mn": .04, "cu": .10, "ro": .40, "sl": .15, "ab": .20, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
+    "gt3":     {"name": "GT3", "rot": 900, "g": .80, "fi": 0, "mn": .03, "cu": .20, "ro": .10, "sl": .05, "ab": .25, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
+    "gt":      {"name": "GT / GT4", "rot": 900, "g": .75, "fi": 0, "mn": .03, "cu": .20, "ro": .15, "sl": .10, "ab": .30, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
+    "formule": {"name": "Formule", "rot": 900, "g": .90, "fi": 0, "mn": .02, "cu": .30, "ro": .05, "sl": 0, "ab": .20, "us": 0, "gy": 0, "dg": .8, "dm": 0},
+    "drift":   {"name": "Drift", "rot": 1080, "g": .65, "fi": 0, "mn": .03, "cu": .10, "ro": .10, "sl": .40, "ab": 0, "us": 0, "gy": 1, "dg": .6, "dm": 0},
+    "rallye":  {"name": "Rallye", "rot": 900, "g": .70, "fi": 0, "mn": .04, "cu": .10, "ro": .40, "sl": .15, "ab": .20, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
     "route":   {"name": "Route", "rot": 900, "g": .60, "fi": .05, "mn": .03, "cu": .15, "ro": .15, "sl": .05, "ab": .30, "us": 0, "gy": 0, "dg": 1.0, "dm": .10},
     "kart":    {"name": "Karting", "rot": 270, "g": .85, "fi": 0, "mn": .02, "cu": .30, "ro": .50, "sl": .10, "ab": 0, "us": 0, "gy": 0, "dg": 0, "dm": 0},
-    "vintage": {"name": "Vintage", "rot": 720, "g": .75, "fi": 0, "mn": .04, "cu": .15, "ro": .25, "sl": .10, "ab": 0, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
+    "vintage": {"name": "Vintage", "rot": 900, "g": .75, "fi": 0, "mn": .04, "cu": .15, "ro": .25, "sl": .10, "ab": 0, "us": 0, "gy": 0, "dg": 1.0, "dm": 0},
 }
 
 
@@ -163,6 +175,16 @@ NECK_PRESETS = {"leger": ("Léger", {"look": .6, "tilt": .5, "shake": .4, "g": .
                 "drift": ("Drift", {"look": 1.6, "tilt": 1.1, "shake": .7, "g": .9}),
                 "rallye": ("Rallye", {"look": 1.2, "tilt": 1.0, "shake": 1.4, "g": 1.1})}
 NECK_SKIP = ("ENABLED", "KEY", "BUTTON", "MODE", "VERSION", "PRIORITY", "ACTIVE")
+# reglages qui BOUGENT la tete (et seulement eux) : section -> {cle: groupe}. Le reste (regard manuel [LOOK]/[PAN],
+# effets, casque, reglage du siege) n'est jamais touche. Valeurs en liste (« 0.06, 0.04, 0.08 ») gerees element par element.
+NECK_MOTION = {
+    "LOOKAHEAD": {"GAIN": "look"},
+    "ALIGNMENT_BASE": {"ALIGN_WITH_VELOCITY": "look", "ALIGN_WITH_STEERING": "look", "G_TILT_X": "tilt", "G_TILT_Z": "tilt"},
+    "ALIGNMENT_VR": {"ALIGN_WITH_VELOCITY": "look", "ALIGN_WITH_STEERING": "look", "G_TILT_X": "tilt", "G_TILT_Z": "tilt"},
+    "GFORCES_BASE": {"LIMIT": "g", "SLOW_GAIN": "g", "FAST_MULT": "g"},
+    "GFORCES_VR": {"LIMIT": "g", "SLOW_GAIN": "g", "FAST_MULT": "g"},
+}
+NECK_RESTORE = ("LOOK", "PAN", "LOOKAHEAD", "ALIGNMENT_BASE", "ALIGNMENT_VR", "GFORCES_BASE", "GFORCES_VR")
 
 
 # ====================================================================== touches + phrases
@@ -490,6 +512,8 @@ class ACSuite:
         return None
 
     def neck_apply(self, on=None, preset=None, mul=None):
+        """« coupe » = TOUS les mouvements de tete a 0 + script Lua de camera coupe ; NeckFX reste ACTIVE ([BASIC] ENABLED=1)
+        sinon CSP ne gere plus le reglage du siege. Les anciennes valeurs mises a 0 par erreur ([LOOK], seuils...) sont rendues."""
         df, uf = self._neck_files()
         if not df or not os.path.isfile(df):
             return {"ok": False, "error": "NeckFX introuvable : installe ou mets à jour Custom Shaders Patch (CM > Réglages > Custom Shaders Patch)."}
@@ -506,21 +530,35 @@ class ACSuite:
             bk = self._backup([uf], "neckfx")
         else:
             txt, enc, bk = "", "utf-8", None
+        user = ini_parse(txt)
         mults = NECK_PRESETS.get(self.cfg.get("neck"), NECK_PRESETS["realiste"])[1]
-        # « coupe » = effets a 0 mais NeckFX reste ACTIVE : sinon CSP ne gere plus le reglage du siege
-        gm = float(self.cfg.get("neckMul", 1.0)) if self.cfg.get("neckOn", True) else 0.0
+        live_on = bool(self.cfg.get("neckOn", True))
+        gm = float(self.cfg.get("neckMul", 1.0)) if live_on else 0.0
+        clean = lambda v: str(v).split(";")[0].strip()
         n = 0
-        for s, kv in base.items():
-            if "ENABLED" in kv:
-                txt, _ = ini_put(txt, s, "ENABLED", 1, create=True)
-            for k, v in kv.items():
-                g = self._neck_group(k, s)
-                if not g or not re.match(r"^-?\d+(\.\d+)?$", v.strip()):
+        # 1) reparer : valeurs mises a 0 par l'ancienne version hors des reglages de mouvement -> valeur d'origine
+        for sec in NECK_RESTORE:
+            for k, v in (user.get(sec) or {}).items():
+                if k in (NECK_MOTION.get(sec) or {}):
                     continue
-                dv = float(v)
-                if dv == 0 or (dv in (0.0, 1.0) and "." not in v):
-                    continue                      # interrupteurs 0/1 : on ne touche pas
-                txt, _ = ini_put(txt, s, k, _fmt(round(dv * mults[g] * gm, 4)), create=True)
+                bv = clean((base.get(sec) or {}).get(k, ""))
+                if clean(v) in ("0", "0.0") and bv and _f(bv.split(",")[0], 0) != 0:
+                    txt, _ = ini_put(txt, sec, k, bv)
+                    n += 1
+        # 2) NeckFX actif (siege), script de camera coupe quand la tete est coupee
+        txt, _ = ini_put(txt, "BASIC", "ENABLED", 1, create=True)
+        sc = clean((base.get("SCRIPT") or {}).get("ENABLED", "1")) or "1"
+        txt, _ = ini_put(txt, "SCRIPT", "ENABLED", sc if live_on else 0, create=True)
+        # 3) mouvements : valeur d'origine x preset x intensite (0 si coupe)
+        for sec, keys in NECK_MOTION.items():
+            for k, g in keys.items():
+                bv = clean((base.get(sec) or {}).get(k, ""))
+                if not bv:
+                    continue
+                vals = []
+                for part in bv.split(","):
+                    vals.append(_fmt(round(_f(part.strip(), 0.0) * mults[g] * gm, 4)))
+                txt, _ = ini_put(txt, sec, k, ", ".join(vals), create=True)
                 n += 1
         _write(uf, txt, enc)
         return {"ok": True, "changed": n, "backup": bk, "live": self.running()}
@@ -542,7 +580,35 @@ class ACSuite:
             rows.append({"sec": sec, "key": key, "label": label, "cur": cur, "new": str(int(new)) if k == "gy" else _fmt(float(new)),
                          "change": abs(_f(cur, -9) - float(new)) > 1e-4})
         lock = ini.get("STEER", {}).get("LOCK")
+        if lock is not None and st.get("rot"):
+            rows.append({"sec": "STEER", "key": "LOCK", "label": "Rotation du volant", "cur": lock, "new": str(int(st["rot"])),
+                         "change": abs(_f(lock, -9) - float(st["rot"])) > 0.5})
         return {"rows": rows, "style": st, "lock": lock}
+
+    def _saved_dir(self):
+        return os.path.join(CFG, "controllers", "savedsetups")
+
+    def presets_write(self):
+        """Un preset Content Manager par style (cfg/controllers/savedsetups/RSIM - <style>.ini) = TON controls.ini
+        (touches, axes) avec le FFB et la rotation du style. Meme nom que le preset Pit House de la categorie."""
+        f = self._f_controls()
+        if not os.path.isfile(f):
+            return {"ok": False, "error": "controls.ini introuvable"}
+        d = self._saved_dir()
+        os.makedirs(d, exist_ok=True)
+        src, enc = _read(f)
+        out = []
+        for k, st0 in STYLES.items():
+            st = dict(st0)
+            st.update({kk: v for kk, v in (self.cfg.get("over") or {}).get(k, {}).items() if kk in st})
+            txt = src
+            for sec, key, kk, _label in FFB_KEYS:
+                txt, _ = ini_put(txt, sec, key, str(int(st[kk])) if kk == "gy" else _fmt(float(st[kk])))
+            txt, _ = ini_put(txt, "STEER", "LOCK", str(int(st["rot"])))
+            name = "RSIM - %s.ini" % st["name"].replace("/", "-")
+            _write(os.path.join(d, name), txt, enc)
+            out.append(name)
+        return {"ok": True, "dir": d, "files": out}
 
     def ffb_apply(self, style, over=None):
         if self.running():
@@ -561,7 +627,11 @@ class ACSuite:
         if over:
             self.cfg.setdefault("over", {})[style] = over
         self._save()
-        return {"ok": True, "changed": sum(r["change"] for r in plan["rows"]), "backup": bk}
+        try:
+            pr = self.presets_write()                    # presets CM a jour (memes noms que les presets Pit House)
+        except Exception as e:
+            pr = {"ok": False, "error": str(e)}
+        return {"ok": True, "changed": sum(r["change"] for r in plan["rows"]), "backup": bk, "presets": pr.get("files")}
 
     # ------------------------------------------------------------------ touches
     def _sec_for(self, a, ini):
@@ -593,7 +663,7 @@ class ACSuite:
             s = self._sec_for(a, ini)
             vks, src = [], ""
             if s:
-                k = _f(ini[s].get("KEY", -1), -1)
+                k = _key(ini[s].get("KEY", -1))
                 if k > 0:
                     vks, src = self._mods(ini[s]) + [int(k)], "ini"
             if not vks and a.get("hot"):
@@ -623,11 +693,42 @@ class ACSuite:
                    "says": pretty(v[0]), "alt": [pretty(v[1]).replace("tete", "tête")], "key": "RSIM", "src": "rsim", "state": "ok"} for k, v in NECK_SAYS.items()]
         return {"items": items, "need": need, "free": len(free), "modifiers": mod_ok, "file": os.path.isfile(f)}
 
+    AC_FR = {"ABS": "ABS on/off", "ABSDN": "ABS -", "ABSUP": "ABS +", "TCDN": "TC -", "TCUP": "TC +", "TRACTION_CONTROL": "TC on/off",
+             "BALANCEDN": "Répartiteur arrière", "BALANCEUP": "Répartiteur avant", "ENGINE_BRAKE_DN": "Frein moteur -", "ENGINE_BRAKE_UP": "Frein moteur +",
+             "TURBODN": "Turbo -", "TURBOUP": "Turbo +", "KERS": "KERS", "DRS": "DRS", "HANDBRAKE": "Frein à main", "ACTION_HORN": "Klaxon",
+             "ACTION_HEADLIGHTS": "Phares", "ACTION_HEADLIGHTS_FLASH": "Appel de phare", "ACTION_CHANGE_CAMERA": "Caméra suivante",
+             "HIDE_APPS": "Cacher les applis", "IDEAL_LINE": "Trajectoire idéale", "AUTO_SHIFTER": "Boîte auto", "GLANCELEFT": "Regard gauche",
+             "GLANCERIGHT": "Regard droite", "GLANCEBACK": "Regard arrière", "START_REPLAY": "Replay", "PAUSE_REPLAY": "Pause replay",
+             "NEXT_LAP": "Tour suivant", "PREVIOUS_LAP": "Tour précédent", "NEXT_CAR": "Voiture suivante", "PREVIOUS_CAR": "Voiture précédente",
+             "PLAYER_CAR": "Ma voiture", "SLOWMO": "Ralenti", "FFWD": "Avance rapide", "REV": "Retour arrière", "SHOW_DAMAGE": "Afficher dégâts",
+             "HIDE_DAMAGE": "Cacher dégâts", "DRIVER_NAMES": "Noms des pilotes", "ACTIVATE_AI": "Pilote IA", "MOUSE_STEERING": "Direction souris",
+             "ACTION_CELEBRATE": "Célébrer", "ACTION_CLAIM": "Réclamation", "GEARUP": "Rapport +", "GEARDN": "Rapport -",
+             "__CM_RESET_SESSION": "Recommencer la session", "__CM_TO_PITS": "Retour aux stands", "__EXT_FFB_INCREASE": "FFB +",
+             "__EXT_FFB_DECREASE": "FFB -", "__EXT_ENGINEMAP_UP": "Cartographie moteur +", "__EXT_ENGINEMAP_DOWN": "Cartographie moteur -",
+             "MGUK_DELIVERY_UP": "MGU-K +", "MGUK_DELIVERY_DN": "MGU-K -"}
+
+    def all_keys(self):
+        """Toutes les commandes de TON controls.ini qui ont une touche clavier (en plus des phrases RSIM)."""
+        f = self._f_controls()
+        ini = ini_parse(_read(f)[0]) if os.path.isfile(f) else {}
+        voice = {x["sec"] for x in self.keys_plan()["items"] if x.get("sec")}
+        out = []
+        for s, kv in ini.items():
+            k = _key(kv.get("KEY", -1))
+            if k <= 0:
+                continue
+            vks = self._mods(kv) + [int(k)]
+            name = s[6:] if s.startswith("__EXT_") else s[2:] if s.startswith("__") else s
+            out.append({"sec": s, "label": self.AC_FR.get(s) or name.replace("_", " ").strip().capitalize(), "key": combo_name(vks), "csp": s.startswith("__"),
+                        "voice": s in voice})
+        out.sort(key=lambda x: (x["csp"], x["label"]))
+        return {"file": os.path.isfile(f), "items": out}
+
     @staticmethod
     def _used(ini):
         used = set()
         for s, kv in ini.items():
-            k = _f(kv.get("KEY", -1), -1)
+            k = _key(kv.get("KEY", -1))
             if k > 0:
                 used.add(tuple(ACSuite._mods(kv) + [int(k)]) if ACSuite._mods(kv) else (int(k),))
         return used
@@ -648,7 +749,7 @@ class ACSuite:
         done, full = [], []
         for a in ACTIONS:
             s = self._sec_for(a, ini)
-            if not s or _f(ini[s].get("KEY", -1), -1) > 0:
+            if not s or _key(ini[s].get("KEY", -1)) > 0:
                 continue
             if not pool:
                 full.append(a["label"])

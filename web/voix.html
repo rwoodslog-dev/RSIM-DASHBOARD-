@@ -1005,11 +1005,29 @@ function macStatus(S) {
     + (L.heard ? " <span class='muted'>· entendu : « " + esc(L.heard) + " »</span>" : "")
     + (S.busy ? " <span class='muted'>· en cours…</span>" : "");
 }
+/* switch « Tous les jeux / Assetto Corsa » : AC = phrases RSIM + toutes les touches de ton controls.ini */
+let MAC_VIEW = localStorage.getItem("rsimMacView") || "all";
+const macSw = () => `<div class="row" style="gap:6px;margin-bottom:10px"><button data-mview="all" class="${MAC_VIEW === "all" ? "pri" : ""}">Tous les jeux</button><button data-mview="ac" class="${MAC_VIEW === "ac" ? "pri" : ""}">Assetto Corsa</button></div>`;
+function macSwBind(c) { c.querySelectorAll("button[data-mview]").forEach(b => b.onclick = () => { MAC_VIEW = b.dataset.mview; localStorage.setItem("rsimMacView", MAC_VIEW); clearTimeout(MAC_T); macLive(true); }); }
+async function macAC(c) {
+  let R = null; try { const r = await fetch("api/ac/keys", { cache: "no-store" }); R = r.ok ? await r.json() : null; } catch (e) {}
+  if (!$("ingMacros")) return;
+  if (!R || R.error) { c.innerHTML = macSw() + "<b>⌨️ Assetto Corsa</b><div class='muted'>Indisponible : ouvre cette page depuis le PC (RSIM à jour).</div>"; macSwBind(c); return; }
+  const V = (R.voice && R.voice.items) || [], A = (R.all && R.all.items) || [];
+  const cats = {}; V.forEach(x => (cats[x.cat] = cats[x.cat] || []).push(x));
+  const st = x => x.state === "ok" ? "<span style='color:#2fd06b'>●</span>" : x.state === "libre" ? "<span style='color:#ffb020' title='pas de touche : bouton « Assigner les touches » dans Assetto Corsa'>●</span>" : "<span class='muted' title='commande absente de ton controls.ini'>○</span>";
+  c.innerHTML = macSw() + `<b>⌨️ Assetto Corsa : commandes vocales</b><div class="muted" style="margin:4px 0 8px">Touches lues dans ton controls.ini (Content Manager). Les touches manquantes s'assignent dans l'espace Assetto Corsa › Touches &amp; voix.${R.running ? "" : " · « Tester » marche jeu lancé."}</div>`
+    + Object.entries(cats).map(([k, L]) => `<div style="margin-top:10px"><b class="muted">${esc(k)}</b>${L.map(x => `<div class="row" style="gap:8px;padding:4px 0;border-bottom:1px solid #222">${st(x)}<span style="flex:1">${esc(x.label)}<br><span class="muted">« ${esc(x.says)} »${x.alt && x.alt.length ? " · « " + esc(x.alt[0]) + " »" : ""}</span></span><code>${esc(x.key || "—")}</code>${x.state === "ok" && !String(x.id).startsWith("neck_") ? `<button data-actest="${esc(x.id)}">Tester</button>` : ""}</div>`).join("")}</div>`).join("")
+    + `<div style="margin-top:16px"><b>Toutes les touches de ton controls.ini</b> <span class="muted">(${A.length})</span>${A.map(x => `<div class="row" style="gap:8px;padding:3px 0;border-bottom:1px solid #222"><span style="flex:1">${esc(x.label)} <span class="muted" style="font-size:12px">${esc(x.sec)}</span>${x.voice ? " <span style='color:#2fd06b;font-size:12px'>🎤 voix</span>" : ""}</span><code>${esc(x.key)}</code></div>`).join("")}</div>`;
+  macSwBind(c);
+  c.querySelectorAll("button[data-actest]").forEach(b => b.onclick = () => { const t0 = b.textContent; let n = 3; b.disabled = true; const iv = setInterval(() => { n--; b.textContent = n > 0 ? n + "…" : t0; if (n <= 0) { clearInterval(iv); b.disabled = false; macPost("api/ac", { do: "test", id: b.dataset.actest }); } }, 1000); b.textContent = "3…"; });
+}
 async function macLive(rebuild) {
   const c = $("ingMacros"); if (!c) { clearTimeout(MAC_T); return; }
+  if (MAC_VIEW === "ac") { clearTimeout(MAC_T); if (rebuild) macAC(c); return; }
   let S = null; try { const r = await fetch("api/macros", { cache: "no-store" }); S = r.ok ? await r.json() : null; } catch (e) {}
   if (!$("ingMacros")) return;
-  if (!S || !S.macros || !S.macros.length) { c.innerHTML = "<b>⌨️ Macros clavier vocales</b><div class='muted'>Indisponible : mets RSIM à jour (macros.py absent) et ouvre cette page depuis le PC.</div>"; MAC_T = setTimeout(() => macLive(true), 5000); return; }
+  if (!S || !S.macros || !S.macros.length) { c.innerHTML = macSw() + "<b>⌨️ Macros clavier vocales</b><div class='muted'>Indisponible : mets RSIM à jour (macros.py absent) et ouvre cette page depuis le PC.</div>"; macSwBind(c); MAC_T = setTimeout(() => macLive(true), 5000); return; }
   const st = $("macSt");
   if (!rebuild && st) { st.innerHTML = macStatus(S); clearTimeout(MAC_T); MAC_T = setTimeout(() => macLive(false), 2000); return; }
   const cfg = S.cfg || {}, inp = "style='width:110px;padding:4px 6px'";
@@ -1025,7 +1043,7 @@ async function macLive(rebuild) {
       ${m.multi ? `<input type="number" min="1" max="${esc(cfg.maxCount || 10)}" value="1" id="mc_${esc(m.id)}" style="width:54px;padding:4px 6px" title="Nombre d'appuis pour le test">` : ""}
       <button data-test="${esc(m.id)}" title="Envoie la touche à la fenêtre active 3 s après le clic : mets le jeu au premier plan">▶ Tester</button>
       ${m.custom ? `<button data-edit="${esc(m.id)}" title="Modifier cette macro">✏️</button><button data-del="${esc(m.id)}" title="Supprimer cette macro">🗑</button>` : ""}</div>`).join("");
-  c.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>⌨️ Macros clavier vocales</b>
+  c.innerHTML = macSw() + `<div class="row" style="justify-content:space-between"><div><b>⌨️ Macros clavier vocales</b>
       <div class="muted">Dis par exemple « TC plus deux », « ABS moins », « démarrage », « regard gauche », « limiteur pit ». Mets les <b>mêmes touches que dans les réglages de commandes du jeu</b>.</div></div>
       <button id="macOn" class="${cfg.enabled ? "pri" : ""}" style="font-size:16px;padding:12px 16px">${cfg.enabled ? "● Activées" : "Activer"}</button></div>
     <div class="row" style="margin-top:6px;gap:14px;flex-wrap:wrap">
@@ -1055,6 +1073,7 @@ async function macLive(rebuild) {
     <div class="muted" style="margin-top:6px">Un test envoie vraiment la touche à la fenêtre active : clique, puis reviens dans le jeu. L'écoute du micro est commune avec l'ingénieur (réglage du micro ci-dessus). Après un changement de phrase, la grammaire vocale est rechargée au prochain démarrage de l'écoute.</div>`;
   const later = (btn, fn) => { let n = 3; const t0 = btn.textContent; btn.disabled = true; btn.textContent = n + "…";
     const iv = setInterval(() => { n--; if (n > 0) btn.textContent = n + "…"; else { clearInterval(iv); btn.disabled = false; btn.textContent = t0; fn().then(() => macLive(false)); } }, 1000); };
+  macSwBind(c);
   $("macOn").onclick = () => macPost("api/macros/cfg", { cfg: { enabled: !cfg.enabled } }).then(() => macLive(true));
   $("macWake").onchange = () => macPost("api/macros/cfg", { cfg: { needWake: $("macWake").checked } });
   $("macGame").onchange = () => macPost("api/macros/cfg", { cfg: { requireGame: $("macGame").checked } });

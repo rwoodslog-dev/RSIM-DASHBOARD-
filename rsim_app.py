@@ -201,8 +201,10 @@ def main():
             return
         ww, hh = ov_size(c)
         x, y = ov_place(c, ww, hh)
+        SO["xy"] = (x, y)
         if not w:
-            kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=True, transparent=True,
+            sx, sy = (x, y) if sub_want(c) else (SOFF, SOFF)
+            kw = dict(width=ww, height=hh, x=sx, y=sy, frameless=True, on_top=True, easy_drag=True, transparent=True,
                       background_color="#000000", resizable=False, focus=False)
             try:
                 w = webview.create_window("RSIM Notes", URL.rsplit("/", 1)[0] + "/overlay.html", **kw)
@@ -251,8 +253,10 @@ def main():
         k = float(c.get("scale") or 1)
         ww, hh = int(360 * k), int(700 * k)
         x, y = ov_place(c, ww, hh)
+        SO["xy"] = (x, y)
         if not w:
-            kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=True, transparent=True,
+            sx, sy = (x, y) if sub_want(c) else (SOFF, SOFF)
+            kw = dict(width=ww, height=hh, x=sx, y=sy, frameless=True, on_top=True, easy_drag=True, transparent=True,
                       background_color="#000000", resizable=False, focus=False)
             url = URL.rsplit("/", 1)[0] + "/ffb.html?ov=%s" % k
             try:
@@ -278,10 +282,25 @@ def main():
             threading.Thread(target=ov_clickthrough, args=("RSIM FFB", c.get("locked", True)), daemon=True).start()
     server.APP["ffbov"] = ffbov
 
-    SO = {"w": None, "cfg": {}}                # overlay radio : sous-titres de l'ingenieur + donnees (sub.html)
+    SO = {"w": None, "cfg": {}, "live": False, "xy": None}   # overlay radio : sous-titres de l'ingenieur + donnees (sub.html)
+    SOFF = -31000                              # hors ecran (show/hide casse la transparence de WebView2)
+
+    def sub_want(c):                           # visible : en jeu, ou deverrouillee pour la placer
+        return SO["live"] or not c.get("locked", True)
+
+    def sub_vis():
+        w, c = SO["w"], SO["cfg"]
+        if not w or not SO["xy"]:
+            return
+        try:
+            w.move(*(SO["xy"] if sub_want(c) else (SOFF, SOFF)))
+        except Exception:
+            pass
 
     def sub_moved(x, y):
         try:
+            if x > -10000 and y > -10000:
+                SO["xy"] = (x, y)
             if not SO["cfg"].get("locked") and x > -10000 and y > -10000:
                 server.sub_set(server.APP["st"], {"pos": "custom", "x": x, "y": y, "quiet": True})
         except Exception:
@@ -301,8 +320,10 @@ def main():
         k = float(c.get("scale") or 1)
         ww, hh = (int(880 * k), int(230 * k)) if c.get("size") == "large" else (int(400 * k), int(190 * k))
         x, y = ov_place(c, ww, hh)
+        SO["xy"] = (x, y)
         if not w:
-            kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=True, transparent=True,
+            sx, sy = (x, y) if sub_want(c) else (SOFF, SOFF)
+            kw = dict(width=ww, height=hh, x=sx, y=sy, frameless=True, on_top=True, easy_drag=True, transparent=True,
                       background_color="#000000", resizable=False, focus=False)
             url = URL.rsplit("/", 1)[0] + "/sub.html?k=%s" % k
             try:
@@ -324,6 +345,8 @@ def main():
                 w.move(x, y)
         except Exception:
             pass
+        if old.get("locked") != c.get("locked"):
+            sub_vis()
         if old.get("locked") != c.get("locked"):
             threading.Thread(target=ov_clickthrough, args=("RSIM Radio", c.get("locked", True)), daemon=True).start()
     server.APP["subov"] = subov
@@ -461,6 +484,10 @@ def main():
         co_vis("bar", un or bool(live.get("rally")))           # seulement pendant une speciale
         co_vis("gps", un or bool(live.get("on")))              # seulement en jeu, sur une speciale / un circuit
         co_vis("brief", un or bool(brief), poke=True)
+        lv = bool(live.get("on"))
+        if lv != SO["live"]:
+            SO["live"] = lv
+            sub_vis()
     server.APP["course"] = course
 
     def fin():                             # fenetre principale fermee -> on arrete proprement (video sauvee, ffmpeg ferme)
@@ -484,8 +511,7 @@ def main():
                     ffbov(dict(st.ffbs))
                 if getattr(st, "subs", {}).get("on"):
                     subov(dict(st.subs))
-                if getattr(st, "course", None):
-                    course(dict(st.course.cfg), False, {})
+                # overlays de course : rien au lancement, ils se creent quand un jeu demarre (course.feed -> notify)
                 return
             time.sleep(0.1)
     if not deja:

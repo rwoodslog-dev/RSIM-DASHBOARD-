@@ -258,7 +258,7 @@ $("fStyles").onclick = e => { const b = e.target.closest("[data-st]"); if (b) { 
 $("fSl").oninput = e => { const k = e.target.dataset.k; if (!k) return; OVER = Object.assign({}, OVER || {}, { [k]: e.target.value / 100 }); $("v_" + k).textContent = e.target.value + " %"; };
 $("fSl").onchange = () => load();
 $("fReset").onclick = () => { OVER = null; load(); };
-$("fApply").onclick = async () => { const r = await post({ do: "ffb", style: STY, over: OVER }); r.ok ? msg(r.changed + " réglages volant écrits (" + D.styles[STY].name + ")") : msg(r.error, false); load(); };
+$("fApply").onclick = async () => { const r = await post({ do: "ffb", style: STY, over: OVER }); r.ok ? msg(r.changed + " réglages volant écrits (" + D.styles[STY].name + ")" + (r.presets && r.presets.length ? " · " + r.presets.length + " presets « RSIM - … » créés dans Content Manager (Commandes › Presets)" : "")) : msg(r.error, false); load(); };
 function keys() {
   const K = D.keys || {}, items = K.items || [];
   const ok = items.filter(x => x.state === "ok").length;
