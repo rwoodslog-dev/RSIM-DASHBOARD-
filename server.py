@@ -2150,6 +2150,11 @@ def build_pack(st, laps=True, max_laps=400):
             pk["training"] = st.train.pack()
     except Exception as e:
         print("  ! Pack entrainement :", e)
+    try:                                         # coaching (planning, jour, bilans, analyses) lisible sans le PC
+        if getattr(st, "coach", None):
+            pk["coaching"] = st.coach.pack()
+    except Exception as e:
+        print("  ! Pack coaching :", e)
     pk["_info"] = {"made": int(time.time()), "version": 1}
     return pk
 

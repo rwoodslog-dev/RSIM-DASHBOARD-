@@ -520,15 +520,16 @@ class Coaching:
         key = d.isoformat()
         theme = WEEK[d.weekday()]
         G = self.groups()
+        week = [{"day": DAYS[i], "theme": WEEK[i], "lbl": THEMES[WEEK[i]][0] if WEEK[i] in THEMES else "Course / spéciales",
+                 "today": i == d.weekday()} for i in range(7)]
         if not (game and tk and ck):
             if not G:
-                return {"date": key, "day": DAYS[d.weekday()], "theme": theme, "error": "Aucun tour RaceRoom / LMU / AC Rally enregistré"}
+                return {"date": key, "day": DAYS[d.weekday()], "theme": theme, "week": week,
+                        "lbl": week[d.weekday()]["lbl"], "error": "Aucun tour RaceRoom / LMU / AC Rally enregistré"}
             g0 = G[0]
             game, tk, ck = g0["game"], g0["tk"], g0["ck"]
         D = self.state["days"].get(key) or {}
-        res = {"date": key, "day": DAYS[d.weekday()], "theme": theme, "game": game, "tk": tk, "ck": ck,
-               "week": [{"day": DAYS[i], "theme": WEEK[i], "lbl": THEMES[WEEK[i]][0] if WEEK[i] in THEMES else "Course / spéciales",
-                         "today": i == d.weekday()} for i in range(7)]}
+        res = {"date": key, "day": DAYS[d.weekday()], "theme": theme, "game": game, "tk": tk, "ck": ck, "week": week}
         if theme == "race":
             res["lbl"] = "Course / spéciales"
             res["plan"] = ["Échauffement : 3 tours / 1 passage sans chrono", "Course ou rallye : applique la consigne du bilan de vendredi",
@@ -715,3 +716,22 @@ class Coaching:
         return {"laps": S["laps"], "watch": ERR[w][0] if w else None, "before": round(rate_f, 3), "after": round(rate_w, 3), "better": bool(better),
                 "msg": (("%s : en progrès ce week-end (moins fréquent)." if better else "%s : encore présent ce week-end — on le reprend lundi.") % ERR[w][0])
                 if w else "Week-end propre, pas d'erreur récurrente.", "zones": S["zones"][:3]}
+
+    def pack(self, top=8):
+        """Coaching lisible sur le telephone sans le PC : planning, jour, bilans, analyses des derniers circuits / speciales."""
+        G = self.groups()
+        out = {"groups": G, "cfg": self.state["cfg"], "today": {}, "analyse": {}, "made": int(time.time())}
+        out["today"][""] = self.today()
+        for g in G[:top]:
+            k = "%s|%s|%s" % (g["game"], g["tk"], g["ck"])
+            try:
+                out["analyse"][k] = self.analyse(g["game"], g["tk"], g["ck"])
+                out["today"][k] = self.today(g["game"], g["tk"], g["ck"])
+            except Exception as e:
+                out["analyse"][k] = {"error": str(e)}
+        for f in ("friday", "sunday"):
+            try:
+                out[f] = getattr(self, f)()
+            except Exception:
+                out[f] = None
+        return out

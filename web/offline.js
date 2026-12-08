@@ -297,6 +297,16 @@
       if (path === "api/dashboard/delete") { delete S.dashes[body.id]; rev++; save(); return J({ ok: true }); }
       return J(NEED_PC);
     }
+    if (/^api\/coach/.test(path)) {            /* coaching : derniere synchro du PC (planning, jour, bilans, analyses) */
+      const CO = P.coaching;
+      if (!CO) return J({ error: "Hors-ligne : coaching pas encore synchronisé. Reconnecte le PC puis Paramètres › Synchroniser." }, 404);
+      const k = [q.get("game"), q.get("tk"), q.get("ck")].join("|"), has = q.get("game");
+      if (path === "api/coach") return J({ groups: CO.groups || [], cfg: CO.cfg, offline: true, made: CO.made });
+      if (path === "api/coach/today") return J(Object.assign({ offline: true }, (has && CO.today[k]) || CO.today[""] || {}));
+      if (path === "api/coach/analyse") return J((CO.analyse || {})[k] || { error: "Hors-ligne : ce circuit n'a pas été synchronisé." });
+      if (path === "api/coach/friday" || path === "api/coach/sunday") return J(CO[path.slice(10)] || { error: "hors-ligne" });
+      return J({ error: "hors-ligne" }, 404);
+    }
     if (/^api\/training/.test(path)) {         /* entrainement : derniere synchro du PC (filtres jeu / voiture faits ici) */
       const TR = P.training, d = q.get("disc") || "gt3", g = q.get("game") || "";
       if (!TR) return J({ offline: true, empty: true });
