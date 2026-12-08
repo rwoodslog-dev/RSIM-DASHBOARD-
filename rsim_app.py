@@ -232,6 +232,20 @@ def main():
             threading.Thread(target=ov_clickthrough, args=("RSIM Notes", c.get("locked", True)), daemon=True).start()
     server.APP["overlay"] = overlay
 
+    FSW = {"on": False}
+
+    def win_fullscreen(on):                    # plein ecran de la fenetre RSIM (apercu de l'editeur : cache la barre des taches)
+        on = bool(on)
+        if FSW["on"] == on:
+            return FSW["on"]
+        try:
+            win.toggle_fullscreen()
+            FSW["on"] = on
+        except Exception as e:
+            print("  ! Plein ecran :", e)
+        return FSW["on"]
+    server.APP["fullscreen"] = win_fullscreen
+
     FO = {"w": None, "cfg": {}}                # overlay FFB : reglages FFB par-dessus le jeu (ffb.html?ov)
 
     def ffb_moved(x, y):

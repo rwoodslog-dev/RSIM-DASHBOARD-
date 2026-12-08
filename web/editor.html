@@ -349,8 +349,11 @@ const FS = { on: false, bg: localStorage.getItem("edFsBg") ?? "ss-sec.jpg", fit:
 function fsPaint() { $("fs").style.backgroundImage = FS.bg ? `url("img/${FS.bg}")` : "none"; document.querySelectorAll("[data-fb]").forEach(b => b.classList.toggle("on", b.dataset.fb === FS.bg));
   $("fsFit").textContent = FS.fit ? "Taille réelle 1:1" : "Ajusté à l'écran"; }
 function fsOpen() { if (!D) return; FS.on = true; FS.fit = D.category !== "Overlay";   /* dash : ajuste a l'ecran ; overlay : taille reelle */ $("fs").classList.add("on"); fsPaint(); fsIdle();
-  try { $("fs").requestFullscreen && $("fs").requestFullscreen().catch(() => {}); } catch (e) {} requestAnimationFrame(fsLoop); }
-function fsClose() { FS.on = false; $("fs").classList.remove("on"); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
+  try { $("fs").requestFullscreen && $("fs").requestFullscreen().catch(() => {}); } catch (e) {}
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) fetch("api/winfs", { method: "POST", body: JSON.stringify({ on: true }) }).catch(() => {});   /* appli PC : la fenetre passe en plein ecran (sans barre des taches) */
+  requestAnimationFrame(fsLoop); }
+function fsClose() { if (!FS.on) return; FS.on = false; $("fs").classList.remove("on"); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
+  fetch("api/winfs", { method: "POST", body: JSON.stringify({ on: false }) }).catch(() => {}); }
 function fsIdle() { $("fs").classList.remove("idle"); clearTimeout(FS.t); FS.t = setTimeout(() => $("fs").classList.add("idle"), 2500); }
 function fsLoop(ts) {
   if (!FS.on || !D) return;

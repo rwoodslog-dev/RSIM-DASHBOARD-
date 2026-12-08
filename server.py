@@ -1211,6 +1211,10 @@ def make_handler(st):
                 if fonts:
                     print("  > Polices SimHub ajoutees :", ", ".join(fonts))
                 return self.send(200, {"ok": True, "dash": infos[0] if infos else None, "dashes": infos, "fonts": fonts, "errors": errs})
+            if u.path == "/api/winfs":                 # {on} : fenetre RSIM du PC en plein ecran (apercu de l'editeur)
+                b = json.loads(self.rfile.read(n) or b"{}")
+                fn = APP.get("fullscreen")
+                return self.send(200, {"ok": bool(fn), "on": fn(b.get("on")) if fn else False})
             if u.path == "/api/overlays":              # {do: add|del|up|down|set|place, id, ...}
                 b = json.loads(self.rfile.read(n) or b"{}")
                 if b.get("do") == "place":
