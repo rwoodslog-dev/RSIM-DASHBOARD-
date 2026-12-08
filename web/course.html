@@ -190,6 +190,7 @@
     <div class="row"><span>Partie faite / trajectoire</span><input type="color" data-k="gpsDone"><div class="row cols" data-for="gpsDone"></div></div>
     <div class="row"><span>Ta position</span><input type="color" data-k="gpsCar"><input type="range" data-k="gpsCarSize" min="3" max="40" step="1"></div>
     <div class="row"><span>Ombre</span><button class="chip" data-tg="gpsShadow">Contour sombre</button></div>
+    <div class="row"><span>Sens de la carte</span><button class="chip" id="gpsMir">Inverser (miroir)</button><span class="mut" id="gpsMirG"></span></div>
     <div class="prev" style="grid-template-columns:1fr"><div class="pg"><iframe id="pgf" title="Aperçu GPS"></iframe></div></div>
   </div>
 </main>
@@ -371,6 +372,7 @@ function barLoop() {
 /* ================= GPS : trace seul ================= */
 const GP = { key: "", pts: null, at: 0, busy: false, i: 0 };
 let GC = null, PLACE = false;
+const mirOn = (c, g) => !!g && String(c.gpsMir || "").includes("|" + g + "|");     /* miroir choisi a la main, par jeu */
 function renderGps(c, d) {
   c = Object.assign({}, DEF, c || {});
   const el = $("gps");
@@ -381,7 +383,7 @@ function renderGps(c, d) {
     if (GC.width !== Math.round(W * dpr)) { GC.width = Math.round(W * dpr); GC.height = Math.round(H * dpr); }
     const x = GC.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
     RSIMC.drawWidget(x, { type: "gps", view: c.gpsView === "2d" ? "2d" : "3d", x: 0, y: 0, w: W, h: H, radius: 0, bg: "rgba(0,0,0,0)", sky: "rgba(0,0,0,0)",
-      color: c.gpsColor, arrow: c.gpsCar, acc: c.gpsDone, line: true, roadW: c.gpsW * 2, zoom: c.gpsZoom, tilt: c.gpsTilt, range: 300, opacity: c.gpsOpacity,
+      color: c.gpsColor, arrow: c.gpsCar, acc: c.gpsDone, lineOnly: true, lineW: c.gpsW, shadow: c.gpsShadow, mirror: mirOn(c, d.game), zoom: c.gpsZoom, tilt: c.gpsTilt, range: 300, opacity: c.gpsOpacity,
       noInfo: !c.gpsInfo, showName: false, font: "Rajdhani" }, d, performance.now());
     el.className = "on"; return;
   }
@@ -393,8 +395,12 @@ function renderGps(c, d) {
       GP.key = key; const p = j && (j.pts || []).filter(Boolean); GP.pts = p && p.length > 10 ? p : null; GP.i = 0; GP.svg = "";
     }).finally(() => { GP.busy = false; });
   }
-  const pts = DEMO || PLACE ? d.pts : GP.key === key ? GP.pts : null;
-  if (!pts) { el.className = ""; return; }
+  const raw = DEMO || PLACE ? d.pts : GP.key === key ? GP.pts : null;
+  if (!raw) { el.className = ""; return; }
+  const MZ = window.RSIMC && RSIMC.mirZ ? RSIMC.mirZ(d.game, !!d.rally, mirOn(c, d.game)) && !DEMO && !PLACE : false;   /* meme sens que la vue 3D */
+  if (MZ !== GP.mz || raw !== GP.raw) { GP.mz = MZ; GP.raw = raw; GP.fp = MZ ? raw.map(q => [q[0], -q[1]]) : raw; }
+  const pts = GP.fp;
+  if (MZ && d.posX != null) d = Object.assign({}, d, { posZ: -d.posZ });
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   pts.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
   const S = 1000, pad = 40 + c.gpsCarSize * 2, k = (S - pad * 2) / Math.max(x1 - x0, z1 - z0, 1);
@@ -439,7 +445,7 @@ function demo() {
 }
 
 /* ================= reglages ================= */
-let CFG = null;
+let CFG = null, LASTG = "";
 const DEF = { brief: true, briefAuto: true, briefScale: 1, bar: true, barStyle: "wrc", barColor: "#e10600", barLen: 0.8, barSide: "right", barScale: 1, marker: "car", icon: "helmet",
   barWidth: 16, tickW: 2, ticks: true, labels: true, rest: true, font: "Segoe UI", fontSize: 12, railColor: "#0a0c10", textColor: "#ffffff", arrowColor: "#e10600", markerSize: 44, topPng: false, v: 0, briefSec: 0,
   gps: false, gpsSize: 1, gpsPos: "topright", gpsColor: "#ffffff", gpsDone: "#e10600", gpsW: 4, gpsCar: "#ffcc00", gpsCarSize: 10, gpsShadow: true, gpsOpacity: 1,
@@ -461,6 +467,7 @@ async function cfgPage() {
   document.body.className = "cfg"; $("cfg").style.display = "";
   const r = await get("api/course");
   CFG = Object.assign({}, DEF, (r && r.cfg) || {});
+  LASTG = (r && r.d && r.d.game) || localStorage.getItem("rsim:lastGame") || ""; if (LASTG) localStorage.setItem("rsim:lastGame", LASTG);
   $("styles").innerHTML = [["wrc", "Réaliste WRC"], ["epure", "Épuré"], ["neon", "Néon"], ["jauge", "Jauge"]].map(([k, n]) => `<button class="chip" data-st="${k}">${n}</button>`).join("");
   document.querySelectorAll(".cols").forEach(d => d.innerHTML = PAL.map(c => `<button class="chip" data-col="${c}" data-ck="${d.dataset.for}" style="width:40px;padding:0;justify-content:center"><i style="width:18px;height:18px;border-radius:50%;background:${c};display:block;border:1px solid #555"></i></button>`).join(""));
   $("font").innerHTML = FONTLIST.map(f => `<option style="font-family:'${f}'">${f}</option>`).join("");
@@ -481,6 +488,8 @@ async function cfgPage() {
     if (t.dataset.side) return save({ barSide: t.dataset.side });
     if (t.dataset.mk) return save({ marker: t.dataset.mk });
     if (t.dataset.ic) return save({ icon: t.dataset.ic, marker: "icon" });
+    if (t.id === "gpsMir" && LASTG) { const m = String(CFG.gpsMir || ""), k = "|" + LASTG + "|";
+      return save({ gpsMir: m.includes(k) ? m.replace(k, "|").replace(/^\|$/, "") : (m || "|") + LASTG + "|" }); }
     if (t.id === "test") return post({ test: true });
     if (t.id === "close") return post({ dismiss: true });
   });
@@ -538,6 +547,8 @@ function paint() {
   document.querySelectorAll("[data-sec]").forEach(b => b.classList.toggle("on", +b.dataset.sec === +(CFG.briefSec || 0)));
   document.querySelectorAll("[data-gp]").forEach(b => b.classList.toggle("on", b.dataset.gp === CFG.gpsPos));
   document.querySelectorAll("[data-gv]").forEach(b => b.classList.toggle("on", b.dataset.gv === CFG.gpsView));
+  $("gpsMir").classList.toggle("on", mirOn(CFG, LASTG)); $("gpsMir").disabled = !LASTG;
+  $("gpsMirG").textContent = LASTG ? "pour " + LASTG + " (si la carte est à l'envers)" : "lance un jeu une fois pour régler";
   $("rowTilt").style.display = CFG.gpsView === "3d" ? "" : "none"; $("rowZoom").style.display = CFG.gpsView === "full" ? "none" : "";
   $("ics").style.display = CFG.marker === "icon" ? "" : "none";
   $("rowPng").style.display = CFG.marker === "png" ? "" : "none";

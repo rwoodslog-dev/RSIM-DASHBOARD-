@@ -812,7 +812,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       let bi = G.i, bd = 1e18;
       const scan = (a, b) => { for (let i = a; i < b; i++) { const q = at(i), dd = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (dd < bd) { bd = dd; bi = ((i % n) + n) % n; } } };
       scan(G.i - 30, G.i + 80); if (bd > 40 * 40) scan(0, n); G.i = bi;
-      const FL = G.stage ? 1 : -1;                                       // meme sens que les cartes 2D
+      const FL = RSIMC.mirZ(d.game, G.stage, w.mirror) ? -1 : 1;          // meme sens que les cartes 2D (AC : x, z tels quels)
       const a = at(bi - 4), b = at(bi + 8), hx1 = b[0] - a[0], hy1 = FL * (b[1] - a[1]), hl1 = Math.hypot(hx1, hy1) || 1;
       if (G.hx == null || G.hkey !== key) { G.hx = hx1 / hl1; G.hy = hy1 / hl1; G.hkey = key; }
       else { G.hx += (hx1 / hl1 - G.hx) * 0.12; G.hy += (hy1 / hl1 - G.hy) * 0.12; }             // le cap tourne en douceur
@@ -824,7 +824,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         const zc = (fw + B) * cp + Hc * sp, yc = Hc * cp - (fw + B) * sp;
         return zc < 3 ? null : [w.x + w.w / 2 + la * F / zc, cy0 + yc * F / zc, zc]; };
       c.save(); c.beginPath(); c.rect(w.x, w.y, w.w, w.h); c.clip();
-      if (hor > w.y) { const sky = c.createLinearGradient(0, w.y, 0, hor + w.h * 0.08); sky.addColorStop(0, w.sky || "#141a22"); sky.addColorStop(1, w.bg || "#0c0e11");
+      if (hor > w.y && !w.lineOnly) { const sky = c.createLinearGradient(0, w.y, 0, hor + w.h * 0.08); sky.addColorStop(0, w.sky || "#141a22"); sky.addColorStop(1, w.bg || "#0c0e11");
         c.fillStyle = sky; c.fillRect(w.x, w.y, w.w, hor - w.y + w.h * 0.08); }
       const step = Math.max(1, Math.round(n / ((G.cum[G.cum.length - 1] || 1) / 5)));           // ~un point tous les 5 m
       const ahead = +w.range || 300, RW = +w.roadW || 8, idx = [];
@@ -842,8 +842,17 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         c.beginPath(); c.moveTo(L[0][0], L[0][1]); for (const q of L) c.lineTo(q[0], q[1]); for (let k = Rr.length - 1; k >= 0; k--) c.lineTo(Rr[k][0], Rr[k][1]);
         c.closePath(); c.fillStyle = col; c.fill(); };
       const past = idx.filter(i => i <= bi), fut = idx.filter(i => i >= bi);
+      if (w.lineOnly) {                                                   // overlay : juste un trait fin, aucun fond
+        const pl = (list, col, lw) => { c.beginPath(); let on = false;
+          for (const i of list) { const q = proj(at(i)); if (!q) { on = false; continue; } if (!on) { c.moveTo(q[0], q[1]); on = true; } else c.lineTo(q[0], q[1]); }
+          c.lineWidth = lw; c.strokeStyle = col; c.lineCap = c.lineJoin = "round"; c.stroke(); };
+        const LW = +w.lineW || 4;
+        if (w.shadow) pl(idx, "rgba(0,0,0,.55)", LW + 4);
+        pl(fut, w.color || "#fff", LW); if (past.length > 1) pl(past, w.acc || "#e10600", LW);
+      } else {
       ribbon(idx, RW, roadCol(w.color));                                                              // un seul trace gris fonce
       if (w.line) ribbon(fut.slice(0, Math.max(2, Math.round(fut.length * 0.35))), RW * 0.16, w.acc || "#ff5a14");   // trait optionnel
+      }
       if (G.stage) { const e = proj(pts[n - 1]); if (e) { const s2 = Math.max(6, 260 / e[2]); c.fillStyle = "#fff"; c.fillRect(e[0] - s2, e[1] - s2 * 2, s2 * 2, s2 * 2);
         c.fillStyle = "#000"; c.fillRect(e[0] - s2, e[1] - s2 * 2, s2, s2); c.fillRect(e[0], e[1] - s2, s2, s2); } }
       const me = proj([x, z]);
@@ -873,6 +882,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         SR.busy = true; SR.at = performance.now();
         fetch("api/trackmap?game=" + encodeURIComponent(d.game || "") + "&track=" + encodeURIComponent(d.track)).then(r => r.json()).then(j => {
           SR.key = key; if (!j.pending) SR.chk = key;
+          SR.stg = !!j.stage;
           if (j.stage && j.pts) { SR.set(j); try { localStorage.setItem("sr:" + key, JSON.stringify({ pts: j.pts, name: j.name })); } catch (e) { } }
           else { const p2 = (j.pts || []).filter(Boolean); if (p2.length > 20) SR.set({ pts: p2, name: "" }); else SR.pts = null; }
         }).catch(() => { }).finally(() => { SR.busy = false; });
@@ -885,7 +895,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       const scan = (a, b) => { for (let i = Math.max(0, a); i < Math.min(pts.length, b); i++) { const q = pts[i], dd = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (dd < bd) { bd = dd; bi = i; } } };
       if (x != null) { scan(SR.i - 30, SR.i + 80); if (bd > 40 * 40) scan(0, pts.length); SR.i = bi; }
       const total = SR.cum[SR.cum.length - 1], done = SR.cum[bi] || 0, gps = (w.mode || "gps") === "gps";
-      const P = q => [q[0], q[1]];          // AC Rally : x, z tels quels = carte dans le bon sens (gauche a gauche, cf. calage satellite ACR Daily)
+      const MZ = RSIMC.mirZ(d.game, SR.stg !== false, w.mirror), P = q => [q[0], MZ ? -q[1] : q[1]];          // AC Rally : x, z tels quels = carte dans le bon sens (gauche a gauche, cf. calage satellite ACR Daily)
       let cs = 1, sn = 0, k, ox, oy, cx0, cy0;
       if (gps && x != null) {
         const a = P(pts[Math.max(0, bi - 3)]), b = P(pts[Math.min(pts.length - 1, bi + 6)]);
@@ -903,9 +913,10 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       c.lineCap = c.lineJoin = "round";
       const road = (a, b, lw, col) => { c.beginPath(); c.lineWidth = lw; c.strokeStyle = col; let on = false;
         for (let i = a; i <= b; i++) { const s2 = S(pts[i]); if (!on) { c.moveTo(s2[0], s2[1]); on = true; } else c.lineTo(s2[0], s2[1]); } c.stroke(); };
-      const RW = gps ? Math.max(10, k * (+w.roadW || 9)) : (w.trackW || 10);
-      road(0, pts.length - 1, RW, roadCol(w.color));                         // un seul trace gris fonce
-      if (gps && w.line) road(bi, Math.min(pts.length - 1, bi + 60), RW * 0.35, w.acc || "#ff5a14");   // trait optionnel
+      const RW = w.lineOnly ? (+w.lineW || 4) : gps ? Math.max(10, k * (+w.roadW || 9)) : (w.trackW || 10);
+      if (w.lineOnly) { if (w.shadow) road(0, pts.length - 1, RW + 4, "rgba(0,0,0,.55)"); road(0, pts.length - 1, RW, w.color || "#fff"); if (bi > 0) road(0, bi, RW, w.acc || "#e10600"); }
+      else road(0, pts.length - 1, RW, roadCol(w.color));                         // un seul trace gris fonce
+      if (gps && w.line && !w.lineOnly) road(bi, Math.min(pts.length - 1, bi + 60), RW * 0.35, w.acc || "#ff5a14");   // trait optionnel
       const st = S(pts[0]), en = S(pts[pts.length - 1]);
       c.fillStyle = "#21e05d"; c.beginPath(); c.arc(st[0], st[1], 8, 0, 7); c.fill();
       c.fillStyle = "#fff"; c.fillRect(en[0] - 9, en[1] - 9, 18, 18); c.fillStyle = "#000"; c.fillRect(en[0] - 9, en[1] - 9, 9, 9); c.fillRect(en[0], en[1], 9, 9);
@@ -1116,7 +1127,9 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     try { fn(c, w, d, t); } catch (e) { }
     c.restore();
   }
-  window.RSIMC = { W, H, FONT_LIST, FIELDS, DEFAULTS, draw, hit, val, fmt, loadFonts, drawWidget, local, inside,
+  /* sens de la carte : AC / ACC / AC Rally / AC EVO -> x, z tels quels ; autres jeux (circuits) -> z inverse. w.mirror inverse en plus (reglage par jeu) */
+  const mirZ = (game, stage, flip) => ((/assetto|^ac\b/i.test(game || "") || stage) ? false : true) !== !!flip;
+  window.RSIMC = { mirZ, W, H, FONT_LIST, FIELDS, DEFAULTS, draw, hit, val, fmt, loadFonts, drawWidget, local, inside,
     R, H_: { rrect, frame, txt, alignX, rule, test, visible, ledColors, fontCss, isNil } };
 })();
 
