@@ -943,9 +943,23 @@ class Engineer:
         self.say(["i_m_recu"], prio=4)
         return True
 
+    def radio_cmd(self, t):
+        """« lance la radio », « radio reggae », « mets le son à 70 pour cent »... (radio.py)"""
+        r = getattr(self, "radio", None)
+        if not r:
+            return False
+        try:
+            txt = r.cmd(t)
+        except Exception:
+            txt = None
+        if not txt:
+            return False
+        self.say(["#" + txt], prio=4)
+        return True
+
     def ask(self, text):
         """Texte reconnu (ou tape) -> reponse dite. Renvoie la question comprise."""
-        if self.dash_cmd(text) or self.game_cmd(text):       # aussi depuis le champ « Lui demander »
+        if self.dash_cmd(text) or self.game_cmd(text) or self.radio_cmd(text):       # aussi depuis le champ « Lui demander »
             return "dash"
         qid = self.match(text)
         keys = answer(qid, self.D, self.st) if qid else ["i_m_pas_compris"]
@@ -1132,6 +1146,12 @@ class Engineer:
         phrases = {s.lower() for q in self.cat.get("questions", []) for s in q.get("says", [])}
         wk = self.wake_raw()
         phrases |= dash_phrases(self.voice.cfg.get("ingDashes") or []) | game_phrases()
+        if getattr(self, "radio", None):                                                         # « lance la radio reggae », « son à soixante-dix pour cent »
+            try:
+                import radio as _radio
+                phrases |= _radio.phrases(self.radio)
+            except Exception:
+                pass
         oc = {"play", "plaie", "écoute", "écoute moi", "à l'écoute", "ouvre le micro", "micro ouvert", "go", "pause", "stop", "coupe le micro", "repos", "silence radio"}
         grammar = sorted(phrases | {wk} | {wk + " " + s for s in phrases | oc})        # « ingénieur chrono » dit d'une traite
         if self.macros:                                                                         # « tc plus deux », « démarrage »...
@@ -1203,7 +1223,7 @@ class Engineer:
             if m and m.enabled() and m.handle(t, conf):
                 self.heard = text
                 return
-            if self.dash_cmd(t) or self.game_cmd(t):
+            if self.dash_cmd(t) or self.game_cmd(t) or self.radio_cmd(t):
                 self.heard = text
                 return
             if self.match(t):
@@ -1221,7 +1241,7 @@ class Engineer:
             rest = t.split(self.WAKE, 1)[1].strip()
             self.heard = text
             print("  > Ingénieur entend :", text)
-            if rest and (self.dash_cmd(rest) or self.game_cmd(rest)):
+            if rest and (self.dash_cmd(rest) or self.game_cmd(rest) or self.radio_cmd(rest)):
                 return
             if rest and self.match(rest):
                 self.ask(rest)
@@ -1231,7 +1251,7 @@ class Engineer:
         if now < self.armed:
             self.heard = text
             self.armed = 0
-            if not self.dash_cmd(t) and not self.game_cmd(t):
+            if not self.dash_cmd(t) and not self.game_cmd(t) and not self.radio_cmd(t):
                 self.ask(t)
 
     def state(self):

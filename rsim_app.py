@@ -58,6 +58,8 @@ def win_icon(title):
 
 
 def main():
+    # la radio (fenetre cachee) doit pouvoir jouer sans clic : autoplay autorise dans WebView2
+    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
     if "--moza-worker" in sys.argv:        # processus SDK MOZA (lance par l'agent, sans fenetre)
         import moza
         moza.worker_main(sys.argv[sys.argv.index("--moza-worker") + 1])
@@ -512,6 +514,15 @@ def main():
                 if getattr(st, "subs", {}).get("on"):
                     subov(dict(st.subs))
                 # overlays de course : rien au lancement, ils se creent quand un jeu demarre (course.feed -> notify)
+                try:                                   # lecteur radio : fenetre hors ecran (le son sort du PC, pilote par la voix / la page Radio)
+                    kw = dict(width=320, height=120, x=-31000, y=-31000, frameless=True, resizable=False, focus=False, background_color="#000000")
+                    try:
+                        webview.create_window("RSIM Musique", URL.rsplit("/", 1)[0] + "/radio.html?player", **kw)
+                    except TypeError:
+                        kw.pop("focus", None)
+                        webview.create_window("RSIM Musique", URL.rsplit("/", 1)[0] + "/radio.html?player", **kw)
+                except Exception as e:
+                    print("  ! Radio :", e)
                 return
             time.sleep(0.1)
     if not deja:

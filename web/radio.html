@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E0F12">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Radio</title>
+<style>
+  /* Radios (memes que Notybat) : lecture sur le PC, favori par categorie, favoris nommes, commandes vocales a l'ingenieur */
+  :root { --bg:#0E0F12; --p:#17191E; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2fd06b; --fav:#ffcc00; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
+  button, input, select { font:inherit; color:inherit; } button { cursor:pointer; }
+  main { max-width:1000px; margin:0 auto; padding:calc(14px + env(safe-area-inset-top)) 16px 60px; display:flex; flex-direction:column; gap:14px; }
+  .top { display:flex; align-items:center; gap:10px; } .top a { color:var(--m); text-decoration:none; font-size:14px; } h2 { margin:0; font:800 22px "Segoe UI"; flex:1; }
+  .card { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:14px 16px; }
+  .card h3 { margin:0 0 10px; font:800 16px "Segoe UI"; display:flex; gap:8px; align-items:center; } .card h3 small { margin-left:auto; color:var(--m); font-weight:600; font-size:12.5px; }
+  .mut { color:var(--m); font-size:13.5px; }
+  .now { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .now .ic { font-size:34px; width:56px; height:56px; border-radius:14px; background:#111318; display:flex; align-items:center; justify-content:center; }
+  .now .tx { flex:1; min-width:160px; } .now b { font:800 18px "Segoe UI"; display:block; }
+  .eq { display:inline-flex; gap:2px; align-items:flex-end; height:14px; margin-left:6px; } .eq i { width:3px; background:var(--ok); animation:eq .8s infinite ease-in-out; } .eq i:nth-child(2) { animation-delay:.2s } .eq i:nth-child(3) { animation-delay:.4s }
+  @keyframes eq { 0%,100% { height:4px } 50% { height:14px } }
+  .ctl { display:flex; gap:8px; } .ctl button { border:0; border-radius:12px; padding:12px 16px; font-weight:800; background:#2a2d34; }
+  .ctl .play { background:var(--acc); color:#fff; min-width:120px; }
+  .vol { display:flex; align-items:center; gap:10px; margin-top:12px; } .vol input { flex:1; accent-color:var(--acc); } .vol b { min-width:52px; text-align:right; }
+  .gen { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+  .chip { background:#1E2127; border:1px solid #30343C; border-radius:999px; padding:8px 14px; font-weight:700; font-size:14px; white-space:nowrap; }
+  .chip.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .st { display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid #22252b; }
+  .st .n { flex:1; } .st .n small { display:block; color:var(--m); font-size:12px; }
+  .st button { background:#1E2127; border:1px solid #30343C; border-radius:9px; padding:6px 10px; font-size:13.5px; }
+  .st .fav { font-size:18px; background:none; border:0; color:#555; } .st .fav.on { color:var(--fav); }
+  .st.cur { background:#1f1416; border-radius:10px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+  input[type=text], input[type=url], select { background:#111318; border:1px solid #2a2e36; border-radius:10px; padding:9px 11px; }
+  .say { display:grid; grid-template-columns:1fr 1fr; gap:6px 16px; font-size:13.5px; } .say code { color:#ffd58a; } @media (max-width:640px) { .say { grid-template-columns:1fr; } }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#222; border:1px solid #444; padding:10px 16px; border-radius:10px; display:none; z-index:9; }
+  body.player main { display:none; }
+</style>
+</head>
+<body>
+<audio id="au" preload="none"></audio>
+<main>
+  <div class="top"><a href="index.html">‹ Accueil</a><h2>Radio</h2></div>
+  <div id="msg" class="mut">Chargement…</div>
+  <div class="card" id="nowC" hidden>
+    <div class="now"><div class="ic" id="nIc">📻</div><div class="tx"><b id="nName">—</b><span class="mut" id="nSub"></span></div>
+      <div class="ctl"><button class="play" id="bPlay">▶ Lancer</button><button id="bNext" title="Radio suivante">⏭</button></div></div>
+    <div class="vol"><span>🔊</span><input type="range" id="vol" min="0" max="100" step="5"><b id="volV"></b></div>
+    <div class="row"><label class="mut"><input type="checkbox" id="duck"> baisser la radio quand l'ingénieur parle</label>
+      <label class="mut" style="margin-left:auto"><input type="checkbox" id="here"> écouter aussi sur cet appareil</label></div>
+  </div>
+  <div class="card" id="favC" hidden>
+    <h3>Mes favoris nommés <small>dis : « ingénieur, lance <i>nom</i> »</small></h3>
+    <div id="named"></div>
+  </div>
+  <div class="card" id="listC" hidden>
+    <h3>Radios <small>★ = favori de la catégorie (celui lancé par « radio rock »…)</small></h3>
+    <div class="gen" id="gen"></div>
+    <div id="sts" style="margin-top:8px"></div>
+  </div>
+  <div class="card" id="addC" hidden>
+    <h3>Ajouter ma radio</h3>
+    <div class="row"><input type="text" id="aName" placeholder="Nom (ex : Virage Radio)" maxlength="60" style="flex:1;min-width:160px">
+      <input type="url" id="aUrl" placeholder="Adresse du flux (https://…mp3 / aac)" style="flex:2;min-width:220px"><select id="aGen"></select><button class="chip" id="aGo">Ajouter</button></div>
+    <div class="mut" style="margin-top:6px">Le flux direct de la radio (souvent sur son site, « écouter en direct » › adresse .mp3 / .aac). Les listes .pls / .m3u ne marchent pas.</div>
+  </div>
+  <div class="card" id="vocC" hidden>
+    <h3>À dire à l'ingénieur</h3>
+    <div class="say">
+      <span><code>« Ingénieur, lance la radio »</code> dernière radio</span><span><code>« … radio reggae »</code> / <code>« mets du rock »</code> favori de la catégorie</span>
+      <span><code>« … mets le son à 70 pour cent »</code> volume</span><span><code>« … monte le son »</code> / <code>« baisse le son »</code> ±10 %</span>
+      <span><code>« … radio suivante »</code> station suivante</span><span><code>« … coupe la radio »</code> stop</span>
+      <span><code>« … lance <i>nom d'un favori</i> »</code> favori nommé</span><span class="mut">Micro ouvert : pas besoin de dire « ingénieur ».</span>
+    </div>
+    <div class="mut" style="margin-top:8px">Conseil : au casque, sinon le micro entend aussi la musique.</div>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<script src="api.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const get = u => fetch(u, { cache: "no-store" }).then(r => r.json()).catch(() => null);
+const post = b => fetch("api/radio", { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).catch(() => null);
+const toast = t => { const e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = "none", 2400); };
+const PLAYER = new URLSearchParams(location.search).has("player");
+
+/* ---------- lecteur : suit l'etat du PC (lancer / couper / volume / baisse pendant que l'ingenieur parle) ---------- */
+const au = $("au"); let cur = "", fails = 0, retry = 0;
+au.onerror = () => { fails++; retry = Date.now() + Math.min(30000, 3000 * fails); cur = ""; };
+au.onplaying = () => { fails = 0; };
+async function tick() {
+  const local = PLAYER || $("here").checked;
+  const N = local ? await get("api/radio/now") : null;
+  if (N && N.on && N.url) {
+    const v = Math.max(0, Math.min(1, (N.volume / 100) * (N.duck ? 0.3 : 1)));
+    au.volume += (v - au.volume) * 0.5;                                     // fondu doux
+    if (cur !== N.url && Date.now() > retry) { cur = N.url; au.src = N.url; au.play().catch(() => {}); }
+    else if (au.paused && cur === N.url && Date.now() > retry) au.play().catch(() => {});
+  } else if (cur) { au.pause(); au.removeAttribute("src"); au.load(); cur = ""; }
+  setTimeout(tick, N && N.duck ? 300 : 800);
+}
+if (PLAYER) { document.body.classList.add("player"); tick(); }
+
+/* ---------- page de reglages ---------- */
+let S = null, G = localStorage.getItem("rsimRadioG") || "rock";
+async function load() {
+  const r = await get("api/radio");
+  if (!r || r.error) { $("msg").textContent = "Ouvre cette page depuis le PC (RSIM à jour)."; return; }
+  S = r; $("msg").hidden = true; ["nowC", "favC", "listC", "addC", "vocC"].forEach(id => $(id).hidden = false);
+  if (!S.genres[G]) G = Object.keys(S.genres)[0];
+  paint();
+}
+function paint() {
+  const c = S.cfg, st = S.station, g = S.genre && S.genres[S.genre];
+  $("nIc").textContent = g ? g.emoji : "📻";
+  $("nName").innerHTML = st ? esc(st.name) + (S.on ? '<span class="eq"><i></i><i></i><i></i></span>' : "") : "Aucune radio choisie";
+  $("nSub").textContent = S.on ? (g ? g.label : "") + " · joue sur le PC" : "Arrêtée";
+  $("bPlay").textContent = S.on ? "■ Couper" : "▶ Lancer";
+  if (document.activeElement !== $("vol")) $("vol").value = c.volume; $("volV").textContent = c.volume + " %";
+  $("duck").checked = c.duck !== false;
+  $("named").innerHTML = (c.named.length ? c.named.map(n => { const f = find(n.id); return `<div class="st"><span class="n"><b>« ${esc(n.name)} »</b><small>${esc(f ? f.name : n.id)}</small></span>
+      <button data-play="${esc(n.id)}">▶</button><button data-deln="${esc(n.name)}">✕</button></div>`; }).join("") : `<div class="mut">Aucun : touche « Nommer » sur une radio pour lui donner un nom à dire (ex : « ma radio du soir »).</div>`);
+  $("gen").innerHTML = Object.entries(S.genres).map(([k, x]) => `<button class="chip ${k === G ? "on" : ""}" data-g="${k}">${x.emoji} ${esc(x.label)}</button>`).join("");
+  const L = S.genres[G].stations, fav = c.favGenre[G] || (L[0] && L[0].id);
+  $("sts").innerHTML = L.map(s => `<div class="st ${st && st.id === s.id && S.on ? "cur" : ""}"><button class="fav ${fav === s.id ? "on" : ""}" data-fav="${esc(s.id)}" title="Favori de la catégorie">★</button>
+      <span class="n">${esc(s.name)}${s.custom ? ' <small>ma radio</small>' : ""}</span><button data-play="${esc(s.id)}">▶ Écouter</button><button data-name="${esc(s.id)}">Nommer</button>${s.custom ? `<button data-delc="${esc(s.id)}">✕</button>` : ""}</div>`).join("");
+  if (!$("aGen").options.length) $("aGen").innerHTML = Object.entries(S.genres).filter(([k]) => k !== "perso").map(([k, x]) => `<option value="${k}">${esc(x.label)}</option>`).join("") + `<option value="perso">Mes radios</option>`;
+}
+function find(id) { for (const g of Object.values(S.genres)) for (const s of g.stations) if (s.id === id) return s; return null; }
+async function act(b, msg) { const r = await post(b); if (r && r.cfg) { S = r; paint(); if (msg) toast(msg); } }
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || PLAYER) return;
+  if (b.dataset.g) { G = b.dataset.g; localStorage.setItem("rsimRadioG", G); return paint(); }
+  if (b.dataset.play) return act({ do: "play", id: b.dataset.play });
+  if (b.dataset.fav) return act({ favGenre: { [G]: b.dataset.fav } }, "★ Favori « " + S.genres[G].label + " »");
+  if (b.dataset.name) { const n = prompt("Nom à dire à l'ingénieur pour cette radio (ex : ma radio du soir)", ""); if (n) act({ addNamed: { name: n, id: b.dataset.name } }, "Dis : « ingénieur, lance " + n + " »"); return; }
+  if (b.dataset.deln) return act({ delNamed: b.dataset.deln });
+  if (b.dataset.delc) { if (confirm("Supprimer cette radio ?")) act({ delCustom: b.dataset.delc }); return; }
+  if (b.id === "bPlay") return act({ do: S.on ? "stop" : "play" });
+  if (b.id === "bNext") return act({ do: "next" });
+  if (b.id === "aGo") { const n = $("aName").value.trim(), u = $("aUrl").value.trim(); if (!n || !/^https?:\/\//.test(u)) return toast("Nom + adresse https://… du flux");
+    act({ addCustom: { name: n, url: u, genre: $("aGen").value } }, "Radio ajoutée"); $("aName").value = $("aUrl").value = ""; }
+});
+$("vol").oninput = () => { $("volV").textContent = $("vol").value + " %"; };
+$("vol").onchange = () => act({ volume: +$("vol").value });
+$("duck").onchange = () => act({ duck: $("duck").checked });
+$("here").checked = localStorage.getItem("rsimRadioHere") === "1";
+$("here").onchange = () => { localStorage.setItem("rsimRadioHere", $("here").checked ? "1" : "0"); if ($("here").checked) au.play().catch(() => {}); };
+if (!PLAYER) { load(); setInterval(async () => { const r = await get("api/radio"); if (r && !r.error && document.activeElement !== $("vol")) { S = r; paint(); } }, 3000); tick(); }
+</script>
+</body>
+</html>

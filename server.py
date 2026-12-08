@@ -30,6 +30,7 @@ import acsuite
 import training
 import coaching
 import acserver
+import radio
 import course
 import moza
 import rigs
@@ -980,6 +981,11 @@ def make_handler(st):
             if p == "/api/ffbpresets":
                 l = load_json(FFBP_FILE, [])
                 return self.send(200, l if isinstance(l, list) else [])
+            if p in ("/api/radio", "/api/radio/now"):      # radios : etat (page) / quoi jouer (lecteur cache de l'appli)
+                rd = getattr(st, "radio", None)
+                if not rd:
+                    return self.send(503, {"error": "indisponible"})
+                return self.send(200, rd.now() if p.endswith("/now") else rd.out())
             if p.startswith("/api/acserver"):              # serveur Assetto Corsa entre amis (Radmin VPN)
                 sv = getattr(st, "acsrv", None)
                 if not sv:
@@ -1154,6 +1160,20 @@ def make_handler(st):
                 if fonts:
                     print("  > Polices SimHub ajoutees :", ", ".join(fonts))
                 return self.send(200, {"ok": True, "dash": infos[0] if infos else None, "dashes": infos, "fonts": fonts, "errors": errs})
+            if u.path == "/api/radio":                 # {do: play|stop|next, id, genre, volume, favGenre, addNamed, delNamed, addCustom, delCustom}
+                rd = getattr(st, "radio", None)
+                b = json.loads(self.rfile.read(n) or b"{}")
+                if not rd:
+                    return self.send(503, {"ok": False})
+                out = rd.set(b)
+                if (b.get("addNamed") or b.get("delNamed") or b.get("addCustom")) and getattr(st.ing, "on", False):
+                    def _re():                                  # nouveaux noms a reconnaitre : micro relance avec la grammaire a jour
+                        try:
+                            st.ing.stop(); time.sleep(0.5); st.ing.start()
+                        except Exception:
+                            pass
+                    threading.Thread(target=_re, daemon=True).start()
+                return self.send(200, out)
             if u.path == "/api/acserver":              # {do: set|start|stop|firewall, cfg, preset, save, load, delete}
                 sv = getattr(st, "acsrv", None)
                 b = json.loads(self.rfile.read(n) or b"{}")
@@ -2314,6 +2334,9 @@ def main():
     st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None), st.mic)   # jeu ou micro (reco)
     st.voice.clip_of = st.pn.clip_path
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
+    st.radio = radio.Radio(BASE)                                    # webradios (memes que Notybat), pilotees a la voix
+    st.radio.speaking = lambda: st.ing.speaking()
+    st.ing.radio = st.radio
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
     st.acsrv = acserver.ACServer(BASE, st.ac.ac_dir)                 # serveur AC entre amis (Radmin VPN)
