@@ -847,10 +847,11 @@ async function ingLive() {
       <details style="margin-top:6px"><summary class="muted">💬 Tout ce que tu peux lui dire, par catégorie</summary>${phraseGuide(S)}</details>`)}
     ${box(SUB ? 5 : 4, "🎤 Micro", `<select id="ingMic"><option value="">Automatique (évite le micro mains libres Bluetooth)</option>${(S.mics || []).map(m => `<option value="${esc(m)}" ${m === S.mic ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
       <div class="muted" style="margin-top:6px;font-size:12.5px">${S.micUsed ? "Micro utilisé : " + esc(S.micUsed) + ". " : ""}Évite le micro du casque Bluetooth : Windows couperait le son du jeu.</div>`)}`;
-  c.querySelectorAll("details").forEach((d, k) => { if (openD[k]) d.open = true; }); if (openD.some(Boolean)) scrollTo(0, sy);
+  c._quiet = Date.now() + 400;            /* rafraichissement auto : etat EXACT d'avant (ouvert / ferme), sans declencher le « une a la fois » */
+  if (openD.length) c.querySelectorAll("details").forEach((d, k) => { if (k < openD.length) d.open = !!openD[k]; }); if (openD.some(Boolean)) scrollTo(0, sy);
   if (location.hash === "#phrases" && !window._phr) { window._phr = 1; const d = [...c.querySelectorAll("details")].find(x => /Tout ce que/.test((x.querySelector("summary") || {}).textContent || ""));   /* lien « Toutes les phrases » de l'accueil */
     if (d) { for (let x = d; x; x = x.parentElement && x.parentElement.closest("details")) x.open = true; setTimeout(() => d.scrollIntoView({ block: "start" }), 50); } }
-  c.querySelectorAll("details.ibox").forEach(d => d.ontoggle = () => { if (d.open) c.querySelectorAll("details.ibox").forEach(o => { if (o !== d) o.open = false; }); });
+  c.querySelectorAll("details.ibox").forEach(d => d.ontoggle = () => { if (Date.now() < (c._quiet || 0)) return; if (d.open) c.querySelectorAll("details.ibox").forEach(o => { if (o !== d) o.open = false; }); });
   const save = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => ingLive());
   const ping = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => setTimeout(ingLive, 500));
   $("ingOn").onclick = () => save({ on: !S.on, pid: $("ingPid") ? $("ingPid").value : S.pid });
