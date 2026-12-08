@@ -29,6 +29,8 @@ import optimize
 import acsuite
 import training
 import course
+import moza
+import rigs
 import pithouse
 import analysis
 
@@ -935,6 +937,8 @@ def make_handler(st):
                                        "mode": game_mode(fr.get("game")) if fr.get("connected") else ""})
             if p == "/api/course":                         # briefing de depart + barre de progression de speciale
                 return self.send(200, st.course.out(st.frame or {}))
+            if p == "/api/rigs":                           # profils volant 1 clic (base MOZA + reglages du jeu)
+                return self.send(200, st.rigs.out())
             if p == "/api/sub":                            # overlay radio : reglages + phrase en cours + donnees
                 return self.send(200, sub_out(st))
             if p == "/api/ffbstate":
@@ -1349,6 +1353,20 @@ def make_handler(st):
                     return self.send(200, pithouse.export(data.get("name"), data.get("params") or {}, data.get("game")))
                 except Exception as e:
                     return self.send(400, {"error": str(e)})
+            if p == "/api/rigs":                           # {do: apply|read|save|reset, game, cat, vals}
+                d_ = data.get("do")
+                if d_ == "apply":
+                    return self.send(200, st.rigs.apply(data.get("game"), data.get("cat")))
+                if d_ == "read":
+                    return self.send(200, st.moza.read())
+                if d_ == "save":
+                    return self.send(200, st.rigs.set_over(data.get("game"), data.get("cat"), data.get("vals") or {}))
+                if d_ == "reset":
+                    return self.send(200, st.rigs.set_over(data.get("game"), data.get("cat"), None))
+                if d_ == "sdk":
+                    st.moza.reset()
+                    return self.send(200, dict(st.moza.status(), ok=st.moza.start()))
+                return self.send(400, {"error": "action inconnue"})
             if p == "/api/course":                         # {brief?, bar?, barStyle?, ..., test?, dismiss?}
                 return self.send(200, st.course.set(dict(data, frame=st.frame or {})))
             if p == "/api/sub":                            # {on?, locked?, pos?, scale?, data?, hold?, x?, y?}
@@ -2136,6 +2154,8 @@ def main():
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
     st.train = training.Training(BASE, st.ac.ac_dir)    # entrainement : planning, objectifs, temps, progres
+    st.moza = moza.Moza(BASE)                       # SDK MOZA officiel (dossier moza_sdk/, hors depot)
+    st.rigs = rigs.Rigs(BASE, st.moza, st.ac, lambda g: g == "ACC" and "acc.exe" in telemetry.running_processes())
     st.course = course.Course(BASE, st.train, lambda g: game_mode(g) == "rally",   # briefing de depart + barre de speciale
                               course_notify,
                               lambda g, t: st.routes.get(g, t) or {})

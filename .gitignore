@@ -51,3 +51,6 @@ ac_sessions/
 
 # photos detourees AC Rally : gardees sur le PC
 web/voitures_acr/
+
+# SDK MOZA (licence MOZA) : sur le PC seulement
+moza_sdk/
