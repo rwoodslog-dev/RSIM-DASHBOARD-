@@ -248,7 +248,7 @@ function catalog() {
   sheet("shCat");
 }
 /* reglages de l'element choisi : formulaire genere depuis ses proprietes */
-const LAB = { x: "X", y: "Y", w: "Largeur", h: "Hauteur", rot: "Rotation (°)", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
+const LAB = { x: "X", y: "Y", w: "Largeur", h: "Hauteur", rot: "Rotation (°)", shape: "Forme", bg2: "2e couleur (dégradé)", gradDir: "Sens du dégradé", fill: "Remplie", skew: "Inclinaison (%)", glow: "Lueur", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
   font: "Police", size: "Taille du texte", color: "Couleur", bg: "Fond", radius: "Arrondi", decimals: "Décimales", format: "Format", align: "Alignement",
   bold: "Gras", border: "Bordure", borderW: "Épaisseur bordure", count: "Nombre", key: "Touche", act: "Action", style: "Style", min: "Min", max: "Max",
   opacity: "Opacité (0-1)", suffix: "Suffixe", prefix: "Préfixe", onColor: "Couleur allumé", v: "Seuil", op: "Condition", shape: "Forme", mode: "Sens", icon: "Icône",
@@ -267,6 +267,9 @@ function style() {
     if (k === "icon" && RSIMC.ICON_LIST) return `<select data-k="icon">${RSIMC.ICON_LIST.concat(["dot", "text"]).map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
     if (k === "look") return `<select data-k="look">${["led", "lcd", "vfd", "amber", "white", "green", "dot"].map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
     if (k === "view") return `<select data-k="view">${[["3d", "3D suivie"], ["2d", "2D suivie"], ["full", "Entière (vue du dessus)"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "shape") return `<select data-k="shape">${[["round", "Rectangle arrondi"], ["rect", "Rectangle"], ["ellipse", "Cercle / ovale"], ["triangle", "Triangle"], ["triangleR", "Triangle rectangle"], ["diamond", "Losange"], ["hexagon", "Hexagone"], ["octagon", "Octogone"], ["parallelogram", "Parallélogramme"], ["trapeze", "Trapèze"], ["chevron", "Chevron"], ["arrow", "Flèche"], ["star", "Étoile"], ["line", "Ligne"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "gradDir") return `<select data-k="gradDir">${[["v", "Vertical"], ["h", "Horizontal"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "bg2") return `<span style="display:flex;gap:6px"><input type="color" data-k="bg2" value="${esc(v || "#000000")}"><button type="button" data-nog="1" style="padding:4px 8px">sans</button></span>`;
     if (k === "fit") return `<select data-k="fit">${["contain", "cover", "stretch"].map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
     if (k === "align" || k === "labelAlign") return `<select data-k="${k}">${["left", "center", "right"].map(a => `<option ${a === v ? "selected" : ""}>${a}</option>`).join("")}</select>`;
     if (typeof v === "boolean") return `<input type="checkbox" data-k="${k}" ${v ? "checked" : ""}>`;
@@ -274,6 +277,7 @@ function style() {
     return `<input type="${typeof v === "number" ? "number" : "text"}" data-k="${k}" value="${esc(v)}">`; };
   $("props").innerHTML = (hasImg ? `<div class="img">${w.src ? `<img src="${esc(w.src)}">` : '<span style="color:var(--m)">Pas encore d\'image</span>'}<button id="pImg" class="pri">🖼 Choisir une image</button>
       <span style="color:var(--m);font-size:12.5px">ou glisse-dépose un fichier sur le dash</span></div>` : "") + keys.map(k => `<label class="${typeof w[k] === "boolean" ? "cb" : ""}">${typeof w[k] === "boolean" ? inp(k) + esc(LAB[k] || k) : esc(LAB[k] || k) + inp(k)}</label>`).join("");
+  $("props").querySelectorAll("[data-nog]").forEach(b => b.onclick = () => { w.bg2 = ""; style(); });
   $("props").querySelectorAll("[data-k]").forEach(i => i.oninput = i.onchange = () => { const k = i.dataset.k, o = w[k];
     if (i.type === "checkbox") w[k] = i.checked; else if (typeof o === "number" || i.type === "number") { const n = parseFloat(i.value); if (!isNaN(n)) w[k] = n; } else w[k] = i.value; });
   if ($("pImg")) $("pImg").onclick = () => pickFile(src => { snap(); w.src = src; if (w.type === "panel") w.style = "image"; style(); });

@@ -460,8 +460,52 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   /* ---- polices proposees (Google Fonts, repli systeme si pas d'internet) ---- */
   const FONT_LIST = ["Roboto", "Roboto Mono", "Roboto Condensed", "Orbitron", "Rajdhani", "Oxanium", "Share Tech Mono",
     "Michroma", "Bebas Neue", "Exo 2", "Teko", "Saira Condensed", "Russo One", "Chakra Petch", "Audiowide",
-    "Barlow Condensed", "JetBrains Mono", "Arial", "Georgia", "Courier New"];
-  const SYSTEM = ["Arial", "Georgia", "Courier New"];
+    "Barlow Condensed", "JetBrains Mono", "Arial", "Georgia", "Courier New", "7 Segments", "7 Segments penchés", "Matrice LED"];
+  const SYSTEM = ["Arial", "Georgia", "Courier New", "7 Segments", "7 Segments penchés", "Matrice LED"];
+  /* polices numeriques dessinees (comme l'afficheur de rapport) : chiffres, - . : et quelques lettres */
+  const DIGI = { "7 Segments": "seg", "7 Segments penchés": "segi", "Matrice LED": "dot" };
+  const SG = { "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg",
+    "-": "g", "_": "d", " ": "", "A": "abcefg", "B": "cdefg", "C": "adef", "D": "bcdeg", "E": "adefg", "F": "aefg", "G": "acdef", "H": "bcefg", "I": "ef",
+    "J": "bcde", "L": "def", "N": "ceg", "O": "cdeg", "P": "abefg", "R": "eg", "S": "afgcd", "T": "defg", "U": "bcdef", "Y": "bcdfg", "°": "abfg" };
+  function digiW(s, size, kind) { let n = 0; for (const ch of String(s)) n += ch === "." || ch === ":" ? 0.25 : 0.62; return n * size * (kind === "dot" ? 0.95 : 1); }
+  function digi(c, s, x, y, size, color, align, glow, kind) {
+    s = String(s).toUpperCase(); const tw = digiW(s, size, kind), h = size * 0.92, cw = size * 0.5, gap = size * 0.12;
+    let px = align === "left" ? x : align === "right" ? x - tw : x - tw / 2; const top = y - h / 2;
+    c.save(); c.fillStyle = color; if (glow) { c.shadowColor = color; c.shadowBlur = glow; }
+    if (kind === "segi") { c.translate(x, y); c.transform(1, 0, -0.1, 1, 0, 0); c.translate(-x, -y); }
+    const t = cw * 0.2;
+    for (const ch of s) {
+      if (ch === "." || ch === ":") { const r = t * 0.55, mx = px + size * 0.12;
+        if (ch === ":") { c.beginPath(); c.arc(mx, top + h * 0.3, r, 0, 7); c.arc(mx, top + h * 0.7, r, 0, 7); c.fill(); }
+        else { c.beginPath(); c.arc(mx, top + h - r, r, 0, 7); c.fill(); }
+        px += size * 0.25; continue; }
+      if (kind === "dot") {                                       // matrice 5x7
+        const cs = Math.min(cw / 5, h / 7) * 1.18, ox = px, oy = top + (h - cs * 7) / 2;
+        const rows = DOT7[ch] || (ch === " " ? null : DOT7["-"]);
+        if (rows) for (let yy = 0; yy < 7; yy++) for (let xx = 0; xx < 5; xx++) {
+          const on = rows[yy][xx] === "1"; c.globalAlpha = on ? 1 : 0.07; c.beginPath(); c.arc(ox + cs * (xx + 0.5), oy + cs * (yy + 0.5), cs * 0.38, 0, 7); c.fill(); }
+        c.globalAlpha = 1; px += size * 0.62 * 0.95; continue; }
+      const on = SG[ch] !== undefined ? SG[ch] : "", sx = px, sy = top, w = cw, hh = h;
+      const P = { a: [sx + t, sy, w - 2 * t, t], d: [sx + t, sy + hh - t, w - 2 * t, t], g: [sx + t, sy + hh / 2 - t / 2, w - 2 * t, t],
+        f: [sx, sy + t, t, hh / 2 - t * 1.5], b: [sx + w - t, sy + t, t, hh / 2 - t * 1.5], e: [sx, sy + hh / 2 + t / 2, t, hh / 2 - t * 1.5], c: [sx + w - t, sy + hh / 2 + t / 2, t, hh / 2 - t * 1.5] };
+      for (const k of "abcdefg") { const [qx, qy, pw, ph] = P[k], lit = on.includes(k);
+        c.globalAlpha = lit ? 1 : 0.07; c.shadowBlur = lit ? (glow || 0) : 0; c.beginPath();
+        if (pw > ph) { c.moveTo(qx, qy + ph / 2); c.lineTo(qx + ph / 2, qy); c.lineTo(qx + pw - ph / 2, qy); c.lineTo(qx + pw, qy + ph / 2); c.lineTo(qx + pw - ph / 2, qy + ph); c.lineTo(qx + ph / 2, qy + ph); }
+        else { c.moveTo(qx + pw / 2, qy); c.lineTo(qx + pw, qy + pw / 2); c.lineTo(qx + pw, qy + ph - pw / 2); c.lineTo(qx + pw / 2, qy + ph); c.lineTo(qx, qy + ph - pw / 2); c.lineTo(qx, qy + pw / 2); }
+        c.closePath(); c.fill(); }
+      c.globalAlpha = 1; px += cw + gap;
+    }
+    c.restore();
+  }
+  const DOT7 = { "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"], "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"], "3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"], "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"], "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"], "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+    "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"], "N": ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+    "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"], "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+    "L": ["10000", "10000", "10000", "10000", "10000", "10000", "11111"], "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"], "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"] };
   function loadFonts() {
     if (document.getElementById("rsim-gfonts")) return;
     const fams = FONT_LIST.filter(f => !SYSTEM.includes(f)).map(f => "family=" + f.replace(/ /g, "+") + ":wght@400;700");
@@ -560,6 +604,10 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     if (w.border && w.borderW) { rrect(c, w.x, w.y, w.w, w.h, w.radius); c.lineWidth = w.borderW; c.strokeStyle = w.border; c.stroke(); }
   }
   function txt(c, s, x, y, font, size, color, align, bold, glow) {
+    if (DIGI[font]) {                     // chiffres (et rapport N / R / P) en afficheur ; les titres en lettres restent lisibles
+      if (/^[\d\s.:°-]*$/.test(String(s)) || /^[NRP]$/i.test(String(s))) { c.textAlign = align || "center"; return digi(c, s, x, y, size, color, align || "center", glow, DIGI[font]); }
+      font = "Roboto Condensed"; bold = true;
+    }
     c.font = fontCss(font, size, bold); c.fillStyle = color; c.textAlign = align || "center"; c.textBaseline = "middle";
     if (glow) { c.shadowColor = color; c.shadowBlur = glow; }
     c.fillText(s, x, y); c.shadowBlur = 0;
@@ -585,6 +633,30 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   const roadCol = col => !col || /^#(e8edf2|7a828d)$/i.test(col) ? "#3a4049" : col;   // trace en gris fonce (anciens blanc / gris clair -> gris fonce)   // route en gris (l'ancien blanc par defaut devient gris)
   const R = {
     rect(c, w, d, t) { const r = rule(w, d, null, t); frame(c, w, r && r.bg ? r.bg : w.bg); },
+    shape(c, w, d, t) {                   /* formes libres : rectangle arrondi, cercle, triangle, hexagone, losange, parallelogramme, chevron, fleche, etoile, ligne */
+      const r = rule(w, d, null, t); if (r && r.blinkOff) return;
+      const x = w.x, y = w.y, W_ = w.w, H_ = w.h, k = w.shape || "round", pts = a => { c.beginPath(); a.forEach(([u, v], i) => i ? c.lineTo(x + u * W_, y + v * H_) : c.moveTo(x + u * W_, y + v * H_)); c.closePath(); };
+      const sk = Math.max(0, Math.min(0.45, (+w.skew || 25) / 100));
+      if (k === "rect") { c.beginPath(); c.rect(x, y, W_, H_); }
+      else if (k === "round") rrect(c, x, y, W_, H_, Math.min(+w.radius || 0, W_ / 2, H_ / 2));
+      else if (k === "ellipse") { c.beginPath(); c.ellipse(x + W_ / 2, y + H_ / 2, W_ / 2, H_ / 2, 0, 0, Math.PI * 2); }
+      else if (k === "triangle") pts([[0.5, 0], [1, 1], [0, 1]]);
+      else if (k === "triangleR") pts([[0, 0], [1, 1], [0, 1]]);
+      else if (k === "diamond") pts([[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]]);
+      else if (k === "hexagon") pts([[0.25, 0], [0.75, 0], [1, 0.5], [0.75, 1], [0.25, 1], [0, 0.5]]);
+      else if (k === "octagon") pts([[0.3, 0], [0.7, 0], [1, 0.3], [1, 0.7], [0.7, 1], [0.3, 1], [0, 0.7], [0, 0.3]]);
+      else if (k === "parallelogram") pts([[sk, 0], [1, 0], [1 - sk, 1], [0, 1]]);
+      else if (k === "trapeze") pts([[sk, 0], [1 - sk, 0], [1, 1], [0, 1]]);
+      else if (k === "chevron") pts([[0, 0], [1 - sk, 0], [1, 0.5], [1 - sk, 1], [0, 1], [sk, 0.5]]);
+      else if (k === "arrow") pts([[0, 0.3], [0.6, 0.3], [0.6, 0], [1, 0.5], [0.6, 1], [0.6, 0.7], [0, 0.7]]);
+      else if (k === "star") { const a = []; for (let i = 0; i < 10; i++) { const ang = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 0.2 : 0.5; a.push([0.5 + rr * Math.cos(ang), 0.5 + rr * Math.sin(ang) * (1 / 0.95)]); } pts(a); }
+      else if (k === "line") { c.beginPath(); c.moveTo(x, y + H_ / 2); c.lineTo(x + W_, y + H_ / 2); c.lineWidth = Math.max(1, +w.borderW || H_); c.lineCap = w.radius ? "round" : "butt";
+        c.strokeStyle = (r && r.bg) || w.bg || "#fff"; c.stroke(); return; }
+      let fill = (r && r.bg) || w.bg;
+      if (fill && w.bg2) { const g = w.gradDir === "h" ? c.createLinearGradient(x, 0, x + W_, 0) : c.createLinearGradient(0, y, 0, y + H_); g.addColorStop(0, fill); g.addColorStop(1, w.bg2); fill = g; }
+      if (fill && fill !== "transparent" && w.fill !== false) { if (w.glow) { c.shadowColor = w.bg; c.shadowBlur = +w.glow; } c.fillStyle = fill; c.fill(); c.shadowBlur = 0; }
+      if (w.border && +w.borderW) { c.lineWidth = +w.borderW; c.strokeStyle = w.border; c.lineJoin = "round"; c.stroke(); }
+    },
 
     label(c, w, d, t) {
       const r = rule(w, d, null, t); frame(c, w, r && r.bg ? r.bg : w.bg);
@@ -1009,6 +1081,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     button: { w: 140, h: 70, text: "START", font: "Roboto", size: 24, color: "#ffffff", bg: "#b3261a", radius: 10, border: "#ffffff", borderW: 2,
       action: "key:S" },
     rect: { w: 200, h: 100, bg: "#222222", radius: 8, border: "#888888", borderW: 0 },
+    shape: { w: 200, h: 120, shape: "round", bg: "#e10600", bg2: "", gradDir: "v", fill: true, border: "#ffffff", borderW: 0, radius: 16, skew: 25, glow: 0 },
   };
 
   function draw(c, d, dash, pageIdx, t) {
@@ -1701,6 +1774,18 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       ["Kevlar / aramide", "panel", { style: "kevlar" }], ["Alcantara", "panel", { style: "alcantara" }], ["Tôle larmée alu", "panel", { style: "tread" }],
       ["Lunette d'écran (cadre + vis)", "panel", { style: "bezel", radius: 22 }], ["Reflet de vitre (à mettre devant)", "panel", { style: "glass" }],
       ["Cadre / case", "rect", {}],
+    ]],
+    ["Formes", "◆", [
+      ["Rectangle arrondi", "shape", { shape: "round" }], ["Rectangle", "shape", { shape: "rect" }], ["Cercle / ovale", "shape", { shape: "ellipse", w: 150, h: 150 }],
+      ["Triangle", "shape", { shape: "triangle", w: 150, h: 130 }], ["Triangle rectangle", "shape", { shape: "triangleR", w: 150, h: 130 }], ["Losange", "shape", { shape: "diamond", w: 140, h: 140 }],
+      ["Hexagone", "shape", { shape: "hexagon", w: 170, h: 150 }], ["Octogone", "shape", { shape: "octagon", w: 150, h: 150 }],
+      ["Parallélogramme (bandeau penché)", "shape", { shape: "parallelogram", w: 300, h: 70 }], ["Trapèze", "shape", { shape: "trapeze", w: 260, h: 90 }],
+      ["Chevron", "shape", { shape: "chevron", w: 160, h: 100 }], ["Flèche", "shape", { shape: "arrow", w: 200, h: 100 }], ["Étoile", "shape", { shape: "star", w: 150, h: 150, bg: "#ffd000" }],
+      ["Ligne / trait", "shape", { shape: "line", w: 300, h: 12, bg: "#ffffff" }], ["Contour seul", "shape", { shape: "round", fill: false, borderW: 4, border: "#e10600" }],
+      ["Dégradé", "shape", { shape: "round", bg: "#e10600", bg2: "#400000" }],
+      ["Chiffres 7 segments", "value", { field: "speed", font: "7 Segments", label: "KM/H", color: "#ff2a1a" }],
+      ["Chiffres 7 segments penchés", "value", { field: "rpm", font: "7 Segments penchés", label: "RPM", color: "#39ff6a" }],
+      ["Chiffres matrice LED", "value", { field: "fuel", font: "Matrice LED", decimals: 1, label: "FUEL", color: "#ffb020" }],
     ]],
     ["Boîte de vitesse", "⚙", [
       ["Rapport (texte)", "gear", {}], ["Rapport 7 segments", "gear7", {}],
