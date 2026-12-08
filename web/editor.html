@@ -104,7 +104,7 @@
 <div class="sheet" id="shMenu"><div class="sh"><b>Menu</b><button data-close>✕</button></div><div class="sb menu" id="menu"></div></div>
 <div id="toast"></div>
 
-<div id="fs"><canvas id="fsC"></canvas><div id="fsBar"><button data-fb="">Noir</button><button data-fb="ss-sec.jpg">Circuit</button><button data-fb="circuit-nuit.jpg">Nuit</button><button data-fb="ss-terre.jpg">Rallye terre</button><button data-fb="ss-neige.jpg">Neige</button><button data-fb="custom" id="fsMine">🖼 Mon image…</button><input type="file" id="fsFile" accept="image/*" hidden>
+<div id="fs"><canvas id="fsC"></canvas><div id="fsBar"><button data-fb="">Noir</button><button data-fb="ss-sec.jpg">Circuit</button><button data-fb="circuit-nuit.jpg">Nuit</button><button data-fb="ss-terre.jpg">Rallye terre</button><button data-fb="ss-neige.jpg">Neige</button><button data-fb="custom" id="fsMine">🖼 Mon image…</button><input type="file" id="fsFile" accept="image/*" hidden><button data-fb="game" id="fsGame" title="Dernière capture faite par RSIM (« ingénieur, capture d'écran » en jeu)">📸 Capture du jeu</button><button id="fsSnap" title="RSIM capture l'écran dans 10 s : retourne dans le jeu">⏱ Capturer dans 10 s</button>
   <button id="fsFit">Ajusté</button><button id="fsX">✕ Quitter (Échap)</button></div></div>
 <script src="api.js"></script>
 <script src="rsim.js"></script>
@@ -347,7 +347,7 @@ $("bLay").onclick = layers;
 /* plein ecran : le rendu final, sans l'interface (overlay : 1:1 par-dessus une image de jeu ; dash : ajuste a l'ecran) */
 const FS = { on: false, bg: localStorage.getItem("edFsBg") ?? "ss-sec.jpg", fit: false, t: 0 };
 function fsPaint() { const mine = FS.bg === "custom" && localStorage.getItem("edFsImg");
-  $("fs").style.backgroundImage = mine ? `url("${mine}")` : FS.bg && FS.bg !== "custom" ? `url("img/${FS.bg}")` : "none"; document.querySelectorAll("[data-fb]").forEach(b => b.classList.toggle("on", b.dataset.fb === FS.bg));
+  $("fs").style.backgroundImage = FS.bg === "game" ? `url("api/screencap?img=1&t=${FS.gt || 0}")` : mine ? `url("${mine}")` : FS.bg && FS.bg !== "custom" ? `url("img/${FS.bg}")` : "none"; document.querySelectorAll("[data-fb]").forEach(b => b.classList.toggle("on", b.dataset.fb === FS.bg));
   if (FS.bg === "custom" && FS.tmp && !localStorage.getItem("edFsImg")) $("fs").style.backgroundImage = `url("${FS.tmp}")`;
   $("fsMine").textContent = localStorage.getItem("edFsImg") || FS.tmp ? (FS.bg === "custom" ? "🖼 Changer d'image" : "🖼 Mon image") : "🖼 Mon image…";
   $("fsFit").textContent = FS.fit ? "Taille réelle 1:1" : "Ajusté à l'écran"; }
@@ -374,6 +374,12 @@ function fsLoop(ts) {
 $("bFull").onclick = fsOpen;
 $("fsX").onclick = e => { e.stopPropagation(); fsClose(); };
 $("fsFit").onclick = e => { e.stopPropagation(); FS.fit = !FS.fit; fsPaint(); };
+$("fsSnap").onclick = async e => { e.stopPropagation(); const b = $("fsSnap");
+  const r = await fetch("api/screencap", { method: "POST", body: JSON.stringify({ delay: 10 }) }).then(x => x.json()).catch(() => null);
+  if (!r || !r.ok) { b.textContent = "PC injoignable"; return; }
+  for (let i = 10; i > 0; i--) { b.textContent = "⏱ Capture dans " + i + " s…"; await new Promise(z => setTimeout(z, 1000)); }
+  for (let k = 0; k < 20; k++) { const j = await fetch("api/screencap", { cache: "no-store" }).then(x => x.json()).catch(() => null); if (j && !j.busy) break; await new Promise(z => setTimeout(z, 500)); }
+  FS.gt = Date.now(); FS.bg = "game"; localStorage.setItem("edFsBg", "game"); b.textContent = "⏱ Capturer dans 10 s"; fsPaint(); };
 $("fsFile").onclick = e => e.stopPropagation();
 $("fsFile").onchange = () => { const f = $("fsFile").files[0]; if (!f) return; const rd = new FileReader();       /* ta capture d'ecran de jeu en fond (gardee sur cet appareil) */
   rd.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1920 / im.width), cv = document.createElement("canvas");
@@ -382,7 +388,7 @@ $("fsFile").onchange = () => { const f = $("fsFile").files[0]; if (!f) return; c
     try { localStorage.setItem("edFsImg", u); } catch (e) { alert("Image trop lourde pour être gardée : elle servira jusqu'à la fermeture."); FS.tmp = u; }
     FS.bg = "custom"; localStorage.setItem("edFsBg", "custom"); fsPaint(); if (FS.tmp) $("fs").style.backgroundImage = `url("${FS.tmp}")`; }; im.src = rd.result; };
   rd.readAsDataURL(f); $("fsFile").value = ""; };
-document.querySelectorAll("[data-fb]").forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.fb === "custom" && !localStorage.getItem("edFsImg") && !FS.tmp || b.dataset.fb === "custom" && FS.bg === "custom") { $("fsFile").click(); return; } FS.bg = b.dataset.fb; localStorage.setItem("edFsBg", FS.bg); fsPaint(); });
+document.querySelectorAll("[data-fb]").forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.fb === "game") FS.gt = Date.now(); if (b.dataset.fb === "custom" && !localStorage.getItem("edFsImg") && !FS.tmp || b.dataset.fb === "custom" && FS.bg === "custom") { $("fsFile").click(); return; } FS.bg = b.dataset.fb; localStorage.setItem("edFsBg", FS.bg); fsPaint(); });
 $("fs").onmousemove = fsIdle; $("fs").ontouchstart = fsIdle;
 $("fs").onclick = e => { if (e.target === $("fs") || e.target === $("fsC")) { if ($("fs").classList.contains("idle")) fsIdle(); else fsClose(); } };
 document.addEventListener("keydown", e => { if (!FS.on) return; e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); fsClose(); } }, true);

@@ -944,7 +944,16 @@ class Engineer:
         return True
 
     def radio_cmd(self, t):
-        """« lance la radio », « radio reggae », « mets le son à 70 pour cent »... (radio.py)"""
+        """« lance la radio », « radio reggae », « mets le son à 70 pour cent »... (radio.py) ; aussi « capture d'écran »"""
+        cap = getattr(self, "capture", None)
+        if cap and re.search(r"\bcapture\b|photo de l.?ecran", norm(t)):
+            ok = False
+            try:
+                ok = cap()
+            except Exception:
+                ok = False
+            self.say(["#" + ("Capture faite." if ok else "Capture impossible.")], prio=4)
+            return True
         r = getattr(self, "radio", None)
         if not r:
             return False
@@ -1146,6 +1155,7 @@ class Engineer:
         phrases = {s.lower() for q in self.cat.get("questions", []) for s in q.get("says", [])}
         wk = self.wake_raw()
         phrases |= dash_phrases(self.voice.cfg.get("ingDashes") or []) | game_phrases()
+        phrases |= {"capture", "capture d'écran", "capture d'ecran", "fais une capture", "prends une capture", "photo de l'écran"}
         if getattr(self, "radio", None):                                                         # « lance la radio reggae », « son à soixante-dix pour cent »
             try:
                 import radio as _radio

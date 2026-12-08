@@ -929,6 +929,18 @@ def make_handler(st):
                 did = st.dov.dash_for(o0, fr.get("car") or fr.get("carName"))
                 return self.send(200, {"o": o0, "dash": st.dashes.get(did.replace("custom:", "")), "place": bool(st.course.cfg.get("unlock")),
                                        "rev": st.dov.rev, "dashRev": st.dash_rev})
+            if p == "/api/screencap":                      # derniere capture du jeu (fond de l'apercu plein ecran de l'editeur)
+                f0 = getattr(st, "lastcap", None)
+                if not f0:
+                    cd = os.path.join(BASE, "captures")
+                    l0 = sorted(glob.glob(os.path.join(cd, "jeu_*.jpg")))
+                    f0 = l0[-1] if l0 else None
+                if (parse_qs(urlparse(self.path).query).get("img") or [""])[0]:
+                    if not f0 or not os.path.isfile(f0):
+                        return self.send(404, {"error": "aucune capture"})
+                    with open(f0, "rb") as fh:
+                        return self.send(200, fh.read(), "image/jpeg")
+                return self.send(200, {"file": f0, "at": int(os.path.getmtime(f0)) if f0 and os.path.isfile(f0) else 0, "busy": bool(getattr(st, "capbusy", False))})
             if p == "/api/trackshapes":                    # apercu GPS : traces connus (circuits AC du PC + traces appris en roulant)
                 out = []
                 try:
@@ -1211,6 +1223,19 @@ def make_handler(st):
                 if fonts:
                     print("  > Polices SimHub ajoutees :", ", ".join(fonts))
                 return self.send(200, {"ok": True, "dash": infos[0] if infos else None, "dashes": infos, "fonts": fonts, "errors": errs})
+            if u.path == "/api/screencap":             # {delay} : capture du jeu dans N s (le temps de revenir dans le jeu)
+                b = json.loads(self.rfile.read(n) or b"{}")
+                dl = max(0, min(60, int(b.get("delay") or 0)))
+
+                def run_cap():
+                    st.capbusy = True
+                    try:
+                        time.sleep(dl)
+                        screen_capture(st)
+                    finally:
+                        st.capbusy = False
+                threading.Thread(target=run_cap, daemon=True).start()
+                return self.send(200, {"ok": True, "delay": dl})
             if u.path == "/api/winfs":                 # {on} : fenetre RSIM du PC en plein ecran (apercu de l'editeur)
                 b = json.loads(self.rfile.read(n) or b"{}")
                 fn = APP.get("fullscreen")
@@ -2070,6 +2095,28 @@ def ac_cars():
     return {"cars": cars, "found": True}
 
 
+def screen_capture(st):
+    """Capture plein ecran du jeu (marche en plein ecran exclusif : ddagrab) -> captures/jeu_<date>.jpg, la derniere sert de fond a l'apercu."""
+    cap = getattr(st, "cap", None)
+    ff = cap.ffmpeg if cap else None
+    if not ff:
+        return None
+    import subprocess
+    d = os.path.join(BASE, "captures")
+    os.makedirs(d, exist_ok=True)
+    f = os.path.join(d, time.strftime("jeu_%Y%m%d_%H%M%S.jpg"))
+    cf = 0x08000000 if sys.platform == "win32" else 0
+    for src in (["-f", "lavfi", "-i", "ddagrab=output_idx=0:framerate=10,hwdownload,format=bgra"], ["-f", "gdigrab", "-i", "desktop"]):
+        try:
+            subprocess.run([ff, "-y", "-loglevel", "error"] + src + ["-frames:v", "1", "-q:v", "3", f], timeout=15, capture_output=True, creationflags=cf)
+        except Exception:
+            continue
+        if os.path.isfile(f) and os.path.getsize(f) > 5000:
+            st.lastcap = f
+            return f
+    return None
+
+
 def car_photo_set(st, data):
     game, car = str(data.get("game") or ""), str(data.get("car") or "")
     if not car:
@@ -2399,6 +2446,7 @@ def main():
     st.radio = radio.Radio(BASE)                                    # webradios (memes que Notybat), pilotees a la voix
     st.radio.speaking = lambda: st.ing.speaking()
     st.ing.radio = st.radio
+    st.ing.capture = lambda: bool(screen_capture(st))                # « ingénieur, capture d'écran »
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
     st.dov = overlays.Overlays(BASE)                                  # overlays perso (dashs par-dessus le jeu)
