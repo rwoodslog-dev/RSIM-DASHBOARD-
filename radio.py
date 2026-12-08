@@ -263,7 +263,8 @@ def phrases(r):
                 out.add(p % w)
     for g, G in r.genres().items():
         for w in set(G.get("say", []) + [G["label"].split(" /")[0].lower()]):
-            for p in ("radio %s", "lance la radio %s", "lance radio %s", "mets la radio %s", "mets %s", "mets du %s", "lance du %s"):
+            for p in ("radio %s", "lance la radio %s", "lance radio %s", "mets la radio %s", "mets %s", "mets du %s", "lance du %s", "lance %s",
+                      "lance le %s", "joue %s", "joue du %s", "mets moi du %s", "mets-moi du %s", "passe %s", "passe du %s"):
                 out.add(p % w)
     for n in r.cfg.get("named") or []:
         nm = n["name"].lower()

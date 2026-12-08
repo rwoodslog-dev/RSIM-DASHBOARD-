@@ -959,7 +959,7 @@ class Engineer:
 
     def ask(self, text):
         """Texte reconnu (ou tape) -> reponse dite. Renvoie la question comprise."""
-        if self.dash_cmd(text) or self.game_cmd(text) or self.radio_cmd(text):       # aussi depuis le champ « Lui demander »
+        if self.dash_cmd(text) or self.radio_cmd(text) or self.game_cmd(text):       # aussi depuis le champ « Lui demander »
             return "dash"
         qid = self.match(text)
         keys = answer(qid, self.D, self.st) if qid else ["i_m_pas_compris"]
@@ -1223,7 +1223,7 @@ class Engineer:
             if m and m.enabled() and m.handle(t, conf):
                 self.heard = text
                 return
-            if self.dash_cmd(t) or self.game_cmd(t) or self.radio_cmd(t):
+            if self.dash_cmd(t) or self.radio_cmd(t) or self.game_cmd(t):
                 self.heard = text
                 return
             if self.match(t):
@@ -1241,7 +1241,7 @@ class Engineer:
             rest = t.split(self.WAKE, 1)[1].strip()
             self.heard = text
             print("  > Ingénieur entend :", text)
-            if rest and (self.dash_cmd(rest) or self.game_cmd(rest) or self.radio_cmd(rest)):
+            if rest and (self.dash_cmd(rest) or self.radio_cmd(rest) or self.game_cmd(rest)):
                 return
             if rest and self.match(rest):
                 self.ask(rest)
@@ -1251,7 +1251,7 @@ class Engineer:
         if now < self.armed:
             self.heard = text
             self.armed = 0
-            if not self.dash_cmd(t) and not self.game_cmd(t) and not self.radio_cmd(t):
+            if not self.dash_cmd(t) and not self.radio_cmd(t) and not self.game_cmd(t):
                 self.ask(t)
 
     def state(self):
