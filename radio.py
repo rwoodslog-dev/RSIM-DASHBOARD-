@@ -175,6 +175,11 @@ class Radio:
             c["custom"] = [x for x in c["custom"] if x["id"] != b["delCustom"]]
         if "duck" in b:
             c["duck"] = bool(b["duck"])
+        if "bar" in b:
+            c["bar"] = bool(b["bar"])
+        if b.get("barReset"):
+            c.pop("barX", None)
+            c.pop("barY", None)
         if "volume" in b:
             self.volume(b["volume"])
         if b.get("do") == "play":
@@ -190,8 +195,9 @@ class Radio:
         """Pour le lecteur (fenetre cachee) : quoi jouer, a quel volume (baisse pendant que l'ingenieur parle)."""
         g, s = self.find(self.cfg["station"])
         duck = bool(self.cfg.get("duck") and self.on and self.speaking())
+        G = self.genres().get(g) or {}
         return {"on": self.on and bool(s), "url": s["url"] if s else "", "name": s["name"] if s else "", "volume": self.cfg["volume"],
-                "duck": duck, "rev": self.rev}
+                "duck": duck, "rev": self.rev, "genre": G.get("label", ""), "emoji": G.get("emoji", "📻")}
 
     def out(self):
         g, s = self.find(self.cfg["station"])

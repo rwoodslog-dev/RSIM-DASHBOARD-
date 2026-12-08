@@ -38,10 +38,20 @@
   .say { display:grid; grid-template-columns:1fr 1fr; gap:6px 16px; font-size:13.5px; } .say code { color:#ffd58a; } @media (max-width:640px) { .say { grid-template-columns:1fr; } }
   .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#222; border:1px solid #444; padding:10px 16px; border-radius:10px; display:none; z-index:9; }
   body.player main { display:none; }
+  body.player { background:transparent; overflow:hidden; }
+  #bar { display:none; position:fixed; inset:4px; border-radius:16px; background:rgba(12,13,16,.82); border:1px solid rgba(255,255,255,.12);
+    align-items:center; gap:12px; padding:0 14px; box-shadow:0 6px 20px rgba(0,0,0,.45); backdrop-filter:blur(6px); }
+  body.player #bar { display:flex; }
+  #bar .e { font-size:30px; } #bar .t { flex:1; min-width:0; } #bar b { display:block; font:800 16px "Segoe UI"; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#fff; }
+  #bar span { color:#aab; font-size:12.5px; } #bar .v { font:800 15px "Segoe UI"; color:#fff; min-width:46px; text-align:right; }
+  #bar .q { display:flex; gap:3px; align-items:flex-end; height:22px; } #bar .q i { width:4px; background:#E10600; border-radius:2px; animation:eq 0.9s infinite ease-in-out; }
+  #bar .q i:nth-child(2) { animation-delay:.15s } #bar .q i:nth-child(3) { animation-delay:.3s } #bar .q i:nth-child(4) { animation-delay:.45s }
+  #bar.duck { opacity:.55; } #bar.off .q i { animation:none; height:4px; }
 </style>
 </head>
 <body>
 <audio id="au" preload="none"></audio>
+<div id="bar" class="pywebview-drag-region"><div class="e" id="bE">📻</div><div class="t"><b id="bN">Radio</b><span id="bG"></span></div><div class="q"><i></i><i></i><i></i><i></i></div><div class="v" id="bV"></div></div>
 <main>
   <div class="top"><a href="index.html">‹ Accueil</a><h2>Radio</h2></div>
   <div id="msg" class="mut">Chargement…</div>
@@ -49,6 +59,7 @@
     <div class="now"><div class="ic" id="nIc">📻</div><div class="tx"><b id="nName">—</b><span class="mut" id="nSub"></span></div>
       <div class="ctl"><button class="play" id="bPlay">▶ Lancer</button><button id="bNext" title="Radio suivante">⏭</button></div></div>
     <div class="vol"><span>🔊</span><input type="range" id="vol" min="0" max="100" step="5"><b id="volV"></b></div>
+    <div class="row"><label class="mut"><input type="checkbox" id="barOn"> bandeau radio en jeu</label><button class="chip" id="barPlace" style="padding:5px 10px">Placer le bandeau</button><button class="chip" id="barReset" style="padding:5px 10px">Position auto</button></div>
     <div class="row"><label class="mut"><input type="checkbox" id="duck"> baisser la radio quand l'ingénieur parle</label>
       <label class="mut" style="margin-left:auto"><input type="checkbox" id="here"> écouter aussi sur cet appareil</label></div>
   </div>
@@ -95,6 +106,8 @@ au.onplaying = () => { fails = 0; };
 async function tick() {
   const local = PLAYER || $("here").checked;
   const N = local ? await get("api/radio/now") : null;
+  if (PLAYER && N) { $("bE").textContent = N.emoji || "📻"; $("bN").textContent = N.on ? N.name : "Radio (place le bandeau)"; $("bG").textContent = N.on ? (N.genre || "") : "glisse-le où tu veux";
+    $("bV").textContent = N.volume + " %"; $("bar").classList.toggle("duck", !!N.duck); $("bar").classList.toggle("off", !N.on || au.paused); }
   if (N && N.on && N.url) {
     const v = Math.max(0, Math.min(1, (N.volume / 100) * (N.duck ? 0.3 : 1)));
     au.volume += (v - au.volume) * 0.5;                                     // fondu doux
@@ -121,7 +134,7 @@ function paint() {
   $("nSub").textContent = S.on ? (g ? g.label : "") + " · joue sur le PC" : "Arrêtée";
   $("bPlay").textContent = S.on ? "■ Couper" : "▶ Lancer";
   if (document.activeElement !== $("vol")) $("vol").value = c.volume; $("volV").textContent = c.volume + " %";
-  $("duck").checked = c.duck !== false;
+  $("duck").checked = c.duck !== false; $("barOn").checked = c.bar !== false;
   $("named").innerHTML = (c.named.length ? c.named.map(n => { const f = find(n.id); return `<div class="st"><span class="n"><b>« ${esc(n.name)} »</b><small>${esc(f ? f.name : n.id)}</small></span>
       <button data-play="${esc(n.id)}">▶</button><button data-deln="${esc(n.name)}">✕</button></div>`; }).join("") : `<div class="mut">Aucun : touche « Nommer » sur une radio pour lui donner un nom à dire (ex : « ma radio du soir »).</div>`);
   $("gen").innerHTML = Object.entries(S.genres).map(([k, x]) => `<button class="chip ${k === G ? "on" : ""}" data-g="${k}">${x.emoji} ${esc(x.label)}</button>`).join("");
@@ -148,6 +161,11 @@ document.addEventListener("click", e => {
 $("vol").oninput = () => { $("volV").textContent = $("vol").value + " %"; };
 $("vol").onchange = () => act({ volume: +$("vol").value });
 $("duck").onchange = () => act({ duck: $("duck").checked });
+$("barOn").onchange = () => act({ bar: $("barOn").checked });
+$("barReset").onclick = () => act({ barReset: true }, "Bandeau : position auto (relance la radio)");
+$("barPlace").onclick = async () => { const r = await fetch("api/course").then(x => x.json()).catch(() => null), on = !(r && r.cfg && r.cfg.unlock);
+  await fetch("api/course", { method: "POST", body: JSON.stringify({ unlock: on }) }).catch(() => {});
+  $("barPlace").textContent = on ? "✓ Terminé (figer)" : "Placer le bandeau"; toast(on ? "Glisse le bandeau sur l'écran du PC, puis « Terminé »" : "Bandeau figé"); };
 $("here").checked = localStorage.getItem("rsimRadioHere") === "1";
 $("here").onchange = () => { localStorage.setItem("rsimRadioHere", $("here").checked ? "1" : "0"); if ($("here").checked) au.play().catch(() => {}); };
 if (!PLAYER) { load(); setInterval(async () => { const r = await get("api/radio"); if (r && !r.error && document.activeElement !== $("vol")) { S = r; paint(); } }, 3000); tick(); }

@@ -503,6 +503,63 @@ def main():
     win.events.closed += fin
     win.events.shown += lambda: threading.Thread(target=win_icon, args=("RSIM",), daemon=True).start()
 
+    RB = {"w": None, "vis": None, "un": None}
+    ROFF = -31000
+
+    def radio_bar():
+        """Bandeau radio en jeu : la meme fenetre joue le son. Visible quand une radio joue (ou en mode « Placer »), hors ecran sinon."""
+        try:
+            import ctypes
+            sw = ctypes.windll.user32.GetSystemMetrics(0)
+        except Exception:
+            sw = 1920
+        st = server.APP.get("st")
+        rd = getattr(st, "radio", None)
+        if not rd:
+            return
+        kw = dict(width=380, height=74, x=ROFF, y=ROFF, frameless=True, on_top=True, easy_drag=True, transparent=True,
+                  background_color="#000000", resizable=False, focus=False)
+        url = URL.rsplit("/", 1)[0] + "/radio.html?player"
+        try:
+            try:
+                w = webview.create_window("RSIM Musique", url, **kw)
+            except TypeError:
+                kw.pop("focus", None)
+                w = webview.create_window("RSIM Musique", url, **kw)
+        except Exception as e:
+            print("  ! Radio :", e)
+            return
+        RB["w"] = w
+
+        def moved(x, y):
+            try:
+                if RB["un"] and x > -10000 and y > -10000:
+                    rd.cfg["barX"], rd.cfg["barY"] = int(x), int(y)
+                    rd._save()
+            except Exception:
+                pass
+        try:
+            w.events.moved += moved
+        except Exception:
+            pass
+        time.sleep(2)
+        while True:
+            try:
+                un = bool(getattr(st, "course", None) and st.course.cfg.get("unlock"))
+                vis = un or (rd.on and rd.cfg.get("bar", True))
+                if un != RB["un"]:
+                    RB["un"] = un
+                    threading.Thread(target=ov_clickthrough, args=("RSIM Musique", not un), daemon=True).start()
+                if vis != RB["vis"]:
+                    RB["vis"] = vis
+                    x, y = rd.cfg.get("barX"), rd.cfg.get("barY")
+                    if x is None or y is None:
+                        x, y = sw - 400, 110
+                    w.move(*((x, y) if vis else (ROFF, ROFF)))
+            except Exception:
+                pass
+            time.sleep(0.7)
+
     def ov_start():                            # overlay deja active la derniere fois -> on le rouvre
         for _ in range(100):
             st = server.APP.get("st")
@@ -514,15 +571,7 @@ def main():
                 if getattr(st, "subs", {}).get("on"):
                     subov(dict(st.subs))
                 # overlays de course : rien au lancement, ils se creent quand un jeu demarre (course.feed -> notify)
-                try:                                   # lecteur radio : fenetre hors ecran (le son sort du PC, pilote par la voix / la page Radio)
-                    kw = dict(width=320, height=120, x=-31000, y=-31000, frameless=True, resizable=False, focus=False, background_color="#000000")
-                    try:
-                        webview.create_window("RSIM Musique", URL.rsplit("/", 1)[0] + "/radio.html?player", **kw)
-                    except TypeError:
-                        kw.pop("focus", None)
-                        webview.create_window("RSIM Musique", URL.rsplit("/", 1)[0] + "/radio.html?player", **kw)
-                except Exception as e:
-                    print("  ! Radio :", e)
+                threading.Thread(target=radio_bar, daemon=True).start()   # lecteur radio = bandeau en jeu (visible quand une radio joue)
                 return
             time.sleep(0.1)
     if not deja:
