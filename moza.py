@@ -54,6 +54,7 @@ class Moza:
         self.error = ""
         self.lock = threading.RLock()
         self.t_install = 0.0
+        self.found = False
 
     # ------------------------------------------------------------------ chargement
     def available(self):
@@ -102,8 +103,23 @@ class Moza:
             except Exception as e:
                 self.error = "SDK MOZA : %s" % e
                 return False
-            time.sleep(3)
-            self.ready = True
+            # le SDK cherche Pit House puis la base en tache de fond : on attend qu'elle reponde (max 20 s)
+            err, a, g = ctypes.c_int(0), ctypes.c_int(0), ctypes.c_int(0)
+            code = 1
+            for _ in range(40):
+                time.sleep(0.5)
+                err.value = 0
+                self.dll.getMotorLimitAngle_C(ctypes.byref(a), ctypes.byref(g), ctypes.byref(err))
+                code = err.value
+                if code == 0:
+                    break
+            print("  > SDK MOZA : %s (code %d, angle %d)" % (ERR.get(code, "?"), code, a.value))
+            if code:
+                self.error = "SDK MOZA : %s (code %d) — Pit House ouvert et base allumée ?" % (ERR.get(code, "?"), code)
+                self.ready = True                         # on garde le SDK charge : la base peut arriver plus tard
+                self.found = False
+                return True
+            self.ready, self.found, self.error = True, True, ""
             return True
 
     def reset(self):
@@ -126,9 +142,9 @@ class Moza:
             self.dll.getMotorLimitAngle_C(ctypes.byref(a), ctypes.byref(g), ctypes.byref(err))
             if err.value:
                 code = err.value
-                if code in (1, 10):
-                    self.reset()
-                return {"ok": False, "code": code, "error": ERR.get(code, "erreur %d" % code)}
+                print("  ! SDK MOZA lecture : code %d" % code)
+                return {"ok": False, "code": code, "error": ERR.get(code, "erreur %d" % code) + " (code %d)" % code}
+            self.found, self.error = True, ""
             out["angle"], out["gameAngle"] = a.value, g.value
             for k, (name, _lo, _hi) in PARAMS.items():
                 err.value = 0
@@ -149,9 +165,10 @@ class Moza:
             if p.get("angle"):
                 lim = int(max(90, min(2000, p["angle"])))
                 game = int(max(90, min(lim, p.get("gameAngle") or lim)))
-                if chk("angle", self.dll.setMotorLimitAngle_C(lim, game)) in (1, 2, 10):
-                    self.reset()
-                    return {"ok": False, "error": ERR.get(1 if not done else 10), "bad": bad}
+                c_ = chk("angle", self.dll.setMotorLimitAngle_C(lim, game))
+                if c_ in (1, 2, 10):
+                    print("  ! SDK MOZA reglage : code %d" % c_)
+                    return {"ok": False, "code": c_, "error": "%s (code %d)" % (ERR.get(c_), c_), "bad": bad}
             for k, (name, lo, hi) in PARAMS.items():
                 if p.get(k) is None:
                     continue
@@ -165,4 +182,4 @@ class Moza:
         return {"ok": not bad, "done": done, "bad": bad}
 
     def status(self):
-        return {"sdk": self.available(), "ready": self.ready, "error": self.error, "dir": self.dir}
+        return {"sdk": self.available(), "ready": self.ready and self.found, "loaded": self.ready, "error": self.error, "dir": self.dir}

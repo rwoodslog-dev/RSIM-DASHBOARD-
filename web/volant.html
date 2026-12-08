@@ -45,7 +45,7 @@
 <body>
 <main>
   <div class="top"><a href="index.html">‹ Accueil</a><h2>Profils volant</h2></div>
-  <div class="sdk" id="sdk"><i></i><span id="sdkT">…</span><button class="chip" id="read">Lire la base</button></div>
+  <div class="sdk" id="sdk"><i></i><span id="sdkT">…</span><button class="chip" id="rec">Reconnecter</button><button class="chip" id="read">Lire la base</button></div>
   <div class="chips" id="games"></div>
   <div class="grid" id="cats"></div>
   <div class="rep" id="rep"></div>
@@ -114,6 +114,7 @@ document.addEventListener("click", async e => {
   if (t.dataset.g) { G = t.dataset.g; localStorage.setItem("rsimRigGame", G); paint(); }
   else if (t.dataset.go) go(t.dataset.go);
   else if (t.dataset.ed) edit(t.dataset.ed);
+  else if (t.id === "rec") { $("sdkT").textContent = "Connexion au SDK MOZA (jusqu'à 20 s)…"; const r = await post({ do: "sdk" }); sdk(r); }
   else if (t.id === "read") { $("sdkT").textContent = "Lecture de la base…"; const r = await post({ do: "read" });
     if (!r.ok) return sdk({ sdk: true, ready: false, error: r.error }, "Base : " + r.error);
     const v = r.values; sdk({ sdk: true, ready: true }, `Base : ${v.angle}° (jeu ${v.gameAngle}°) · FFB ${v.ffb} % · couple ${v.torque} % · amort. ${v.damper} · friction ${v.friction} · inertie ${v.inertia}`); }
