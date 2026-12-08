@@ -104,7 +104,7 @@
 <div class="sheet" id="shMenu"><div class="sh"><b>Menu</b><button data-close>✕</button></div><div class="sb menu" id="menu"></div></div>
 <div id="toast"></div>
 
-<div id="fs"><canvas id="fsC"></canvas><div id="fsBar"><button data-fb="">Noir</button><button data-fb="ss-sec.jpg">Circuit</button><button data-fb="circuit-nuit.jpg">Nuit</button><button data-fb="ss-terre.jpg">Rallye terre</button><button data-fb="ss-neige.jpg">Neige</button>
+<div id="fs"><canvas id="fsC"></canvas><div id="fsBar"><button data-fb="">Noir</button><button data-fb="ss-sec.jpg">Circuit</button><button data-fb="circuit-nuit.jpg">Nuit</button><button data-fb="ss-terre.jpg">Rallye terre</button><button data-fb="ss-neige.jpg">Neige</button><button data-fb="custom" id="fsMine">🖼 Mon image…</button><input type="file" id="fsFile" accept="image/*" hidden>
   <button id="fsFit">Ajusté</button><button id="fsX">✕ Quitter (Échap)</button></div></div>
 <script src="api.js"></script>
 <script src="rsim.js"></script>
@@ -346,7 +346,10 @@ function layers() {
 $("bLay").onclick = layers;
 /* plein ecran : le rendu final, sans l'interface (overlay : 1:1 par-dessus une image de jeu ; dash : ajuste a l'ecran) */
 const FS = { on: false, bg: localStorage.getItem("edFsBg") ?? "ss-sec.jpg", fit: false, t: 0 };
-function fsPaint() { $("fs").style.backgroundImage = FS.bg ? `url("img/${FS.bg}")` : "none"; document.querySelectorAll("[data-fb]").forEach(b => b.classList.toggle("on", b.dataset.fb === FS.bg));
+function fsPaint() { const mine = FS.bg === "custom" && localStorage.getItem("edFsImg");
+  $("fs").style.backgroundImage = mine ? `url("${mine}")` : FS.bg && FS.bg !== "custom" ? `url("img/${FS.bg}")` : "none"; document.querySelectorAll("[data-fb]").forEach(b => b.classList.toggle("on", b.dataset.fb === FS.bg));
+  if (FS.bg === "custom" && FS.tmp && !localStorage.getItem("edFsImg")) $("fs").style.backgroundImage = `url("${FS.tmp}")`;
+  $("fsMine").textContent = localStorage.getItem("edFsImg") || FS.tmp ? (FS.bg === "custom" ? "🖼 Changer d'image" : "🖼 Mon image") : "🖼 Mon image…";
   $("fsFit").textContent = FS.fit ? "Taille réelle 1:1" : "Ajusté à l'écran"; }
 function fsOpen() { if (!D) return; FS.on = true; FS.fit = D.category !== "Overlay";   /* dash : ajuste a l'ecran ; overlay : taille reelle */ $("fs").classList.add("on"); fsPaint(); fsIdle();
   try { $("fs").requestFullscreen && $("fs").requestFullscreen().catch(() => {}); } catch (e) {}
@@ -371,7 +374,15 @@ function fsLoop(ts) {
 $("bFull").onclick = fsOpen;
 $("fsX").onclick = e => { e.stopPropagation(); fsClose(); };
 $("fsFit").onclick = e => { e.stopPropagation(); FS.fit = !FS.fit; fsPaint(); };
-document.querySelectorAll("[data-fb]").forEach(b => b.onclick = e => { e.stopPropagation(); FS.bg = b.dataset.fb; localStorage.setItem("edFsBg", FS.bg); fsPaint(); });
+$("fsFile").onclick = e => e.stopPropagation();
+$("fsFile").onchange = () => { const f = $("fsFile").files[0]; if (!f) return; const rd = new FileReader();       /* ta capture d'ecran de jeu en fond (gardee sur cet appareil) */
+  rd.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1920 / im.width), cv = document.createElement("canvas");
+    cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+    let q = 0.85, u = cv.toDataURL("image/jpeg", q); while (u.length > 3.5e6 && q > 0.4) { q -= 0.15; u = cv.toDataURL("image/jpeg", q); }
+    try { localStorage.setItem("edFsImg", u); } catch (e) { alert("Image trop lourde pour être gardée : elle servira jusqu'à la fermeture."); FS.tmp = u; }
+    FS.bg = "custom"; localStorage.setItem("edFsBg", "custom"); fsPaint(); if (FS.tmp) $("fs").style.backgroundImage = `url("${FS.tmp}")`; }; im.src = rd.result; };
+  rd.readAsDataURL(f); $("fsFile").value = ""; };
+document.querySelectorAll("[data-fb]").forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.fb === "custom" && !localStorage.getItem("edFsImg") && !FS.tmp || b.dataset.fb === "custom" && FS.bg === "custom") { $("fsFile").click(); return; } FS.bg = b.dataset.fb; localStorage.setItem("edFsBg", FS.bg); fsPaint(); });
 $("fs").onmousemove = fsIdle; $("fs").ontouchstart = fsIdle;
 $("fs").onclick = e => { if (e.target === $("fs") || e.target === $("fsC")) { if ($("fs").classList.contains("idle")) fsIdle(); else fsClose(); } };
 document.addEventListener("keydown", e => { if (!FS.on) return; e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); fsClose(); } }, true);
