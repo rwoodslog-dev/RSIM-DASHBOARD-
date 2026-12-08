@@ -88,6 +88,7 @@ class ACServer:
         except Exception:
             self.st = {}
         self.cfg = dict(DEFAULT, **(self.st.get("cfg") or {}))
+        self.cfg.pop("_cm", None)
         if not self.cfg.get("adminPassword"):
             self.cfg["adminPassword"] = _pw()
         self.saved = self.st.get("saved") or {}
@@ -95,7 +96,7 @@ class ACServer:
 
     def _save(self):
         try:
-            json.dump({"cfg": self.cfg, "saved": self.saved, "fw": self.st.get("fw")}, open(self.path, "w", encoding="utf-8"),
+            json.dump({"cfg": {k: v for k, v in self.cfg.items() if k != "_cm"}, "saved": self.saved, "fw": self.st.get("fw"), "cm": self.st.get("cm")}, open(self.path, "w", encoding="utf-8"),
                       ensure_ascii=False, indent=1)
         except Exception:
             pass
@@ -205,6 +206,16 @@ class ACServer:
         if b.get("newAdmin"):
             c["adminPassword"] = _pw()
         self._save()
+        if b.get("toCM"):
+            tr = next((t for t in self.tracks() if t["id"] == c["track"] and t["layout"] == c["layout"]), None)
+            n = max(1, min((tr or {}).get("pits") or 16, c["slots"] or (tr or {}).get("pits") or 16, 40))
+            c["_cm"] = self.st.get("cm")
+            try:
+                self.cm_preset(c, n)
+                self.log.append("%s  RSIM : enregistré dans Content Manager (%s)" % (time.strftime("%H:%M:%S"), self.st.get("cm")))
+            except Exception as e:
+                self.log.append("! Content Manager : %s" % e)
+            c.pop("_cm", None)
         return self.out()
 
     def _cfg_text(self, c, n):
@@ -251,6 +262,27 @@ class ACServer:
             k += 1
         return "\r\n".join(L)
 
+    def cm_preset(self, c, n):
+        """Ecrit la config aussi en preset Content Manager (server/presets/SERVER_NN) : visible dans CM › Serveur."""
+        sd = self.server_dir()
+        if not sd:
+            return None
+        pd = os.path.join(sd, "presets")
+        os.makedirs(pd, exist_ok=True)
+        folder = c.get("_cm") if isinstance(c.get("_cm"), str) and re.match(r"^SERVER_\d\d$", c.get("_cm") or "") else None
+        if not folder:
+            used = set(os.listdir(pd))
+            folder = next(("SERVER_%02d" % i for i in range(1, 100) if "SERVER_%02d" % i not in used), "SERVER_99")
+            self.st["cm"] = folder
+        d = os.path.join(pd, folder)
+        os.makedirs(d, exist_ok=True)
+        txt, _ = self._cfg_text(c, n)
+        open(os.path.join(d, "server_cfg.ini"), "w", encoding="utf-8").write(txt)
+        open(os.path.join(d, "entry_list.ini"), "w", encoding="utf-8").write(self._entries(c, n))
+        self.st["cm"] = folder
+        self._save()
+        return d
+
     # -------------------------------------------------------------- lancement
     def running(self):
         return bool(self.proc and self.proc.poll() is None)
@@ -271,16 +303,26 @@ class ACServer:
                 return {"ok": False, "error": "Circuit introuvable : %s %s" % (c["track"], c["layout"])}
             pits = tr["pits"] or 16
             n = max(1, min(pits, c["slots"] or pits, 40))
-            os.makedirs(self.dir, exist_ok=True)
-            txt, _ = self._cfg_text(c, n)
-            fc, fe = os.path.join(self.dir, "server_cfg.ini"), os.path.join(self.dir, "entry_list.ini")
-            open(fc, "w", encoding="utf-8").write(txt)
-            open(fe, "w", encoding="utf-8").write(self._entries(c, n))
+            self.log = ["%s  RSIM : lancement (%s, %d places)" % (time.strftime("%H:%M:%S"), tr["name"], n)]
+            c["_cm"] = self.st.get("cm")
             try:
-                self._sync_content(sd, c)
+                d = self.cm_preset(c, n)                    # meme config visible dans Content Manager › Serveur
+                self.log.append("%s  RSIM : preset Content Manager « %s » (%s)" % (time.strftime("%H:%M:%S"), c["name"], os.path.basename(d)))
+            except Exception as e:
+                d = None
+                self.log.append("! preset Content Manager impossible : %s" % e)
+            if not d:
+                d = self.dir
+                os.makedirs(d, exist_ok=True)
+                txt, _ = self._cfg_text(c, n)
+                open(os.path.join(d, "server_cfg.ini"), "w", encoding="utf-8").write(txt)
+                open(os.path.join(d, "entry_list.ini"), "w", encoding="utf-8").write(self._entries(c, n))
+            fc, fe = os.path.join(d, "server_cfg.ini"), os.path.join(d, "entry_list.ini")
+            try:
+                k = self._sync_content(sd, c)
+                self.log.append("%s  RSIM : %d fichiers de contrôle copiés" % (time.strftime("%H:%M:%S"), k))
             except Exception as e:
                 self.log.append("! copie du contenu : %s" % e)
-            self.log = ["%s  RSIM : lancement (%s, %d places)" % (time.strftime("%H:%M:%S"), tr["name"], n)]
             try:
                 self.proc = subprocess.Popen([os.path.join(sd, "acServer.exe"), "-c", fc, "-e", fe], cwd=sd, stdout=subprocess.PIPE,
                                              stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
@@ -367,7 +409,7 @@ class ACServer:
         return {"cfg": self.cfg, "saved": sorted(self.saved), "presets": {k: v["name"] for k, v in PRESETS.items()},
                 "weathers": WEATHERS, "server": bool(self.server_dir()), "running": self.running(), "since": self.started if self.running() else 0,
                 "ips": ips, "ip": ip, "join": self.join(ip), "log": self.log[-60:], "info": self.info(), "fw": self.st.get("fw"),
-                "players": players[-20:]}
+                "players": players[-20:], "cm": self.st.get("cm")}
 
 
 KUNOS_TRACKS = {"magione", "monza", "mugello", "imola", "spa", "silverstone", "vallelunga", "nurburgring", "barcelona", "drift",

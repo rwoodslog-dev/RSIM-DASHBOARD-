@@ -63,7 +63,7 @@
   <div class="card" id="joinC" hidden>
     <h3>Pour tes potes <small>Radmin VPN : même réseau que toi</small></h3>
     <div class="join" id="join"></div>
-    <div class="chips" style="margin-top:10px"><button class="btn" id="cpMsg">📋 Copier le message à envoyer</button><button class="btn" id="fw">🛡 Ouvrir le pare-feu Windows</button></div>
+    <div class="chips" style="margin-top:10px"><button class="btn" id="cpMsg">📋 Copier le message à envoyer</button><button class="btn" id="fw">🛡 Ouvrir le pare-feu Windows</button><button class="btn" id="toCM">📂 Enregistrer dans Content Manager</button></div>
     <div class="mut" style="margin-top:8px">Tes potes : Radmin VPN allumé et connecté à ton réseau → ils cliquent le lien (Content Manager s'ouvre et rejoint), ou Content Manager › En ligne › « + » › colle l'adresse.</div>
   </div>
 
@@ -232,6 +232,7 @@ document.addEventListener("click", async e => {
   if (b.dataset.load) { const r = await post({ do: "set", load: b.dataset.load }); if (r && r.cfg) { S = r; paint(); toast("Config chargée"); } return; }
   if (b.dataset.del) { if (!confirm("Supprimer « " + b.dataset.del + " » ?")) return; const r = await post({ do: "set", delete: b.dataset.del }); if (r && r.cfg) { S = r; paint(); } return; }
   if (b.id === "saveAs") { const n = prompt("Nom de la config (ex : GT3 Monza du mardi)", S.cfg.name); if (!n) return; const r = await post({ do: "set", cfg: S.cfg, save: n }); if (r && r.cfg) { S = r; paint(); toast("Enregistrée"); } return; }
+  if (b.id === "toCM") { const r = await post({ do: "set", cfg: S.cfg, toCM: true }); if (r && r.cfg) { S = r; paint(); toast(r.cm ? "Visible dans Content Manager › Serveur (" + r.cm + ") — clique « Recharger » dans CM" : "Échec : voir la console"); } return; }
   if (b.id === "newAdm") { const r = await post({ do: "set", newAdmin: true }); if (r && r.cfg) { S = r; paint(); } return; }
   if (b.id === "fw") { toast("Accepte la fenêtre administrateur de Windows"); const r = await post({ do: "firewall" }); if (r) { S = r.cfg ? r : S; paint(); toast(r.result && r.result.ok ? "Pare-feu ouvert ✓" : (r.result && r.result.error) || "Échec"); } return; }
   if (b.id === "cpMsg") { const J = S.join; if (!J) return toast("Pas d'IP Radmin"); const tr = CT.tracks.find(t => t.id === S.cfg.track && t.layout === S.cfg.layout);
