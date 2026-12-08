@@ -2150,14 +2150,25 @@ def qv(q, k):
 
 
 def lan_ip():
+    """IP du PC sur le Wi-Fi / box (celle du telephone) : jamais celle d'un VPN (Radmin 26.x, Hamachi 25.x, Tailscale 100.x)."""
+    vpn = lambda i: i.startswith(("26.", "25.", "100.")) or i.startswith("127.") or i.startswith("169.254")
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("10.255.255.255", 1))
         ip = s.getsockname()[0]
         s.close()
-        return ip
+        if not vpn(ip):
+            return ip
     except Exception:
-        return "127.0.0.1"
+        pass
+    try:
+        import acserver
+        lan = acserver.radmin_ips().get("lan")
+        if lan:
+            return lan
+    except Exception:
+        pass
+    return "127.0.0.1"
 
 
 APP = {}   # rempli quand RSIM tourne dans l'appli RSIM.exe (fenetre integree)
