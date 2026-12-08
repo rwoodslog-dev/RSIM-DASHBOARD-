@@ -239,9 +239,11 @@ def worker_main(base):
                 f.write("%s %s\n" % (time.strftime("%H:%M:%S"), msg))
         except Exception:
             pass
-    log("processus SDK demarre (pid %d)" % os.getpid())
+    log("processus SDK demarre (pid %d, stdin=%s)" % (os.getpid(), type(sys.stdin).__name__))
     core = _Core(base)
+    n = 0
     for line in inp:
+        n += 1
         try:
             q = json.loads(line)
             op, arg = q.get("op"), q.get("arg")
@@ -268,6 +270,7 @@ def worker_main(base):
             r = {"id": None, "r": {"ok": False, "error": "SDK MOZA : %s" % e}, "st": core.status()}
         out.write(json.dumps(r, ensure_ascii=False) + "\n")
         out.flush()
+    log("processus SDK : fin (%d messages recus)" % n)
     try:
         if core.dll and core.ready:
             core.dll.removeMozaSDK_C()
@@ -296,6 +299,10 @@ class Moza:
         import sys
         if self.proc and self.proc.poll() is None:
             return True
+        if time.time() - getattr(self, "t_spawn", 0) < 15:
+            self.st.update(error=self.st.get("error") or "SDK MOZA : processus arrêté, nouvel essai dans quelques secondes")
+            return False
+        self.t_spawn = time.time()
         if getattr(sys, "frozen", False):
             cmd = [sys.executable, "--moza-worker", self.base]
         else:
