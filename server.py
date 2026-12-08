@@ -28,6 +28,7 @@ import devices
 import optimize
 import acsuite
 import training
+import coaching
 import course
 import moza
 import rigs
@@ -825,6 +826,25 @@ def make_handler(st):
                 box = st.dashes.get("bbg_lmu") or {}
                 return self.send(200, dict(info, running=optimize.lmu_running(),
                                            gfx=optimize.lmu_plan(d, pc.get("tier", 2), mode, pc.get("hz")), keys=optimize.lmu_keys_plan(d, box)))
+            if p.startswith("/api/coach"):                 # coaching : analyse virage par virage, jour, semaine, bilans
+                co = getattr(st, "coach", None)
+                if not co:
+                    return self.send(503, {"error": "indisponible"})
+                q = parse_qs(urlparse(self.path).query)
+                g = lambda k: (q.get(k) or [""])[0] or None
+                try:
+                    if p == "/api/coach":
+                        return self.send(200, {"groups": co.groups(), "cfg": co.state["cfg"]})
+                    if p == "/api/coach/analyse":
+                        return self.send(200, co.analyse(g("game"), g("tk"), g("ck")))
+                    if p == "/api/coach/today":
+                        return self.send(200, co.today(g("game"), g("tk"), g("ck")))
+                    if p == "/api/coach/friday":
+                        return self.send(200, co.friday())
+                    if p == "/api/coach/sunday":
+                        return self.send(200, co.sunday())
+                except Exception as e:
+                    return self.send(500, {"error": str(e)})
             if p.startswith("/api/training"):              # entrainement : semaine, temps par circuit / voiture, courbes
                 tr = getattr(st, "train", None)
                 if not tr:
@@ -1103,6 +1123,12 @@ def make_handler(st):
                 if fonts:
                     print("  > Polices SimHub ajoutees :", ", ".join(fonts))
                 return self.send(200, {"ok": True, "dash": infos[0] if infos else None, "dashes": infos, "fonts": fonts, "errors": errs})
+            if u.path == "/api/coach":                 # {do: cfg, lock, rim, n}
+                co = getattr(st, "coach", None)
+                b = json.loads(self.rfile.read(n) or b"{}")
+                if not co:
+                    return self.send(503, {"ok": False})
+                return self.send(200, co.set_cfg(b) if b.get("do") == "cfg" else {"ok": False})
             if u.path == "/api/training":              # {do: choose, disc} | {do: tick, i}
                 tr = getattr(st, "train", None)
                 b = json.loads(self.rfile.read(n) or b"{}")
@@ -2153,6 +2179,7 @@ def main():
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
     st.train = training.Training(BASE, st.ac.ac_dir)    # entrainement : planning, objectifs, temps, progres
+    st.coach = coaching.Coaching(BASE, st.train)        # coaching : analyse virage par virage, boucle du jour, bilans
     st.moza = moza.Moza(BASE)                       # SDK MOZA officiel (dossier moza_sdk/, hors depot)
     st.rigs = rigs.Rigs(BASE, st.moza, st.ac, lambda g: g == "ACC" and "acc.exe" in telemetry.running_processes())
     st.course = course.Course(BASE, st.train, lambda g: game_mode(g) == "rally",   # briefing de depart + barre de speciale

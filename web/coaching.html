@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E0F12">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Coaching</title>
+<style>
+  /* Coaching en boucle fermee : theme du jour, objectif mesure, analyse virage par virage, regularite, semaine, bilan du vendredi */
+  :root { --bg:#0E0F12; --p:#17191E; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2fd06b; --warn:#ffb020; --ref:#4da3ff; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
+  button, select, input { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  main { max-width:1100px; margin:0 auto; padding:calc(14px + env(safe-area-inset-top)) 16px 50px; display:flex; flex-direction:column; gap:14px; }
+  .top { display:flex; align-items:center; gap:10px; } .top a { color:var(--m); text-decoration:none; font-size:14px; } h2 { margin:0; font:800 22px "Segoe UI"; flex:1; }
+  .top button { background:#1E2127; border:1px solid #30343C; border-radius:10px; padding:7px 11px; font-size:16px; }
+  .chips { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+  .chip { background:#1E2127; border:1px solid #30343C; border-radius:12px; padding:8px 13px; text-align:left; white-space:nowrap; flex:none; }
+  .chip b { display:block; font-size:14px; } .chip small { color:var(--m); font-size:12px; }
+  .chip.on { background:var(--acc); border-color:var(--acc); color:#fff; } .chip.on small { color:#ffd9d6; }
+  .card { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:14px 16px; }
+  .card h3 { margin:0 0 8px; font:800 16px "Segoe UI"; display:flex; align-items:center; gap:8px; } .card h3 small { color:var(--m); font-weight:600; margin-left:auto; font-size:12.5px; }
+  .mut { color:var(--m); font-size:13.5px; }
+  .day { display:grid; grid-template-columns:1fr; gap:10px; }
+  .theme { font:800 20px "Segoe UI"; } .theme span { color:var(--acc); }
+  .obj { border-left:3px solid var(--acc); padding:6px 10px; background:#1b1d22; border-radius:6px; }
+  .st { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:10px; background:#1b1d22; font-weight:700; }
+  .st i { width:12px; height:12px; border-radius:50%; background:var(--warn); flex:none; } .st.ok i { background:var(--ok); } .st.ok { color:var(--ok); }
+  .blk { background:#221a14; border:1px solid #4a3220; border-radius:10px; padding:10px 12px; } .blk b { color:var(--warn); }
+  .tg { display:flex; gap:8px; flex-wrap:wrap; } .tg span { background:#1E2127; border:1px solid #30343C; border-radius:8px; padding:5px 9px; font-size:13px; } .tg span b { color:var(--acc); }
+  ol, ul { margin:4px 0 0; padding-left:20px; } li { margin:3px 0; }
+  .wk { display:grid; grid-template-columns:repeat(7, 1fr); gap:6px; }
+  .wk div { background:#1b1d22; border:1px solid #262a31; border-radius:10px; padding:7px 6px; font-size:12px; text-align:center; min-height:62px; }
+  .wk div b { display:block; font-size:12.5px; } .wk div.on { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc); } .wk div.v { border-color:var(--ok); } .wk div.v b::after { content:" ✓"; color:var(--ok); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); gap:8px; }
+  .tile { background:#1b1d22; border-radius:10px; padding:9px 10px; } .tile small { color:var(--m); font-size:12px; display:block; } .tile b { font:800 19px "Segoe UI"; }
+  .prio { border:1px solid var(--acc); }
+  canvas { width:100%; display:block; background:#121418; border-radius:10px; touch-action:pan-y; }
+  .lg { display:flex; gap:14px; font-size:12.5px; color:var(--m); margin:6px 0; flex-wrap:wrap; } .lg i { display:inline-block; width:14px; height:3px; vertical-align:middle; margin-right:5px; }
+  .tw { overflow-x:auto; } table { border-collapse:collapse; font-size:13px; min-width:860px; width:100%; }
+  th { color:var(--m); font-weight:600; text-align:right; padding:5px 6px; border-bottom:1px solid var(--b); white-space:nowrap; } th:first-child, td:first-child { text-align:left; }
+  td { padding:5px 6px; border-bottom:1px solid #22252b; text-align:right; white-space:nowrap; } td.e { text-align:left; color:var(--warn); white-space:normal; min-width:160px; }
+  tr.sel td { background:#24171a; } tr { cursor:pointer; } .bad { color:var(--acc); font-weight:700; } .good { color:var(--ok); }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; } @media (max-width:760px) { .two { grid-template-columns:1fr; } .wk { grid-template-columns:repeat(4, 1fr); } }
+  .sec { display:flex; gap:6px; flex-wrap:wrap; } .sec div { background:#1b1d22; border-radius:10px; padding:8px 10px; font-size:12.5px; min-width:120px; flex:1; } .sec div.r { border:1px solid var(--acc); }
+  .cfg { display:none; } .cfg.on { display:block; }
+  .row { display:grid; grid-template-columns:200px 1fr 70px; gap:10px; align-items:center; margin:8px 0; font-size:14px; } .row output { text-align:right; font-weight:800; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  .btn { background:#1E2127; border:1px solid #30343C; border-radius:10px; padding:9px 13px; font-weight:800; } .btn.a { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .empty { text-align:center; color:var(--m); padding:30px 10px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a href="index.html">‹ Accueil</a><h2>Coaching</h2><button id="gear" title="Réglages">⚙</button><button id="rf" title="Actualiser">↻</button></div>
+  <div class="card cfg" id="cfg">
+    <h3>Réglages de l'analyse</h3>
+    <div class="row"><span>Rotation du volant (jeu)</span><input type="range" id="cLock" min="180" max="1080" step="10"><output id="oLock"></output></div>
+    <div class="row"><span>Diamètre de la jante</span><input type="range" id="cRim" min="25" max="40" step="0.5"><output id="oRim"></output></div>
+    <div class="row"><span>Tours analysés (régularité)</span><input type="range" id="cN" min="5" max="10" step="1"><output id="oN"></output></div>
+    <div class="mut">Rallye : 5 derniers passages maximum. Le volant est affiché en degrés et en centimètres parcourus par la jante.</div>
+  </div>
+  <div class="chips" id="groups"></div>
+  <div id="msg" class="empty">Chargement…</div>
+
+  <section id="dayC" class="card" hidden></section>
+  <section class="card" id="weekC" hidden><h3>Semaine <small id="wkT"></small></h3><div class="wk" id="wk"></div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="bFri">Bilan du vendredi</button><button class="btn" id="bSun">Suivi du dimanche</button></div>
+    <div id="rev" style="margin-top:10px"></div></section>
+
+  <section id="anaC" hidden>
+    <div class="card"><h3>Régularité <small id="regT"></small></h3><div class="tiles" id="reg"></div></div>
+    <div class="card prio" id="prio" style="margin-top:14px"></div>
+    <div class="card" style="margin-top:14px"><h3>Courbes <small>meilleur tour vs dernier · touche un virage pour zoomer</small></h3>
+      <div class="lg"><span><i style="background:var(--ref)"></i>Meilleur</span><span><i style="background:var(--acc)"></i>Dernier</span><span id="zoomT"></span></div>
+      <canvas id="cv" height="520"></canvas></div>
+    <div class="two" style="margin-top:14px">
+      <div class="card"><h3>Tracé <small>couleur = temps perdu</small></h3><canvas id="map" height="300"></canvas></div>
+      <div class="card" id="axes"></div>
+    </div>
+    <div class="card" id="secC" style="margin-top:14px" hidden><h3>Sections de la spéciale <small>répéter la section rouge</small></h3><div class="sec" id="sec"></div></div>
+    <div class="card" style="margin-top:14px"><h3>Virage par virage <small>moyenne des derniers tours (meilleur)</small></h3><div class="tw"><table id="tbl"></table></div></div>
+  </section>
+</main>
+<script src="api.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const get = u => fetch(u, { cache: "no-store" }).then(r => r.json()).catch(() => null);
+const fmt = t => { if (t == null) return "–"; const m = Math.floor(t / 60), s = t - m * 60; return m ? m + ":" + s.toFixed(3).padStart(6, "0") : s.toFixed(3); };
+const f1 = v => v == null ? "–" : (Math.round(v * 10) / 10).toString().replace(".", ",");
+const f0 = v => v == null ? "–" : Math.round(v);
+let G = [], SEL = null, A = null, CFG = null, ZOOM = null;
+try { SEL = JSON.parse(localStorage.getItem("rsimCoachSel") || "null"); } catch (e) {}
+
+async function load() {
+  const r = await get("api/coach");
+  if (!r || r.error) { $("msg").textContent = "PC injoignable (RSIM fermé ?)"; return; }
+  G = r.groups || []; CFG = r.cfg;
+  cfgPaint();
+  if (!G.length) { $("msg").textContent = "Aucun tour RaceRoom, Le Mans Ultimate ou AC Rally enregistré. Roule quelques tours : l'analyse se fait toute seule."; return; }
+  if (!SEL || !G.some(g => key(g) === key(SEL))) SEL = G[0];
+  chips(); pick(SEL);
+}
+const key = g => g.game + "|" + g.tk + "|" + g.ck;
+function chips() {
+  $("groups").innerHTML = G.slice(0, 30).map(g => `<button class="chip ${key(g) === key(SEL) ? "on" : ""}" data-k="${esc(key(g))}"><b>${esc(g.track)}</b><small>${esc(g.game === "Le Mans Ultimate" ? "LMU" : g.game)} · ${esc(g.car)} · ${g.n} ${g.disc === "rally" ? "passages" : "tours"}</small></button>`).join("");
+}
+$("groups").onclick = e => { const b = e.target.closest(".chip"); if (!b) return; const g = G.find(x => key(x) === b.dataset.k); if (g) { SEL = g; chips(); pick(g); } };
+async function pick(g) {
+  localStorage.setItem("rsimCoachSel", JSON.stringify({ game: g.game, tk: g.tk, ck: g.ck }));
+  $("msg").hidden = false; $("msg").textContent = "Analyse en cours…";
+  const q = "?game=" + encodeURIComponent(g.game) + "&tk=" + encodeURIComponent(g.tk) + "&ck=" + encodeURIComponent(g.ck);
+  const [T, An] = await Promise.all([get("api/coach/today" + q), get("api/coach/analyse" + q)]);
+  $("msg").hidden = true;
+  day(T); A = An; ZOOM = null;
+  if (!An || An.error) { $("anaC").hidden = true; $("msg").hidden = false; $("msg").textContent = (An && An.error) || "Analyse impossible"; return; }
+  $("anaC").hidden = false; ana();
+}
+
+// ------------------------------------------------------------------ aujourd'hui + semaine
+function day(T) {
+  if (!T) { $("dayC").hidden = $("weekC").hidden = true; return; }
+  const c = $("dayC"); c.hidden = false; $("weekC").hidden = false;
+  $("wkT").textContent = "lundi → vendredi : thèmes · week-end : course";
+  $("wk").innerHTML = (T.week || []).map((w, i) => `<div class="${w.today ? "on" : ""}" id="wd${i}"><b>${w.day}</b>${esc(w.lbl)}</div>`).join("");
+  let h = `<h3>Aujourd'hui · ${esc(T.day)} <small>${esc(T.track || "")} · ${esc(T.car || "")}</small></h3><div class="day">`;
+  h += `<div class="theme">Thème : <span>${esc(T.lbl)}</span></div>`;
+  if (T.theme === "race") {
+    h += `<ol>${T.plan.map(p => `<li>${esc(p)}</li>`).join("")}</ol>`;
+    if (T.consigne) h += `<div class="blk"><b>Consigne du vendredi</b><br>${esc(T.consigne)}</div>`;
+    if (T.sunday) h += `<div class="obj"><b>Suivi du dimanche soir</b><br>${esc(T.sunday.msg)}</div>`;
+  } else if (T.error) h += `<div class="mut">${esc(T.error)}</div>`;
+  else {
+    h += `<div><span class="mut">Virages cibles</span><div class="tg">${T.targets.map(t => `<span><b>V${t.n}</b> ${t.dir} · ${t.loss > 0 ? "+" + f1(t.loss) + " s" : "ok"}${t.errs.length ? " · " + esc(t.errs[0]) : ""}</span>`).join("")}</div></div>`;
+    h += `<div class="obj"><b>Objectif mesurable</b><br>${esc(T.obj.txt)}</div>`;
+    const S = T.status || {};
+    if (S.msg) h += `<div class="st ${S.ok ? "ok" : ""}"><i></i><span>${T.validated ? "Objectif validé ✓ — stop pour aujourd'hui, thème suivant demain" : esc(S.msg)}</span></div>`;
+    else h += `<div class="st"><i></i><span>${S.laps || 0} ${A && A.rally ? "passage" : "tour"}(s) aujourd'hui — roule un bloc pour mesurer (${S.need} nécessaires)</span></div>`;
+    if (S.laps) h += `<div class="mut">Aujourd'hui : ${S.laps} ${S.laps > 1 ? "tours" : "tour"} · dernier ${fmt(S.last)} · référence ${fmt(S.ref)} (${S.gap >= 0 ? "+" : ""}${f1(S.gap)} s)</div>`;
+    const B = S.block || T.prio;
+    if (B && !T.validated) h += `<div class="blk"><b>Bloc correctif · ${esc(B.lbl)}</b> (V${B.corners.join(", V")})<br>${esc(B.tip)}<br><span class="mut">${esc(B.block)}</span></div>`;
+    h += `<ol>${T.plan.map(p => `<li>${esc(p)}</li>`).join("")}</ol>`;
+  }
+  c.innerHTML = h + "</div>";
+  if (T.date && new Date(T.date).getDay() === 5 && !$("rev").innerHTML) review("friday");
+  if (T.date && new Date(T.date).getDay() === 0 && !$("rev").innerHTML) review("sunday");
+}
+async function review(k) {
+  $("rev").innerHTML = '<div class="mut">Calcul…</div>';
+  const R = await get("api/coach/" + k);
+  if (!R) { $("rev").innerHTML = '<div class="mut">PC injoignable</div>'; return; }
+  if (k === "sunday") {
+    $("rev").innerHTML = `<div class="obj"><b>Suivi du dimanche soir</b><br>${esc(R.msg)}${R.zones && R.zones.length ? `<ul>${R.zones.map(z => `<li>${esc(z.zone)} : ${esc(z.err)} ×${z.n}</li>`).join("")}</ul>` : ""}</div>`;
+    return;
+  }
+  (R.days || []).forEach((d, i) => { const el = $("wd" + i); if (el && d.validated) el.classList.add("v"); });
+  let h = `<div class="obj"><b>Bilan du vendredi</b> · ${esc(R.from)} → ${esc(R.to)} · ${R.laps} tours</div>`;
+  h += `<div class="two" style="margin-top:8px"><div><b>Régularité</b>${R.reg.length ? `<ul>${R.reg.map(r => `<li>${esc(r.track)} (${esc(r.car)}) : σ tour ${f1(r.lap)} s, écart ${f1(r.spread)} s, σ freinage ${f1(r.bp)} m, σ V mini ${f1(r.vmin)} km/h</li>`).join("")}</ul>` : '<div class="mut">Pas assez de tours cette semaine.</div>'}</div>`;
+  h += `<div><b>Erreurs récurrentes par zone</b>${R.zones.length ? `<ul>${R.zones.map(z => `<li>${esc(z.zone)} : ${esc(z.err)} ×${z.n}</li>`).join("")}</ul>` : '<div class="mut">Aucune erreur récurrente.</div>'}</div></div>`;
+  h += `<ul><li><b class="good">Point fort validé :</b> ${esc(R.strong || "–")} <span class="mut">(${esc(R.strongWhy)})</span></li>`;
+  h += `<li><b class="bad">Point principal à surveiller :</b> ${esc(R.watch || "–")}${R.watchTip ? ` — <span class="mut">${esc(R.watchTip)}</span>` : ""}</li>`;
+  h += `<li><b>Consigne week-end :</b> ${esc(R.weekend)}</li></ul><div class="mut">Suivi dimanche soir : le point à surveiller est recompté sur les tours du week-end.</div>`;
+  $("rev").innerHTML = h;
+}
+$("bFri").onclick = () => review("friday");
+$("bSun").onclick = () => review("sunday");
+
+// ------------------------------------------------------------------ analyse
+function ana() {
+  const R = A.reg, un = A.rally ? "passages" : "tours";
+  $("regT").textContent = `${A.n} derniers ${un} · ${A.game} · ${A.cat === "rally" ? "Rallye" : A.cat.toUpperCase()}${A.track_type ? " · " + A.track_type.lbl : ""}`;
+  const T = (l, v, u, bad) => `<div class="tile"><small>${l}</small><b class="${bad ? "bad" : ""}">${v}</b> <span class="mut">${u}</span></div>`;
+  $("reg").innerHTML = T("Meilleur", fmt(A.best), "") + T("σ temps au tour", f1(R.lap), "s", R.lap > (A.rally ? 3 : 0.5)) + T("Écart meilleur / pire", f1(R.spread), "s", R.spread > (A.rally ? 6 : 1.2)) +
+    T("σ point de freinage", f1(R.bp), "m", R.bp > (A.rally ? 12 : 6)) + T("σ vitesse mini", f1(R.vmin), "km/h", R.vmin > 3) + (R.line != null ? T("σ trajectoire à la corde", f1(R.line), "m", R.line > 1.5) : "");
+  const P = A.prio;
+  $("prio").innerHTML = P ? `<h3>Correction prioritaire : ${esc(P.lbl)} <small>V${P.corners.join(", V")}</small></h3><div>${esc(P.tip)}</div><div class="mut" style="margin-top:6px">Bloc : ${esc(P.block)}</div>${P.others.length ? `<div class="mut" style="margin-top:6px">Ensuite : ${P.others.map(o => esc(o.lbl)).join(" · ")}</div>` : ""}`
+    : `<h3>Aucune erreur récurrente</h3><div class="mut">Travaille la régularité et le rythme : rien ne revient plus d'un tour sur deux.</div>`;
+  axes(); table(); sections(); draw(); map();
+}
+function axes() {
+  const X = A.axes, L = (t, a) => `<b>${esc(t)}</b><ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  $("axes").innerHTML = `<h3>Axes d'amélioration</h3>` + L("Global", X.global) + L(X.cat.lbl, X.cat.tips) + (X.track ? L("Type de circuit : " + X.track.lbl, X.track.tips) : "") + (X.car ? L(X.car.lbl, X.car.tips) : "");
+}
+function sections() {
+  if (!A.sections) { $("secC").hidden = true; return; }
+  $("secC").hidden = false;
+  $("sec").innerHTML = A.sections.map(s => `<div class="${s.repeat ? "r" : ""}"><b>S${s.i}</b> ${(s.from / 1000).toFixed(1)}–${(s.to / 1000).toFixed(1)} km<br>${esc(s.prof)} · ${s.loss > 0 ? "+" + f1(s.loss) + " s" : "ok"}${s.corners.length ? "<br>V" + s.corners.join(", V") : ""}${s.errs && s.errs.length ? `<br><span style="color:var(--warn)">${esc(s.errs.join(", "))}</span>` : ""}</div>`).join("");
+}
+function table() {
+  const C = A.corners, cell = (a, r, d, worse) => { const bad = a != null && r != null && worse(a, r); return `<td class="${bad ? "bad" : ""}">${d(a)} <span class="mut">(${d(r)})</span></td>`; };
+  let h = `<tr><th>Virage</th><th>Perte</th><th>Freinage avant corde</th><th>σ</th><th>Dist. freinage</th><th>Relâch.</th><th>V entrée</th><th>V mini</th><th>V sortie</th><th>Rapport</th><th>Roue libre</th><th>Levers</th><th>Volant</th><th>Jante</th><th>Corr.</th><th>Traj.</th><th style="text-align:left">Erreurs</th></tr>`;
+  h += C.map(c => { const a = c.avg, r = c.ref;
+    return `<tr data-n="${c.n}" class="${ZOOM === c.n ? "sel" : ""}"><td><b>V${c.n}</b> ${c.dir === "gauche" ? "◀" : "▶"} <span class="mut">${(c.a / 1000).toFixed(2)} km</span></td>
+      <td class="${c.loss > 0.15 ? "bad" : ""}">${c.loss > 0 ? "+" + f1(c.loss) : "0"} s</td>
+      ${cell(a.bp, r.bp, f0, (x, y) => x > y + 10)}<td class="${c.sd.bp > (A.rally ? 12 : 6) ? "bad" : ""}">${f1(c.sd.bp)}</td>
+      ${cell(a.bdist, r.bdist, f0, (x, y) => x > y + 15)}${cell(a.rel, r.rel, f1, (x, y) => x < 0.25)}
+      ${cell(a.ven, r.ven, f0, () => false)}${cell(a.vmin, r.vmin, f0, (x, y) => x < y - 2)}${cell(a.vex, r.vex, f0, (x, y) => x < y - 2)}
+      <td>${r.gear || "–"}</td>${cell(a.coast, r.coast, f0, (x) => x > 12)}${cell(a.lifts, r.lifts, f1, x => x >= 0.5)}
+      ${cell(a.steer, r.steer, v => v == null ? "–" : f0(v) + "°", (x, y) => x > y * 1.15 + 5)}<td>${a.rim != null ? f1(a.rim) + " cm" : "–"}</td>
+      ${cell(a.corr, r.corr, f1, x => x >= 1.5)}<td>${c.lineDev != null ? f1(c.lineDev) + " m" : "–"}</td>
+      <td class="e">${c.errs.map(e => `${esc(e.lbl)} <span class="mut">${e.n}/${e.of} · ${esc(e.txt)}</span>`).join("<br>") || '<span class="good">propre</span>'}</td></tr>`; }).join("");
+  $("tbl").innerHTML = h;
+}
+$("tbl").onclick = e => { const tr = e.target.closest("tr[data-n]"); if (!tr) return; const n = +tr.dataset.n; ZOOM = ZOOM === n ? null : n; table(); draw(); map(); };
+
+// courbes : vitesse, gaz / frein, volant (deg), rapport, sur la distance
+function draw() {
+  const cv = $("cv"), dpr = devicePixelRatio || 1, W = cv.clientWidth, H = 520;
+  cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  const B = A.trace.best, L = A.trace.last, n = B ? B.spd.length : 0; if (!n) return;
+  let i0 = 0, i1 = n - 1;
+  if (ZOOM) { const c = A.corners.find(x => x.n === ZOOM); i0 = Math.max(0, Math.round((c.e - 150) / 5)); i1 = Math.min(n - 1, Math.round((c.x + 80) / 5)); }
+  $("zoomT").textContent = ZOOM ? `Zoom V${ZOOM} (touche à nouveau pour dézoomer)` : "";
+  const pad = 36, X = i => pad + (i - i0) / Math.max(1, i1 - i0) * (W - pad - 8);
+  const bands = [["Vitesse km/h", 0, 0.38], ["Gaz / frein %", 0.40, 0.62], ["Volant °", 0.64, 0.86], ["Rapport", 0.88, 1]];
+  g.font = "11px Segoe UI"; g.fillStyle = "#9AA1AB";
+  bands.forEach(([t, a, b]) => { g.fillStyle = "#9AA1AB"; g.fillText(t, pad, a * H + 11); g.strokeStyle = "#22252b"; g.beginPath(); g.moveTo(pad, b * H); g.lineTo(W - 8, b * H); g.stroke(); });
+  A.corners.forEach(c => { const i = Math.round(c.a / 5); if (i < i0 || i > i1) return; g.strokeStyle = "#2c2f36"; g.beginPath(); g.moveTo(X(i), 14); g.lineTo(X(i), H); g.stroke(); g.fillStyle = c.errs.length ? "#ffb020" : "#9AA1AB"; g.fillText("V" + c.n, X(i) + 3, 26); });
+  const line = (arr, a, b, lo, hi, col, w) => { if (!arr) return; g.strokeStyle = col; g.lineWidth = w || 1.6; g.beginPath();
+    for (let i = i0; i <= Math.min(i1, arr.length - 1); i++) { const y = b * H - (arr[i] - lo) / (hi - lo || 1) * ((b - a) * H - 16); i === i0 ? g.moveTo(X(i), y) : g.lineTo(X(i), y); } g.stroke(); g.lineWidth = 1; };
+  const rng = (k, A1, A2) => { let lo = 1e9, hi = -1e9; [A1, A2].forEach(t => t && t[k].slice(i0, i1 + 1).forEach(v => { lo = Math.min(lo, v); hi = Math.max(hi, v); })); return [lo, hi]; };
+  const [s0, s1] = rng("spd", B, L), [w0, w1] = rng("str", B, L), sm = Math.max(Math.abs(w0), Math.abs(w1), 10), [g0, g1] = rng("gear", B, L);
+  [[B, "#4da3ff"], [L, "#E10600"]].forEach(([T, col]) => { if (!T) return;
+    line(T.spd, 0, 0.38, s0 - 5, s1 + 5, col);
+    line(T.thr, 0.40, 0.62, 0, 100, col === "#E10600" ? "#E10600" : "#4da3ff");
+    line(T.brk, 0.40, 0.62, 0, 100, col === "#E10600" ? "#ff8a80" : "#9fd0ff", 1.2);
+    line(T.str, 0.64, 0.86, -sm, sm, col);
+    line(T.gear, 0.88, 1, g0 - 0.5, g1 + 0.5, col); });
+  g.fillStyle = "#9AA1AB"; g.fillText(Math.round(s1) + "", 4, 22); g.fillText(Math.round(sm) + "°", 4, 0.66 * H + 8); g.fillText(g1 + "", 4, 0.9 * H + 6);
+}
+function map() {
+  const cv = $("map"), dpr = devicePixelRatio || 1, W = cv.clientWidth, H = 300;
+  cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  const M = A.map; if (!M || M.length < 5) { g.fillStyle = "#9AA1AB"; g.fillText("Tracé indisponible pour ce jeu", 12, 20); return; }
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; M.forEach(([x, z]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); });
+  const k = Math.min((W - 30) / (x1 - x0 || 1), (H - 30) / (z1 - z0 || 1)), ox = (W - (x1 - x0) * k) / 2, oz = (H - (z1 - z0) * k) / 2;
+  const P = ([x, z]) => [ox + (x - x0) * k, H - (oz + (z - z0) * k)];
+  g.strokeStyle = "#3a3e46"; g.lineWidth = 5; g.lineJoin = "round"; g.beginPath(); M.forEach((p, i) => { const [a, b] = P(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke();
+  const mx = Math.max(0.05, ...A.corners.map(c => c.loss));
+  A.corners.forEach(c => { const i = Math.min(M.length - 1, Math.round(c.a / A.mapStep)); const [a, b] = P(M[i]); const r = Math.max(0, c.loss) / mx;
+    g.fillStyle = `rgb(${Math.round(60 + 195 * r)},${Math.round(200 - 160 * r)},70)`; g.beginPath(); g.arc(a, b, ZOOM === c.n ? 10 : 7, 0, 7); g.fill();
+    g.fillStyle = "#fff"; g.font = "bold 11px Segoe UI"; g.fillText("V" + c.n, a + 9, b - 6); });
+}
+addEventListener("resize", () => { if (A && !A.error) { draw(); map(); } });
+
+// ------------------------------------------------------------------ reglages
+function cfgPaint() {
+  if (!CFG) return;
+  $("cLock").value = CFG.lock; $("cRim").value = CFG.rim; $("cN").value = CFG.n;
+  $("oLock").textContent = CFG.lock + "°"; $("oRim").textContent = CFG.rim + " cm"; $("oN").textContent = CFG.n;
+}
+["cLock", "cRim", "cN"].forEach(id => {
+  $(id).oninput = () => { $("o" + id.slice(1)).textContent = $(id).value + (id === "cLock" ? "°" : id === "cRim" ? " cm" : ""); };
+  $(id).onchange = async () => { const r = await fetch("api/coach", { method: "POST", body: JSON.stringify({ do: "cfg", lock: +$("cLock").value, rim: +$("cRim").value, n: +$("cN").value }) }).then(r => r.json()).catch(() => null);
+    if (r && r.cfg) { CFG = r.cfg; cfgPaint(); if (SEL) pick(SEL); } };
+});
+$("gear").onclick = () => $("cfg").classList.toggle("on");
+$("rf").onclick = () => { $("rev").innerHTML = ""; load(); };
+load();
+</script>
+</body>
+</html>
