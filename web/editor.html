@@ -35,6 +35,11 @@
   .stage { flex:1; position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; padding:10px 64px 10px 10px; touch-action:none;
     background:repeating-linear-gradient(0deg, transparent 0 31px, #1b1e25 31px 32px), repeating-linear-gradient(90deg, #0b0c0f 0 31px, #1b1e25 31px 32px); }
   #cv { max-width:100%; max-height:100%; box-shadow:0 0 0 1px #3a3f48, 0 10px 40px #000; border-radius:4px; background:#000; touch-action:none; }
+  #fs { position:fixed; inset:0; z-index:100; display:none; background:#000 center/cover no-repeat; cursor:pointer; }
+  #fs.on { display:block; } #fs canvas { position:absolute; display:block; }
+  #fsBar { position:absolute; left:50%; top:10px; transform:translateX(-50%); display:flex; gap:6px; background:rgba(0,0,0,.7); border:1px solid #333; border-radius:12px; padding:6px; transition:opacity .4s; z-index:2; }
+  #fsBar button { background:#1E2127; border:1px solid #30343C; border-radius:8px; padding:6px 10px; color:#fff; font-weight:700; font-size:13px; } #fsBar button.on { background:#E10600; border-color:#E10600; }
+  #fs.idle #fsBar { opacity:0; }
   #cv.tr { background:repeating-conic-gradient(#2a2d33 0 25%, #1b1d22 0 50%) 0 0/24px 24px; }
   .side { position:absolute; right:10px; top:10px; display:flex; flex-direction:column; gap:6px; }
   .side button { width:42px; height:42px; border-radius:50%; padding:0; font-size:19px; background:#5b6069; border:0; box-shadow:0 2px 8px #000; }
@@ -72,7 +77,7 @@
   <button id="hBack" title="Retour">←</button>
   <div class="t"><h1 id="hT">Éditeur de dash</h1><small id="hS">Crée ou modifie un dash</small></div>
   <span id="hAct" style="display:none;gap:6px">
-    <button id="bUndo" title="Annuler (Ctrl+Z)">↶</button><button id="bLay" title="Calques">◫</button><button id="bSave" title="Enregistrer">✓</button><button id="bMenu" title="Menu">⋮</button></span>
+    <button id="bUndo" title="Annuler (Ctrl+Z)">↶</button><button id="bLay" title="Calques">◫</button><button id="bFull" title="Plein écran : rendu final (Échap pour revenir)">⛶</button><button id="bSave" title="Enregistrer">✓</button><button id="bMenu" title="Menu">⋮</button></span>
 </header>
 
 <div id="home">
@@ -99,6 +104,8 @@
 <div class="sheet" id="shMenu"><div class="sh"><b>Menu</b><button data-close>✕</button></div><div class="sb menu" id="menu"></div></div>
 <div id="toast"></div>
 
+<div id="fs"><canvas id="fsC"></canvas><div id="fsBar"><button data-fb="">Noir</button><button data-fb="ss-sec.jpg">Circuit</button><button data-fb="circuit-nuit.jpg">Nuit</button><button data-fb="ss-terre.jpg">Rallye terre</button><button data-fb="ss-neige.jpg">Neige</button>
+  <button id="fsFit">Ajusté</button><button id="fsX">✕ Quitter (Échap)</button></div></div>
 <script src="api.js"></script>
 <script src="rsim.js"></script>
 <script>
@@ -337,6 +344,35 @@ function layers() {
   sheet("shLay");
 }
 $("bLay").onclick = layers;
+/* plein ecran : le rendu final, sans l'interface (overlay : 1:1 par-dessus une image de jeu ; dash : ajuste a l'ecran) */
+const FS = { on: false, bg: localStorage.getItem("edFsBg") ?? "ss-sec.jpg", fit: false, t: 0 };
+function fsPaint() { $("fs").style.backgroundImage = FS.bg ? `url("img/${FS.bg}")` : "none"; document.querySelectorAll("[data-fb]").forEach(b => b.classList.toggle("on", b.dataset.fb === FS.bg));
+  $("fsFit").textContent = FS.fit ? "Taille réelle 1:1" : "Ajusté à l'écran"; }
+function fsOpen() { if (!D) return; FS.on = true; FS.fit = D.category !== "Overlay";   /* dash : ajuste a l'ecran ; overlay : taille reelle */ $("fs").classList.add("on"); fsPaint(); fsIdle();
+  try { $("fs").requestFullscreen && $("fs").requestFullscreen().catch(() => {}); } catch (e) {} requestAnimationFrame(fsLoop); }
+function fsClose() { FS.on = false; $("fs").classList.remove("on"); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
+function fsIdle() { $("fs").classList.remove("idle"); clearTimeout(FS.t); FS.t = setTimeout(() => $("fs").classList.add("idle"), 2500); }
+function fsLoop(ts) {
+  if (!FS.on || !D) return;
+  const cv = $("fsC"), dpr = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+  const k = FS.fit ? Math.min(W / D.w, H / D.h) : Math.min(1, W / D.w, H / D.h);
+  const cw = D.w * k, ch = D.h * k;
+  if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); cv.style.width = cw + "px"; cv.style.height = ch + "px"; }
+  cv.style.left = (W - cw) / 2 + "px"; cv.style.top = (H - ch) / 2 + "px";
+  const c = cv.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(k * dpr, 0, 0, k * dpr, 0, 0);
+  const d = JSON.parse(JSON.stringify(SAMPLE)); d.rpm = 5200 + 2600 * (0.5 + 0.5 * Math.sin(ts / 700)); d.rpmPct = d.rpm / 80; d.page = PG;
+  d.throttle = 0.5 + 0.5 * Math.sin(ts / 900); d.brake = Math.max(0, -Math.sin(ts / 900)); d.delta = Math.sin(ts / 3000) * 0.4;
+  try { RSIMC.draw(c, d, D, PG, ts / 1000); } catch (e) {}
+  requestAnimationFrame(fsLoop);
+}
+$("bFull").onclick = fsOpen;
+$("fsX").onclick = e => { e.stopPropagation(); fsClose(); };
+$("fsFit").onclick = e => { e.stopPropagation(); FS.fit = !FS.fit; fsPaint(); };
+document.querySelectorAll("[data-fb]").forEach(b => b.onclick = e => { e.stopPropagation(); FS.bg = b.dataset.fb; localStorage.setItem("edFsBg", FS.bg); fsPaint(); });
+$("fs").onmousemove = fsIdle; $("fs").ontouchstart = fsIdle;
+$("fs").onclick = e => { if (e.target === $("fs") || e.target === $("fsC")) { if ($("fs").classList.contains("idle")) fsIdle(); else fsClose(); } };
+document.addEventListener("keydown", e => { if (!FS.on) return; e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); fsClose(); } }, true);
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && FS.on) fsClose(); });
 /* menu */
 $("bMenu").onclick = () => {
   $("menu").innerHTML = `<button id="mRen">✏ Renommer le dash</button><button id="mBg">🎨 Couleur de fond de la page</button><button id="mOri">📱 Passer en ${(D.h || 450) > (D.w || 1000) ? "paysage" : "portrait"}</button><button id="mDelP">🗑 Supprimer la page ${PG + 1}</button>
@@ -356,7 +392,7 @@ $("bMenu").onclick = () => {
   $("mUse").onclick = async () => { await save(); await post("api/action", { action: "dash:custom:" + D.id }); toast("Dash en page 1"); sheet(null); };
   $("mAddL").onclick = async () => { await save(); await post("api/action", { action: "live_add:custom:" + D.id }); toast("Ajouté à tes pages"); sheet(null); };
   $("mFull").onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); sheet(null); };
-  $("mHelp").onclick = () => alert("＋ : ajouter un élément ou une page.\nToucher un élément : le choisir (cadre rouge). Le glisser pour le déplacer, tirer le coin en bas à droite pour le redimensionner.\n🎨 : ses réglages (donnée affichée, couleurs, police…). ⤢ ⤡ : plus grand / plus petit. ⧉ : dupliquer. ⬆ / ⬇ : calque devant / derrière.\n◫ : les calques de la page. ↶ : annuler. ✓ : enregistrer.\nAu clavier : flèches = déplacer (Maj = plus vite), Suppr = supprimer, Ctrl+Z = annuler.");
+  $("mHelp").onclick = () => alert("＋ : ajouter un élément ou une page.\nToucher un élément : le choisir (cadre rouge). Le glisser pour le déplacer, tirer le coin en bas à droite pour le redimensionner.\n🎨 : ses réglages (donnée affichée, couleurs, police…). ⤢ ⤡ : plus grand / plus petit. ⧉ : dupliquer. ⬆ / ⬇ : calque devant / derrière. ⛶ : plein écran (rendu final).\n◫ : les calques de la page. ↶ : annuler. ✓ : enregistrer.\nAu clavier : flèches = déplacer (Maj = plus vite), Suppr = supprimer, Ctrl+Z = annuler.");
   $("mDel").onclick = async () => { if (!confirm("Supprimer « " + D.name + " » ?")) return; await post("api/dashboard/delete", { id: D.id }); LIST = []; D = null; history.replaceState(null, "", "editor.html"); home(); sheet(null); };
   sheet("shMenu");
 };
