@@ -1167,9 +1167,16 @@ class Engineer:
             pass
         self.mic.pref = self.voice.cfg.get("micName", "")
         self.mic.err = ""
-        self.mic.listeners.append(self._audio)
-        self.mic.acquire()
-        threading.Thread(target=self._work, daemon=True).start()
+        if self._audio not in self.mic.listeners:      # une seule ecoute (sinon le son arrive en double et tout est dit 2-3 fois)
+            self.mic.listeners.append(self._audio)
+            self.mic.acquire()
+        self.gen = getattr(self, "gen", 0) + 1          # l'ancien fil d'ecoute (arret / relance rapide) s'arrete de lui-meme
+        try:
+            while True:
+                self.q.get_nowait()
+        except Exception:
+            pass
+        threading.Thread(target=self._work, args=(self.gen,), daemon=True).start()
         self.status = "j'écoute : dis « Ingénieur… » puis ta question"
 
     def stop(self):
@@ -1187,10 +1194,10 @@ class Engineer:
         except queue.Full:
             pass
 
-    def _work(self):
+    def _work(self, gen=None):
         from analysis import Learner
         rec = self.rec
-        while self.on:
+        while self.on and (gen is None or gen == getattr(self, "gen", gen)):
             try:
                 buf, fmt = self.q.get(timeout=0.5)
             except queue.Empty:
