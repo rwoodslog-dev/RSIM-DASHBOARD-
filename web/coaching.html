@@ -57,7 +57,8 @@
   <div class="top"><a href="index.html">‹ Accueil</a><h2>Coaching</h2><button id="gear" title="Réglages">⚙</button><button id="rf" title="Actualiser">↻</button></div>
   <div class="card cfg" id="cfg">
     <h3>Réglages de l'analyse</h3>
-    <div class="row"><span>Rotation du volant (jeu)</span><input type="range" id="cLock" min="180" max="1080" step="10"><output id="oLock"></output></div>
+    <label class="row" style="grid-template-columns:auto 1fr"><input type="checkbox" id="cAuto" style="width:20px;height:20px;accent-color:var(--acc)"><span>Rotation automatique : celle du profil Pit House chargé pour ce jeu (Profils volant)</span></label>
+    <div class="row" id="rLock"><span>Rotation du volant (manuel)</span><input type="range" id="cLock" min="180" max="1080" step="10"><output id="oLock"></output></div>
     <div class="row"><span>Diamètre de la jante</span><input type="range" id="cRim" min="25" max="40" step="0.5"><output id="oRim"></output></div>
     <div class="row"><span>Tours analysés (régularité)</span><input type="range" id="cN" min="5" max="10" step="1"><output id="oN"></output></div>
     <div class="mut">Rallye : 5 derniers passages maximum. Le volant est affiché en degrés et en centimètres parcourus par la jante.</div>
@@ -173,7 +174,7 @@ $("bSun").onclick = () => review("sunday");
 // ------------------------------------------------------------------ analyse
 function ana() {
   const R = A.reg, un = A.rally ? "passages" : "tours";
-  $("regT").textContent = `${A.n} derniers ${un} · ${A.game} · ${A.cat === "rally" ? "Rallye" : A.cat.toUpperCase()}${A.track_type ? " · " + A.track_type.lbl : ""}`;
+  $("regT").textContent = `${A.n} derniers ${un} · volant ${A.lock}° (${A.lockSrc}) · ${A.game} · ${A.cat === "rally" ? "Rallye" : A.cat.toUpperCase()}${A.track_type ? " · " + A.track_type.lbl : ""}`;
   const T = (l, v, u, bad) => `<div class="tile"><small>${l}</small><b class="${bad ? "bad" : ""}">${v}</b> <span class="mut">${u}</span></div>`;
   $("reg").innerHTML = T("Meilleur", fmt(A.best), "") + T("σ temps au tour", f1(R.lap), "s", R.lap > (A.rally ? 3 : 0.5)) + T("Écart meilleur / pire", f1(R.spread), "s", R.spread > (A.rally ? 6 : 1.2)) +
     T("σ point de freinage", f1(R.bp), "m", R.bp > (A.rally ? 12 : 6)) + T("σ vitesse mini", f1(R.vmin), "km/h", R.vmin > 3) + (R.line != null ? T("σ trajectoire à la corde", f1(R.line), "m", R.line > 1.5) : "");
@@ -251,12 +252,14 @@ addEventListener("resize", () => { if (A && !A.error) { draw(); map(); } });
 // ------------------------------------------------------------------ reglages
 function cfgPaint() {
   if (!CFG) return;
+  $("cAuto").checked = CFG.auto !== false; $("rLock").style.opacity = $("cAuto").checked ? .4 : 1;
   $("cLock").value = CFG.lock; $("cRim").value = CFG.rim; $("cN").value = CFG.n;
   $("oLock").textContent = CFG.lock + "°"; $("oRim").textContent = CFG.rim + " cm"; $("oN").textContent = CFG.n;
 }
+$("cAuto").onchange = () => $("cN").onchange();
 ["cLock", "cRim", "cN"].forEach(id => {
   $(id).oninput = () => { $("o" + id.slice(1)).textContent = $(id).value + (id === "cLock" ? "°" : id === "cRim" ? " cm" : ""); };
-  $(id).onchange = async () => { const r = await fetch("api/coach", { method: "POST", body: JSON.stringify({ do: "cfg", lock: +$("cLock").value, rim: +$("cRim").value, n: +$("cN").value }) }).then(r => r.json()).catch(() => null);
+  $(id).onchange = async () => { const r = await fetch("api/coach", { method: "POST", body: JSON.stringify({ do: "cfg", auto: $("cAuto").checked, lock: +$("cLock").value, rim: +$("cRim").value, n: +$("cN").value }) }).then(r => r.json()).catch(() => null);
     if (r && r.cfg) { CFG = r.cfg; cfgPaint(); if (SEL) pick(SEL); } };
 });
 $("gear").onclick = () => $("cfg").classList.toggle("on");

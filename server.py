@@ -2184,7 +2184,7 @@ def main():
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
     st.train = training.Training(BASE, st.ac.ac_dir)    # entrainement : planning, objectifs, temps, progres
-    st.coach = coaching.Coaching(BASE, st.train)        # coaching : analyse virage par virage, boucle du jour, bilans
+    st.coach = coaching.Coaching(BASE, st.train, rigs_fn=lambda: getattr(st, "rigs", None))        # coaching : analyse virage par virage, boucle du jour, bilans
     st.moza = moza.Moza(BASE)                       # SDK MOZA officiel (dossier moza_sdk/, hors depot)
     st.rigs = rigs.Rigs(BASE, st.moza, st.ac, lambda g: g == "ACC" and "acc.exe" in telemetry.running_processes())
     st.course = course.Course(BASE, st.train, lambda g: game_mode(g) == "rally",   # briefing de depart + barre de speciale

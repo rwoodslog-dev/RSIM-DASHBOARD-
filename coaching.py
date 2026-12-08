@@ -226,8 +226,8 @@ def _lap_corner(P, c, half, prev_x, next_x):
 
 # ------------------------------------------------------------------ coach
 class Coaching:
-    def __init__(self, base, train, folder=None):
-        self.base, self.train = base, train
+    def __init__(self, base, train, folder=None, rigs_fn=None):
+        self.base, self.train, self.rigs_fn = base, train, rigs_fn
         self.folder = folder or train.folder
         self.path = os.path.join(base, "coaching.json")
         self.lock = threading.Lock()
@@ -238,6 +238,8 @@ class Coaching:
             self.state = {}
         self.state.setdefault("days", {})
         self.state.setdefault("cfg", {"lock": 540, "rim": 34.5, "n": 8})
+        self.state["cfg"].setdefault("auto", True)          # rotation = celle du profil Pit House charge pour ce jeu
+        self.state.setdefault("rig", {})
 
     def _save(self):
         try:
@@ -255,9 +257,31 @@ class Coaching:
                 except (TypeError, ValueError):
                     pass
         cfg["n"] = int(cfg["n"])
+        if "auto" in c:
+            cfg["auto"] = bool(c["auto"])
         self.cache.clear()
         self._save()
         return {"ok": True, "cfg": cfg}
+
+    def lock_for(self, game):
+        """Rotation du volant pour ce jeu : celle du dernier profil Pit House charge (Profils volant), sinon le reglage manuel."""
+        cfg = self.state["cfg"]
+        if cfg.get("auto", True) and self.rigs_fn:
+            try:
+                R = self.rigs_fn()
+                L = getattr(R, "last", None) if R else None
+                if L and L.get("game") and self.state["rig"].get(L["game"]) != L.get("cat"):
+                    self.state["rig"][L["game"]] = L["cat"]          # on retient le profil de chaque jeu
+                    self._save()
+                cat = self.state["rig"].get(game)
+                if R and cat:
+                    p = R.profile(game, cat)
+                    ang = p.get("gameAngle") or p.get("angle")
+                    if ang:
+                        return float(ang), "Profil Pit House %s · %s" % (game, cat.upper())
+            except Exception:
+                pass
+        return float(cfg["lock"]), "Réglage manuel"
 
     # -------------------------------------------------------------- donnees
     def _items(self, game=None):
@@ -294,10 +318,11 @@ class Coaching:
         N = min(cfg["n"], 5) if rally else cfg["n"]
         last = its[-N:]
         best = min(its, key=lambda x: x["time"])
-        key = (best["ref"], tuple(x["ref"] for x in last), cfg["lock"])
+        lock, lsrc = self.lock_for(game)
+        key = (best["ref"], tuple(x["ref"] for x in last), lock)
         if key in self.cache:
             return self.cache[key]
-        half = cfg["lock"] / 2
+        half = lock / 2
         _, pb = analysis.load(self.folder, best["ref"])
         if not pb or len(pb) < 50:
             return {"error": "Tour de référence illisible"}
@@ -359,7 +384,7 @@ class Coaching:
                        "line": round(_mean([c["sd"]["line"] for c in corners]) or 0, 1) if any(c["sd"]["line"] for c in corners) else None},
                "corners": corners, "map": [[round(p[0], 1), round(p[1], 1)] for p in trk[::2]] if trk else None, "mapStep": STEP * 2,
                "trace": {"best": ref["trace"], "last": laps[-1]["trace"] if len(laps) > 1 else None},
-               "cfg": cfg}
+               "cfg": cfg, "lock": lock, "lockSrc": lsrc}
         res["track_type"] = self._track_type(corners, total)
         res["prio"] = self._priority(corners)
         res["axes"] = self._axes(res)
