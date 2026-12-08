@@ -91,8 +91,8 @@ class _Core:
             self.error = "SDK MOZA : chargement impossible (%s)" % e
             return False
 
-    def start(self):
-        """installMozaSDK + 3 s (comme l'exemple MOZA) ; a faire une fois, Pit House ouvert."""
+    def start(self, wait=True):
+        """installMozaSDK puis (wait) attente de la base ; sans wait : on rend la main, probe() verifie ensuite."""
         with self.lock:
             if self.ready:
                 return True
@@ -104,6 +104,9 @@ class _Core:
             except Exception as e:
                 self.error = "SDK MOZA : %s" % e
                 return False
+            if not wait:
+                self.ready, self.found, self.error = True, False, ""
+                return True
             # le SDK cherche Pit House puis la base en tache de fond : Pit House met jusqu'a ~45 s a repondre (max 60 s)
             err, a, g = ctypes.c_int(0), ctypes.c_int(0), ctypes.c_int(0)
             code = 1
@@ -208,7 +211,9 @@ class _Core:
             self.dll.getMotorLimitAngle_C(ctypes.byref(a), ctypes.byref(g), ctypes.byref(err))
         if err.value == 0:
             self.found, self.error = True, ""
-        elif self.found:
+        elif not self.found:
+            self.error = ("SDK MOZA : en attente de Pit House (code %d) — il peut mettre 1 min ; sinon « Reconnecter »" % err.value)
+        else:
             self.found = False
             self.error = "SDK MOZA : base perdue (code %d) — Pit House fermé ?" % err.value
         return self.status()
@@ -226,16 +231,29 @@ def worker_main(base):
     inp = sys.stdin if sys.stdin is not None else os.fdopen(0, "r", encoding="utf-8")
     out = sys.stdout if sys.stdout is not None else os.fdopen(1, "w", encoding="utf-8")
     sys.stdout = sys.stderr = open(os.devnull, "w")         # les print() du SDK ne doivent pas casser le dialogue
+    logf = os.path.join(base, "moza_worker.log")
+
+    def log(msg):
+        try:
+            with open(logf, "a", encoding="utf-8") as f:
+                f.write("%s %s\n" % (time.strftime("%H:%M:%S"), msg))
+        except Exception:
+            pass
+    log("processus SDK demarre (pid %d)" % os.getpid())
     core = _Core(base)
     for line in inp:
         try:
             q = json.loads(line)
             op, arg = q.get("op"), q.get("arg")
             if op == "start":
-                core.start()
+                core.start(wait=False)
                 r = core.status()
+                log("installMozaSDK : %s" % (core.error or "ok"))
             elif op == "probe":
+                was = core.found
                 r = core.probe()
+                if r.get("ready") != was:
+                    log("base : %s" % ("connectee" if r.get("ready") else core.error or "pas encore"))
             elif op == "read":
                 r = core.read()
             elif op == "apply":
@@ -246,6 +264,7 @@ def worker_main(base):
                 r = core.status()
             r = {"id": q.get("id"), "r": r, "st": core.status()}
         except Exception as e:
+            log("erreur : %s" % e)
             r = {"id": None, "r": {"ok": False, "error": "SDK MOZA : %s" % e}, "st": core.status()}
         out.write(json.dumps(r, ensure_ascii=False) + "\n")
         out.flush()
@@ -281,6 +300,11 @@ class Moza:
             cmd = [sys.executable, "--moza-worker", self.base]
         else:
             cmd = [sys.executable, os.path.abspath(__file__), "--moza-worker", self.base]
+        try:
+            with open(os.path.join(self.base, "moza_worker.log"), "a", encoding="utf-8") as f:
+                f.write("%s lancement : %s\n" % (time.strftime("%H:%M:%S"), " ".join(cmd)))
+        except Exception:
+            pass
         try:
             self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                          text=True, encoding="utf-8", bufsize=1,
@@ -344,8 +368,20 @@ class Moza:
         threading.Thread(target=run, daemon=True).start()
 
     def start(self):
-        r = self._call("start")
+        r = self._call("start", timeout=60)
         return bool(self.st.get("loaded")) and r is not None
+
+    def _wait_base(self, sec=60):
+        """La base repond-elle ? (Pit House peut mettre ~45 s a repondre au SDK)"""
+        if not self.st.get("loaded"):
+            self.start()
+        t0 = time.time()
+        while time.time() - t0 < sec:
+            self._call("probe", timeout=10)
+            if self.st.get("ready") or not self.st.get("loaded"):
+                break
+            time.sleep(1.5)
+        return bool(self.st.get("ready"))
 
     def status(self):
         """Non bloquant : lance le SDK en fond la 1re fois, puis verifie la base toutes les 3 s."""
@@ -358,13 +394,13 @@ class Moza:
         return dict(self.st, busy=self.busy)
 
     def read(self):
-        if not self.st.get("loaded"):
-            self._call("start")
+        if not self._wait_base():
+            return {"ok": False, "error": self.st.get("error") or "SDK MOZA : base pas encore connectée"}
         return self._call("read", timeout=20)
 
     def apply(self, p):
-        if not self.st.get("loaded"):
-            self._call("start")
+        if not self._wait_base():
+            return {"ok": False, "error": self.st.get("error") or "SDK MOZA : base pas encore connectée"}
         return self._call("apply", p, timeout=30)
 
     def reset(self):
@@ -384,7 +420,7 @@ class Moza:
                 pass
             time.sleep(2.5)
             self.st.update(ready=False, loaded=False, error="")
-            self._call("start")
+            self._wait_base(75)
         return dict(self.st, ok=bool(self.st.get("ready")))
 
 
