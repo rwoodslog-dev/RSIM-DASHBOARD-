@@ -130,7 +130,7 @@ GFX = [("VIDEO", "VSYNC", [0, 0, 0, 0, 0], "Synchro verticale"),
        ("POST_PROCESS", "DOF", [0, 0, 0, 0, 3], "Profondeur de champ"),
        ("POST_PROCESS", "RAYS_OF_GOD", [0, 0, 0, 1, 1], "Rayons de soleil"),
        ("POST_PROCESS", "HEAT_SHIMMER", [0, 0, 0, 1, 1], "Air chaud"),
-       ("POST_PROCESS", "FXAA", [1, 1, 0, 0, 0], "FXAA"),
+       ("POST_PROCESS", "FXAA", [1, 1, 1, 1, 1], "FXAA (CSP s'en sert pour son anticrénelage : toujours actif)"),
        ("VIDEO", "FPS_CAP_MS", ["@fps"] * 5, "Limite d'images")]
 # Custom Shaders Patch : a regler dans CM (les fichiers CSP n'existent qu'apres un premier changement) -> conseils affiches
 CSP_TIPS = [("Extra FX", ["Off", "Off", "Léger", "Complet", "Complet"]),
