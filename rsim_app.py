@@ -58,6 +58,10 @@ def win_icon(title):
 
 
 def main():
+    if "--moza-worker" in sys.argv:        # processus SDK MOZA (lance par l'agent, sans fenetre)
+        import moza
+        moza.worker_main(sys.argv[sys.argv.index("--moza-worker") + 1])
+        return
     try:                                   # identite propre "RSIM" : barre des taches separee de Python, icone RS
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("RSIM.Dashboard")
