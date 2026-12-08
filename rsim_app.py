@@ -560,6 +560,108 @@ def main():
                 pass
             time.sleep(0.7)
 
+    DV = {}                                    # overlays perso : id -> {"w", "geo", "vis", "title"}
+    DVOFF = -30500
+
+    def dov_geo(o, st, sw, sh):
+        dsh = st.dashes.get((o.get("dash") or "").replace("custom:", "")) or {}
+        k = float(o.get("scale") or 1)
+        ww, hh = max(60, int((dsh.get("w") or 400) * k)), max(40, int((dsh.get("h") or 200) * k))
+        x, y = o.get("x"), o.get("y")
+        if x is None or y is None:
+            m = 24
+            p = o.get("pos") or "bottomright"
+            x = m if "left" in p else sw - ww - m if "right" in p else (sw - ww) // 2
+            y = m + 40 if p.startswith("top") else sh - hh - m - 40 if p.startswith("bottom") else (sh - hh) // 2
+        return (ww, hh, int(x), int(y))
+
+    def dash_overlays():
+        """Overlays perso : une fenetre transparente par overlay, montree quand son jeu tourne (ou en mode « placer »)."""
+        try:
+            import ctypes
+            sw, sh = ctypes.windll.user32.GetSystemMetrics(0), ctypes.windll.user32.GetSystemMetrics(1)
+        except Exception:
+            sw, sh = 1920, 1080
+        root = URL.rsplit("/", 1)[0]
+        un_old = None
+        while True:
+            try:
+                st = server.APP.get("st")
+                dv = getattr(st, "dov", None) if st else None
+                if not dv:
+                    time.sleep(1)
+                    continue
+                fr = st.frame or {}
+                game = fr.get("game") if fr.get("connected") else ""
+                un = bool(st.course.cfg.get("unlock"))
+                ids = set()
+                for o in list(dv.list):
+                    oid = o["id"]
+                    ids.add(oid)
+                    want = (un and o.get("on")) or dv.want(o, game)
+                    geo = dov_geo(o, st, sw, sh)
+                    e = DV.get(oid)
+                    if not e and want:
+                        title = "RSIM Overlay " + oid[-6:]
+                        kw = dict(width=geo[0], height=geo[1], x=DVOFF, y=DVOFF, frameless=True, on_top=True, easy_drag=True, transparent=True,
+                                  background_color="#000000", resizable=False, focus=False)
+                        try:
+                            try:
+                                w = webview.create_window(title, root + "/dashov.html?id=" + oid, **kw)
+                            except TypeError:
+                                kw.pop("focus", None)
+                                w = webview.create_window(title, root + "/dashov.html?id=" + oid, **kw)
+                        except Exception as ex:
+                            print("  ! Overlay :", ex)
+                            continue
+                        e = DV[oid] = {"w": w, "geo": geo, "vis": False, "title": title, "un": None}
+
+                        def moved(x, y, oid=oid):
+                            ee = DV.get(oid)
+                            if not ee or not ee["vis"] or x < -10000 or y < -10000 or not st.course.cfg.get("unlock"):
+                                return
+                            ee["geo"] = (ee["geo"][0], ee["geo"][1], int(x), int(y))
+                            try:
+                                dv.set({"id": oid, "x": int(x), "y": int(y)})
+                            except Exception:
+                                pass
+                        try:
+                            w.events.moved += moved
+                        except Exception:
+                            pass
+                        time.sleep(1.2)                 # laisse WebView2 creer la fenetre
+                    if not e:
+                        continue
+                    w = e["w"]
+                    if e["geo"][:2] != geo[:2]:
+                        try:
+                            w.resize(geo[0], geo[1])
+                        except Exception:
+                            pass
+                    if want and (not e["vis"] or e["geo"][2:] != geo[2:]):
+                        try:
+                            w.move(geo[2], geo[3])
+                        except Exception:
+                            pass
+                    elif not want and e["vis"]:
+                        try:
+                            w.move(DVOFF, DVOFF)
+                        except Exception:
+                            pass
+                    e["geo"], e["vis"] = geo, want
+                    if e["un"] != un:
+                        e["un"] = un
+                        threading.Thread(target=ov_clickthrough, args=(e["title"], not un), daemon=True).start()
+                for oid in [k for k in DV if k not in ids]:          # overlay supprime -> fenetre fermee
+                    try:
+                        DV.pop(oid)["w"].destroy()
+                    except Exception:
+                        pass
+            except Exception as ex:
+                print("  ! Overlays :", ex)
+            time.sleep(0.7)
+    server.APP["dov"] = True
+
     def ov_start():                            # overlay deja active la derniere fois -> on le rouvre
         for _ in range(100):
             st = server.APP.get("st")
@@ -572,6 +674,7 @@ def main():
                     subov(dict(st.subs))
                 # overlays de course : rien au lancement, ils se creent quand un jeu demarre (course.feed -> notify)
                 threading.Thread(target=radio_bar, daemon=True).start()   # lecteur radio = bandeau en jeu (visible quand une radio joue)
+                threading.Thread(target=dash_overlays, daemon=True).start()   # overlays perso (crees quand leur jeu tourne)
                 return
             time.sleep(0.1)
     if not deja:

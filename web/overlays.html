@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RSIM · Mes overlays</title>
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --bg:#0E0F12; --p:#17191E; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2fd06b; }
+  * { box-sizing:border-box; } button, input, select { font:inherit; color:inherit; }
+  body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:14px 14px 60px; display:grid; gap:14px; }
+  .top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .top a { color:var(--m); text-decoration:none; font-size:14px; } h2 { margin:0; font:800 22px "Segoe UI"; flex:1; }
+  .card { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:14px; }
+  .card h3 { margin:0 0 10px; font:800 16px "Segoe UI"; display:flex; gap:8px; align-items:center; } .card h3 small { margin-left:auto; color:var(--m); font-weight:600; font-size:12.5px; }
+  .mut { color:var(--m); font-size:13.5px; }
+  button { background:#1E2127; border:1px solid #30343C; border-radius:10px; padding:8px 12px; cursor:pointer; font-weight:700; }
+  button.pri { background:var(--acc); border-color:var(--acc); color:#fff; } button.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  select, input[type=text] { background:#111318; border:1px solid #2a2e36; border-radius:10px; padding:7px 10px; }
+  input[type=range] { accent-color:var(--acc); }
+  .cat { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:10px; }
+  .tpl { background:#111318; border:1px solid #2a2e36; border-radius:12px; padding:8px; cursor:pointer; text-align:left; font-weight:600; }
+  .tpl:hover { border-color:var(--acc); }
+  .tpl .pv, .ov .pv { width:100%; aspect-ratio:16/9; border-radius:8px; display:block; background:repeating-conic-gradient(#2a2d33 0 25%, #1b1d22 0 50%) 0 0/16px 16px; }
+  .tpl b { display:block; margin-top:6px; font-size:13.5px; } .tpl span { color:var(--m); font-size:12px; font-weight:400; }
+  .ov { display:grid; grid-template-columns:200px 1fr; gap:12px; border-top:1px solid var(--b); padding:12px 0; }
+  .ov:first-child { border-top:0; }
+  .ov .f { display:grid; gap:8px; align-content:start; } .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .chip { border-radius:999px; padding:5px 11px; font-size:13px; font-weight:600; }
+  .sw { width:48px; height:28px; border-radius:20px; padding:0; position:relative; } .sw::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#888; transition:.15s; }
+  .sw.on::after { left:23px; background:#fff; }
+  .warn { background:#2a1a10; border:1px solid #6a3a10; border-radius:10px; padding:10px 12px; font-size:13.5px; }
+  @media (max-width:640px) { .ov { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a href="javascript:history.length>1?history.back():location.href='index.html'">‹ Retour</a><h2>🧩 Mes overlays</h2>
+    <button id="place">🖱 Placer à la souris</button></div>
+  <div class="mut">Des dashs RSIM par-dessus le jeu, sur l'écran du PC : fond transparent, les clics passent au jeu. Chacun s'ouvre tout seul quand son jeu démarre.
+    Touche « Placer à la souris » pour les déplacer, puis re-touche pour verrouiller.</div>
+  <div id="warn"></div>
+  <div class="row"><a href="course.html" class="mut" style="color:#ddd">🏁 Overlays de course (briefing, barre de spéciale, GPS) ›</a>
+    <a href="radio.html" class="mut" style="color:#ddd;margin-left:14px">📻 Bandeau radio ›</a>
+    <button id="packR" style="margin-left:auto">⚡ Pack AC Rally : barre à gauche + GPS bas droite + rapport</button></div>
+
+  <div class="card"><h3>Mes overlays <small id="nOv"></small></h3><div id="list"></div></div>
+
+  <div class="card"><h3>➕ Ajouter un overlay <small>style RSIM blanc · rouge · noir, tout se modifie ensuite</small></h3>
+    <div class="cat" id="cat"></div>
+    <div class="row" style="margin-top:12px">
+      <span class="mut">ou un de mes dashs :</span><select id="mine" style="flex:1;min-width:200px"></select><button id="addMine">Ajouter en overlay</button></div>
+    <div class="row" style="margin-top:8px">
+      <button id="newFull">＋ Overlay plein écran vierge (1920×1080)</button><button id="newSmall">＋ Overlay petit vierge</button>
+      <span class="mut">s'ouvre dans l'éditeur : textes, données, formes, damier, drapeaux, roue, flammes, ton logo (PNG)…</span></div>
+  </div>
+</main>
+<script src="api.js"></script>
+<script src="rsim.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const get = u => fetch(u, { cache: "no-store" }).then(r => r.json()).catch(() => null);
+const post = b => fetch("api/overlays", { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).catch(() => null);
+const SAMPLE = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, rpmPct: 87, speed: 187, throttle: 0.8, brake: 0.3, clutch: 0, fuel: 42.6, fuelCap: 100, fuelLaps: 13.7,
+  tyreT: [62, 84, 92, 107], tyreP: [1.72, 1.74, 1.69, 1.7], lap: 7, pos: 4, cur: 41.233, last: 89.412, best: 88.903, delta: -0.214, sessionLeft: 2400, flagYellow: true, car: "Audi R8 LMS GT3", game: "Assetto Corsa" };
+
+/* ---------- modeles d'overlays, style RSIM (noir, blanc, rouge) ---------- */
+const PANEL = "rgba(10,12,16,0.86)", RED = "#E10600", F = "Rajdhani", TR = "rgba(0,0,0,0)";
+const box = (x, y, w, h) => [{ type: "shape", shape: "round", x, y, w, h, bg: PANEL, radius: 8 }, { type: "shape", shape: "rect", x, y: y + 6, w: 4, h: h - 12, bg: RED }];
+const lab = (t, x, y, w) => ({ type: "label", text: t, x, y, w, h: 22, font: F, size: 16, color: RED, align: "left", bold: true });
+const TPL = [
+  ["Rapport engagé", "gear seul, déplaçable", 170, 200, [...box(0, 0, 170, 200), { type: "gear", x: 10, y: 14, w: 150, h: 176, font: F, color: "#ffffff", bg: TR, rules: [{ op: ">=", v: 96, color: RED }] }]],
+  ["Delta", "écart au meilleur tour", 300, 100, [...box(0, 0, 300, 100), lab("DELTA", 14, 6, 120),
+    { type: "value", x: 10, y: 26, w: 280, h: 70, field: "delta", format: "delta", decimals: 2, label: "", font: F, size: 50, align: "center", bg: TR, color: "#fff", rules: [{ op: "<", v: 0, color: "#21e05d" }, { op: ">", v: 0, color: "#ff3b30" }] }]],
+  ["Temps", "tour en cours, dernier, meilleur", 330, 170, [...box(0, 0, 330, 170), lab("TEMPS", 14, 6, 120),
+    { type: "value", x: 10, y: 30, w: 310, h: 46, field: "cur", format: "time", label: "TOUR", labelSize: 13, labelColor: "#9aa3ad", font: F, size: 34, bg: TR, color: "#fff" },
+    { type: "value", x: 10, y: 76, w: 310, h: 42, field: "last", format: "time", label: "DERNIER", labelSize: 13, labelColor: "#9aa3ad", font: F, size: 30, bg: TR, color: "#fff" },
+    { type: "value", x: 10, y: 120, w: 310, h: 42, field: "best", format: "time", label: "MEILLEUR", labelSize: 13, labelColor: "#9aa3ad", font: F, size: 30, bg: TR, color: "#c86bff" }]],
+  ["Heure réelle", "l'heure du PC", 220, 90, [...box(0, 0, 220, 90), { type: "clock", x: 8, y: 4, w: 206, h: 82, font: F, bg: TR, labelColor: RED }]],
+  ["Classement", "autour de toi", 420, 330, [...box(0, 0, 420, 330), lab("CLASSEMENT", 14, 6, 200), { type: "board", x: 8, y: 30, w: 404, h: 292, font: F, rowH: 34, bg: TR, radius: 0, mode: "around", gap: "leader" }]],
+  ["Circuit", "carte + toutes les voitures", 360, 300, [...box(0, 0, 360, 300), { type: "trackmap", x: 6, y: 6, w: 348, h: 288, font: F, bg: TR, dot: 10, trackW: 8 }]],
+  ["GPS tracé", "trait seul, 3D", 320, 320, [{ type: "gps", x: 0, y: 0, w: 320, h: 320, view: "3d", bg: TR, sky: TR, lineOnly: true, lineW: 4, shadow: true, color: "#ffffff", acc: RED, arrow: "#ffcc00", noInfo: true }]],
+  ["Radar", "voitures autour", 260, 260, [{ type: "shape", shape: "ellipse", x: 0, y: 0, w: 260, h: 260, bg: PANEL }, { type: "radar", x: 10, y: 10, w: 240, h: 240, bg: TR }]],
+  ["Pneus", "chauffe des 4 pneus", 230, 160, [...box(0, 0, 230, 160), lab("PNEUS °C", 14, 6, 150), { type: "tyres", x: 12, y: 30, w: 206, h: 122, show: "temp", font: F }]],
+  ["Pédales", "courbe frein / accélérateur + jauges", 430, 160, [...box(0, 0, 430, 160), { type: "pedals", x: 8, y: 4, w: 414, h: 152, bg: TR, mode: "both", brakeColor: RED }]],
+  ["Drapeaux", "signalisation en cours", 360, 70, [{ type: "flagsig", x: 0, y: 0, w: 360, h: 70, font: F, radius: 8 }]],
+  ["Tableau de bord", "rapport, vitesse, régime, delta", 520, 170, [...box(0, 0, 520, 170),
+    { type: "leds", x: 20, y: 12, w: 480, h: 22, count: 15, shape: "dot" },
+    { type: "gear", x: 200, y: 40, w: 120, h: 124, font: F, color: "#fff", bg: TR, rules: [{ op: ">=", v: 96, color: RED }] },
+    { type: "value", x: 20, y: 60, w: 170, h: 90, field: "speed", label: "KM/H", labelColor: RED, font: F, size: 54, align: "center", bg: TR, color: "#fff" },
+    { type: "value", x: 330, y: 60, w: 170, h: 90, field: "delta", format: "delta", decimals: 2, label: "DELTA", labelColor: RED, font: F, size: 40, align: "center", bg: TR, color: "#fff", rules: [{ op: "<", v: 0, color: "#21e05d" }, { op: ">", v: 0, color: "#ff3b30" }] }]],
+  ["Nom de la voiture", "bandeau voiture", 460, 60, [{ type: "shape", shape: "parallelogram", x: 0, y: 0, w: 460, h: 60, bg: PANEL, skew: 8 }, { type: "shape", shape: "parallelogram", x: 0, y: 0, w: 40, h: 60, bg: RED, skew: 30 },
+    { type: "value", x: 50, y: 6, w: 400, h: 48, field: "car", format: "text", label: "", font: F, size: 28, align: "left", bg: TR, color: "#fff" }]],
+];
+const tplDash = (t, i) => ({ id: "ovl_" + Date.now().toString(36) + i, name: "Overlay " + t[0], category: "Overlay", w: t[2], h: t[3], bg: TR, match: [],
+  pages: [{ widgets: t[4].map((w, k) => Object.assign({ id: "w" + k }, (RSIMC.DEFAULTS || {})[w.type] || {}, w)) }] });
+
+function thumb(cv, dash) {
+  const k = Math.min(cv.width / dash.w, cv.height / dash.h), c = cv.getContext("2d");
+  c.clearRect(0, 0, cv.width, cv.height); c.setTransform(k, 0, 0, k, (cv.width - dash.w * k) / 2, (cv.height - dash.h * k) / 2);
+  try { RSIMC.draw(c, JSON.parse(JSON.stringify(SAMPLE)), dash, 0, performance.now() / 1000); } catch (e) {}
+  c.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+let S = null;
+const POS = [["topleft", "Haut gauche"], ["top", "Haut"], ["topright", "Haut droite"], ["left", "Gauche"], ["center", "Centre"], ["right", "Droite"], ["bottomleft", "Bas gauche"], ["bottom", "Bas"], ["bottomright", "Bas droite"]];
+async function load() {
+  S = await get("api/overlays");
+  if (!S) { $("warn").innerHTML = '<div class="warn">PC injoignable : ouvre cette page depuis RSIM sur le PC (ou relie le téléphone).</div>'; return; }
+  $("warn").innerHTML = S.app ? "" : '<div class="warn">Les overlays s\'affichent avec l\'appli RSIM du PC (RSIM.exe à jour).</div>';
+  $("place").classList.toggle("on", !!S.place); $("place").textContent = S.place ? "🔒 Verrouiller" : "🖱 Placer à la souris";
+  const D = {}; (S.dashes || []).forEach(d => D[d.id] = d);
+  $("mine").innerHTML = (S.dashes || []).map(d => `<option value="${esc(d.id)}">${esc(d.name)}${d.cat ? " · " + esc(d.cat) : ""}</option>`).join("");
+  $("nOv").textContent = S.list.length ? S.list.length + " overlay(s)" : "";
+  const dsel = (v, none) => (none ? `<option value="">${none}</option>` : "") + (S.dashes || []).map(d => `<option value="${esc(d.id)}" ${d.id === v ? "selected" : ""}>${esc(d.name)}</option>`).join("");
+  $("list").innerHTML = S.list.length ? S.list.map((o, i) => {
+    const g = o.games || [];
+    return `<div class="ov" data-i="${i}"><div><canvas class="pv" width="320" height="180" data-pv="${esc(o.dash)}"></canvas>
+      <div class="row" style="margin-top:6px"><button data-ed="${esc(o.dash)}">✏ Modifier</button><button data-up="${i}" title="Monter">↑</button><button data-dn="${i}" title="Descendre">↓</button><button data-del="${i}" title="Supprimer">🗑</button></div></div>
+      <div class="f">
+        <div class="row"><button class="sw ${o.on ? "on" : ""}" data-on="${i}" aria-label="Activer"></button><input type="text" data-nm="${i}" value="${esc(o.name)}" style="flex:1;min-width:140px"></div>
+        <div class="row"><span class="mut">S'ouvre avec :</span><button class="chip ${g.includes("*") ? "on" : ""}" data-g="${i}|*">Tous les jeux</button>
+          ${(S.games || []).map(x => `<button class="chip ${g.includes(x) ? "on" : ""}" data-g="${i}|${esc(x)}">${esc(x)}</button>`).join("")}</div>
+        <div class="row"><span class="mut">Dash :</span><select data-ds="${i}">${dsel(o.dash)}</select>
+          <label class="mut"><input type="checkbox" data-tr="${i}" ${o.transparent !== false ? "checked" : ""}> fond transparent</label></div>
+        <div class="row"><span class="mut">Position :</span><select data-pos="${i}"><option value="">${o.x != null ? "Où je l'ai mis" : "—"}</option>${POS.map(([v, n]) => `<option value="${v}" ${o.x == null && o.pos === v ? "selected" : ""}>${n}</option>`).join("")}</select>
+          <span class="mut">Taille</span><input type="range" min="0.3" max="3" step="0.05" value="${o.scale || 1}" data-sc="${i}"><b>${Math.round((o.scale || 1) * 100)} %</b>
+          <span class="mut">Opacité</span><input type="range" min="0.2" max="1" step="0.05" value="${o.opacity ?? 1}" data-op="${i}"></div>
+        <details ${(o.cars || []).length ? "open" : ""}><summary class="mut" style="cursor:pointer">🚗 Mode auto : un dash différent selon la voiture (${(o.cars || []).length})</summary>
+          <div class="mut" style="margin:6px 0">Un mot du nom de la voiture (ex : audi, mercedes, lancia, golf, gt3) → le dash à montrer. Sinon : le dash ci-dessus.</div>
+          ${(o.cars || []).map((c, k) => `<div class="row" style="margin-top:4px"><input type="text" value="${esc(c.match)}" data-cm="${i}|${k}" placeholder="mot (ex : audi)" style="width:140px"><select data-cd="${i}|${k}">${dsel(c.dash)}</select><button data-cx="${i}|${k}">✕</button></div>`).join("")}
+          <button data-ca="${i}" style="margin-top:6px">＋ Ajouter une voiture</button></details>
+      </div></div>`; }).join("") : '<div class="mut">Aucun overlay pour l\'instant : choisis-en un ci-dessous.</div>';
+  $("list").querySelectorAll("[data-pv]").forEach(cv => { const id = cv.dataset.pv; get("api/dashboard?id=" + encodeURIComponent(id)).then(d => d && d.pages && thumb(cv, d)); });
+  bind();
+}
+function bind() {
+  const L = S.list, set = (i, b) => post(Object.assign({ do: "set", id: L[i].id }, b)).then(load);
+  $("list").querySelectorAll("[data-on]").forEach(b => b.onclick = () => set(+b.dataset.on, { on: !L[+b.dataset.on].on }));
+  $("list").querySelectorAll("[data-nm]").forEach(i => i.onchange = () => set(+i.dataset.nm, { name: i.value }));
+  $("list").querySelectorAll("[data-g]").forEach(b => b.onclick = () => { const [i, g] = b.dataset.g.split("|"), o = L[+i]; let a = (o.games || []).slice();
+    if (g === "*") a = a.includes("*") ? [] : ["*"]; else { a = a.filter(x => x !== "*"); a = a.includes(g) ? a.filter(x => x !== g) : a.concat(g); }
+    set(+i, { games: a }); });
+  $("list").querySelectorAll("[data-ds]").forEach(s => s.onchange = () => set(+s.dataset.ds, { dash: s.value }));
+  $("list").querySelectorAll("[data-tr]").forEach(c => c.onchange = () => set(+c.dataset.tr, { transparent: c.checked }));
+  $("list").querySelectorAll("[data-pos]").forEach(s => s.onchange = () => s.value && set(+s.dataset.pos, { pos: s.value }));
+  $("list").querySelectorAll("[data-sc]").forEach(r => { r.oninput = () => r.nextElementSibling.textContent = Math.round(r.value * 100) + " %"; r.onchange = () => set(+r.dataset.sc, { scale: +r.value }); });
+  $("list").querySelectorAll("[data-op]").forEach(r => r.onchange = () => set(+r.dataset.op, { opacity: +r.value }));
+  $("list").querySelectorAll("[data-ed]").forEach(b => b.onclick = () => location.href = "editor.html?id=" + encodeURIComponent(b.dataset.ed) + "&back=overlays");
+  $("list").querySelectorAll("[data-up]").forEach(b => b.onclick = () => post({ do: "up", id: L[+b.dataset.up].id }).then(load));
+  $("list").querySelectorAll("[data-dn]").forEach(b => b.onclick = () => post({ do: "down", id: L[+b.dataset.dn].id }).then(load));
+  $("list").querySelectorAll("[data-del]").forEach(b => b.onclick = () => { if (confirm("Supprimer cet overlay ? (le dash reste dans Mes dashs)")) post({ do: "del", id: L[+b.dataset.del].id }).then(load); });
+  const cars = i => (L[i].cars || []).map(c => Object.assign({}, c));
+  $("list").querySelectorAll("[data-ca]").forEach(b => b.onclick = () => { const i = +b.dataset.ca, c = cars(i); c.push({ match: "", dash: L[i].dash || (S.dashes[0] || {}).id }); set(i, { cars: c }); });
+  $("list").querySelectorAll("[data-cm]").forEach(e => e.onchange = () => { const [i, k] = e.dataset.cm.split("|").map(Number), c = cars(i); c[k].match = e.value; set(i, { cars: c }); });
+  $("list").querySelectorAll("[data-cd]").forEach(e => e.onchange = () => { const [i, k] = e.dataset.cd.split("|").map(Number), c = cars(i); c[k].dash = e.value; set(i, { cars: c }); });
+  $("list").querySelectorAll("[data-cx]").forEach(e => e.onclick = () => { const [i, k] = e.dataset.cx.split("|").map(Number), c = cars(i); c.splice(k, 1); set(i, { cars: c }); });
+}
+async function addDash(dash, name) {
+  const r = await fetch("api/dashboard", { method: "POST", body: JSON.stringify(dash) }).then(x => x.json()).catch(() => null);
+  if (!r || !r.id) { alert("PC injoignable"); return null; }
+  await post({ do: "add", name: name || dash.name, dash: r.id, games: ["*"], pos: "bottomright" }); load(); return r.id;
+}
+$("cat").innerHTML = TPL.map((t, i) => `<button class="tpl" data-t="${i}"><canvas class="pv" width="320" height="180"></canvas><b>${esc(t[0])}</b><span>${esc(t[1])}</span></button>`).join("");
+$("cat").querySelectorAll("[data-t]").forEach(b => { const t = TPL[+b.dataset.t]; thumb(b.querySelector("canvas"), tplDash(t, 0));
+  b.onclick = () => addDash(tplDash(t, +b.dataset.t), t[0]); });
+$("addMine").onclick = () => $("mine").value && post({ do: "add", name: $("mine").selectedOptions[0].textContent.split(" · ")[0], dash: $("mine").value, games: ["*"], pos: "bottomright" }).then(load);
+const blank = (w, h) => async () => { const id = await addDash({ id: "ovl_" + Date.now().toString(36), name: "Mon overlay", category: "Overlay", w, h, bg: TR, match: [], pages: [{ widgets: [] }] }, "Mon overlay");
+  if (id) location.href = "editor.html?id=" + encodeURIComponent(id) + "&back=overlays"; };
+$("newFull").onclick = blank(1920, 1080); $("newSmall").onclick = blank(400, 200);
+$("packR").onclick = async () => {
+  await fetch("api/course", { method: "POST", body: JSON.stringify({ bar: true, barSide: "left", gps: true, gpsPos: "bottomright", gpsX: null, gpsY: null, barX: null, barY: null }) }).catch(() => null);
+  const t = TPL[0], id = await fetch("api/dashboard", { method: "POST", body: JSON.stringify(Object.assign(tplDash(t, 99), { name: "Rapport AC Rally" })) }).then(x => x.json()).then(r => r && r.id).catch(() => null);
+  if (id) await post({ do: "add", name: "Rapport AC Rally", dash: id, games: ["AC Rally"], pos: "bottom" });
+  load(); alert("Pack AC Rally prêt : barre de progression à gauche, GPS en bas à droite, rapport en bas (déplaçable avec « Placer à la souris »).");
+};
+$("place").onclick = () => post({ do: "place", on: !(S && S.place) }).then(load);
+RSIMC.loadFonts && RSIMC.loadFonts();
+load();
+</script>
+</body>
+</html>

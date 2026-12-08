@@ -31,6 +31,7 @@ import training
 import coaching
 import acserver
 import radio
+import overlays
 import course
 import moza
 import rigs
@@ -904,7 +905,57 @@ def make_handler(st):
                 r = st.routes.get(g0, t0, fr.get("posX"), fr.get("posZ"))
                 if r.get("pts"):
                     return self.send(200, {"pts": r["pts"], "done": 1, "stage": True, "name": r["name"], "len": r["len"]})
-                return self.send(200, st.tracks.get(g0, t0))
+                m0 = st.tracks.get(g0, t0)
+                if m0.get("done", 0) < 0.97 and t0 and re.search(r"assetto corsa$", g0 or "", re.I):    # AC : vrai trace du jeu (ai/fast_lane.ai)
+                    try:
+                        fl = st.acsrv.fast_lane(t0.strip(), "", float(fr.get("trackLen") or 0))
+                        if fl and fl.get("pts"):
+                            return self.send(200, {"pts": fl["pts"], "done": 1, "len": fl["len"], "src": "ai"})
+                    except Exception:
+                        pass
+                return self.send(200, m0)
+            if p == "/api/overlays":                       # overlays perso : liste + taille de chaque dash
+                o0 = st.dov.out()
+                o0["dashes"] = [{"id": k, "name": v.get("name", k), "w": v.get("w"), "h": v.get("h"), "cat": v.get("category") or ""} for k, v in st.dashes.items()]
+                o0["place"] = bool(st.course.cfg.get("unlock"))
+                o0["app"] = bool(APP.get("dov"))
+                return self.send(200, o0)
+            if p == "/api/overlays/one":                   # fenetre d'un overlay : reglages + dash a afficher (selon la voiture)
+                q0 = parse_qs(urlparse(self.path).query)
+                o0 = st.dov.get((q0.get("id") or [""])[0])
+                if not o0:
+                    return self.send(404, {"error": "introuvable"})
+                fr = st.frame or {}
+                did = st.dov.dash_for(o0, fr.get("car") or fr.get("carName"))
+                return self.send(200, {"o": o0, "dash": st.dashes.get(did.replace("custom:", "")), "place": bool(st.course.cfg.get("unlock")),
+                                       "rev": st.dov.rev, "dashRev": st.dash_rev})
+            if p == "/api/trackshapes":                    # apercu GPS : traces connus (circuits AC du PC + traces appris en roulant)
+                out = []
+                try:
+                    for t in st.acsrv.tracks():
+                        out.append({"game": "Assetto Corsa", "ac": t["id"], "layout": t["layout"], "name": t["name"]})
+                except Exception:
+                    pass
+                try:
+                    for f in sorted(os.listdir(st.tracks.dir)):
+                        if f.endswith(".json"):
+                            out.append({"key": f[:-5], "name": f[:-5].replace("_", " ")})
+                except OSError:
+                    pass
+                return self.send(200, {"list": out})
+            if p == "/api/trackshape":                     # un trace : ?ac=id&layout=x  ou  ?key=fichier
+                q0 = parse_qs(urlparse(self.path).query)
+                ac0, k0 = (q0.get("ac") or [""])[0], (q0.get("key") or [""])[0]
+                if ac0:
+                    fl = st.acsrv.fast_lane(ac0, (q0.get("layout") or [""])[0])
+                    return self.send(200, fl or {"pts": None})
+                if re.match(r"^[\w.-]+$", k0):
+                    try:
+                        j0 = json.load(open(os.path.join(st.tracks.dir, k0 + ".json"), encoding="utf-8"))
+                        return self.send(200, {"pts": [q for q in j0.get("pts") or [] if q]})
+                    except (OSError, ValueError):
+                        pass
+                return self.send(200, {"pts": None})
             if p == "/api/stageroute":                     # trace d'une speciale AC Rally : {pts, name, len} | {pending} | {pts:null}
                 q0 = parse_qs(urlparse(self.path).query)
                 fr = st.frame or {}
@@ -1160,6 +1211,13 @@ def make_handler(st):
                 if fonts:
                     print("  > Polices SimHub ajoutees :", ", ".join(fonts))
                 return self.send(200, {"ok": True, "dash": infos[0] if infos else None, "dashes": infos, "fonts": fonts, "errors": errs})
+            if u.path == "/api/overlays":              # {do: add|del|up|down|set|place, id, ...}
+                b = json.loads(self.rfile.read(n) or b"{}")
+                if b.get("do") == "place":
+                    st.course.set({"unlock": bool(b.get("on"))})
+                    return self.send(200, {"ok": True})
+                r = st.dov.set(b)
+                return self.send(200, r)
             if u.path == "/api/radio":                 # {do: play|stop|next, id, genre, volume, favGenre, addNamed, delNamed, addCustom, delCustom}
                 rd = getattr(st, "radio", None)
                 b = json.loads(self.rfile.read(n) or b"{}")
@@ -2339,6 +2397,7 @@ def main():
     st.ing.radio = st.radio
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
+    st.dov = overlays.Overlays(BASE)                                  # overlays perso (dashs par-dessus le jeu)
     st.acsrv = acserver.ACServer(BASE, st.ac.ac_dir)                 # serveur AC entre amis (Radmin VPN)
     st.train = training.Training(BASE, st.ac.ac_dir)    # entrainement : planning, objectifs, temps, progres
     st.coach = coaching.Coaching(BASE, st.train, rigs_fn=lambda: getattr(st, "rigs", None))        # coaching : analyse virage par virage, boucle du jour, bilans

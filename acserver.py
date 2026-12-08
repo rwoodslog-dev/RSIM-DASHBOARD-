@@ -140,6 +140,38 @@ class ACServer:
         f = os.path.join(d, "content", "tracks", tid, "ui", layout or "", "outline.png" if kind == "outline" else "preview.png")
         return f if os.path.isfile(f) else None
 
+    def fast_lane(self, tid, layout="", want_len=0):
+        """Vrai trace d'un circuit AC : ai/fast_lane.ai (x, z du monde = posX / posZ de la telemetrie).
+        layout vide : la racine, sinon la variante la plus proche de want_len (m)."""
+        import struct
+        d = self.ac_dir()
+        if not d or not re.match(r"^[\w.-]+$", tid or "") or (layout and not re.match(r"^[\w.-]+$", layout)):
+            return None
+        base = os.path.join(d, "content", "tracks", tid)
+        cands = [os.path.join(base, layout, "ai", "fast_lane.ai")] if layout else \
+            [os.path.join(base, "ai", "fast_lane.ai")] + sorted(glob.glob(os.path.join(base, "*", "ai", "fast_lane.ai")))
+        best = None
+        for f in cands:
+            try:
+                with open(f, "rb") as fh:
+                    b = fh.read()
+                ver, n = struct.unpack_from("<ii", b, 0)
+                if n < 20 or 16 + n * 20 > len(b):
+                    continue
+                pts = [struct.unpack_from("<fff", b, 16 + i * 20) for i in range(n)]
+                ln = struct.unpack_from("<f", b, 16 + (n - 1) * 20 + 12)[0]
+                if not (100 < ln < 40000) or any(abs(pts[i][0] - pts[i - 1][0]) + abs(pts[i][2] - pts[i - 1][2]) > 80 for i in range(1, n, max(1, n // 200))):
+                    continue                            # format inattendu : on n'affiche pas n'importe quoi
+            except (OSError, struct.error, ValueError):
+                continue
+            step = max(1, n // 1500)
+            r = {"pts": [[round(p[0], 1), round(p[2], 1)] for p in pts[::step]], "len": round(ln), "layout": os.path.basename(os.path.dirname(os.path.dirname(f))) if f != cands[0] or layout else ""}
+            if not want_len:
+                return r
+            if best is None or abs(r["len"] - want_len) < abs(best["len"] - want_len):
+                best = r
+        return best
+
     def skins(self, car):
         d = self.ac_dir()
         sk = os.path.join(d, "content", "cars", car, "skins") if d else ""

@@ -100,6 +100,10 @@
   /* ---------- GPS : juste le trace ---------- */
   #gps { position:fixed; inset:0; display:none; } #gps.on { display:block; }
   #gps svg, #gps canvas { width:100%; height:100%; overflow:visible; display:block; }
+  .pg3 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:8px; } .pg3 small { display:block; text-align:center; color:#9aa3ad; margin-top:4px; }
+  .pg3 .pg { position:relative; height:220px; border-radius:12px; overflow:hidden; background:#2c3a2e url("img/ss-neige.jpg") center/cover; }
+  .pg3 iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; }
+  @media (max-width:640px) { .pg3 { grid-template-columns:1fr; } }
   .prev .pg { position:relative; height:260px; border-radius:12px; overflow:hidden; background:#2c3a2e url("img/ss-neige.jpg") center/cover; }
 
   /* ---------- reglages ---------- */
@@ -191,7 +195,10 @@
     <div class="row"><span>Ta position</span><input type="color" data-k="gpsCar"><input type="range" data-k="gpsCarSize" min="3" max="40" step="1"></div>
     <div class="row"><span>Ombre</span><button class="chip" data-tg="gpsShadow">Contour sombre</button></div>
     <div class="row"><span>Sens de la carte</span><button class="chip" id="gpsMir">Inverser (miroir)</button><span class="mut" id="gpsMirG"></span></div>
-    <div class="prev" style="grid-template-columns:1fr"><div class="pg"><iframe id="pgf" title="Aperçu GPS"></iframe></div></div>
+    <div class="row"><span>Aperçu sur</span><select id="gpsShape" style="flex:1;min-width:0"><option value="">Tracé d'exemple</option></select></div>
+    <div class="pg3"><div><div class="pg"><iframe id="pgf" title="Aperçu GPS 3D"></iframe></div><small>3D (comme le dash)</small></div>
+      <div><div class="pg"><iframe id="pgf2" title="Aperçu GPS 2D"></iframe></div><small>2D suivie</small></div>
+      <div><div class="pg"><iframe id="pgf3" title="Aperçu GPS complet"></iframe></div><small>Spéciale / circuit complet</small></div></div>
   </div>
 </main>
 <script src="api.js"></script>
@@ -377,7 +384,7 @@ function renderGps(c, d) {
   c = Object.assign({}, DEF, c || {});
   const el = $("gps");
   if (!d || !d.track || c.gps === false && !DEMO && !PLACE) { el.className = ""; return; }
-  if (c.gpsView !== "full" && window.RSIMC && !DEMO && !PLACE) {               /* 3D / 2D suivie : le meme rendu que le GPS du dash, fond transparent */
+  if (c.gpsView !== "full" && window.RSIMC && (!DEMO || d.preview) && !PLACE) {               /* 3D / 2D suivie : le meme rendu que le GPS du dash, fond transparent */
     if (!GC || !el.contains(GC)) { el.innerHTML = ""; GC = document.createElement("canvas"); el.appendChild(GC); }
     const dpr = window.devicePixelRatio || 1, W = el.clientWidth || 320, H = el.clientHeight || 320;
     if (GC.width !== Math.round(W * dpr)) { GC.width = Math.round(W * dpr); GC.height = Math.round(H * dpr); }
@@ -397,7 +404,7 @@ function renderGps(c, d) {
   }
   const raw = DEMO || PLACE ? d.pts : GP.key === key ? GP.pts : null;
   if (!raw) { el.className = ""; return; }
-  const MZ = window.RSIMC && RSIMC.mirZ ? RSIMC.mirZ(d.game, !!d.rally, mirOn(c, d.game)) && !DEMO && !PLACE : false;   /* meme sens que la vue 3D */
+  const MZ = window.RSIMC && RSIMC.mirZ ? RSIMC.mirZ(d.game, !!d.rally, mirOn(c, d.game)) && !PLACE : false;   /* meme sens que la vue 3D */
   if (MZ !== GP.mz || raw !== GP.raw) { GP.mz = MZ; GP.raw = raw; GP.fp = MZ ? raw.map(q => [q[0], -q[1]]) : raw; }
   const pts = GP.fp;
   if (MZ && d.posX != null) d = Object.assign({}, d, { posZ: -d.posZ });
@@ -440,8 +447,14 @@ function demo() {
   const p = ((Date.now() / 1000) % 40) / 40, rally = Q.get("disc") !== "gt3";
   const b = rally ? { id: 1, rally: true, game: "AC Rally", track: "Alsace Forêt de Munster", len: 6000, car: "Subaru Impreza S3", carRaw: "", best: 248.512, bestAll: 245.103, runs: 7 }
     : { id: 2, rally: false, game: "ACC", track: "Spa-Francorchamps", len: 7004, car: "Porsche 911 GT3 R", session: "Course", numCars: 24, laps: 12, airT: 21, roadT: 29, best: 138.441, bestAll: 137.9 };
-  return { cfg: Object.assign({}, DEF, c, { bar: true }), brief: b,
-    d: { rally: true, game: "AC Rally", track: "Demo", car: "Subaru Impreza S3", pts: DEMOPTS, lapPct: p, trackLen: 6000, tyreT: [58 + p * 30, 61 + p * 30, 55 + p * 28, 57 + p * 28] } };
+  const cfg = Object.assign({}, DEF, c, { bar: true }); if (Q.get("view")) cfg.gpsView = Q.get("view");
+  const SH = window.DEMOSHAPE, pts = SH ? SH.pts : DEMOPTS;
+  const cum = pts._cum || (pts._cum = pts.reduce((a, q, i) => (a.push(i ? a[i - 1] + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0), a), []));
+  const tot = cum[cum.length - 1] || 1, dd = ((Date.now() / 1000) * 45) % tot;      /* ~160 km/h le long du trace */
+  let i = 1; while (i < cum.length - 1 && cum[i] < dd) i++;
+  const f = (dd - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), pos = [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f];
+  return { cfg, brief: b,
+    d: { rally: !SH, preview: true, game: SH ? SH.game : "AC Rally", track: SH ? "_apercu_" + SH.name : "Demo", car: "Subaru Impreza S3", pts, posX: pos[0], posZ: pos[1], lapPct: dd / tot, trackLen: Math.round(tot), tyreT: [58 + p * 30, 61 + p * 30, 55 + p * 28, 57 + p * 28] } };
 }
 
 /* ================= reglages ================= */
@@ -503,7 +516,14 @@ async function cfgPage() {
   $("pbf").src = "course.html?w=brief&demo";
   $("pvf").src = "course.html?w=bar&demo";
   $("pvf").onload = live;
-  $("pgf").src = "course.html?w=gps&demo"; $("pgf").onload = live;
+  [["pgf", "3d"], ["pgf2", "2d"], ["pgf3", "full"]].forEach(([id, v]) => { $(id).src = "course.html?w=gps&demo&view=" + v; $(id).onload = live; });
+  get("api/trackshapes").then(j => { const L = (j && j.list) || []; if (!L.length) return;
+    $("gpsShape").innerHTML += L.map((t, i) => `<option value="${i}">${t.ac ? "AC · " : "Appris · "}${String(t.name).replace(/</g, "&lt;")}</option>`).join("");
+    const pick = localStorage.getItem("rsim:gpsShape"); const k = L.findIndex(t => (t.ac ? t.ac + "/" + t.layout : t.key) === pick);
+    const nord = L.findIndex(t => /nordschleife/i.test(t.name + (t.ac || "")));
+    $("gpsShape").value = k >= 0 ? k : nord >= 0 ? nord : "";
+    $("gpsShape").onchange = () => { const t = L[$("gpsShape").value]; localStorage.setItem("rsim:gpsShape", t ? (t.ac ? t.ac + "/" + t.layout : t.key) : ""); loadShape(t); };
+    loadShape(L[$("gpsShape").value]); });
   const fit = () => { const w = $("pbw").clientWidth; $("pbf").style.transform = `scale(${w / 1120})`; }; addEventListener("resize", fit); fit();
   paint();
 }
@@ -535,7 +555,16 @@ function subInit() {
   $("autoPos").onclick = () => { window._save({ barX: null, barY: null, gpsX: null, gpsY: null, briefX: null, briefY: null }); sub({ pos: (SUB && SUB.pos !== "custom" ? SUB.pos : "topleft") }); };
   subLoad();
 }
-function live() { ["pvf", "pgf"].forEach(id => { try { $(id).contentWindow.postMessage({ rsimCfg: CFG }, "*"); } catch (e) {} }); }
+let SHAPE = null;
+async function loadShape(t) {
+  SHAPE = null;
+  if (t) { const j = await get(t.ac ? "api/trackshape?ac=" + encodeURIComponent(t.ac) + "&layout=" + encodeURIComponent(t.layout || "") : "api/trackshape?key=" + encodeURIComponent(t.key));
+    if (j && j.pts && j.pts.length > 20) SHAPE = { pts: j.pts, name: t.name, game: t.ac ? "Assetto Corsa" : /^raceroom/.test(t.key || "") ? "RaceRoom" : "" }; }
+  live();
+}
+function live() { ["pgf2", "pgf3"].forEach(id => { try { $(id).contentWindow.postMessage({ rsimCfg: CFG, rsimShape: SHAPE }, "*"); } catch (e) {} });
+  try { $("pgf").contentWindow.postMessage({ rsimShape: SHAPE }, "*"); } catch (e) {}
+  ["pvf", "pgf"].forEach(id => { try { $(id).contentWindow.postMessage({ rsimCfg: CFG }, "*"); } catch (e) {} }); }
 function paint() {
   document.querySelectorAll(".sw[data-k]").forEach(b => b.classList.toggle("on", !!CFG[b.dataset.k]));
   document.querySelectorAll("[data-tg]").forEach(b => b.classList.toggle("on", !!CFG[b.dataset.tg]));
@@ -556,7 +585,8 @@ function paint() {
   $("upMarker").src = `api/carphoto?game=_rsim&car=marker&v=${CFG.v}`; $("upTop").src = `api/carphoto?game=_rsim&car=top&v=${CFG.v}`;
   live(); subPaint();
 }
-addEventListener("message", e => { if (e.data && e.data.rsimCfg) { window.DEMOCFG = e.data.rsimCfg; BK = ""; } });
+addEventListener("message", e => { if (e.data && e.data.rsimCfg) { window.DEMOCFG = e.data.rsimCfg; BK = ""; }
+  if (e.data && "rsimShape" in e.data) { window.DEMOSHAPE = e.data.rsimShape; GP.raw = null; } });
 
 if (WMODE === "brief") briefLoop(); else if (WMODE === "bar") barLoop(); else if (WMODE === "gps") gpsLoop(); else cfgPage();
 </script>

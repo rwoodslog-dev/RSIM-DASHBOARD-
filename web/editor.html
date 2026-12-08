@@ -35,6 +35,7 @@
   .stage { flex:1; position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; padding:10px 64px 10px 10px; touch-action:none;
     background:repeating-linear-gradient(0deg, transparent 0 31px, #1b1e25 31px 32px), repeating-linear-gradient(90deg, #0b0c0f 0 31px, #1b1e25 31px 32px); }
   #cv { max-width:100%; max-height:100%; box-shadow:0 0 0 1px #3a3f48, 0 10px 40px #000; border-radius:4px; background:#000; touch-action:none; }
+  #cv.tr { background:repeating-conic-gradient(#2a2d33 0 25%, #1b1d22 0 50%) 0 0/24px 24px; }
   .side { position:absolute; right:10px; top:10px; display:flex; flex-direction:column; gap:6px; }
   .side button { width:42px; height:42px; border-radius:50%; padding:0; font-size:19px; background:#5b6069; border:0; box-shadow:0 2px 8px #000; }
   .side .del { background:#d93b30; } .side .sty { background:#6fb31c; }
@@ -84,7 +85,7 @@
     <canvas id="cv" width="1000" height="450"></canvas>
     <div class="side" id="side" style="display:none">
       <button class="del" id="sDel" title="Supprimer">🗑</button><button class="sty" id="sSty" title="Style / réglages">🎨</button>
-      <button id="sDup" title="Dupliquer">⧉</button><button id="sBig" title="Agrandir">⤢</button><button id="sSmall" title="Réduire">⤡</button><button id="sTop" title="Mettre devant">⬆</button><button id="sRot" title="Pivoter de 90° (réglages 🎨 : angle libre)">⟳</button>
+      <button id="sDup" title="Dupliquer">⧉</button><button id="sBig" title="Agrandir">⤢</button><button id="sSmall" title="Réduire">⤡</button><button id="sTop" title="Mettre devant (calque au-dessus)">⬆</button><button id="sBot" title="Mettre derrière (calque en dessous)">⬇</button><button id="sRot" title="Pivoter de 90° (réglages 🎨 : angle libre)">⟳</button>
     </div>
     <div class="fabm" id="fabm"><button id="fAdd">🖼 Ajouter un élément</button><button id="fPage">📄 Ajouter une page</button></div>
     <button class="fab" id="fab">＋</button>
@@ -113,7 +114,8 @@ const SAMPLE = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, rpmPct: 87, 
   tc: 3, abs: 2, map: 1, bb: 52.4, limiter: false, lights: true, water: 91, oil: 104, turbo: 1.42, tyreT: [62, 84, 92, 107], tyreP: [1.72, 1.74, 1.69, 1.70],
   brakeT: [450, 460, 380, 390], tyreWear: [0.98, 0.98, 0.99, 0.99], lap: 7, pos: 4, cur: 41.233, last: 89.412, best: 88.903, delta: -0.214, sessionLeft: 2400,
   car: "Ma voiture", game: "AC Rally", page: 0, pn: { d: 1250, next: [{ t: "droite 4", in: 80 }, { t: "gauche 3 serre", in: 160 }] } };
-const FORMATS = [["Téléphone 20:9", 1000, 450], ["Écran 16:9", 1600, 900], ["Tablette 4:3", 1200, 900], ["Téléphone portrait", 450, 1000], ["Tablette portrait", 900, 1200]];
+const FORMATS = [["Téléphone 20:9", 1000, 450], ["Écran 16:9", 1600, 900], ["Tablette 4:3", 1200, 900], ["Téléphone portrait", 450, 1000], ["Tablette portrait", 900, 1200],
+  ["Overlay plein écran (1920×1080)", 1920, 1080], ["Overlay petit (400×200)", 400, 200]];
 let SAVED = "", D = null, PG = 0, SEL = null, HIST = [], FMT = 0, LIST = [];
 const Q = new URLSearchParams(location.search);
 
@@ -138,7 +140,8 @@ async function home() {
       <div class="pc"><div class="ph" style="font-size:30px">MODÈLES</div><div class="in"><h3>Partir d'un modèle</h3><p>Copie un dash ou une button box existant puis modifie-le.</p>
       <div class="bt"><button id="nTpl">Voir les modèles</button></div></div></div>`;
     P.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { FMT = +b.dataset.f; home(); });
-    $("nGo").onclick = () => { const f = FORMATS[FMT]; open({ id: "dash_" + uid(), name: $("nName").value.trim() || "Mon dash", w: f[1], h: f[2], bg: "#000000", match: [], pages: [{ widgets: [] }] }); };
+    $("nGo").onclick = () => { const f = FORMATS[FMT]; const ov = /^Overlay/.test(f[0]);
+      open(Object.assign({ id: "dash_" + uid(), name: $("nName").value.trim() || (ov ? "Mon overlay" : "Mon dash"), w: f[1], h: f[2], bg: ov ? "rgba(0,0,0,0)" : "#000000", match: [], pages: [{ widgets: [] }] }, ov ? { category: "Overlay" } : {})); };
     $("nTpl").onclick = () => document.querySelector('.tabs [data-t="tpl"]').click();
     return;
   }
@@ -174,6 +177,8 @@ function ui() {
 function frame(ts) {
   if (D) {
     const d = JSON.parse(JSON.stringify(SAMPLE)); d.rpm = 5200 + 2600 * (0.5 + 0.5 * Math.sin(ts / 700)); d.rpmPct = d.rpm / 80; d.page = PG;
+    const trn = /rgba\([^)]*,\s*0\)|transparent/.test(String((D.pages[PG] || {}).bg || D.bg || "")); cx.canvas.classList.toggle("tr", trn);   /* overlay : fond transparent (damier) */
+    if (trn) cx.clearRect(0, 0, cx.canvas.width, cx.canvas.height);
     try { RSIMC.draw(cx, d, D, PG, ts / 1000); } catch (e) {}
     const w = SEL && page().widgets.find(x => x.id === SEL);
     if (w) { cx.save(); if (+w.rot) { const ox = w.x + w.w / 2, oy = w.y + w.h / 2; cx.translate(ox, oy); cx.rotate(+w.rot * Math.PI / 180); cx.translate(-ox, -oy); }
@@ -217,6 +222,7 @@ const scale = k => { const w = cur(); if (!w) return; snap(); const cxm = w.x + 
   w.x = Math.round(cxm - w.w / 2); w.y = Math.round(cym - w.h / 2); if (w.size) w.size = Math.round(w.size * k); };
 $("sBig").onclick = () => scale(1.1); $("sSmall").onclick = () => scale(1 / 1.1);
 $("sTop").onclick = () => { const w = cur(); if (!w) return; snap(); page().widgets = page().widgets.filter(x => x !== w).concat(w); };
+$("sBot").onclick = () => { const w = cur(); if (!w) return; snap(); const ws = page().widgets, i = ws.indexOf(w); if (i > 0) { ws.splice(i, 1); ws.splice(i - 1, 0, w); } };   /* un cran vers l'arriere */
 $("sSty").onclick = () => style();
 $("sRot").onclick = () => { const w = cur(); if (!w) return; snap(); w.rot = (((+w.rot || 0) + 90) % 360 + 360) % 360; if (!w.rot) delete w.rot; toast("Rotation : " + (w.rot || 0) + "°"); };
 /* bouton + */
@@ -350,15 +356,15 @@ $("bMenu").onclick = () => {
   $("mUse").onclick = async () => { await save(); await post("api/action", { action: "dash:custom:" + D.id }); toast("Dash en page 1"); sheet(null); };
   $("mAddL").onclick = async () => { await save(); await post("api/action", { action: "live_add:custom:" + D.id }); toast("Ajouté à tes pages"); sheet(null); };
   $("mFull").onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); sheet(null); };
-  $("mHelp").onclick = () => alert("＋ : ajouter un élément ou une page.\nToucher un élément : le choisir (cadre rouge). Le glisser pour le déplacer, tirer le coin en bas à droite pour le redimensionner.\n🎨 : ses réglages (donnée affichée, couleurs, police…). ⤢ ⤡ : plus grand / plus petit. ⧉ : dupliquer. ⬆ : mettre devant.\n◫ : les calques de la page. ↶ : annuler. ✓ : enregistrer.\nAu clavier : flèches = déplacer (Maj = plus vite), Suppr = supprimer, Ctrl+Z = annuler.");
+  $("mHelp").onclick = () => alert("＋ : ajouter un élément ou une page.\nToucher un élément : le choisir (cadre rouge). Le glisser pour le déplacer, tirer le coin en bas à droite pour le redimensionner.\n🎨 : ses réglages (donnée affichée, couleurs, police…). ⤢ ⤡ : plus grand / plus petit. ⧉ : dupliquer. ⬆ / ⬇ : calque devant / derrière.\n◫ : les calques de la page. ↶ : annuler. ✓ : enregistrer.\nAu clavier : flèches = déplacer (Maj = plus vite), Suppr = supprimer, Ctrl+Z = annuler.");
   $("mDel").onclick = async () => { if (!confirm("Supprimer « " + D.name + " » ?")) return; await post("api/dashboard/delete", { id: D.id }); LIST = []; D = null; history.replaceState(null, "", "editor.html"); home(); sheet(null); };
   sheet("shMenu");
 };
 async function save() { try { const r = await post("api/dashboard", D); if (r && r.id) D.id = r.id; SAVED = JSON.stringify(D); LIST = []; toast("✓ Enregistré"); return true; } catch (e) { toast("PC injoignable : non enregistré"); return false; } }
 $("bSave").onclick = save;
-const BACK = Q.get("back") === "live";                 /* ouvert depuis le dash (appui long) : retour direct au dash */
+const BACK = Q.get("back") === "live", BACKOV = Q.get("back") === "overlays";                 /* ouvert depuis le dash (appui long) : retour direct au dash */
 $("hBack").onclick = () => { if (D && $("ed").style.display !== "none") { if (JSON.stringify(D) !== SAVED && !confirm("Quitter sans enregistrer les derniers changements ?")) return;
-    if (BACK) { location.href = "live.html"; return; } D = null; history.replaceState(null, "", "editor.html"); home(); } else location.href = BACK ? "live.html" : "hub.html#dashes"; };
+    if (BACK || BACKOV) { location.href = BACKOV ? "overlays.html" : "live.html"; return; } D = null; history.replaceState(null, "", "editor.html"); home(); } else location.href = BACKOV ? "overlays.html" : BACK ? "live.html" : "hub.html#dashes"; };
 /* ouverture directe : editor.html?id=<dash> */
 (async () => { if (Q.get("id")) { try { const d = await (await fetch("api/dashboard?id=" + encodeURIComponent(Q.get("id")))).json(); if (d && d.pages) return open(d); } catch (e) {} } home(); })();
 </script>

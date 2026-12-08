@@ -18,8 +18,11 @@
   .card h3 { margin:0 0 10px; font:800 16px "Segoe UI"; display:flex; gap:8px; align-items:center; } .card h3 small { margin-left:auto; color:var(--m); font-weight:600; font-size:12.5px; }
   .mut { color:var(--m); font-size:13.5px; }
   .now { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
-  .now .ic { font-size:34px; width:56px; height:56px; border-radius:14px; background:#111318; display:flex; align-items:center; justify-content:center; }
-  .now .tx { flex:1; min-width:160px; } .now b { font:800 18px "Segoe UI"; display:block; }
+  #nowC { position:sticky; top:0; z-index:5; padding:8px 12px; border-left:3px solid var(--acc); }
+  #nowC .ctl button { padding:8px 12px; } #nowC .ctl .play { min-width:90px; } #nowC .vol { margin-top:6px; }
+  #nowC details summary { cursor:pointer; color:var(--m); font-size:13px; margin-top:4px; }
+  .now .ic { font-size:22px; width:38px; height:38px; border-radius:14px; background:#111318; display:flex; align-items:center; justify-content:center; }
+  .now .tx { flex:1; min-width:160px; } .now b { font:800 15px "Segoe UI"; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .now { flex-wrap:nowrap; } .now .tx { min-width:0; }
   .eq { display:inline-flex; gap:2px; align-items:flex-end; height:14px; margin-left:6px; } .eq i { width:3px; background:var(--ok); animation:eq .8s infinite ease-in-out; } .eq i:nth-child(2) { animation-delay:.2s } .eq i:nth-child(3) { animation-delay:.4s }
   @keyframes eq { 0%,100% { height:4px } 50% { height:14px } }
   .ctl { display:flex; gap:8px; } .ctl button { border:0; border-radius:12px; padding:12px 16px; font-weight:800; background:#2a2d34; }
@@ -59,9 +62,11 @@
     <div class="now"><div class="ic" id="nIc">📻</div><div class="tx"><b id="nName">—</b><span class="mut" id="nSub"></span></div>
       <div class="ctl"><button class="play" id="bPlay">▶ Lancer</button><button id="bNext" title="Radio suivante">⏭</button></div></div>
     <div class="vol"><span>🔊</span><input type="range" id="vol" min="0" max="100" step="5"><b id="volV"></b></div>
+    <details><summary>Options (bandeau en jeu, ingénieur, écoute ici)</summary>
     <div class="row"><label class="mut"><input type="checkbox" id="barOn"> bandeau radio en jeu</label><button class="chip" id="barPlace" style="padding:5px 10px">Placer le bandeau</button><button class="chip" id="barReset" style="padding:5px 10px">Position auto</button></div>
     <div class="row"><label class="mut"><input type="checkbox" id="duck"> baisser la radio quand l'ingénieur parle</label>
       <label class="mut" style="margin-left:auto"><input type="checkbox" id="here"> écouter aussi sur cet appareil</label></div>
+    </details>
   </div>
   <div class="card" id="favC" hidden>
     <h3>Mes favoris nommés <small>dis : « ingénieur, lance <i>nom</i> »</small></h3>

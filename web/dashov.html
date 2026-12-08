@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr" class="ov">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSIM Overlay</title>
+<style>
+  html, body { margin:0; height:100%; background:transparent !important; overflow:hidden; color-scheme:normal; user-select:none; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  #pl { position:fixed; inset:0; display:none; border:2px dashed #E10600; border-radius:6px; background:rgba(225,6,0,.08); cursor:move; }
+  #pl b { position:absolute; left:6px; top:4px; font:800 12px "Segoe UI", sans-serif; color:#fff; background:#E10600; padding:2px 8px; border-radius:4px; }
+  body.place #pl { display:block; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="pl" class="pywebview-drag-region"><b id="plN">Overlay</b></div>
+<script src="api.js"></script>
+<script src="rsim.js"></script>
+<script>
+"use strict";
+/* Overlay perso : un dash RSIM dessine sur fond transparent, par-dessus le jeu (fenetre creee par l'appli PC) */
+const ID = new URLSearchParams(location.search).get("id") || "";
+const cv = document.getElementById("cv"), cx = cv.getContext("2d");
+let O = null, DSH = null, frame = { connected: false }, sig = "";
+RSIMC.loadFonts && RSIMC.loadFonts();
+async function load() {
+  try {
+    const j = await (await fetch("api/overlays/one?id=" + encodeURIComponent(ID), { cache: "no-store" })).json();
+    O = j.o || null; document.body.classList.toggle("place", !!j.place);
+    document.getElementById("plN").textContent = (O && O.name || "Overlay") + " · glisse pour placer";
+    const s2 = JSON.stringify([j.dash && j.dash.id, j.dashRev, O && O.transparent, O && O.opacity]);
+    if (s2 !== sig) { sig = s2; DSH = j.dash ? JSON.parse(JSON.stringify(j.dash)) : null;
+      if (DSH && O && O.transparent !== false) { DSH.bg = "rgba(0,0,0,0)"; (DSH.pages || []).forEach(p => { if (p.bg) p.bg = "rgba(0,0,0,0)"; }); } }
+  } catch (e) {}
+  setTimeout(load, 1500);
+}
+function connect() {
+  const es = new EventSource("api/stream");
+  es.onmessage = e => { try { frame = JSON.parse(e.data); } catch (x) {} };
+  es.onerror = () => { es.close(); setTimeout(connect, 1500); };
+}
+function loop(ts) {
+  const dpr = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height);
+  if (DSH) {
+    const k = Math.min(W / (DSH.w || 1000), H / (DSH.h || 450)) * dpr;
+    cx.setTransform(k, 0, 0, k, 0, 0); cx.globalAlpha = O && O.opacity != null ? O.opacity : 1;
+    try { RSIMC.draw(cx, frame.connected ? frame : Object.assign({ gear: 3, rpm: 6200, maxRpm: 8000, speed: 142, delta: -0.12 }, frame), DSH, 0, ts / 1000); } catch (e) {}
+    cx.globalAlpha = 1;
+  }
+  requestAnimationFrame(loop);
+}
+load(); connect(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>

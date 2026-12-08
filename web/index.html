@@ -63,6 +63,10 @@
   .stat { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
   .stat div { background:var(--bg); border:1px solid var(--b); border-radius:10px; padding:10px 12px; font-size:13px; }
   .stat small { display:block; font-size:11px; letter-spacing:1px; text-transform:uppercase; color:var(--m); }
+  .rbar { display:flex; align-items:center; gap:10px; background:var(--card, #14171c); border:1px solid var(--b); border-left:3px solid #E10600; border-radius:10px; padding:6px 8px 6px 12px; margin:0 0 12px; min-height:40px; }
+  .rbar .rbt { flex:1; min-width:0; display:flex; gap:8px; align-items:baseline; color:inherit; text-decoration:none; white-space:nowrap; overflow:hidden; }
+  .rbar .rbt b { font-size:14px; overflow:hidden; text-overflow:ellipsis; } .rbar .rbt span { font-size:12px; color:var(--m); overflow:hidden; text-overflow:ellipsis; }
+  .rbar button { width:36px; height:32px; border-radius:8px; border:1px solid var(--b); background:transparent; color:#fff; font-size:15px; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -72,6 +76,8 @@
     <div id="pilot" title="Touche pour changer ton nom et ton numéro"></div>
     <div class="pill" id="status"><span class="dot"></span>…</div>
   </header>
+  <div class="rbar" id="rbar"><span id="rbE">📻</span><a href="radio.html" class="rbt"><b id="rbN">Radio</b><span id="rbG">coupée · touche pour choisir</span></a>
+    <button id="rbP" aria-label="Lancer ou couper la radio">▶</button><button id="rbX" aria-label="Radio suivante">⏭</button></div>
   <div class="main">
     <div style="display:flex;flex-direction:column;gap:14px">
       <a class="go" id="bGo" href="live.html">
@@ -101,18 +107,6 @@
         <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7"/><path class="r" d="M3 20h18M15 8l3-3 3 3"/></svg></span>
         <div class="tx"><b>Chrono</b><span>Circuits, spéciales et voitures par jeu, tes temps</span></div>
         <span style="color:var(--m);font-size:22px">›</span></a>
-      <a class="card ing" href="radio.html" style="min-height:72px">
-        <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8l9-4"/><circle class="r" cx="15.5" cy="14" r="2.5"/><path d="M6 12h4M6 15h4"/></svg></span>
-        <div class="tx"><b>Radio</b><span>Webradios par style, favoris, « ingénieur, lance la radio reggae »</span></div>
-        <span style="color:var(--m);font-size:22px">›</span></a>
-      <a class="card ing" href="acserver.html" style="min-height:72px">
-        <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path class="r" d="M7.5 7h.01M7.5 17h.01M11 7h5M11 17h5"/></svg></span>
-        <div class="tx"><b>Serveur Assetto Corsa</b><span>Créer, lancer et partager un serveur entre potes (Radmin VPN)</span></div>
-        <span style="color:var(--m);font-size:22px">›</span></a>
-      <a class="card ing" href="ac.html" style="min-height:72px">
-        <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15l2-6h14l2 6v4H3z"/><circle class="r" cx="7" cy="17" r="1.8"/><circle class="r" cx="17" cy="17" r="1.8"/></svg></span>
-        <div class="tx"><b>Assetto Corsa</b><span>Content Manager, CSP, NeckFX, volant, touches &amp; voix, mods</span></div>
-        <span style="color:var(--m);font-size:22px">›</span></a>
       <a class="card ing" href="coaching.html" style="min-height:72px">
         <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18"/><path class="r" d="M5 15l4-5 4 3 6-7"/><circle cx="19" cy="6" r="1.5"/></svg></span>
         <div class="tx"><b>Coaching</b><span>Thème du jour, objectif mesuré, analyse virage par virage, bilan du vendredi</span></div>
@@ -121,9 +115,9 @@
         <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path class="r" d="M12 12v9M3.5 10h17"/><circle cx="12" cy="12" r="2"/></svg></span>
         <div class="tx"><b>Profils volant</b><span>1 clic : Pit House + réglages du jeu, par catégorie</span></div>
         <span style="color:var(--m);font-size:22px">›</span></a>
-      <a class="card ing" href="course.html" style="min-height:72px">
+      <a class="card ing" href="overlays.html" style="min-height:72px">
         <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path class="r" d="M12 14a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/><path d="M6 21h12M8 3h8"/></svg></span>
-        <div class="tx"><b>Overlays de course</b><span>Briefing au départ, barre de spéciale</span></div>
+        <div class="tx"><b>Overlays</b><span>Gear, delta, radar, pneus, GPS… par-dessus le jeu · briefing, barre de spéciale</span></div>
         <span style="color:var(--m);font-size:22px">›</span></a>
       <div class="row">
         <a class="card small" href="settings.html"><svg class="ico2" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:#8A929D;stroke-width:2;stroke-linecap:round"><circle cx="12" cy="12" r="3" style="stroke:#E10600"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Réglages<span id="gVer" style="margin-left:auto;font-size:12px;color:var(--m)"></span></a>
@@ -133,7 +127,8 @@
         <a class="card" href="hub.html#devices">Écrans<span>Quel appareil montre quoi</span></a>
         <a class="card" href="buttons.html">Boutons du volant<span>Pages, touches du jeu</span></a>
         <a class="card" href="pacenotes.html">Notes rallye<span>Reco au micro (AC Rally)</span></a>
-        <a class="card" href="telemetry.html">Télémétrie<span>Tours et spéciales</span></a>
+        <a class="card" href="ac.html">Profil volant Assetto Corsa<span>CM, CSP, NeckFX, volant, touches &amp; voix, mods</span></a>
+        <a class="card" href="acserver.html">Serveur Assetto Corsa<span>Créer, lancer, partager (Radmin VPN)</span></a>
       </div>
     </div>
     <div class="card side">
@@ -197,6 +192,20 @@ async function ing() {
   if (document.activeElement !== $("cAuto")) $("cAuto").checked = ING.auto !== false;
   if (document.activeElement !== $("cVol")) $("cVol").value = Math.round((ING.volume || 1) * 100);
 }
+/* bandeau radio */
+let RB = null;
+async function rb() {
+  try { RB = await (await fetch("api/radio", { cache: "no-store" })).json(); } catch (e) { return; }
+  const on = !!(RB && RB.on && RB.station), G = RB && RB.genres && RB.genres[RB.genre] || {};
+  document.getElementById("rbE").textContent = on ? (G.emoji || "📻") : "📻";
+  document.getElementById("rbN").textContent = on ? RB.station.name : "Radio";
+  document.getElementById("rbG").textContent = on ? [G.label, RB.cfg && RB.cfg.volume != null ? RB.cfg.volume + " %" : ""].filter(Boolean).join(" · ") : "coupée · touche pour choisir";
+  document.getElementById("rbP").textContent = on ? "■" : "▶";
+}
+const rbDo = b => fetch("api/radio", { method: "POST", body: JSON.stringify(b) }).then(() => setTimeout(rb, 500)).catch(() => {});
+document.getElementById("rbP").onclick = () => rbDo({ do: document.getElementById("rbP").textContent === "■" ? "stop" : "play" });
+document.getElementById("rbX").onclick = () => rbDo({ do: "next" });
+rb(); setInterval(rb, 5000);
 const ingSet = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => setTimeout(ing, 400));
 $("ingSw").onclick = () => ingSet({ on: !ING.on, pid: ING.pid });
 $("cOn").onchange = () => ingSet({ on: $("cOn").checked, pid: ING.pid });

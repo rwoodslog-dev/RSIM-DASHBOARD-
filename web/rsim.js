@@ -650,6 +650,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       else if (k === "chevron") pts([[0, 0], [1 - sk, 0], [1, 0.5], [1 - sk, 1], [0, 1], [sk, 0.5]]);
       else if (k === "arrow") pts([[0, 0.3], [0.6, 0.3], [0.6, 0], [1, 0.5], [0.6, 1], [0.6, 0.7], [0, 0.7]]);
       else if (k === "star") { const a = []; for (let i = 0; i < 10; i++) { const ang = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 0.2 : 0.5; a.push([0.5 + rr * Math.cos(ang), 0.5 + rr * Math.sin(ang) * (1 / 0.95)]); } pts(a); }
+      else if (k === "checker" || k === "flag" || k === "wheel" || k === "flame") { R.symbol(c, w, k, (r && r.bg) || w.bg || "#fff"); return; }
       else if (k === "line") { c.beginPath(); c.moveTo(x, y + H_ / 2); c.lineTo(x + W_, y + H_ / 2); c.lineWidth = Math.max(1, +w.borderW || H_); c.lineCap = w.radius ? "round" : "butt";
         c.strokeStyle = (r && r.bg) || w.bg || "#fff"; c.stroke(); return; }
       let fill = (r && r.bg) || w.bg;
@@ -787,10 +788,11 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       const key = (d.game || "") + "|" + (d.track || "");
       const setPts = (pts, stage, name) => { G.pts = pts; G.stage = stage; G.name = name || ""; G.i = 0; G.cum = [0];
         for (let i = 1; i < pts.length; i++) G.cum.push(G.cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); };
+      if (d.preview && d.pts && key !== G.key) { G.key = key; setPts(d.pts, !!d.rally, ""); G.full = true; }    // apercu des reglages : trace fourni
       if (d.track && key !== G.key && !G.busy) {
         try { const c0 = JSON.parse(localStorage.getItem("gps:" + key) || "null"); if (c0 && c0.pts) { G.key = key; setPts(c0.pts, c0.stage, c0.name); } } catch (e) { }
       }
-      if (d.track && !G.busy && (key !== G.key || !G.pts || !G.full) && (!G.at || performance.now() - G.at > (G.pts ? 20000 : 4000))) {
+      if (d.track && !d.preview && !G.busy && (key !== G.key || !G.pts || !G.full) && (!G.at || performance.now() - G.at > (G.pts ? 20000 : 4000))) {
         G.busy = true; G.at = performance.now();
         fetch("api/trackmap?game=" + encodeURIComponent(d.game || "") + "&track=" + encodeURIComponent(d.track)).then(r => r.json()).then(j => {
           if (key !== G.key) { G.key = key; G.pts = null; G.full = false; }
@@ -873,12 +875,15 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       frame(c, w, w.bg || "#0c0e11");
       const f = w.font || "Rajdhani", SR = RSIMC._sr || (RSIMC._sr = { key: "", pts: null, cum: null, at: 0, busy: false, i: 0 });
       const key = (d.game || "") + "|" + (d.track || "");
+      SR.set = SR.set || (j => { SR.pts = j.pts; SR.name = j.name; SR.cum = [0]; SR.i = 0;
+        for (let i = 1; i < j.pts.length; i++) SR.cum.push(SR.cum[i - 1] + Math.hypot(j.pts[i][0] - j.pts[i - 1][0], j.pts[i][1] - j.pts[i - 1][1])); });
+      if (d.preview && d.pts && key !== SR.key) { SR.key = SR.chk = key; SR.stg = !!d.rally; SR.set({ pts: d.pts, name: "" }); }
       if (d.track && key !== SR.key && !SR.busy) {
         try { const c0 = JSON.parse(localStorage.getItem("sr:" + key) || "null"); if (c0 && c0.pts) { SR.key = key; SR.set(c0); } } catch (e) { }
       }
       SR.set = SR.set || (j => { SR.pts = j.pts; SR.name = j.name; SR.cum = [0]; SR.i = 0;
         for (let i = 1; i < j.pts.length; i++) SR.cum.push(SR.cum[i - 1] + Math.hypot(j.pts[i][0] - j.pts[i - 1][0], j.pts[i][1] - j.pts[i - 1][1])); });
-      if (d.track && !SR.busy && (key !== SR.key || !SR.pts || SR.chk !== key) && (!SR.at || performance.now() - SR.at > 4000)) {   // re-verifie une fois apres le cache
+      if (d.track && !d.preview && !SR.busy && (key !== SR.key || !SR.pts || SR.chk !== key) && (!SR.at || performance.now() - SR.at > 4000)) {   // re-verifie une fois apres le cache
         SR.busy = true; SR.at = performance.now();
         fetch("api/trackmap?game=" + encodeURIComponent(d.game || "") + "&track=" + encodeURIComponent(d.track)).then(r => r.json()).then(j => {
           SR.key = key; if (!j.pending) SR.chk = key;
@@ -1092,6 +1097,9 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     button: { w: 140, h: 70, text: "START", font: "Roboto", size: 24, color: "#ffffff", bg: "#b3261a", radius: 10, border: "#ffffff", borderW: 2,
       action: "key:S" },
     rect: { w: 200, h: 100, bg: "#222222", radius: 8, border: "#888888", borderW: 0 },
+    clock: { w: 220, h: 90, font: "Rajdhani", color: "#ffffff", bg: "rgba(10,12,16,.85)", radius: 8, seconds: false },
+    pedals: { w: 420, h: 150, bg: "rgba(10,12,16,.85)", radius: 8, mode: "both", secs: 6, lineW: 3, throttleColor: "#21e05d", brakeColor: "#E10600", clutch: false },
+    flagsig: { w: 360, h: 70, font: "Rajdhani", radius: 8, blink: true, always: false },
     shape: { w: 200, h: 120, shape: "round", bg: "#e10600", bg2: "", gradDir: "v", fill: true, border: "#ffffff", borderW: 0, radius: 16, skew: 25, glow: 0 },
   };
 
@@ -1796,6 +1804,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       ["Chevron", "shape", { shape: "chevron", w: 160, h: 100 }], ["Flèche", "shape", { shape: "arrow", w: 200, h: 100 }], ["Étoile", "shape", { shape: "star", w: 150, h: 150, bg: "#ffd000" }],
       ["Ligne / trait", "shape", { shape: "line", w: 300, h: 12, bg: "#ffffff" }], ["Contour seul", "shape", { shape: "round", fill: false, borderW: 4, border: "#e10600" }],
       ["Dégradé", "shape", { shape: "round", bg: "#e10600", bg2: "#400000" }],
+      ["Damier", "shape", { shape: "checker", w: 240, h: 60, bg: "#ffffff", bg2: "#111111", count: 8 }], ["Drapeau", "shape", { shape: "flag", w: 160, h: 140, bg: "#E10600" }],
+      ["Roue / jante", "shape", { shape: "wheel", w: 140, h: 140, bg: "#c8ccd2", bg2: "#111111" }], ["Flammes", "shape", { shape: "flame", w: 120, h: 160, bg: "#E10600", bg2: "#ffd000" }],
       ["Chiffres 7 segments", "value", { field: "speed", font: "7 Segments", label: "KM/H", color: "#ff2a1a" }],
       ["Chiffres 7 segments penchés", "value", { field: "rpm", font: "7 Segments penchés", label: "RPM", color: "#39ff6a" }],
       ["Chiffres matrice LED", "value", { field: "fuel", font: "Matrice LED", decimals: 1, label: "FUEL", color: "#ffb020" }],
@@ -1895,6 +1905,13 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       ["Interrupteur à levier métal", "switch", { style: "toggle", w: 120, h: 170 }],
       ["Page suivante", "button", { style: "plain", text: "PAGE ▶", act: "page_next" }], ["Dashboard suivant", "button", { style: "plain", text: "DASH ▶", act: "dash_next" }],
     ]],
+    ["Overlay RSIM", "🧩", [
+      ["Heure réelle", "clock", {}], ["Heure avec secondes", "clock", { seconds: true }],
+      ["Pédales : courbe + jauges", "pedals", {}], ["Pédales : courbe seule", "pedals", { mode: "curve" }], ["Pédales : jauges seules", "pedals", { mode: "bars", w: 160, h: 160, clutch: true }],
+      ["Signalisation (drapeaux)", "flagsig", {}],
+      ["Rapport seul (RSIM)", "gear", { w: 140, h: 170, bg: "rgba(10,12,16,.85)", color: "#ffffff", radius: 8, border: "#E10600", borderW: 3 }],
+      ["Delta (RSIM)", "value", { w: 260, h: 90, field: "delta", format: "delta", decimals: 2, label: "DELTA", labelColor: "#E10600", bg: "rgba(10,12,16,.85)", font: "Rajdhani", align: "center", rules: [{ op: "<", v: 0, color: "#21e05d" }, { op: ">", v: 0, color: "#ff3b30" }] }],
+    ]],
     ["Cartes", "🗺", [
       ["GPS 3D (spéciale ou circuit)", "gps", { view: "3d", w: 900, h: 700 }],
       ["GPS de spéciale (la route défile)", "stagemap", { mode: "gps", w: 700, h: 700 }],
@@ -1918,6 +1935,70 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     sync: remote => { if (!remote || performance.now() - SYNC_AT < 600) return; let ch = false;
       for (const k in remote) if (CTR[k] !== remote[k]) { CTR[k] = remote[k]; ch = true; }
       if (ch) try { localStorage.setItem("rsimCounters", JSON.stringify(CTR)); } catch (e) { } },
+  };
+
+  /* ---------------- symboles (formes) : damier, drapeau, roue, flammes ---------------- */
+  R.symbol = (c, w, k, col) => {
+    const x = w.x, y = w.y, W_ = w.w, H_ = w.h, col2 = w.bg2 || "#111111";
+    c.save();
+    if (k === "checker") { const n = Math.max(2, +w.count || 8), cs = W_ / n, rows = Math.max(1, Math.round(H_ / cs));
+      for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) { c.fillStyle = (i + j) % 2 ? col2 : col; c.fillRect(x + i * cs, y + j * (H_ / rows), cs + 0.5, H_ / rows + 0.5); } }
+    else if (k === "flag") { const pw = Math.max(3, W_ * 0.06); c.fillStyle = "#bbbbbb"; c.fillRect(x, y, pw, H_);
+      c.beginPath(); c.moveTo(x + pw, y + H_ * 0.04);
+      for (let i = 0; i <= 20; i++) { const u = i / 20; c.lineTo(x + pw + u * (W_ - pw), y + H_ * 0.04 + Math.sin(u * Math.PI * 2) * H_ * 0.04); }
+      for (let i = 20; i >= 0; i--) { const u = i / 20; c.lineTo(x + pw + u * (W_ - pw), y + H_ * 0.6 + Math.sin(u * Math.PI * 2) * H_ * 0.04); }
+      c.closePath(); c.fillStyle = col; c.fill(); }
+    else if (k === "wheel") { const cx = x + W_ / 2, cy = y + H_ / 2, R0 = Math.min(W_, H_) / 2;
+      c.beginPath(); c.arc(cx, cy, R0, 0, Math.PI * 2); c.fillStyle = col2; c.fill();
+      c.beginPath(); c.arc(cx, cy, R0 * 0.68, 0, Math.PI * 2); c.fillStyle = col; c.fill();
+      c.beginPath(); c.arc(cx, cy, R0 * 0.56, 0, Math.PI * 2); c.fillStyle = col2; c.fill();
+      c.strokeStyle = col; c.lineWidth = R0 * 0.1; c.lineCap = "round";
+      for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 2 / 5; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a) * R0 * 0.6, cy + Math.sin(a) * R0 * 0.6); c.stroke(); }
+      c.beginPath(); c.arc(cx, cy, R0 * 0.14, 0, Math.PI * 2); c.fillStyle = col; c.fill(); }
+    else if (k === "flame") { const P_ = (u, v) => [x + u * W_, y + v * H_];
+      const fl = (sc, cl) => { c.beginPath(); let p = P_(0.5, 1 - 0.98 * sc); c.moveTo(p[0], p[1]);
+        const q = [[0.78, 0.35, 0.95, 0.62, 0.82, 0.85], [0.72, 1, 0.28, 1, 0.18, 0.85], [0.05, 0.62, 0.3, 0.45, 0.35, 0.2]];
+        q.forEach(a => { const b = a.map((v, i) => i % 2 ? 1 - (1 - v) * sc : 0.5 + (v - 0.5) * sc); c.bezierCurveTo(...P_(b[0], b[1]), ...P_(b[2], b[3]), ...P_(b[4], b[5])); });
+        c.quadraticCurveTo(...P_(0.42, 1 - 0.75 * sc), ...P_(0.5, 1 - 0.98 * sc)); c.fillStyle = cl; c.fill(); };
+      fl(1, col); fl(0.62, w.bg2 || "#ffd000"); }
+    c.restore();
+  };
+  /* heure reelle */
+  R.clock = (c, w, d, t) => {
+    frame(c, w, w.bg);
+    const n = new Date(), p2 = v => String(v).padStart(2, "0"), s2 = p2(n.getHours()) + ":" + p2(n.getMinutes()) + (w.seconds ? ":" + p2(n.getSeconds()) : "");
+    const lab = w.label === undefined ? "HEURE" : w.label, ls = lab ? Math.min(w.h * 0.22, 18) : 0;
+    if (lab) txt(c, lab, w.x + w.w / 2, w.y + ls * 0.9, w.font || "Rajdhani", ls, w.labelColor || "#E10600", "center", true);
+    txt(c, s2, w.x + w.w / 2, w.y + ls + (w.h - ls) / 2, w.font || "Rajdhani", Math.min((w.h - ls) * 0.7, w.w / (s2.length * 0.62)), w.color || "#fff", "center", true);
+  };
+  /* pedales : courbe frein / accelerateur sur les dernieres secondes + jauges */
+  R.pedals = (c, w, d, t) => {
+    frame(c, w, w.bg);
+    const H0 = RSIMC._ped || (RSIMC._ped = { th: [], br: [], cl: [], at: 0 }), secs = +w.secs || 6, N = 120;
+    if (t - H0.at > secs / N) { H0.at = t; H0.th.push(+d.throttle || 0); H0.br.push(+d.brake || 0); H0.cl.push(+d.clutch || 0);
+      if (H0.th.length > N) { H0.th.shift(); H0.br.shift(); H0.cl.shift(); } }
+    const bars = w.mode !== "curve", curve = w.mode !== "bars", bw = bars ? Math.min(w.w * 0.3, w.h * 0.5) : 0, pad = 8;
+    const gx = w.x + pad, gy = w.y + pad, gw = w.w - bw - pad * (bars ? 3 : 2), gh = w.h - pad * 2;
+    if (curve && gw > 20) {
+      c.save(); c.strokeStyle = "rgba(255,255,255,.12)"; c.lineWidth = 1;
+      for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(gx, gy + gh * i / 4); c.lineTo(gx + gw, gy + gh * i / 4); c.stroke(); }
+      const ln = (a, col) => { if (a.length < 2) return; c.beginPath(); a.forEach((v, i) => { const px = gx + gw * i / (N - 1) + gw * (N - a.length) / (N - 1), py = gy + gh * (1 - Math.max(0, Math.min(1, v)));
+        i ? c.lineTo(px, py) : c.moveTo(px, py); }); c.strokeStyle = col; c.lineWidth = +w.lineW || 3; c.lineJoin = "round"; c.stroke(); };
+      if (w.clutch) ln(H0.cl, w.clutchColor || "#1f8bff");
+      ln(H0.th, w.throttleColor || "#21e05d"); ln(H0.br, w.brakeColor || "#E10600"); c.restore();
+    }
+    if (bars) { const list = [[d.clutch, w.clutchColor || "#1f8bff", w.clutch], [d.brake, w.brakeColor || "#E10600", 1], [d.throttle, w.throttleColor || "#21e05d", 1]].filter(q => q[2]);
+      const bx0 = w.x + w.w - bw - pad, one = bw / list.length;
+      list.forEach(([v, col], i) => { const bx = bx0 + i * one + 3, bwi = one - 6, vv = Math.max(0, Math.min(1, +v || 0));
+        c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(bx, gy, bwi, gh); c.fillStyle = col; c.fillRect(bx, gy + gh * (1 - vv), bwi, gh * vv); }); }
+  };
+  /* signalisation : drapeau en cours */
+  R.flagsig = (c, w, d, t) => {
+    const f = d.flagBlue ? ["BLEU", "#1f6bff", "#fff"] : d.flagYellow ? ["JAUNE", "#ffd000", "#111"] : d.flagGreen ? ["VERT", "#21e05d", "#111"] : null;
+    if (!f) { if (w.always) { frame(c, w, w.bg || "rgba(10,12,16,.7)"); txt(c, "—", w.x + w.w / 2, w.y + w.h / 2, w.font || "Rajdhani", w.h * 0.4, "#666", "center", true); } return; }
+    if (f[0] !== "VERT" && Math.floor(t * 2) % 2 && w.blink !== false) { frame(c, w, "rgba(10,12,16,.7)"); }
+    else frame(c, w, f[1]);
+    txt(c, "DRAPEAU " + f[0], w.x + w.w / 2, w.y + w.h / 2, w.font || "Rajdhani", Math.min(w.h * 0.45, w.w / 10), f[2], "center", true);
   };
 
   /* ---------------- molette cliquable (positions qui tournent a chaque appui) ---------------- */
