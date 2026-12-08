@@ -84,7 +84,7 @@
     <canvas id="cv" width="1000" height="450"></canvas>
     <div class="side" id="side" style="display:none">
       <button class="del" id="sDel" title="Supprimer">🗑</button><button class="sty" id="sSty" title="Style / réglages">🎨</button>
-      <button id="sDup" title="Dupliquer">⧉</button><button id="sBig" title="Agrandir">⤢</button><button id="sSmall" title="Réduire">⤡</button><button id="sTop" title="Mettre devant">⬆</button>
+      <button id="sDup" title="Dupliquer">⧉</button><button id="sBig" title="Agrandir">⤢</button><button id="sSmall" title="Réduire">⤡</button><button id="sTop" title="Mettre devant">⬆</button><button id="sRot" title="Pivoter de 90° (réglages 🎨 : angle libre)">⟳</button>
     </div>
     <div class="fabm" id="fabm"><button id="fAdd">🖼 Ajouter un élément</button><button id="fPage">📄 Ajouter une page</button></div>
     <button class="fab" id="fab">＋</button>
@@ -113,7 +113,7 @@ const SAMPLE = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, rpmPct: 87, 
   tc: 3, abs: 2, map: 1, bb: 52.4, limiter: false, lights: true, water: 91, oil: 104, turbo: 1.42, tyreT: [62, 84, 92, 107], tyreP: [1.72, 1.74, 1.69, 1.70],
   brakeT: [450, 460, 380, 390], tyreWear: [0.98, 0.98, 0.99, 0.99], lap: 7, pos: 4, cur: 41.233, last: 89.412, best: 88.903, delta: -0.214, sessionLeft: 2400,
   car: "Ma voiture", game: "AC Rally", page: 0, pn: { d: 1250, next: [{ t: "droite 4", in: 80 }, { t: "gauche 3 serre", in: 160 }] } };
-const FORMATS = [["Téléphone 20:9", 1000, 450], ["Écran 16:9", 1600, 900], ["Tablette 4:3", 1200, 900]];
+const FORMATS = [["Téléphone 20:9", 1000, 450], ["Écran 16:9", 1600, 900], ["Tablette 4:3", 1200, 900], ["Téléphone portrait", 450, 1000], ["Tablette portrait", 900, 1200]];
 let SAVED = "", D = null, PG = 0, SEL = null, HIST = [], FMT = 0, LIST = [];
 const Q = new URLSearchParams(location.search);
 
@@ -176,7 +176,8 @@ function frame(ts) {
     const d = JSON.parse(JSON.stringify(SAMPLE)); d.rpm = 5200 + 2600 * (0.5 + 0.5 * Math.sin(ts / 700)); d.rpmPct = d.rpm / 80; d.page = PG;
     try { RSIMC.draw(cx, d, D, PG, ts / 1000); } catch (e) {}
     const w = SEL && page().widgets.find(x => x.id === SEL);
-    if (w) { cx.save(); cx.strokeStyle = "#e10600"; cx.lineWidth = Math.max(2, cv.width / 400); cx.setLineDash([10, 6]); cx.strokeRect(w.x, w.y, w.w, w.h);
+    if (w) { cx.save(); if (+w.rot) { const ox = w.x + w.w / 2, oy = w.y + w.h / 2; cx.translate(ox, oy); cx.rotate(+w.rot * Math.PI / 180); cx.translate(-ox, -oy); }
+      cx.strokeStyle = "#e10600"; cx.lineWidth = Math.max(2, cv.width / 400); cx.setLineDash([10, 6]); cx.strokeRect(w.x, w.y, w.w, w.h);
       cx.setLineDash([]); cx.fillStyle = "#e10600"; [[w.x, w.y], [w.x + w.w, w.y], [w.x, w.y + w.h], [w.x + w.w, w.y + w.h]].forEach(([x, y]) => cx.fillRect(x - 6, y - 6, 12, 12)); cx.restore(); }
   }
   requestAnimationFrame(frame);
@@ -188,14 +189,16 @@ let drag = null;
 cv.onpointerdown = e => {
   if (!D) return; const [x, y] = toC(e), ws = page().widgets, g = Math.max(14, cv.width / 60);
   const s = SEL && ws.find(w => w.id === SEL);
-  if (s && Math.abs(x - (s.x + s.w)) < g && Math.abs(y - (s.y + s.h)) < g) { snap(); drag = { w: s, mode: "size", x, y, w0: s.w, h0: s.h }; cv.setPointerCapture(e.pointerId); return; }
-  let hitW = null; for (let i = ws.length - 1; i >= 0; i--) { const w = ws[i]; if (x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h && !(w.type === "panel" && i === 0 && ws.length > 1 && SEL !== w.id && ws.slice(1).some(o => x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h))) { hitW = w; break; } }
+  const L = (w) => RSIMC.local ? RSIMC.local(w, x, y) : [x, y], IN = w => { const [a, b] = L(w); return a >= w.x && a <= w.x + w.w && b >= w.y && b <= w.y + w.h; };
+  if (s) { const [lx, ly] = L(s); if (Math.abs(lx - (s.x + s.w)) < g && Math.abs(ly - (s.y + s.h)) < g) { snap(); drag = { w: s, mode: "size", x, y, w0: s.w, h0: s.h }; cv.setPointerCapture(e.pointerId); return; } }
+  let hitW = null; for (let i = ws.length - 1; i >= 0; i--) { const w = ws[i]; if (IN(w) && !(w.type === "panel" && i === 0 && ws.length > 1 && SEL !== w.id && ws.slice(1).some(IN))) { hitW = w; break; } }
   SEL = hitW ? hitW.id : null; ui();
   if (hitW) { snap(); drag = { w: hitW, mode: "move", x, y, x0: hitW.x, y0: hitW.y, moved: false }; cv.setPointerCapture(e.pointerId); }
 };
 cv.onpointermove = e => { if (!drag) return; const [x, y] = toC(e), w = drag.w, st = 5;
   if (drag.mode === "move") { w.x = Math.round((drag.x0 + x - drag.x) / st) * st; w.y = Math.round((drag.y0 + y - drag.y) / st) * st; drag.moved = true; }
-  else { w.w = Math.max(20, Math.round((drag.w0 + x - drag.x) / st) * st); w.h = Math.max(14, Math.round((drag.h0 + y - drag.y) / st) * st); } };
+  else { const a = -(+w.rot || 0) * Math.PI / 180, dx = x - drag.x, dy = y - drag.y, lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+    w.w = Math.max(20, Math.round((drag.w0 + lx) / st) * st); w.h = Math.max(14, Math.round((drag.h0 + ly) / st) * st); } };
 cv.onpointerup = cv.onpointercancel = () => { if (drag && drag.mode === "move" && !drag.moved) HIST.pop(); drag = null; };
 addEventListener("keydown", e => { if (!D || /INPUT|SELECT/.test(document.activeElement.tagName)) return;
   const w = SEL && page().widgets.find(x => x.id === SEL);
@@ -215,6 +218,7 @@ const scale = k => { const w = cur(); if (!w) return; snap(); const cxm = w.x + 
 $("sBig").onclick = () => scale(1.1); $("sSmall").onclick = () => scale(1 / 1.1);
 $("sTop").onclick = () => { const w = cur(); if (!w) return; snap(); page().widgets = page().widgets.filter(x => x !== w).concat(w); };
 $("sSty").onclick = () => style();
+$("sRot").onclick = () => { const w = cur(); if (!w) return; snap(); w.rot = (((+w.rot || 0) + 90) % 360 + 360) % 360; if (!w.rot) delete w.rot; toast("Rotation : " + (w.rot || 0) + "°"); };
 /* bouton + */
 $("fab").onclick = () => $("fabm").classList.toggle("on");
 $("fAdd").onclick = () => { $("fabm").classList.remove("on"); catalog(); };
@@ -244,7 +248,7 @@ function catalog() {
   sheet("shCat");
 }
 /* reglages de l'element choisi : formulaire genere depuis ses proprietes */
-const LAB = { x: "X", y: "Y", w: "Largeur", h: "Hauteur", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
+const LAB = { x: "X", y: "Y", w: "Largeur", h: "Hauteur", rot: "Rotation (°)", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
   font: "Police", size: "Taille du texte", color: "Couleur", bg: "Fond", radius: "Arrondi", decimals: "Décimales", format: "Format", align: "Alignement",
   bold: "Gras", border: "Bordure", borderW: "Épaisseur bordure", count: "Nombre", key: "Touche", act: "Action", style: "Style", min: "Min", max: "Max",
   opacity: "Opacité (0-1)", suffix: "Suffixe", prefix: "Préfixe", onColor: "Couleur allumé", v: "Seuil", op: "Condition", shape: "Forme", mode: "Sens", icon: "Icône",
@@ -253,7 +257,8 @@ const SKIP = ["id", "type", "rules", "showIf", "zones", "zone1", "zone2", "zoneC
 function style() {
   const w = cur(); if (!w) return;
   $("styT").textContent = "Réglages · " + w.type;
-  const keys = ["x", "y", "w", "h"].concat(Object.keys(w).filter(k => !["x", "y", "w", "h", "src"].includes(k) && !SKIP.includes(k) && (typeof w[k] !== "object" || w[k] === null)));
+  if (w.rot === undefined) w.rot = 0;
+  const keys = ["x", "y", "w", "h", "rot"].concat(Object.keys(w).filter(k => !["x", "y", "w", "h", "rot", "src"].includes(k) && !SKIP.includes(k) && (typeof w[k] !== "object" || w[k] === null)));
   const hasImg = w.type === "image" || (w.type === "panel" && w.style === "image") || (w.type === "button" && w.style === "image");
   if (["value", "bar", "gauge", "lamp"].includes(w.type) && !keys.includes("field")) keys.splice(4, 0, "field");
   const inp = k => { const v = w[k];
@@ -324,10 +329,18 @@ function layers() {
 $("bLay").onclick = layers;
 /* menu */
 $("bMenu").onclick = () => {
-  $("menu").innerHTML = `<button id="mRen">✏ Renommer le dash</button><button id="mBg">🎨 Couleur de fond de la page</button><button id="mDelP">🗑 Supprimer la page ${PG + 1}</button>
+  $("menu").innerHTML = `<button id="mRen">✏ Renommer le dash</button><button id="mBg">🎨 Couleur de fond de la page</button><button id="mOri">📱 Passer en ${(D.h || 450) > (D.w || 1000) ? "paysage" : "portrait"}</button><button id="mDelP">🗑 Supprimer la page ${PG + 1}</button>
     <button id="mUse">▶ Mettre en page 1 du dash (téléphone)</button><button id="mAddL">＋ Ajouter à mes pages</button><button id="mFull">⛶ Plein écran</button>
     <button id="mHelp">❓ Aide</button><button id="mDel" style="color:#ff8a80">🗑 Supprimer ce dash</button>`;
   $("mRen").onclick = () => { const n = prompt("Nom du dash :", D.name || ""); if (n) { D.name = n.trim().slice(0, 40); $("hT").textContent = D.name; } sheet(null); };
+  $("mOri").onclick = () => { snap(); const W0 = D.w || 1000, H0 = D.h || 450, W1 = H0, H1 = W0, toP = H0 <= W0;
+    if (confirm(toP ? "Passer ce dash en PORTRAIT (téléphone debout) ?\nLes éléments restent droits et sont replacés au mieux : tu les réarranges ensuite (⟳ pour en faire pivoter un)." : "Repasser ce dash en PAYSAGE ?")) {
+      D.pages.forEach(p => (p.widgets || []).forEach(w => { const k = Math.min(1, W1 / Math.max(w.w, 1));    /* trop large pour le nouveau format : on reduit */
+        if (k < 1) { w.w = Math.round(w.w * k); w.h = Math.round(w.h * k); if (w.size) w.size = Math.round(w.size * k); }
+        const cxm = (w.x + w.w / 2) / W0 * W1, cym = (w.y + w.h / 2) / H0 * H1;
+        w.x = Math.round(Math.max(0, Math.min(W1 - w.w, cxm - w.w / 2))); w.y = Math.round(Math.max(0, Math.min(H1 - w.h, cym - w.h / 2))); }));
+      D.w = W1; D.h = H1; cv.width = D.w; cv.height = D.h; $("hS").textContent = D.w + "×" + D.h + " · touche un élément pour le régler"; toast(toP ? "Dash en portrait" : "Dash en paysage"); }
+    sheet(null); };
   $("mBg").onclick = () => { const i = document.createElement("input"); i.type = "color"; i.value = page().bg || D.bg || "#000000"; i.oninput = () => { page().bg = i.value; }; i.click(); sheet(null); };
   $("mDelP").onclick = () => { if (D.pages.length < 2) return toast("Il faut garder au moins une page"); if (!confirm("Supprimer la page " + (PG + 1) + " ?")) return; snap(); D.pages.splice(PG, 1); PG = 0; SEL = null; ui(); sheet(null); };
   $("mUse").onclick = async () => { await save(); await post("api/action", { action: "dash:custom:" + D.id }); toast("Dash en page 1"); sheet(null); };

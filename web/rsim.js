@@ -1020,21 +1020,30 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       drawWidget(c, w, d, t);
     }
   }
+  /* rotation d'un element (w.rot en degres, autour de son centre) : point ecran -> repere de l'element */
+  function local(w, x, y) {
+    const a = -(+w.rot || 0) * Math.PI / 180; if (!a) return [x, y];
+    const cx = w.x + w.w / 2, cy = w.y + w.h / 2, dx = x - cx, dy = y - cy;
+    return [cx + dx * Math.cos(a) - dy * Math.sin(a), cy + dx * Math.sin(a) + dy * Math.cos(a)];
+  }
+  function inside(w, x, y) { const [lx, ly] = local(w, x, y); return lx >= w.x && lx <= w.x + w.w && ly >= w.y && ly <= w.y + w.h; }
   function hit(dash, pageIdx, x, y) {
     const page = (dash.pages || [])[pageIdx] || { widgets: [] };
     for (let i = page.widgets.length - 1; i >= 0; i--) {
       const w = page.widgets[i];
-      if ((w.type === "button" || w.type === "switch" || w.type === "knob" || w.type === "pad" || w.type === "stick") && x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h) return w;
+      if ((w.type === "button" || w.type === "switch" || w.type === "knob" || w.type === "pad" || w.type === "stick") && inside(w, x, y)) return w;
     }
     return null;
   }
   function drawWidget(c, w, d, t) {
     const fn = R[w.type]; if (!fn) return;
     c.save(); if (w.opacity !== undefined && w.opacity !== "") c.globalAlpha = +w.opacity;
+    const r = +w.rot || 0;
+    if (r) { const cx = w.x + w.w / 2, cy = w.y + w.h / 2; c.translate(cx, cy); c.rotate(r * Math.PI / 180); c.translate(-cx, -cy); }
     try { fn(c, w, d, t); } catch (e) { }
     c.restore();
   }
-  window.RSIMC = { W, H, FONT_LIST, FIELDS, DEFAULTS, draw, hit, val, fmt, loadFonts, drawWidget,
+  window.RSIMC = { W, H, FONT_LIST, FIELDS, DEFAULTS, draw, hit, val, fmt, loadFonts, drawWidget, local, inside,
     R, H_: { rrect, frame, txt, alignX, rule, test, visible, ledColors, fontCss, isNil } };
 })();
 
