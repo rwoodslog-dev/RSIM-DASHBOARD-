@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSIM Notes</title>
+<style>
+  :root { --bg:#0E0F12; --p:#17191E; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2fd06b; }
+  * { box-sizing:border-box; } button, input, select { font:inherit; color:inherit; }
+  body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width:980px; margin:0 auto; padding:14px 14px 60px; display:grid; gap:12px; }
+  h1 { margin:0; font:900 italic 24px "Segoe UI"; } h1 b { color:var(--acc); }
+  .card { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:14px; }
+  .card h3 { margin:0 0 10px; font:800 16px "Segoe UI"; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; } .mut { color:var(--m); font-size:13.5px; }
+  button { background:#1E2127; border:1px solid #30343C; border-radius:10px; padding:8px 12px; cursor:pointer; font-weight:700; }
+  button.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  select { background:#111318; border:1px solid #2a2e36; border-radius:10px; padding:7px 10px; }
+  input[type=range] { accent-color:var(--acc); flex:1; min-width:140px; }
+  .sw { width:58px; height:32px; border-radius:20px; padding:0; position:relative; flex:none; } .sw::after { content:""; position:absolute; top:4px; left:4px; width:24px; height:24px; border-radius:50%; background:#888; transition:.15s; }
+  .sw.on::after { left:30px; background:#fff; }
+  .big { font:800 20px "Segoe UI"; } .st { display:inline-block; width:10px; height:10px; border-radius:50%; background:#555; margin-right:6px; } .st.ok { background:var(--ok); }
+  .gauge { height:14px; background:#15181e; border:1px solid #2a2f38; border-radius:8px; overflow:hidden; } .gauge i { display:block; height:100%; background:linear-gradient(90deg,#1f5bff,#2fd06b); }
+  .pk { display:grid; grid-template-columns:minmax(0,1fr) 110px auto; gap:10px; align-items:center; padding:9px 0; border-top:1px solid #23272e; }
+  .pkn { display:grid; grid-template-columns:62px minmax(0,1fr); gap:10px; align-items:center; padding:8px 0; border-top:1px solid #23272e; }
+  .pkn .ph { display:inline-flex; gap:6px; align-items:center; margin:2px 8px 2px 0; } .ok { color:var(--ok); } .no { color:#666; }
+  .pkn button, .pk button { padding:5px 9px; }
+  .tele { text-align:center; padding:26px 10px; } .tele .bg { font:800 clamp(30px,6vw,60px)/1.15 "Segoe UI",sans-serif; text-transform:uppercase; margin:12px 0; }
+  .tele .nx { color:#777; font:600 18px "Segoe UI"; } .lvl { height:10px; background:#15181e; margin:14px auto; max-width:520px; } .lvl i { display:block; height:100%; width:0; background:#555; }
+  .pv { position:relative; height:200px; background:repeating-conic-gradient(#22252b 0 25%, #1a1c21 0 50%) 0 0/18px 18px; border-radius:10px; overflow:hidden; }
+  .pv iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; }
+</style>
+</head>
+<body>
+<main id="main"></main>
+<script src="pnrec.js"></script>
+<script>
+"use strict";
+{
+const $ = id => document.getElementById(id);
+const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const get = u => fetch(u, { cache: "no-store" }).then(r => r.json()).catch(() => null);
+const post = (u, b) => fetch(u, { method: "POST", body: JSON.stringify(b || {}) }).then(r => r.json()).catch(() => null);
+const STY = [["acr", "ACR"], ["dr2", "DiRT Rally 2.0"], ["classic", "Classique"], ["arcade", "Arcade"], ["elegant", "Élégant"], ["real", "Réel (WRC)"], ["sign", "Panneau"]];
+const POS = [["top", "Haut"], ["topleft", "Haut gauche"], ["topright", "Haut droite"], ["left", "Gauche"], ["right", "Droite"], ["bottom", "Bas"]];
+let S = null, PK = null, PKS = null, VIEW = "home";
+const gauge = p => `<div class="gauge"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div>`;
+const set = async b => { await post("api/notes/cfg", b); S.cfg = Object.assign(S.cfg, b); if (VIEW === "home") home(); };
+
+async function home() {
+  VIEW = "home";
+  [S, PK] = await Promise.all([get("api/notes"), get("api/pacenotes/pack")]);
+  if (!S) { $("main").innerHTML = '<div class="card">RSIM Notes ne répond pas.</div>'; return; }
+  const c = S.cfg, f = S.frame || {}, b = (k, v, l) => `<button data-k="${k}" data-v="${v}" class="${String(c[k]) === String(v) ? "on" : ""}">${l}</button>`;
+  $("main").innerHTML = `<div class="row"><h1><b>R</b>SIM Notes</h1><span class="mut">copilote AC Rally · ton pack de notes · rien d'autre</span></div>
+    <div class="card"><div class="row"><span class="st ${f.connected ? "ok" : ""}"></span><b class="big" id="sGame">${f.connected ? "AC Rally" : "En attente d'AC Rally…"}</b></div>
+      <div class="mut" id="sStage" style="margin-top:4px">${f.connected ? (S.stage ? "Spéciale : <b>" + esc(S.stage) + "</b> · " + S.notes + " notes" : "Spéciale « " + esc(f.track || "") + " » : pas de notes dans le pack") : "Lance AC Rally : les notes démarrent toutes seules."}</div>
+      ${S.pack.ok ? "" : `<div style="margin-top:8px;color:#ffd58a">⚠ Pack de notes introuvable : mets le dossier <b>pacenote_pack</b> à côté de RSIM Notes, puis <button id="bRe">↻ Recharger</button></div>`}</div>
+    <div class="card"><h3>🔊 Voix du copilote</h3>
+      <div class="row"><button class="sw ${c.sound ? "on" : ""}" id="bSound"></button><b>${c.sound ? "Notes dites en course" : "Son coupé"}</b><button id="bTest">▶ Tester</button></div>
+      <div class="row" style="margin-top:10px"><span class="mut">Voix :</span><select id="sVoice">${(S.voices || []).map(v => `<option ${v === c.voice ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
+        <label class="mut"><input type="checkbox" id="cMine" ${c.mine ? "checked" : ""}> ma voix quand la phrase est enregistrée</label></div>
+      <div class="row" style="margin-top:10px"><span class="mut" style="width:110px">Avance</span><input type="range" id="rCall" min="2" max="7" step="0.5" value="${c.callS}"><b id="vCall">${c.callS} s</b></div>
+      <div class="mut">Coupe le copilote du jeu (volume du copilote à 0 dans AC Rally).</div></div>
+    <div class="card"><h3>🖥 Overlay des notes</h3>
+      <div class="row"><button class="sw ${c.on ? "on" : ""}" id="bOv"></button><b>${c.on ? "Affiché par-dessus le jeu" : "Masqué"}</b>
+        <button id="bLock" class="${c.locked ? "" : "on"}" style="margin-left:auto">${c.locked ? "✥ Déplacer à la souris" : "🔒 Verrouiller ici"}</button></div>
+      <div class="pv" style="margin-top:10px"><iframe id="pv" src="overlay.html?demo&style=${c.style}&count=${c.count}&scale=1"></iframe></div>
+      <div class="row" style="margin-top:10px">${STY.map(([v, l]) => b("style", v, l)).join("")}</div>
+      <div class="row" style="margin-top:10px"><span class="mut">Notes :</span>${[1, 2, 3, 4].map(n => b("count", n, n)).join("")}
+        <span class="mut" style="margin-left:10px">Position :</span><select id="sPos">${POS.map(([v, l]) => `<option value="${v}" ${c.pos === v ? "selected" : ""}>${l}</option>`).join("")}${c.pos === "custom" ? '<option selected value="custom">Où je l\'ai mis</option>' : ""}</select></div>
+      <div class="row" style="margin-top:10px"><span class="mut" style="width:110px">Taille</span><input type="range" id="rScale" min="0.6" max="2.5" step="0.1" value="${c.scale}"><b>${Math.round(c.scale * 100)} %</b></div>
+      <div class="row"><span class="mut" style="width:110px">Opacité</span><input type="range" id="rOp" min="0.3" max="1" step="0.05" value="${c.opacity}"><b>${Math.round(c.opacity * 100)} %</b></div></div>
+    ${packCard()}`;
+  $("main").querySelectorAll("[data-k]").forEach(e => e.onclick = () => set({ [e.dataset.k]: e.dataset.k === "count" ? +e.dataset.v : e.dataset.v }));
+  $("bSound").onclick = () => set({ sound: !c.sound });
+  $("bTest").onclick = () => post("api/notes/test");
+  $("sVoice").onchange = e => set({ voice: e.target.value });
+  $("cMine").onchange = e => set({ mine: e.target.checked });
+  $("rCall").oninput = e => $("vCall").textContent = e.target.value + " s"; $("rCall").onchange = e => set({ callS: +e.target.value });
+  $("bOv").onclick = () => set({ on: !c.on });
+  $("bLock").onclick = () => set({ locked: !c.locked });
+  $("sPos").onchange = e => set({ pos: e.target.value, x: null, y: null });
+  $("rScale").onchange = e => set({ scale: +e.target.value });
+  $("rOp").onchange = e => set({ opacity: +e.target.value });
+  if ($("bRe")) $("bRe").onclick = async () => { await post("api/notes/reload"); home(); };
+  packBind();
+}
+/* ---------- ta voix : phrase par phrase (une phrase repetee dans plusieurs speciales = un seul enregistrement) ---------- */
+function packCard() {
+  if (!PK || !PK.ok) return "";
+  return `<div class="card"><h3>🎙 Ta voix · ${PK.done} / ${PK.total} phrases · ${PK.pct} %</h3>${gauge(PK.pct)}
+    <div class="row" style="margin-top:10px"><button class="on" id="pkAll">🎙 Prompteur : toutes les phrases restantes</button><span class="mut">ou spéciale par spéciale :</span></div>
+    <div style="margin-top:6px">${PK.stages.map((t, i) => `<div class="pk"><div><b>${esc(t.name)}</b><div class="mut">${(t.len / 1000).toFixed(1)} km · ${t.notes} notes · ${t.rec}/${t.phrases} phrases</div></div>
+      <div>${gauge(t.pct)}<small class="mut">${t.pct} %</small></div><div class="row"><button data-pko="${i}">Notes</button><button data-pkr="${i}">🎙</button></div></div>`).join("")}</div></div>`;
+}
+function packBind() {
+  if ($("pkAll")) $("pkAll").onclick = () => prompter(null);
+  document.querySelectorAll("[data-pko]").forEach(b => b.onclick = () => openPack(PK.stages[+b.dataset.pko].name));
+  document.querySelectorAll("[data-pkr]").forEach(b => b.onclick = () => prompter(PK.stages[+b.dataset.pkr].name));
+}
+let AUDIO = null;
+function playUrl(u) { try { if (AUDIO) AUDIO.pause(); AUDIO = new Audio(u + "&t=" + Date.now()); AUDIO.play().catch(() => {}); } catch (e) {} }
+async function openPack(name) {
+  VIEW = "stage";
+  PKS = await get("api/pacenotes/pack/stage?name=" + encodeURIComponent(name));
+  if (!PKS || PKS.error) return;
+  const ph = new Map(); PKS.notes.forEach(n => n.phr.forEach(p => ph.set(p.id, p)));
+  const done = [...ph.values()].filter(p => p.rec).length, pct = Math.round(done * 100 / Math.max(1, ph.size));
+  $("main").innerHTML = `<div class="row"><button id="bBack">← Retour</button><button class="on" id="pkRec" style="margin-left:auto">🎙 Prompteur (phrases restantes)</button><button id="pkRecAll">🎙 Tout réenregistrer</button></div>
+    <div class="card"><div class="row" style="justify-content:space-between"><b>${esc(name)} · ${(PKS.len / 1000).toFixed(1)} km · ${PKS.notes.length} notes</b><b>${done}/${ph.size} phrases · ${pct} %</b></div>${gauge(pct)}
+      <div class="mut" style="margin-top:6px">✔ ta voix · ○ voix du pack · ▶ écouter · 🎙 enregistrer cette phrase · « aussi dans N » : la même phrase sert ailleurs</div></div>
+    <div class="card">${PKS.notes.map(n => `<div class="pkn"><b>${n.at} m</b><div><div style="font-weight:700">${esc(n.text)}</div>
+      ${n.phr.map(p => `<span class="ph"><span class="${p.rec ? "ok" : "no"}">${p.rec ? "✔" : "○"}</span>${esc(p.text)}${p.other ? ` <small class="mut">aussi dans ${p.other}</small>` : ""}
+        <button data-pl="${p.id}" data-mine="${p.rec ? 1 : ""}">▶</button><button data-one="${p.id}">🎙</button>${p.rec ? `<button data-rm="${p.id}">✕</button>` : ""}</span>`).join("")}</div></div>`).join("")}</div>`;
+  $("bBack").onclick = home;
+  $("pkRec").onclick = () => prompter(name);
+  $("pkRecAll").onclick = () => prompter(name, true);
+  document.querySelectorAll("[data-pl]").forEach(b => b.onclick = () => playUrl("api/pacenotes/phrase?id=" + b.dataset.pl + (b.dataset.mine ? "" : "&pack=1")));
+  document.querySelectorAll("[data-one]").forEach(b => b.onclick = () => prompter(name, true, [ph.get(b.dataset.one)]));
+  document.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => { if (!confirm("Effacer ta voix pour cette phrase ?")) return; await post("api/pacenotes/phrase", { id: b.dataset.rm, wav: "" }); openPack(name); });
+}
+async function prompter(name, all, only) {
+  VIEW = "rec";
+  let list = only || [];
+  if (!only) {
+    const names = name ? [name] : PK.stages.map(t => t.name), seen = new Set();
+    for (const nm of names) {
+      const st = nm === (PKS && PKS.name) ? PKS : await get("api/pacenotes/pack/stage?name=" + encodeURIComponent(nm));
+      (st && st.notes || []).forEach(n => n.phr.forEach(p => { if (!seen.has(p.id) && (all || !p.rec)) { seen.add(p.id); list.push(p); } }));
+    }
+  }
+  if (!list.length) { alert("Toutes les phrases sont déjà enregistrées ✔"); return; }
+  let i = 0, last = null, busy = false;
+  $("main").innerHTML = `<div class="row"><button id="bBack">← Retour</button><span class="mut" style="margin-left:auto" id="tN"></span></div>
+    <div class="card tele"><div class="mut">Dis la phrase naturellement, comme en spéciale. Après ~1 s de silence elle est enregistrée et la suivante arrive.</div>
+      <div class="bg" id="tBig"></div><div class="nx" id="tNx"></div><div class="lvl"><i id="tLv"></i></div><div class="mut" id="tSt">Touche Démarrer</div>
+      <div class="row" style="justify-content:center;margin-top:14px"><button class="on" id="tGo">● Démarrer</button><button id="tBk">↺ Refaire la précédente</button>
+        <button id="tSk">⏭ Passer</button><button id="tPl">▶ Réécouter</button><button id="tPk">🔈 Voix du pack</button></div></div>`;
+  const show = () => { const p = list[i];
+    $("tN").textContent = `phrase ${Math.min(i + 1, list.length)} / ${list.length}`;
+    $("tBig").textContent = p ? p.text : "Terminé ✔"; $("tNx").textContent = list[i + 1] ? "ensuite : " + list[i + 1].text : "";
+    if (!p) { PNREC.stop(); $("tGo").textContent = "● Démarrer"; $("tSt").textContent = "Toutes les phrases de la liste sont enregistrées."; } };
+  $("bBack").onclick = () => { PNREC.stop(); name ? openPack(name) : home(); };
+  $("tSk").onclick = () => { i = Math.min(list.length, i + 1); show(); };
+  $("tBk").onclick = () => { i = Math.max(0, i - 1); show(); };
+  $("tPl").onclick = () => last && playUrl("api/pacenotes/phrase?id=" + last);
+  $("tPk").onclick = () => list[i] && playUrl("api/pacenotes/phrase?pack=1&id=" + list[i].id);
+  $("tGo").onclick = async () => {
+    if (PNREC.on) { PNREC.stop(); $("tGo").textContent = "● Démarrer"; $("tSt").textContent = "En pause"; return; }
+    try {
+      await PNREC.start(async (x, sr) => {
+        const p = list[i]; if (!p || busy) return; busy = true;
+        try { const r = await post("api/pacenotes/phrase", { id: p.id, wav: await PNREC.wav(x, sr) });
+          if (r && r.ok) { p.rec = true; last = p.id; i++; $("tSt").textContent = "✔ enregistrée · " + (r.done || 0) + " / " + (PK ? PK.total : "?") + " au total"; show(); }
+          else $("tSt").textContent = "⚠ pas enregistrée"; }
+        finally { busy = false; }
+      }, (d, thr, on) => { const l = $("tLv"); if (l) { l.style.width = Math.max(0, Math.min(100, (d + 70) * 1.6)) + "%"; l.style.background = on ? "#2fd06b" : d > thr ? "#1f5bff" : "#555"; } }, 0.8);
+      $("tGo").textContent = "⏸ Pause"; $("tSt").textContent = "Écoute… (calibrage du silence au début)";
+    } catch (e) { $("tSt").textContent = "⚠ " + e.message; }
+  };
+  show();
+}
+/* etat en direct (jeu / speciale) sans tout redessiner */
+setInterval(async () => { if (VIEW !== "home") return; const j = await get("api/notes"); if (!j || !$("sGame")) return; const f = j.frame || {};
+  $("sGame").textContent = f.connected ? "AC Rally" + (f.pn ? " · " + f.pn.d + " m" : "") : "En attente d'AC Rally…";
+  $("sStage").innerHTML = f.connected ? (j.stage ? "Spéciale : <b>" + esc(j.stage) + "</b> · " + j.notes + " notes" : "Spéciale « " + esc(f.track || "") + " » : pas de notes dans le pack") : "Lance AC Rally : les notes démarrent toutes seules."; }, 1000);
+home();
+}
+</script>
+</body>
+</html>

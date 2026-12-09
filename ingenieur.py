@@ -726,6 +726,8 @@ class Engineer:
         self.macros = None                                 # macros.Macros (commandes vocales -> touches), branche par server.py
         self.texts = {x["key"]: x.get("text", "") for sec in ("words", "msgs", "links") for x in self.cat.get(sec, []) if isinstance(x, dict) and x.get("key")}
         try:
+            if os.environ.get("RSIM_LITE"):               # RSIM Dash leger : pas de voix d'ingenieur, juste l'ecoute des macros
+                raise ImportError("lite")
             import tts
             self.tts = tts.TTS(base)
             tts.VOL[0] = float(voice.cfg.get("ingVolume", 1.0) or 1.0)
@@ -986,6 +988,18 @@ class Engineer:
 
     # ---------------------------------------------------------------- en course
     def tick(self, d):
+        if os.environ.get("RSIM_LITE"):                   # leger : micro ouvert seulement pour les macros vocales
+            macro_on = bool(self.macros and self.macros.enabled())
+            if not macro_on:
+                if self.on:
+                    self.stop()
+                return
+            if not self.on and not self.busy and time.time() >= self.retry:
+                self.start()
+            return
+        return self._tick(d)
+
+    def _tick(self, d):
         """Chaque trame : messages automatiques + ecoute du micro tant que l'ingenieur est active."""
         self.D = d
         self._track(d)
@@ -1225,6 +1239,15 @@ class Engineer:
     def hear(self, text, conf=1.0):
         t = norm(text)
         if not t:
+            return
+        if os.environ.get("RSIM_LITE"):                   # leger : seulement les macros (« tc plus deux », « phares »...)
+            m = self.macros
+            if m and m.enabled():
+                w = self.WAKE
+                if m.need_wake() and w not in t:
+                    return
+                if m.handle(t.split(w, 1)[1].strip() if w in t else t, conf):
+                    self.heard = text
             return
         now = time.time()
         m = self.macros

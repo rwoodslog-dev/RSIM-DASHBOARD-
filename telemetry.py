@@ -180,6 +180,8 @@ class AcFamily:
             d["gLat"], d["gLon"] = gx, gz
         lp = f32(g, 248)
         d["lapPct"] = lp if 0 <= lp <= 1 else None
+        dt_ = f32(g, 156)                          # distanceTraveled (m) : AC Rally = distance dans la speciale (notes du copilote)
+        d["distTrav"] = dt_ if 0 <= dt_ < 200000 else None
         gear = i32(p, 16)
         d["gear"] = gear - 1                       # AC : 0=R 1=N 2=1ere
         d["rpm"] = float(i32(p, 20))

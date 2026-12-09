@@ -179,7 +179,7 @@ class State:
         self.ctr_at = {}
         self.laps = recorder.LapRecorder(os.path.join(BASE, "telemetry"))
         self.runs = recorder.RunRecorder(os.path.join(BASE, "telemetry"))  # speciales completes (montage sur les replays)
-        self.fps = optimize.FpsMon(BASE)
+        self.fps = _NoFps() if LITE else optimize.FpsMon(BASE)
         self.devs = devices.Devices(os.path.join(BASE, "devices.json"))
         self.last_game = ""
         self.tracks = analysis.TrackMaps(os.path.join(BASE, "telemetry", "circuits"))
@@ -510,6 +510,20 @@ class State:
             self.blink_game = True
         if not getattr(self, "blink_game", False):
             d["blinkL"], d["blinkR"] = self.ctr.get("blinkL", 0), self.ctr.get("blinkR", 0)
+        if LITE:                                             # leger : pas d'enregistrement, pas de capture, pas d'overlays de course
+            try:
+                self.tracks.feed(d, now)
+            except Exception:
+                pass
+            if getattr(self, "ing", None):
+                try:
+                    self.ing.tick(d)                         # micro des macros vocales
+                except Exception as e:
+                    print("  ! Macros :", e)
+            with self.lock:
+                self.frame = d
+            self.remember(d["game"], d["car"], d["carClass"])
+            return
         self.ring.feed(d, now)
         try:
             self.tracks.feed(d, now)                         # trace du circuit (page Circuit des button box)
@@ -1516,6 +1530,8 @@ def make_handler(st):
                     return self.send(200, st.voice.import_zip(base64.b64decode((data.get("zip") or "").split(",", 1)[-1]), data.get("name")))
                 except Exception as e:
                     return self.send(400, {"error": "Import impossible : %s" % e})
+            if p == "/api/app/quit" and LITE:              # RSIM Dash leger : on reste (l'editeur s'ouvre dessus)
+                return self.send(200, {"ok": False, "lite": True})
             if p == "/api/app/quit" and self.client_address[0] in ("127.0.0.1", "::1"):   # la fenetre RSIM reprend la main
                 threading.Timer(0.3, lambda: os._exit(0)).start()
                 return self.send(200, {"ok": True})
@@ -1888,6 +1904,17 @@ def open_on_pc(what):
 
 
 PORT = [8888]
+LITE = bool(os.environ.get("RSIM_LITE"))            # RSIM Dash leger : dash + macros vocales seulement (rsim_dash.py)
+
+
+class _NoFps:
+    target, status, proc = None, "off", None
+
+    def read(self):
+        return None, None
+
+    def available(self):
+        return False
 
 
 def launch(lid):
@@ -2516,13 +2543,17 @@ def main():
     threading.Thread(target=source_loop, args=(st,), daemon=True).start()
     st.joy = inputs.JoyWatcher(st.on_button)
     st.joy.start()
-    st.cap = capture.Capture(BASE, st.ring, lambda: st.frame)
+    st.cap = None if LITE else capture.Capture(BASE, st.ring, lambda: st.frame)
+    if LITE:
+        st.fps = _NoFps()
     st.mic = capture.Loopback(20, mic=True)                    # micro par defaut de Windows : reco des speciales + ingenieur
     st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None), st.mic)   # jeu ou micro (reco)
     st.voice.clip_of = st.pn.clip_path
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
     st.pn.route_of = lambda g, t: st.routes.get(g, t)                # pacenotes RSIM depuis le trace exact de la speciale
     try:                                                              # vraies notes AC Rally (pack sur le PC) + ta voix phrase par phrase
+        if LITE:
+            raise RuntimeError("RSIM Dash leger : les notes sont dans RSIM Notes")
         import realnotes
         st.pn.real = realnotes.RealNotes(BASE, st.pn.dir)
         if st.pn.real.ok:
@@ -2553,9 +2584,15 @@ def main():
     st.ing.on_act = st.action                       # « Tom… dash delta / page trois / dash dirt rally »
     st.hk = inputs.Hotkeys(st.action)
     st.apply_hotkeys()
-    if not st.cap.ffmpeg:
+    if st.cap and not st.cap.ffmpeg:
         print(" Video     : ffmpeg.exe absent (capture video desactivee, voir README)")
-    srv = ThreadingHTTPServer(("0.0.0.0", a.port), make_handler(st))
+    try:
+        srv = ThreadingHTTPServer(("0.0.0.0", a.port), make_handler(st))
+    except OSError:                                                   # RSIM Dash (leger) deja sur ce port : l'editeur prend le suivant
+        a.port += 1
+        PORT[0] = a.port
+        srv = ThreadingHTTPServer(("0.0.0.0", a.port), make_handler(st))
+        print("  > Port 8888 deja pris (RSIM Dash ?) : RSIM sur le port", a.port)
     srv.daemon_threads = True
     APP["st"], APP["srv"] = st, srv
     threading.Thread(target=fix_shortcuts, daemon=True).start()
@@ -2574,7 +2611,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        st.cap.shutdown()
+        st.cap and st.cap.shutdown()
 
 
 if __name__ == "__main__":

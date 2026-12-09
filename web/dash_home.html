@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSIM Dash</title>
+<style>
+  :root { --bg:#0E0F12; --p:#17191E; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2fd06b; }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:16px; display:grid; gap:12px; }
+  h1 { margin:0; font:900 italic 26px "Segoe UI"; } h1 b { color:var(--acc); }
+  .card { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:16px; } .mut { color:var(--m); font-size:13.5px; }
+  .big { font:800 22px "Segoe UI"; } .url { font:800 26px "Segoe UI"; color:#fff; letter-spacing:.5px; }
+  a.btn { display:flex; align-items:center; gap:12px; background:var(--p); border:1px solid var(--b); border-radius:14px; padding:16px; color:inherit; text-decoration:none; }
+  a.btn b { display:block; font-size:17px; } a.btn.go { background:var(--acc); border-color:var(--acc); } a.btn.go span { color:#ffe3e1; }
+  .st { display:inline-block; width:10px; height:10px; border-radius:50%; background:#555; margin-right:6px; } .st.ok { background:var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <h1><b>R</b>SIM Dash</h1>
+  <div class="card"><div class="mut">Sur le téléphone (même Wi-Fi), ouvre l'appli RSIM ou cette adresse :</div><div class="url" id="url">…</div></div>
+  <div class="card"><div class="big"><span class="st" id="st"></span><span id="game">En attente d'un jeu…</span></div><div class="mut" id="car"></div></div>
+  <a class="btn go" href="live.html"><div><b>▶ Voir le dash ici</b><span>le dash de ta voiture, tout seul</span></div></a>
+  <a class="btn" href="hub.html#dashes"><div><b>🚗 Mes dashs</b><span class="mut">page 1 auto selon la voiture, pages 2, 3…</span></div></a>
+  <a class="btn" href="voix.html?kind=ing&amp;mac"><div><b>⌨ Macros vocales</b><span class="mut">une phrase → des touches du jeu · <span id="mac"></span></span></div></a>
+  <div class="mut">Créer / modifier un dash : dans RSIM (éditeur). C'est le même dossier : RSIM Dash le voit tout de suite.</div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+async function tick() {
+  try { const p = await (await fetch("api/ping", { cache: "no-store" })).json(); $("url").textContent = (p.phoneUrl || location.origin).replace(/^https?:\/\//, ""); } catch (e) {}
+  try { const s = await (await fetch("api/state", { cache: "no-store" })).json(); const f = s.frame || s;
+    $("st").classList.toggle("ok", !!f.connected); $("game").textContent = f.connected ? f.game : "En attente d'un jeu…";
+    $("car").textContent = f.connected ? (f.car || "") + (f.autoProfile ? " · dash : " + f.autoProfile.replace(/^(sh:|custom:)/, "") : "") : "Lance ton jeu : le dash de la voiture s'affiche tout seul."; } catch (e) {}
+  try { const m = await (await fetch("api/ing", { cache: "no-store" })).json(); $("mac").textContent = m && m.listening ? "micro à l'écoute" : "micro coupé"; } catch (e) {}
+}
+tick(); setInterval(tick, 2000);
+</script>
+</body>
+</html>

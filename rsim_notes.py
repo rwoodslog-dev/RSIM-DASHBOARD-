@@ -1,0 +1,437 @@
+# RSIM Notes : copilote AC Rally, leger (meme principe que Pacenote Pal).
+# Lit la memoire partagee du jeu, prend les vraies notes de la speciale (pacenote_pack), les dit (ta voix phrase par phrase,
+# sinon la voix du pack) et les affiche dans un overlay aux styles RSIM. Rien d'autre.
+import json
+import os
+import queue
+import random
+import sys
+import threading
+import time
+import wave
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+BASE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+os.chdir(BASE)
+sys.path.insert(0, BASE)
+if sys.stdout is None or getattr(sys, "frozen", False):
+    sys.stdout = sys.stderr = open(os.path.join(BASE, "rsim_notes.log"), "a", encoding="utf-8", buffering=1)
+
+import telemetry   # noqa: E402
+import realnotes   # noqa: E402
+
+PORT = 8899
+WEB = os.path.join(BASE, "web")
+CFG_F = os.path.join(BASE, "rsim_notes.json")
+PN_DIR = os.path.join(BASE, "telemetry", "pacenotes")
+DEF = {"style": "acr", "scale": 1.2, "opacity": 0.9, "count": 3, "warn": 80, "pos": "top", "x": None, "y": None, "locked": True, "on": True,
+       "voice": "French", "mine": True, "callS": 4.0, "minM": 40, "sound": True}
+MIME = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css", ".png": "image/png",
+        ".svg": "image/svg+xml", ".json": "application/json", ".wav": "audio/wav", ".ico": "image/x-icon", ".woff2": "font/woff2", ".ttf": "font/ttf"}
+
+
+def load_cfg():
+    try:
+        return dict(DEF, **json.load(open(CFG_F, encoding="utf-8")))
+    except Exception:
+        return dict(DEF)
+
+
+class Notes:
+    def __init__(self):
+        self.cfg = load_cfg()
+        self.rn = realnotes.RealNotes(BASE, PN_DIR)
+        self.ac = telemetry.AcFamily()
+        self.open = False
+        self.frame = {"connected": False}
+        self.stage, self.notes, self.said, self.dist, self.last_d = None, [], set(), 0.0, None
+        self.t_last = None
+        self.q = queue.Queue(maxsize=6)
+        self.cache = {}
+        self.app_win = None                  # rappel de la fenetre overlay (pywebview)
+        threading.Thread(target=self.loop, daemon=True).start()
+        threading.Thread(target=self.player, daemon=True).start()
+
+    def save(self, b=None):
+        for k, v in (b or {}).items():
+            if k in DEF:
+                self.cfg[k] = v
+        try:
+            json.dump(self.cfg, open(CFG_F, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        except OSError:
+            pass
+        if self.app_win:
+            try:
+                self.app_win(dict(self.cfg))
+            except Exception as e:
+                print("  ! overlay :", e)
+        return self.cfg
+
+    # ---------- son
+    def join(self, files):
+        key = tuple(files)
+        if key in self.cache:
+            return self.cache[key]
+        import array
+        sr, out = 44100, array.array("h")
+        gap = array.array("h", bytes(2 * int(sr * 0.04)))
+        for i, p in enumerate(files):
+            try:
+                with wave.open(p) as w:
+                    if w.getsampwidth() != 2:
+                        continue
+                    r_, ch = w.getframerate(), w.getnchannels()
+                    a = array.array("h", w.readframes(w.getnframes()))
+            except Exception:
+                continue
+            if ch > 1:
+                a = array.array("h", a[::ch])
+            if r_ != sr and len(a) > 1:                  # ta voix (24 kHz) -> 44,1 kHz
+                k = r_ / float(sr)
+                a = array.array("h", (a[min(len(a) - 1, int(j * k))] for j in range(int(len(a) / k))))
+            th = 500                                     # blancs coupes au debut / a la fin
+            s0 = next((j for j in range(len(a)) if abs(a[j]) > th), 0)
+            s1 = next((j for j in range(len(a) - 1, -1, -1) if abs(a[j]) > th), len(a) - 1)
+            if i:
+                out.extend(gap)
+            out.extend(a[max(0, s0 - 300):min(len(a), s1 + 600)])
+        if not out:
+            return None
+        import io
+        b = io.BytesIO()
+        with wave.open(b, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(sr)
+            w.writeframes(out.tobytes())
+        data = b.getvalue()
+        if len(self.cache) > 800:
+            self.cache.clear()
+        self.cache[key] = data
+        return data
+
+    def files(self, n):
+        return self.rn.files(n.get("ph"), voice=self.cfg.get("voice"), mine=self.cfg.get("mine", True))
+
+    def player(self):
+        while True:
+            files, t0 = self.q.get()
+            if time.time() - t0 > 2.5:                   # trop tard : on saute (la suite reste a l'heure)
+                continue
+            data = self.join(files)
+            if not data:
+                continue
+            try:
+                import winsound
+                winsound.PlaySound(data, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+            except Exception:
+                time.sleep(0.3)
+
+    def warm(self, notes):
+        for n in notes:
+            try:
+                self.join(self.files(n))
+            except Exception:
+                pass
+
+    # ---------- jeu
+    def set_stage(self, track):
+        name = self.rn.match(track) if self.rn.ok else None
+        self.stage = name
+        self.notes = self.rn.notes(name) if name else []
+        self.said, self.dist, self.last_d = set(), 0.0, None
+        print("  > Spéciale : %s -> %s (%d notes)" % (track, name or "aucune note", len(self.notes)))
+        if self.notes and self.cfg.get("sound", True):
+            threading.Thread(target=self.warm, args=(list(self.notes),), daemon=True).start()
+
+    def loop(self):
+        track = None
+        while True:
+            try:
+                if not self.open:
+                    self.open = self.ac.open()
+                    if not self.open:
+                        self.frame = {"connected": False}
+                        time.sleep(1.0)
+                        continue
+                d = self.ac.read()
+                if not self.ac.alive() and (d.get("speed") or 0) < 1:
+                    if time.time() - self.ac.last_change > 8:
+                        self.ac.close()
+                        self.open = False
+                        self.frame = {"connected": False}
+                        time.sleep(1.0)
+                        continue
+                if "rally" not in (d.get("game") or "").lower() and d.get("game") != "ACC / AC Rally":
+                    self.frame = {"connected": False, "game": d.get("game")}
+                    time.sleep(0.5)
+                    continue
+                if d.get("track") != track:
+                    track = d.get("track")
+                    self.set_stage(track)
+                self.tick(d)
+            except Exception as e:
+                print("  ! lecture :", e)
+                self.open = False
+                time.sleep(1.0)
+            time.sleep(0.05)
+
+    def tick(self, d):
+        now, spd = time.time(), max(0.0, d.get("speed") or 0)
+        dt_ = d.get("distTrav")
+        if dt_ is not None:
+            dist = dt_
+        else:                                            # pas de distance du jeu : vitesse integree
+            dist = self.dist + (spd / 3.6) * max(0.0, min(0.5, now - (self.t_last or now))) if not d.get("paused") else self.dist
+        self.t_last = now
+        if self.last_d is not None and dist < self.last_d - 80:      # restart : on reprend depuis le debut
+            self.said = set()
+        if dist < 3 and spd < 1:
+            self.said = set()
+        self.dist, self.last_d = dist, dist
+        lead = max(float(self.cfg.get("minM", 40)), spd / 3.6 * float(self.cfg.get("callS", 4.0)))
+        if self.cfg.get("sound", True) and not d.get("paused"):
+            i = 0
+            while i < len(self.notes):
+                n = self.notes[i]
+                if n["id"] not in self.said and dist - 10 <= n["at"] <= dist + lead:
+                    grp = [n]
+                    while grp[-1].get("link") and i + 1 < len(self.notes):      # notes liees : dites d'une traite
+                        i += 1
+                        grp.append(self.notes[i])
+                    fs = []
+                    for g in grp:
+                        self.said.add(g["id"])
+                        fs += self.files(g)
+                    if fs:
+                        try:
+                            self.q.put_nowait((fs, now))
+                        except queue.Full:
+                            pass
+                elif n["at"] < dist - 10:
+                    self.said.add(n["id"])
+                i += 1
+        nx = [n for n in self.notes if n["at"] >= dist - 5][:4]
+        self.frame = {"connected": True, "game": d.get("game"), "track": d.get("track"), "stage": self.stage, "paused": bool(d.get("paused")),
+                      "speed": spd, "pn": {"d": round(dist), "len": self.notes[-1]["at"] if self.notes else None,
+                                           "next": [{"t": n["text"], "in": round(n["at"] - dist), "id": n["id"]} for n in nx]}}
+
+
+N = None
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body, ctype="application/json"):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        p, q = u.path, parse_qs(u.query)
+        try:
+            if p == "/api/stream":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                while True:
+                    self.wfile.write(("data: " + json.dumps(N.frame, ensure_ascii=False) + "\n\n").encode())
+                    self.wfile.flush()
+                    time.sleep(0.1)
+            if p == "/api/ping":
+                return self.send(200, {"app": "rsim-notes"})
+            if p == "/api/overlay":
+                return self.send(200, dict(N.cfg, app=True))
+            if p == "/api/voices":                       # la fenetre overlay ne parle pas (c'est l'appli qui joue le son)
+                return self.send(200, {"cfg": {"on": False}, "presets": []})
+            if p == "/api/notes":
+                st = N.rn.status() if N.rn.ok else {"ok": False}
+                return self.send(200, {"cfg": N.cfg, "frame": N.frame, "stage": N.stage, "notes": len(N.notes),
+                                       "voices": [v for v, _ in N.rn.voices()], "pack": {k: st.get(k) for k in ("ok", "dir", "total", "done", "pct")}})
+            if p == "/api/pacenotes/pack":
+                o = N.rn.status() if N.rn.ok else {"ok": False}
+                o["packOn"] = bool(N.cfg.get("sound", True))
+                return self.send(200, o)
+            if p == "/api/pacenotes/pack/stage":
+                j = N.rn.stage((q.get("name") or [""])[0])
+                return self.send(200 if j else 404, j or {"error": "spéciale introuvable"})
+            if p == "/api/pacenotes/phrase":
+                pid = (q.get("id") or [""])[0]
+                fs = N.rn.files([pid], voice=N.cfg.get("voice")) if (q.get("pack") or [""])[0] else [N.rn.clip(pid)]
+                fs = [f for f in fs if f]
+                if not fs:
+                    return self.send(404, {"error": "pas d'enregistrement"})
+                return self.send(200, N.join(fs) if len(fs) > 1 or (q.get("pack") or [""])[0] else open(fs[0], "rb").read(), "audio/wav")
+            fp = os.path.normpath(os.path.join(WEB, (p.lstrip("/") or "notes.html")))
+            if not fp.startswith(WEB) or not os.path.isfile(fp):
+                return self.send(404, {"error": "introuvable"})
+            with open(fp, "rb") as f:
+                return self.send(200, f.read(), MIME.get(os.path.splitext(fp)[1].lower(), "application/octet-stream"))
+        except (ConnectionError, BrokenPipeError):
+            return
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            b = json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            b = {}
+        p = urlparse(self.path).path
+        if p in ("/api/overlay", "/api/notes/cfg"):
+            return self.send(200, N.save(b))
+        if p == "/api/voices/cfg":                       # bouton « lues en course » de la page
+            return self.send(200, N.save({"sound": bool(b.get("packOn"))}))
+        if p == "/api/pacenotes/phrase":
+            import base64
+            wav = base64.b64decode(str(b.get("wav") or "").split(",")[-1]) if b.get("wav") else b""
+            ok = N.rn.set_clip(b.get("id", ""), wav if wav[:4] == b"RIFF" else b"")
+            N.cache.clear()
+            return self.send(200 if ok else 404, {"ok": ok, "done": N.rn.status()["done"]})
+        if p == "/api/notes/reload":
+            N.rn.load()
+            N.set_stage(N.frame.get("track"))
+            return self.send(200, {"ok": N.rn.ok})
+        if p == "/api/notes/test":
+            n0 = next((x for x in N.notes[:1]), None) or {"ph": list(N.rn.ph)[:1]}
+            fs = N.files(n0)
+            if fs:
+                N.q.put_nowait((fs, time.time()))
+            return self.send(200, {"ok": bool(fs)})
+        return self.send(404, {"error": "?"})
+
+
+def clickthrough(title, on):
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        for _ in range(50):
+            h = u.FindWindowW(None, title)
+            if h:
+                ex = u.GetWindowLongW(h, -20) | 0x80000 | 0x80 | 0x8
+                ex = ex | 0x20 if on else ex & ~0x20
+                u.SetWindowLongW(h, -20, ex)
+                u.SetWindowPos(h, -1, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40)
+                return
+            time.sleep(0.1)
+    except Exception:
+        pass
+
+
+def main():
+    global N
+    N = Notes()
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+    except OSError:
+        print("RSIM Notes est deja lance")
+        return
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/" % PORT
+    print("RSIM Notes :", url)
+    try:
+        import webview
+    except ImportError:
+        import webbrowser
+        webbrowser.open(url + "notes.html")
+        while True:
+            time.sleep(3600)
+    OV = {"w": None, "cfg": {}}
+
+    def size(c):
+        k = float(c.get("scale") or 1)
+        return int((165 * int(c.get("count") or 3) + 60) * k), int(240 * k)
+
+    def place(c, w, h):
+        try:
+            sc = webview.screens[0]
+            sw, sh = sc.width, sc.height
+        except Exception:
+            sw, sh = 1920, 1080
+        if c.get("pos") == "custom" and c.get("x") is not None:
+            return int(c["x"]), int(c["y"])
+        return {"top": ((sw - w) // 2, 40), "bottom": ((sw - w) // 2, sh - h - 90), "left": (30, (sh - h) // 3), "right": (sw - w - 30, (sh - h) // 3),
+                "topleft": (30, 40), "topright": (sw - w - 30, 40)}.get(c.get("pos"), ((sw - w) // 2, 40))
+
+    def moved(x, y):
+        if not OV["cfg"].get("locked") and x > -10000 and y > -10000:
+            N.cfg.update(pos="custom", x=x, y=y)
+            N.save()
+
+    def overlay(c):
+        old, OV["cfg"] = OV["cfg"], c
+        w = OV["w"]
+        if not c.get("on"):
+            if w:
+                OV["w"] = None
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
+            return
+        ww, hh = size(c)
+        x, y = place(c, ww, hh)
+        if not w:
+            kw = dict(width=ww, height=hh, x=x, y=y, frameless=True, on_top=True, easy_drag=True, transparent=True,
+                      background_color="#000000", resizable=False, focus=False)
+            try:
+                w = webview.create_window("RSIM Notes overlay", url + "overlay.html", **kw)
+            except TypeError:
+                kw.pop("focus", None)
+                w = webview.create_window("RSIM Notes overlay", url + "overlay.html", **kw)
+            OV["w"] = w
+            try:
+                w.events.moved += moved
+            except Exception:
+                pass
+            w.events.shown += lambda: threading.Thread(target=clickthrough, args=("RSIM Notes overlay", c.get("locked", True)), daemon=True).start()
+            return
+        try:
+            if (old.get("scale"), old.get("count")) != (c.get("scale"), c.get("count")):
+                w.resize(ww, hh)
+            if c.get("pos") != "custom" and (old.get("pos"), old.get("scale"), old.get("count")) != (c.get("pos"), c.get("scale"), c.get("count")):
+                w.move(x, y)
+        except Exception:
+            pass
+        if old.get("locked") != c.get("locked"):
+            threading.Thread(target=clickthrough, args=("RSIM Notes overlay", c.get("locked", True)), daemon=True).start()
+
+    N.app_win = overlay
+    main_w = webview.create_window("RSIM Notes", url + "notes.html", width=980, height=760, background_color="#0E0F12")
+    try:
+        from System import Action                     # micro autorise dans la fenetre (enregistrer ta voix)
+        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionKind as K, CoreWebView2PermissionState as S
+
+        def micro():
+            try:
+                wv = main_w.native.browser.webview
+
+                def ok(sender, a):
+                    if a.PermissionKind == K.Microphone:
+                        a.State = S.Allow
+
+                def add():
+                    if wv.CoreWebView2 is not None:
+                        wv.CoreWebView2.PermissionRequested += ok
+                main_w.native.Invoke(Action(add))
+            except Exception:
+                pass
+        main_w.events.loaded += micro
+    except Exception:
+        pass
+    webview.start(lambda: overlay(dict(N.cfg)))
+
+
+if __name__ == "__main__":
+    main()

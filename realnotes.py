@@ -181,9 +181,20 @@ class RealNotes:
             f.write(wav)
         return True
 
-    def pack_wavs(self, toks):
+    def voices(self):
+        """Voix disponibles : dossiers de .wav dans le pack (French) et dans pacenote_pack/voices/<nom> (voix Pacenote Pal)."""
+        out = []
+        for root in (self.dir or "", os.path.join(self.dir or "", "voices")):
+            if os.path.isdir(root):
+                for n in sorted(os.listdir(root)):
+                    p = os.path.join(root, n)
+                    if os.path.isdir(p) and n != "voices" and any(f.endswith(".wav") for f in os.listdir(p)[:50]):
+                        out.append((n, p))
+        return out
+
+    def pack_wavs(self, toks, voice=None):
         """Voix du pack, mot par mot ('Left4' + 'Long' -> Left4-Long.wav si le pack l'a)."""
-        fd = os.path.join(self.dir or "", "French")
+        fd = dict(self.voices()).get(voice or "French") or os.path.join(self.dir or "", "French")
         out, i = [], 0
         while i < len(toks):
             t = toks[i]
@@ -196,14 +207,14 @@ class RealNotes:
             i += 1
         return out
 
-    def files(self, pids, mine_only=False):
+    def files(self, pids, mine_only=False, voice=None, mine=True):
         out = []
         for pid in pids or []:
-            c = self.clip(pid)
+            c = self.clip(pid) if mine else None
             if c:
                 out.append(c)
             elif not mine_only and pid in self.ph:
-                out += self.pack_wavs(self.ph[pid]["toks"])
+                out += self.pack_wavs(self.ph[pid]["toks"], voice)
         return out
 
     # ---------- notes RSIM d'une speciale
@@ -218,6 +229,7 @@ class RealNotes:
                 out[-1]["text"] += " · " + txt
                 out[-1]["orig"] = out[-1]["text"]
                 out[-1]["ph"].append(pid)
+                out[-1]["link"] = e["link"]                       # « lie a la suivante » : celui de la distance (la fin de la note)
                 continue
             out.append({"at": round(e["d"]), "text": txt, "orig": txt, "src": "pack", "ph": [pid], "link": e["link"], "x0": None, "x1": None, "corner": None})
         for i, n in enumerate(out):
