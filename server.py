@@ -7,6 +7,7 @@ import glob
 import base64
 import json
 import os
+import shutil
 import socket
 import sys
 import threading
@@ -1539,6 +1540,20 @@ def make_handler(st):
                 elif a == "delete":
                     st.devs.delete(str(b.get("code")))
                 return self.send(200, {"ok": True, "devices": st.devs.listing()})
+            if u.path == "/api/simhub/delete":         # retire un dash SimHub de la bibliotheque (deplace dans simhub_corbeille, recuperable)
+                b = json.loads(self.rfile.read(n) or b"{}")
+                did = os.path.basename(str(b.get("id", "")).replace("sh:", "", 1))
+                src = os.path.join(SIMHUB, did)
+                if not did or not os.path.isdir(src):
+                    return self.send(404, {"ok": False, "error": "dash introuvable"})
+                bin_ = os.path.join(BASE, "simhub_corbeille")
+                os.makedirs(bin_, exist_ok=True)
+                dst = os.path.join(bin_, did)
+                if os.path.exists(dst):
+                    dst += "_" + str(int(time.time()))
+                shutil.move(src, dst)
+                st.dash_rev += 1
+                return self.send(200, {"ok": True})
             if u.path == "/api/simhub/game":           # range un dash SimHub dans un jeu
                 b = json.loads(self.rfile.read(n) or b"{}")
                 try:

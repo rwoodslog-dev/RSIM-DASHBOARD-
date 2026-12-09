@@ -48,6 +48,11 @@
   #drawer .g.on { background: #e1060030; box-shadow: inset 4px 0 #e10600; font-weight: 600; }
   #editPop { top: 44px; right: 6px; min-width: 270px; }
   #addDlg { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); padding: 18px; }
+  #addDlg .addc { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 8px; }
+  #addDlg .addc button { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 16px 10px; border: 1px solid #2a2a2a;
+    border-radius: 10px; background: linear-gradient(180deg, #1b1b1b, #0b0b0b); font-weight: 800; font-size: 16px; }
+  #addDlg .addc button b { font-size: 30px; color: #e10600; } #addDlg .addc small { color: #999; font-weight: 400; font-size: 12.5px; }
+  #addDlg .addc button:active { border-color: #e10600; }
   #addDlg select { width: 100%; font-size: 16px; padding: 10px; margin: 10px 0; border-radius: 6px; border: 1px solid #333; background: #1b1b1b; color: #fff; }
   #addDlg .row { display: flex; gap: 8px; justify-content: flex-end; } #addDlg .row button { width: auto; padding: 10px 16px; color: #ff3b30; font-weight: 700; }
   #shade { position: fixed; inset: 0; z-index: 25; background: #0006; display: none; }
@@ -75,8 +80,9 @@
 <div id="drawer" class="pop"><div class="dh">Pages par jeu<small>chaque jeu garde ses pages</small></div><div id="glist"></div></div>
 <div id="addDlg" class="pop"><b style="font-size:18px">Ajouter une page</b>
   <div style="color:#aaa;font-size:14px;margin-top:4px" id="addFor"></div>
-  <select id="addSel"></select>
-  <div class="row"><button id="addNew">Créer un dash</button><button id="addNo">Annuler</button><button id="addOk">Ajouter</button></div></div>
+  <div class="addc"><button id="addAuto"><b>🚗</b>Page auto<small>le dash de la voiture, choisi tout seul</small></button>
+    <button id="addLib"><b>▦</b>Ajouter un dash<small>bibliothèque : aperçus, catégories, supprimer</small></button></div>
+  <div class="row"><button id="addNew">＋ Créer un dash vide</button><button id="addNo">Annuler</button></div></div>
 <div id="recDot" title="Vidéo en cours" style="position:fixed;left:10px;top:10px;width:16px;height:16px;border-radius:50%;background:#ff1a1a;box-shadow:0 0 10px #ff1a1a;z-index:50;display:none;pointer-events:none"></div>
 <div id="shotFlash" style="position:fixed;inset:0;background:#fff;opacity:0;z-index:49;pointer-events:none;transition:opacity .35s"></div>
 <div id="menu">
@@ -675,8 +681,9 @@ if (!EMBED) {
   $m("bMore").onclick = () => { delArm = 0; $m("mDel").querySelector("span").textContent = "Supprimer la page";
     $m("mDel").style.display = devLock || !LV || (LV.pages || []).length < 2 ? "none" : ""; showPop("more"); };
   $m("mAdd").onclick = () => { $m("addFor").textContent = "Page ajoutée à la suite pour : " + (gameOf() || "ce jeu");
-    $m("addSel").innerHTML = '<option value="auto">🚗 Page auto (le dash de la voiture)</option>' + profOptions(); showPop("addDlg"); };
-  $m("addOk").onclick = async () => { const v = $m("addSel").value; hidePops(); if (v) { await sendAct("live_add:" + v); loadLV(); } };
+    showPop("addDlg"); };
+  $m("addAuto").onclick = async () => { hidePops(); await sendAct("live_add:auto"); loadLV(); };
+  $m("addLib").onclick = () => location.href = "hub.html?pick=live";
   $m("addNo").onclick = hidePops;
   $m("addNew").onclick = newPage;
   $m("mDel").onclick = async () => {

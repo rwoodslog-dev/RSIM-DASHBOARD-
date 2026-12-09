@@ -288,6 +288,11 @@ function card(p) {
     if (inPages) btn("✓ PAGE " + (ex.indexOf(p.id) + 2), "big done", () => {});
     else btn("＋ AJOUTER", "big pri", async () => { await post("api/action", { action: "live_add:" + p.id }); closeLib(); toast(isBB ? "Button box ajoutée en page " + (ex.length + 2) + " — « 🎛 Modifier les touches » pour régler les boutons" : "« " + pn + " » ajouté en page " + (ex.length + 2)); loadLive(); });
   }
+  if (PICK && (isC && !isBB || p.family === "simhub")) btn("🗑", "dan", async () => {        /* supprimer directement depuis la bibliotheque */
+    if (!confirm("Supprimer « " + pn + " » de la bibliothèque ?")) return;
+    if (p.family === "simhub") await post("api/simhub/delete", { id: p.id }); else await post("api/dashboard/delete", { id: dsh.id });
+    const ex2 = (LIVE.extra || []).filter(r => r !== p.id); if (ex2.length !== (LIVE.extra || []).length) await post("api/live", { pages: ex2 });
+    toast("« " + pn + " » supprimé"); await load(); await loadLive(); });
   btn("⋯", "", () => el.classList.toggle("mo"));
   const more = document.createElement("div"); more.className = "more";
   btn("Dash de la voiture en cours", "", async () => {
@@ -363,8 +368,9 @@ const nameOf = r => r === "auto" ? "🚗 Dash auto (jeu + voiture)" : ((profiles
 async function loadLive() { LIVE = await (await fetch("api/live")).json(); renderLive(); render(); }
 async function saveLive(b) { LIVE = await post("api/live", b); renderLive(); render(); }
 let LIBMODE = "add", lthumbs = [];
+const PICK = new URLSearchParams(location.search).get("pick") === "live";      /* ouvert depuis le dash (⋮ › Ajouter une page) : bibliotheque seule, retour au dash */
 function openLib(m) { LIBMODE = m; $("libT").textContent = m === "main" ? "DASH DE LA PAGE 1" : m.startsWith("car:") ? "DASH POUR " + m.split("|")[1].toUpperCase() : "AJOUTER UNE PAGE"; render(); $("libM").classList.add("on"); $("libM").scrollTop = 0; document.body.style.overflow = "hidden"; }
-function closeLib() { $("libM").classList.remove("on"); document.body.style.overflow = ""; }
+function closeLib() { if (PICK) { location.href = "live.html"; return; } $("libM").classList.remove("on"); document.body.style.overflow = ""; }
 $("libX").onclick = closeLib;
 function renderLive() {
   const mp = $("mp"), ex = LIVE.extra || [], auto = LIVE.main === "auto", f = state.frame || {};
@@ -501,7 +507,7 @@ const drawn = new WeakSet();
 function anim(ts) { if (ts - lastA > 400) { lastA = ts; const t = ts / 1000;
   [thumbs, lthumbs, cthumbs].forEach(L => L.forEach(([cv, p]) => { if (vis(cv) || !drawn.has(cv) && vis(cv)) { drawThumb(cv, p, sample, t); drawn.add(cv); } })); }
   requestAnimationFrame(anim); }
-load().then(() => { loadLive(); refresh(); binds(); setInterval(refresh, 1500); requestAnimationFrame(anim); });
+load().then(() => { loadLive(); refresh(); binds(); setInterval(refresh, 1500); requestAnimationFrame(anim); if (PICK) { $("libX").textContent = "← DASH"; openLib("add"); } });
 </script>
 <script>
 async function shImport(files) {
