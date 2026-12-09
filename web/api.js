@@ -61,22 +61,63 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
   /* APK : si le PC repond, on bascule sur les pages servies par le PC -> chaque mise a jour copiee sur le PC
      arrive toute seule sur le telephone (plus besoin de GitHub ni de reinstaller l'APK). PC eteint = pages integrees + hors-ligne. */
   if (!servedByAgent && base) {
-    const goPC = () => { if (isApp && !/[?&]local\b/.test(location.search)) location.replace(base + location.pathname.replace(/^\//, "") + location.search);
+    const goPC = async () => {
+      let sent = 0;
+      try {                                                    /* synchro : modifs du telephone -> PC, puis PC -> telephone (au plus toutes les 10 min) */
+        const pend = await window.RSIMAPI.pending(), old = Date.now() - (+localStorage.getItem("rsimSyncAt") || 0) > 600000;
+        if (pend || old) { const pk = await window.RSIMAPI.sync(base, true); sent = pk._sent || 0; if (sent) sessionStorage.setItem("rsimSent", String(sent)); }
+      } catch (e) {}
+      const qs = location.search + (sent ? (location.search ? "&" : "?") + "synced=" + sent : "");
+      if (isApp && !/[?&]local\b/.test(location.search)) location.replace(base + location.pathname.replace(/^\//, "") + qs);
       else if (offline) { sessionStorage.removeItem("rsimOff"); location.reload(); } };
     if (!offline) window.RSIMAPI.ping(base, 1500).then(j => { if (j) goPC(); else if (!/live\.html/.test(location.pathname)) {
       sessionStorage.setItem("rsimOff", "1"); location.reload(); } });          /* PC eteint -> hors-ligne pour la session */
     else setInterval(() => window.RSIMAPI.ping(base, 1500).then(j => { if (j) goPC(); }), 15000);   /* PC revenu -> on rebascule */
   }
-  /* synchro pour le hors-ligne : tout ce que le PC sait (dashs, box, reglages, tours) garde sur le telephone */
-  window.RSIMAPI.sync = async () => {
-    if (offline) throw new Error("PC non connecté");
-    const pk = await (await fetch("api/offline/pack", { cache: "no-store" })).json();
-    await new Promise((res, rej) => { const r = indexedDB.open("rsim", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv");
-      r.onerror = () => rej(r.error); r.onsuccess = () => { const tx = r.result.transaction("kv", "readwrite"); tx.objectStore("kv").put(pk, "pack");
-        tx.oncomplete = res; tx.onerror = () => rej(tx.error); }; });
+  /* ---------- synchro telephone <-> PC ----------
+     - hors-ligne, chaque modification (dash, reglage, overlay, radio, macros...) est gardee sur le telephone ET mise dans une file d'envoi
+     - des que le PC repond : la file est envoyee au PC (dans l'ordre), puis tout ce que le PC sait est recopie sur le telephone */
+  const KV = {
+    db: null,
+    open() { return this.db || (this.db = new Promise(res => { setTimeout(() => res(null), 3000);
+      try { const r = indexedDB.open("rsim", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } })); },
+    async get(k) { const db = await this.open(); if (!db) return null; return new Promise(res => { try { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result ?? null); q.onerror = () => res(null); } catch (e) { res(null); } }); },
+    async set(k, v) { const db = await this.open(); if (!db) return false; return new Promise(res => { try { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = () => res(true); t.onerror = () => res(false); } catch (e) { res(false); } }); },
+  };
+  window.RSIMAPI.KV = KV;
+  const rawFetch = window.fetch.bind(window);
+  /* reglages lus en plus du paquet du PC (pages ajoutees depuis : overlays, radio, ingenieur, serveur AC, capture...) */
+  const EXTRA = ["api/ac", "api/ac/cars", "api/ac/keys", "api/acserver", "api/capture/config", "api/cars/list", "api/course", "api/ffbpresets", "api/ing", "api/macros", "api/macros/cfg",
+    "api/overlay", "api/overlays", "api/radio", "api/rigs", "api/voices", "api/voices/cfg", "api/photos", "api/videos", "api/launchers", "api/idle/all", "api/stages", "api/pacenotes",
+    "api/pacenotes/wx", "api/training", "api/coach", "api/trackshapes", "api/joy", "api/devices"];
+  window.RSIMAPI.pending = async () => ((await KV.get("outbox")) || []).length;
+  window.RSIMAPI.flush = async pc => {                    /* envoie au PC les modifications faites hors-ligne */
+    const ob = (await KV.get("outbox")) || []; let n = 0;
+    for (const it of ob) {
+      try { const r = await rawFetch(pc + it.url, { method: "POST", body: it.body, headers: { "Content-Type": "application/json" } }); if (r.status >= 500) break; n++; }
+      catch (e) { break; }
+    }
+    if (n) { await KV.set("outbox", ob.slice(n));
+      try { const st = JSON.parse(localStorage.getItem("rsimOffState") || "{}"); if (n === ob.length) { delete st.dashes; localStorage.setItem("rsimOffState", JSON.stringify(st)); } } catch (e) {} }
+    return n;
+  };
+  window.RSIMAPI.sync = async (pc, extra = true) => {       /* tout le PC -> telephone (apres avoir envoye les modifs du telephone) */
+    pc = pc != null ? pc : base;
+    if (offline && !pc) throw new Error("PC non connecté");
+    const sent = await window.RSIMAPI.flush(pc);
+    const pk = await (await rawFetch(pc + "api/offline/pack", { cache: "no-store" })).json();
+    if (extra) await Promise.all(EXTRA.map(k => rawFetch(pc + k, { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => { if (j != null && !(k in pk)) pk[k] = j; }).catch(() => {})));
+    pk._syncAt = Date.now();
+    await KV.set("pack", pk);
     localStorage.setItem("rsimSyncAt", String(Date.now()));
+    pk._sent = sent;
     return pk;
   };
+  /* petit message en bas de l'ecran */
+  const note = (m, ms = 3500) => addEventListener("DOMContentLoaded", () => { const b = document.createElement("div");
+    b.style.cssText = "position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9999;font:700 13px system-ui,sans-serif;padding:8px 14px;border-radius:10px;background:#111;color:#fff;border:1px solid #E10600;box-shadow:0 4px 18px rgba(0,0,0,.5)";
+    b.textContent = m; document.body.appendChild(b); setTimeout(() => b.remove(), ms); }, { once: true });
+  window.RSIMAPI.note = note;
   /* ---- modules MODE RALLY / MODE GT3 : ?mode=rally|gt3 (ou memorise), "" = menu principal */
   const qm = new URLSearchParams(location.search).get("mode");
   const isMain = /(^|\/)(index\.html)?$/.test(location.pathname);      /* menu principal = hors module */
@@ -117,6 +158,7 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
         hd.style.setProperty("min-height", "96px"); hd.style.setProperty("align-items", "flex-end"); }
     });
   }
+  { const n = +sessionStorage.getItem("rsimSent") || +((location.search.match(/[?&]synced=(\d+)/) || [])[1] || 0); if (n) { sessionStorage.removeItem("rsimSent"); note("✓ PC relié : " + n + " modification(s) du téléphone envoyée(s) et tout est synchronisé"); } }
   if (offline) { document.write('<script src="offline.js"><\/script>'); return; }
   if (!base) return;
   const rewrite = u => (typeof u === "string" && /^(api\/|cars\.json)/.test(u)) ? base + u : u;

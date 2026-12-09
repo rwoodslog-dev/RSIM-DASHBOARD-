@@ -67,25 +67,25 @@ const SAMPLE = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, rpmPct: 87, 
 
 /* ---------- modeles d'overlays, style RSIM (noir, blanc, rouge) ---------- */
 const PANEL = "rgba(10,12,16,0.86)", RED = "#E10600", F = "Rajdhani", TR = "rgba(0,0,0,0)";
-const box = (x, y, w, h) => [{ type: "shape", shape: "round", x, y, w, h, bg: PANEL, radius: 8 }, { type: "shape", shape: "rect", x, y: y + 6, w: 4, h: h - 12, bg: RED }];
+const pbox = (x, y, w, h) => [{ type: "shape", shape: "round", x, y, w, h, bg: PANEL, radius: 8 }, { type: "shape", shape: "rect", x, y: y + 6, w: 4, h: h - 12, bg: RED }];
 const lab = (t, x, y, w) => ({ type: "label", text: t, x, y, w, h: 22, font: F, size: 16, color: RED, align: "left", bold: true });
 const TPL = [
-  ["Rapport engagé", "gear seul, déplaçable", 170, 200, [...box(0, 0, 170, 200), { type: "gear", x: 10, y: 14, w: 150, h: 176, font: F, color: "#ffffff", bg: TR, rules: [{ op: ">=", v: 96, color: RED }] }]],
-  ["Delta", "écart au meilleur tour", 300, 100, [...box(0, 0, 300, 100), lab("DELTA", 14, 6, 120),
+  ["Rapport engagé", "gear seul, déplaçable", 170, 200, [...pbox(0, 0, 170, 200), { type: "gear", x: 10, y: 14, w: 150, h: 176, font: F, color: "#ffffff", bg: TR, rules: [{ op: ">=", v: 96, color: RED }] }]],
+  ["Delta", "écart au meilleur tour", 300, 100, [...pbox(0, 0, 300, 100), lab("DELTA", 14, 6, 120),
     { type: "value", x: 10, y: 26, w: 280, h: 70, field: "delta", format: "delta", decimals: 2, label: "", font: F, size: 50, align: "center", bg: TR, color: "#fff", rules: [{ op: "<", v: 0, color: "#21e05d" }, { op: ">", v: 0, color: "#ff3b30" }] }]],
-  ["Temps", "tour en cours, dernier, meilleur", 330, 170, [...box(0, 0, 330, 170), lab("TEMPS", 14, 6, 120),
+  ["Temps", "tour en cours, dernier, meilleur", 330, 170, [...pbox(0, 0, 330, 170), lab("TEMPS", 14, 6, 120),
     { type: "value", x: 10, y: 30, w: 310, h: 46, field: "cur", format: "time", label: "TOUR", labelSize: 13, labelColor: "#9aa3ad", font: F, size: 34, bg: TR, color: "#fff" },
     { type: "value", x: 10, y: 76, w: 310, h: 42, field: "last", format: "time", label: "DERNIER", labelSize: 13, labelColor: "#9aa3ad", font: F, size: 30, bg: TR, color: "#fff" },
     { type: "value", x: 10, y: 120, w: 310, h: 42, field: "best", format: "time", label: "MEILLEUR", labelSize: 13, labelColor: "#9aa3ad", font: F, size: 30, bg: TR, color: "#c86bff" }]],
-  ["Heure réelle", "l'heure du PC", 220, 90, [...box(0, 0, 220, 90), { type: "clock", x: 8, y: 4, w: 206, h: 82, font: F, bg: TR, labelColor: RED }]],
-  ["Classement", "autour de toi", 420, 330, [...box(0, 0, 420, 330), lab("CLASSEMENT", 14, 6, 200), { type: "board", x: 8, y: 30, w: 404, h: 292, font: F, rowH: 34, bg: TR, radius: 0, mode: "around", gap: "leader" }]],
-  ["Circuit", "carte + toutes les voitures", 360, 300, [...box(0, 0, 360, 300), { type: "trackmap", x: 6, y: 6, w: 348, h: 288, font: F, bg: TR, dot: 10, trackW: 8 }]],
+  ["Heure réelle", "l'heure du PC", 220, 90, [...pbox(0, 0, 220, 90), { type: "clock", x: 8, y: 4, w: 206, h: 82, font: F, bg: TR, labelColor: RED }]],
+  ["Classement", "autour de toi", 420, 330, [...pbox(0, 0, 420, 330), lab("CLASSEMENT", 14, 6, 200), { type: "board", x: 8, y: 30, w: 404, h: 292, font: F, rowH: 34, bg: TR, radius: 0, mode: "around", gap: "leader" }]],
+  ["Circuit", "carte + toutes les voitures", 360, 300, [...pbox(0, 0, 360, 300), { type: "trackmap", x: 6, y: 6, w: 348, h: 288, font: F, bg: TR, dot: 10, trackW: 8 }]],
   ["GPS tracé", "trait seul, 3D", 320, 320, [{ type: "gps", x: 0, y: 0, w: 320, h: 320, view: "3d", bg: TR, sky: TR, lineOnly: true, lineW: 4, shadow: true, color: "#ffffff", acc: RED, arrow: "#ffcc00", noInfo: true }]],
   ["Radar", "voitures autour", 260, 260, [{ type: "shape", shape: "ellipse", x: 0, y: 0, w: 260, h: 260, bg: PANEL }, { type: "radar", x: 10, y: 10, w: 240, h: 240, bg: TR }]],
-  ["Pneus", "chauffe des 4 pneus", 230, 160, [...box(0, 0, 230, 160), lab("PNEUS °C", 14, 6, 150), { type: "tyres", x: 12, y: 30, w: 206, h: 122, show: "temp", font: F }]],
-  ["Pédales", "courbe frein / accélérateur + jauges", 430, 160, [...box(0, 0, 430, 160), { type: "pedals", x: 8, y: 4, w: 414, h: 152, bg: TR, mode: "both", brakeColor: RED }]],
+  ["Pneus", "chauffe des 4 pneus", 230, 160, [...pbox(0, 0, 230, 160), lab("PNEUS °C", 14, 6, 150), { type: "tyres", x: 12, y: 30, w: 206, h: 122, show: "temp", font: F }]],
+  ["Pédales", "courbe frein / accélérateur + jauges", 430, 160, [...pbox(0, 0, 430, 160), { type: "pedals", x: 8, y: 4, w: 414, h: 152, bg: TR, mode: "both", brakeColor: RED }]],
   ["Drapeaux", "signalisation en cours", 360, 70, [{ type: "flagsig", x: 0, y: 0, w: 360, h: 70, font: F, radius: 8 }]],
-  ["Tableau de bord", "rapport, vitesse, régime, delta", 520, 170, [...box(0, 0, 520, 170),
+  ["Tableau de bord", "rapport, vitesse, régime, delta", 520, 170, [...pbox(0, 0, 520, 170),
     { type: "leds", x: 20, y: 12, w: 480, h: 22, count: 15, shape: "dot" },
     { type: "gear", x: 200, y: 40, w: 120, h: 124, font: F, color: "#fff", bg: TR, rules: [{ op: ">=", v: 96, color: RED }] },
     { type: "value", x: 20, y: 60, w: 170, h: 90, field: "speed", label: "KM/H", labelColor: RED, font: F, size: 54, align: "center", bg: TR, color: "#fff" },
@@ -107,6 +107,7 @@ let S = null;
 const POS = [["topleft", "Haut gauche"], ["top", "Haut"], ["topright", "Haut droite"], ["left", "Gauche"], ["center", "Centre"], ["right", "Droite"], ["bottomleft", "Bas gauche"], ["bottom", "Bas"], ["bottomright", "Bas droite"]];
 async function load() {
   S = await get("api/overlays");
+  if (S && !S.error) { S.list = S.list || []; S.dashes = S.dashes || []; S.games = S.games || []; } else S = null;
   if (!S) { $("warn").innerHTML = '<div class="warn">PC injoignable : ouvre cette page depuis RSIM sur le PC (ou relie le téléphone).</div>'; return; }
   $("warn").innerHTML = S.app ? "" : '<div class="warn">Les overlays s\'affichent avec l\'appli RSIM du PC (RSIM.exe à jour).</div>';
   $("place").classList.toggle("on", !!S.place); $("place").textContent = S.place ? "🔒 Verrouiller" : "🖱 Placer à la souris";

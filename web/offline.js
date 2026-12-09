@@ -274,6 +274,19 @@
   /* ---------- routes ---------- */
   const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } });
   const NEED_PC = { ok: false, offline: true, error: "Hors-ligne : cette action a besoin du PC." };
+  /* ---------- file d'envoi : modifications faites sans le PC, envoyees des qu'il revient (api.js) ---------- */
+  const NOQ = /^api\/(action|winfs|screencap|app\/quit|demo|input|ping|optimize|pcscan|sub|device|macros\/run|ing\/ask|voices\/test|voices\/clip|pacenotes\/(learn|clip|build|game\/scan|game\/import)|capture\/(probe|install|diag|audio)|photo\/upload|video\/upload|tele\/import|carphoto|training\/photo|trackshape)/;
+  const LIVE_DO = /^(start|stop|play|next|prev|test|snap|place|firewall|launch|run|rec|fire|clip|buffer|ask|speak|volume)$/i;
+  let OUT = null, pendingN = 0;
+  async function queue(url, body) {
+    if (!OUT) OUT = (await IDB.get("outbox")) || [];
+    const raw = typeof body === "string" ? body : JSON.stringify(body || {}); let b = {}; try { b = JSON.parse(raw); } catch (e) {}
+    /* un dash enregistre plusieurs fois : seule la derniere version part */
+    if (url === "api/dashboard" && b.id) OUT = OUT.filter(o => !(o.url === url && (() => { try { return JSON.parse(o.body).id === b.id; } catch (e) { return false; } })()));
+    OUT.push({ url, body: raw, t: Date.now() }); pendingN = OUT.length; await IDB.set("outbox", OUT); badge();
+  }
+  let saveP = 0;
+  const persistP = () => { clearTimeout(saveP); saveP = setTimeout(() => IDB.set("pack", P), 400); };     /* le reglage change reste apres fermeture */
   const DEFAULTS = { "api/videos": [], "api/photos": [], "api/launchers": [], "api/tele/sessions": [], "api/analysis/list": [], "api/stages": [], "api/pacenotes": [], "api/overlay": { on: false, locked: true, style: "classic", scale: 1, opacity: 0.85, count: 3, pos: "top", app: false, offline: true },
     "api/idle/all": { dir: "", games: [] }, "api/joy": { devices: [], last: null }, "api/capture": { offline: true, ffmpeg: false },
     "api/devices": { devices: [], phoneUrl: "", sims: [], game: "" }, "api/ffb": { profiles: [], offline: true } };
@@ -284,6 +297,8 @@
     let body = {}; try { body = opt && typeof opt.body === "string" ? JSON.parse(opt.body) : {}; } catch (e) {}
     if (/^api\/voices/.test(path)) { const r = await voxRoute(path, method, q, body); if (r !== undefined) return r ? J(r) : J({ error: "introuvable" }, 404); }
     if (method === "POST") {
+      const rawB = opt && typeof opt.body === "string" ? opt.body : "{}";
+      if (!NOQ.test(path) && !(body && LIVE_DO.test(String(body.do || body.act || ""))) && path !== "api/action") queue(key, rawB);
       if (path === "api/action") { const ok = action(body.action); return J({ ok, page: S.page, override: null, offline: true }); }
       if (path === "api/live") { setLive(body.main, body.pages); return J(liveDash()); }
       if (path === "api/assign") { const k = (body.game || "") + "|" + (body.car || ""); if (body.profile) S.assign[k] = body.profile; else delete S.assign[k]; save(); return J({ ok: true }); }
@@ -295,7 +310,24 @@
       if (path === "api/pacenotes/wx") { S.wx = { sel: ["auto", "dry", "damp", "wet", "snow"].includes(body.sel) ? body.sel : "auto" }; save(); return J({ sel: wxSel(), wx: wxNow(), game: null }); }
       if (path === "api/pacenotes/edit") { const j = pnEdit(body); return j ? J(j) : J({ error: "introuvable" }, 404); }
       if (path === "api/dashboard/delete") { delete S.dashes[body.id]; rev++; save(); return J({ ok: true }); }
-      return J(NEED_PC);
+      if (NOQ.test(path) || (body && LIVE_DO.test(String(body.do || body.act || "")))) return J(NEED_PC);
+      /* reglage quelconque : applique tout de suite a la copie du telephone (la page relit la bonne valeur) */
+      if (path === "api/overlays" && P["api/overlays"]) {
+        const O = P["api/overlays"], L = O.list = O.list || [];
+        if (body.do === "add") L.push(Object.assign({ id: "ov_" + Date.now(), on: true, scale: 1, opacity: 1, transparent: true, pos: "bottomright", x: null, y: null, games: ["*"], cars: [] }, body, { do: undefined }));
+        else { const o = L.find(x => x.id === body.id);
+          if (o && body.do === "del") L.splice(L.indexOf(o), 1);
+          else if (o && (body.do === "up" || body.do === "down")) { const i = L.indexOf(o), j = body.do === "up" ? i - 1 : i + 1; if (j >= 0 && j < L.length) [L[i], L[j]] = [L[j], L[i]]; }
+          else if (o) Object.keys(body).forEach(k => { if (k !== "do" && k !== "id") o[k] = body[k]; }); }
+        persistP(); return J(Object.assign({ ok: true, offline: true, queued: true }, O));
+      }
+      const cur = P[path];
+      if (cur && typeof cur === "object" && !Array.isArray(cur) && body && typeof body === "object" && !("do" in body)) {
+        const tgt = cur.cfg && typeof cur.cfg === "object" && Object.keys(body).every(k => k in cur.cfg || !(k in cur)) ? cur.cfg : cur;
+        Object.assign(tgt, body); persistP();
+        return J(Object.assign({ ok: true, offline: true, queued: true }, cur));
+      }
+      return J({ ok: true, offline: true, queued: true });
     }
     if (/^api\/coach/.test(path)) {            /* coaching : derniere synchro du PC (planning, jour, bilans, analyses) */
       const CO = P.coaching;
@@ -365,13 +397,17 @@
   FakeES.prototype.close = function () { this.readyState = 2; clearInterval(this._t); };
   window.EventSource = FakeES;
 
+  function badge() {
+    const b = document.getElementById("offBadge"); if (!b) return;
+    b.textContent = pendingN ? "● Hors-ligne · " + pendingN + " modif(s) à envoyer au PC" : "● Hors-ligne" + (OFF.source === "synchro PC" ? " · données du PC" : " · démo");
+  }
+  IDB.get("outbox").then(o => { if (!OUT) OUT = o || []; pendingN = (OUT || []).length; badge(); });
   /* ---------- bandeau discret (sauf afficheur plein ecran) ---------- */
   addEventListener("DOMContentLoaded", () => {
     if (/live\.html|remote\.html/.test(location.pathname)) return;
     const b = document.createElement("div");
     b.style.cssText = "position:fixed;right:8px;bottom:8px;z-index:999;font:700 11px/1.2 system-ui,sans-serif;letter-spacing:.5px;text-transform:uppercase;" +
       "padding:5px 10px;background:rgba(0,0,0,.75);color:#ffd58a;border:1px solid #6a4a10;pointer-events:none";
-    b.textContent = "● Hors-ligne · démo";
-    document.body.appendChild(b);
+    b.id = "offBadge"; document.body.appendChild(b); badge();
   });
 })();
