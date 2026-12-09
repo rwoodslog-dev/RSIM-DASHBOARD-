@@ -102,6 +102,13 @@ DEFAULTS = {
                    "says": ["recommencer", "recommence", "restart"]},
     "chat":       {"label": "Chat", "group": "cameras", "kind": "tap", "key": "VK_T",
                    "says": ["chat", "ouvre le chat"]},
+    # ---- capture (RSIM Dash : video / photo de l'ecran du jeu, sans overlay)
+    "cap_video":  {"label": "Vidéo : démarrer / arrêter", "group": "capture", "kind": "rsim", "do": "rec_toggle",
+                   "says": ["video", "lance la video", "arrete la video", "enregistre la video"]},
+    "cap_photo":  {"label": "Photo de l'écran", "group": "capture", "kind": "rsim", "do": "photo",
+                   "says": ["photo", "prends une photo", "capture ecran"]},
+    "cap_replay": {"label": "Garder les dernières secondes (replay)", "group": "capture", "kind": "rsim", "do": "clip",
+                   "says": ["replay", "garde ca", "sauvegarde le replay"]},
 }
 LEVEL_KINDS = ("level", "calib")
 FFB_KINDS = ("ffb_calib", "ffb_level")
@@ -463,6 +470,11 @@ class Macros:
         if d.get("steps"):
             return self._steps(d["steps"], n)
         kind = d.get("kind", "tap")
+        if kind == "rsim":                         # action de RSIM (capture video / photo), pas de touche
+            fn = getattr(self, "rsim_action", None)
+            if not fn:
+                return False, "action RSIM indisponible"
+            return fn(d.get("do", ""))
         if kind == "ffb_level":                    # « volant 110 » : appuis FFB+/FFB- jusqu'a 110
             return self._ffb_level(d, n, game)
         if kind == "ffb_calib":                    # « calibrage volant 150 » : current_ffb = 150, aucun appui

@@ -60,6 +60,11 @@
 </header>
 <nav class="gnav"><a href="index.html" >← RSIM Dash</a><a href="videos.html" class="on">⏺ Capture vidéo / photo</a></nav>
 <main>
+  <div class="panel" style="display:block;margin-bottom:12px" id="shortcuts">
+    <h3 style="margin:0 0 6px">🎮 Raccourcis : photo / vidéo / replay</h3>
+    <div class="hint">Un bouton du volant, ou ta voix (macros vocales, groupe « Capture »). Sur le dash : point rouge en haut à gauche pendant une vidéo, léger flash à chaque photo.</div>
+    <div id="scList" style="margin-top:8px"></div>
+  </div>
   <div class="panel" id="cfg">
     <div id="ffInfo"></div>
     <div class="cfgg">
@@ -397,6 +402,42 @@ $("bExp").onclick = async () => {
 ovPanel();
 status().then(loadLib); setInterval(status, 1000);
 const q = new URLSearchParams(location.search).get("v"); if (q) setTimeout(() => openVid(q), 600);
+/* raccourcis capture : bouton du volant (bindings) + phrases des macros vocales */
+const SC = [["cap_photo", "📷 Photo"], ["cap_video", "⏺ Vidéo : démarrer / arrêter"], ["cap_replay", "⏪ Replay (dernières secondes)"]];
+let SC_LEARN = null;
+async function scLoad() {
+  const [bj, mj] = await Promise.all([fetch("api/bindings").then(r => r.json()).catch(() => ({ binds: [] })), fetch("api/macros").then(r => r.json()).catch(() => ({ macros: [] }))]);
+  const binds = bj.binds || [], macs = mj.macros || [], cfg = mj.cfg || {};
+  $("scList").innerHTML = SC.map(([id, lab]) => { const b = binds.find(x => x.action === id), m = (Array.isArray(macs) ? macs.find(x => x.id === id) : macs[id]) || {};
+    return `<div style="display:grid;grid-template-columns:minmax(150px,1fr) auto minmax(160px,1.4fr);gap:10px;align-items:center;padding:8px 0;border-top:1px solid #23272e">
+      <b>${lab}</b>
+      <span>${b ? `🎮 bouton ${b.btn} <small>${(b.devName || "").slice(0, 24)}</small> <button data-scx="${id}">✕</button>` : ""}<button data-scl="${id}">${SC_LEARN === id ? "Appuie sur un bouton…" : b ? "Changer" : "🎮 Choisir un bouton"}</button></span>
+      <span>🎙 <input data-scs="${id}" value="${(m.says || []).join(", ").replace(/"/g, "&quot;")}" style="width:100%" title="Phrases (séparées par des virgules)"></span></div>`; }).join("") +
+    `<div class="hint" style="margin-top:6px">Macros vocales : ${cfg.enabled ? "activées" : "désactivées — active-les dans Macros vocales"}.</div>`;
+  document.querySelectorAll("[data-scl]").forEach(b => b.onclick = () => scLearn(b.dataset.scl));
+  document.querySelectorAll("[data-scx]").forEach(b => b.onclick = async () => { await scSave(binds.filter(x => x.action !== b.dataset.scx)); scLoad(); });
+  document.querySelectorAll("[data-scs]").forEach(inp => inp.onchange = async () => {
+    const says = inp.value.split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+    await fetch("api/macros/cfg", { method: "POST", body: JSON.stringify({ macros: { [inp.dataset.scs]: { says } } }) }).catch(() => {}); });
+}
+const scSave = binds => fetch("api/bindings", { method: "POST", body: JSON.stringify({ binds }) }).catch(() => {});
+async function scLearn(id) {
+  SC_LEARN = id; scLoad();
+  const t0 = Date.now() / 1000, until = Date.now() + 8000;
+  while (Date.now() < until && SC_LEARN === id) {
+    await new Promise(r => setTimeout(r, 250));
+    const j = await fetch("api/joy").then(r => r.json()).catch(() => null), lp = j && j.last;
+    if (lp && lp[2] > t0) {
+      const dev = (j.devices || []).find(d => d[0] === lp[0] || d.index === lp[0]);
+      const bj = await fetch("api/bindings").then(r => r.json()).catch(() => ({ binds: [] }));
+      const binds = (bj.binds || []).filter(x => x.action !== id && !(x.dev === lp[0] && x.btn === lp[1]));
+      binds.push({ action: id, dev: lp[0], btn: lp[1], devName: dev ? (dev[1] || dev.name || "") : "" });
+      await scSave(binds); break;
+    }
+  }
+  SC_LEARN = null; scLoad();
+}
+scLoad();
 </script>
 </body>
 </html>

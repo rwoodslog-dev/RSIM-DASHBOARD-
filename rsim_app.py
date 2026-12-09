@@ -796,7 +796,8 @@ def main():
                     threading.Thread(target=radio_bar, daemon=True).start()   # lecteur radio = bandeau en jeu (visible quand une radio joue)
                 if not LITE:                                   # RSIM Dash : plus d'overlays de dash par-dessus le jeu
                     threading.Thread(target=dash_overlays, daemon=True).start()   # overlays perso (crees quand leur jeu tourne)
-                threading.Thread(target=capture_bar, daemon=True).start()     # bouton ⏺ / 📷 en jeu
+                if not LITE:                                   # RSIM Dash : pas de barre ⏺/📷 a l'ecran (raccourcis volant / voix a la place)
+                    threading.Thread(target=capture_bar, daemon=True).start()     # bouton ⏺ / 📷 en jeu
                 threading.Thread(target=nocapture_loop, daemon=True).start()  # overlays invisibles dans les captures
                 return
             time.sleep(0.1)

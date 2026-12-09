@@ -316,6 +316,10 @@ class State:
                 self.pn.learn_stop()
             else:
                 self.pn.learn = True
+        elif act in ("cap_photo", "cap_video", "cap_replay"):       # capture : bouton du volant -> photo / video / replay
+            fn = getattr(self, "capture_act", None)
+            if fn:
+                threading.Thread(target=fn, args=({"cap_photo": "photo", "cap_video": "rec_toggle", "cap_replay": "clip"}[act],), daemon=True).start()
         elif act == "dash_auto":
             self.set_live(main="auto")
             self.ui["page"] = 0
@@ -2613,6 +2617,25 @@ def main():
         st.ing.radio = st.radio
     st.ing.capture = lambda: bool(screen_capture(st))                # « ingénieur, capture d'écran »
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
+
+    def _rsim_act(do):                                                # macros « capture » : video / photo / replay
+        c = st.cap
+        if not c:
+            return False, "capture indisponible"
+        if do == "rec_toggle":
+            c.rec_toggle()
+            return True, "vidéo " + ("lancée" if c.small().get("on") else "arrêtée")
+        if do == "photo":
+            return bool(c.snap()), "photo prise" if not c.error else c.error
+        if do == "clip":
+            if not c.small().get("buf"):
+                c.buffer_start()
+                return False, "replay activé : redis-le dans quelques secondes"
+            threading.Thread(target=c.clip, daemon=True).start()
+            return True, "replay sauvegardé"
+        return False, "action inconnue : " + do
+    st.macros.rsim_action = _rsim_act
+    st.capture_act = _rsim_act
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
     st.dov = overlays.Overlays(BASE)                                  # overlays perso (dashs par-dessus le jeu)
     st.acsrv = None if LITE else acserver.ACServer(BASE, st.ac.ac_dir)                 # serveur AC entre amis (Radmin VPN)

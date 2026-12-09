@@ -123,9 +123,8 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
   const isMain = /(^|\/)(index\.html)?$/.test(location.pathname);      /* menu principal = hors module */
   if (isMain) { try { localStorage.setItem("rsimMode", ""); } catch (e) {} }
   else if (qm === "rally" || qm === "gt3" || qm === "") { try { localStorage.setItem("rsimMode", qm); } catch (e) {} }
-  let mode = ""; try { mode = localStorage.getItem("rsimMode") || ""; } catch (e) {}
-  if (mode !== "rally" && mode !== "gt3") mode = "";
-  if (/overlay\.html/.test(location.pathname)) mode = "rally";            /* ecran des notes = toujours Mode Rally */
+  let mode = "";                                                          /* RSIM Dash : plus de modules Rally / GT3 -> tous les dashs, partout */
+  try { localStorage.removeItem("rsimMode"); } catch (e) {}
   const RALLY = /rally|rallye|dirt|wrc|rbr|richard.?burns/i;
   Object.assign(window.RSIMAPI, {
     mode,

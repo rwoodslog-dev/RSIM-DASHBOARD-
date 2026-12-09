@@ -28,6 +28,8 @@
 <canvas id="c"></canvas>
 <div id="tap">Touchez pour passer en plein écran</div>
 <a id="homeBtn" href="index.html?home" title="Menu">⌂</a>
+<div id="recDot" title="Vidéo en cours" style="position:fixed;left:10px;top:10px;width:16px;height:16px;border-radius:50%;background:#ff1a1a;box-shadow:0 0 10px #ff1a1a;z-index:50;display:none;pointer-events:none"></div>
+<div id="shotFlash" style="position:fixed;inset:0;background:#fff;opacity:0;z-index:49;pointer-events:none;transition:opacity .35s"></div>
 <div id="menu">
   <button id="edit" style="background:#e10600;border-color:#e10600;font-weight:800;margin-top:0">✏ Modifier ce dash</button>
   <div id="carname" style="margin-top:8px">—</div><small id="how"></small>
@@ -159,7 +161,7 @@ fetch("cars.json").then(r => r.json()).then(fillProfiles).catch(() => {});
 if (RSIMAPI.needsSetup) location.href = "settings.html?from=live";
 function connect() {
   const es = new EventSource("api/stream");
-  es.onmessage = e => { frame = JSON.parse(e.data); lastMsg = performance.now(); if (frame.ctr && window.RSIMC && RSIMC.ctr) RSIMC.ctr.sync(frame.ctr); };
+  es.onmessage = e => { frame = JSON.parse(e.data); lastMsg = performance.now(); if (frame.ctr && window.RSIMC && RSIMC.ctr) RSIMC.ctr.sync(frame.ctr); capInd(frame); };
   es.onerror = () => { es.close(); frame = { connected: false }; setTimeout(connect, 1500); };
 }
 connect();
@@ -577,7 +579,17 @@ $m("dev").onchange = e => { if (e.target.value === "remote") { localStorage.setI
   devLock = e.target.value; devPage = 0; localStorage.setItem("devLock", devLock); devUI(); };
 $m("fit").onchange = e => { fitPref = e.target.value; localStorage.setItem("fit", fitPref); resize(); };
 $m("orient").onchange = e => { orientPref = e.target.value; localStorage.setItem("orient", orientPref); lockOrient(); };
-$m("home").onclick = () => location.href = RSIMAPI.mode ? "mode.html?m=" + RSIMAPI.mode : "index.html?home";
+/* capture : point rouge en haut a gauche pendant une video, leger flash blanc a chaque photo */
+let SNAP0 = null;
+function capInd(f) {
+  const r = f.rec || {}, dot = document.getElementById("recDot"), fl = document.getElementById("shotFlash");
+  if (dot) dot.style.display = r.on || f.recOn ? "block" : "none";
+  if (dot && (r.on || f.recOn)) dot.style.opacity = (Date.now() / 600 | 0) % 2 ? "1" : ".35";
+  if (r.snapAt && SNAP0 !== null && r.snapAt !== SNAP0 && fl) { fl.style.transition = "none"; fl.style.opacity = ".55";
+    requestAnimationFrame(() => { fl.style.transition = "opacity .45s"; fl.style.opacity = "0"; }); }
+  if (r.snapAt !== undefined) SNAP0 = r.snapAt;
+}
+$m("home").onclick = () => location.href = "index.html?home";
 $m("close").onclick = () => $m("menu").style.display = "none";
 $m("place").onclick = () => { PLACE = true; $m("menu").style.display = "none"; };
 </script>

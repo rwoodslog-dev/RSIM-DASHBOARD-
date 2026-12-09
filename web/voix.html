@@ -913,7 +913,7 @@ async function ingLive() {
 }
 /* ---------- macros clavier vocales (PC) : activer, touches, phrases, test ---------- */
 let MAC_T = null;
-const MAC_GROUPS = { aides: "Aides à la conduite", electronique: "Électronique", cameras: "Visibilité / caméras", stands: "Stands", perso: "Perso" };
+const MAC_GROUPS = { capture: "🎥 Capture vidéo / photo", aides: "Aides à la conduite", electronique: "Électronique", cameras: "Visibilité / caméras", stands: "Stands", perso: "Perso" };
 const macPost = (url, b) => fetch(url, { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).catch(() => ({}));
 const macKey = k => (k && typeof k === "object") ? JSON.stringify(k) : (k || "");
 let MF_ID = null, MF_NOTE = "", MAC_CAP = null;           /* macro perso en cours de modification / message / capture de touche en cours */
