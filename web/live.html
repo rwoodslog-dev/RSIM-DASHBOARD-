@@ -23,25 +23,32 @@
     display: flex; align-items: center; justify-content: center; text-decoration: none; color: #fff; font: 24px sans-serif;
     background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.15); opacity: .55; }
   /* barre facon SIM Dashboard : ☰ jeux · titre · ✏ modifier · ⋮ menu */
-  #bar { position: fixed; left: 0; right: 0; top: 0; height: 56px; z-index: 20; display: flex; align-items: center; gap: 4px;
-    padding: 0 max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left)); background: #932b2e; color: #fff; font-family: Roboto, sans-serif; box-shadow: 0 2px 6px #0008; }
-  #bar button { background: none; border: 0; color: #fff; font-size: 26px; width: 48px; height: 48px; border-radius: 50%; padding: 0; }
-  #bar button:active { background: #fff3; }
-  #bar .bt { flex: 1; min-width: 0; line-height: 1.15; } #bar .bt b { font-size: 19px; font-weight: 500; display: block; }
-  #bar .bt small { font-size: 14px; opacity: .85; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  body:not(.nobar) #recDot { top: 66px !important; } #menu { z-index: 40; } body:not(.nobar) #tap { display: none !important; }
-  body.nobar #bar { display: none; } body:not(.nobar) #homeBtn { display: none; }
-  .pop { position: fixed; z-index: 30; display: none; background: #fafafa; color: #111; border-radius: 4px; box-shadow: 0 6px 24px #000a; font: 17px Roboto, sans-serif; max-height: 92vh; overflow: auto; }
+  #bar { position: fixed; left: 0; right: 0; top: 0; height: 40px; z-index: 20; display: flex; align-items: center; gap: 2px;
+    padding: 0 max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left)); color: #fff; font-family: Rajdhani, Roboto, sans-serif;
+    background: linear-gradient(100deg, #e10600 0 46px, #000 46px 50px, #e10600 50px 56px, transparent 56px),
+      repeating-linear-gradient(115deg, #ffffff06 0 2px, transparent 2px 8px), linear-gradient(180deg, #1b1b1b, #070707);
+    border-bottom: 2px solid #e10600; box-shadow: 0 2px 10px #e1060040; }
+  #bar button { background: none; border: 0; color: #fff; font-size: 20px; width: 38px; height: 38px; border-radius: 8px; padding: 0; flex: none; }
+  #bar button:active { background: #e1060055; }
+  #bar #bMenu { width: 44px; }
+  #bar .lg { height: 30px; width: 30px; border-radius: 7px; margin: 0 6px 0 10px; flex: none; }
+  #bar .bt { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
+  #bar .bt b { font-size: 18px; font-weight: 800; font-style: italic; letter-spacing: .06em; text-transform: uppercase; flex: none; }
+  #bar .bt b em { color: #e10600; font-style: italic; }
+  #bar .bt small { font-size: 14px; font-weight: 600; color: #bbb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body:not(.nobar) #recDot { top: 50px !important; } #menu { z-index: 40; } body:not(.nobar) #tap { display: none !important; }
+  body.nobar #bar { display: none; } #homeBtn { display: none !important; }
+  .pop { position: fixed; z-index: 30; display: none; background: #111; color: #fff; border: 1px solid #2a2a2a; border-top: 2px solid #e10600; border-radius: 6px; box-shadow: 0 6px 24px #000a; font: 17px Roboto, sans-serif; max-height: 92vh; overflow: auto; }
   .pop button { display: flex; align-items: center; gap: 16px; width: 100%; background: none; border: 0; text-align: left; padding: 14px 20px; font: inherit; color: inherit; }
-  .pop button:active { background: #0001; } .pop button i { font-style: normal; width: 26px; text-align: center; font-size: 20px; }
+  .pop button:active { background: #e1060040; } .pop button i { font-style: normal; width: 26px; text-align: center; font-size: 20px; }
   #more { top: 4px; right: 4px; min-width: 270px; }
   #drawer { top: 0; left: 0; bottom: 0; width: min(380px, 80vw); border-radius: 0; max-height: none; }
-  #drawer .dh { background: #932b2e; color: #fff; padding: 18px 20px; font-size: 19px; } #drawer .dh small { display: block; opacity: .8; font-size: 13px; margin-top: 3px; }
-  #drawer .g { display: block; } #drawer .g small { display: block; color: #666; font-size: 13px; margin-top: 2px; }
-  #drawer .g.on { background: #932b2e1c; font-weight: 600; }
+  #drawer .dh { background: linear-gradient(100deg, #e10600, #7a0300); color: #fff; padding: 18px 20px; font-size: 19px; } #drawer .dh small { display: block; opacity: .8; font-size: 13px; margin-top: 3px; }
+  #drawer .g { display: block; } #drawer .g small { display: block; color: #999; font-size: 13px; margin-top: 2px; }
+  #drawer .g.on { background: #e1060030; box-shadow: inset 4px 0 #e10600; font-weight: 600; }
   #addDlg { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); padding: 18px; }
-  #addDlg select { width: 100%; font-size: 16px; padding: 10px; margin: 10px 0; border-radius: 6px; border: 1px solid #bbb; background: #fff; color: #111; }
-  #addDlg .row { display: flex; gap: 8px; justify-content: flex-end; } #addDlg .row button { width: auto; padding: 10px 16px; color: #932b2e; font-weight: 700; }
+  #addDlg select { width: 100%; font-size: 16px; padding: 10px; margin: 10px 0; border-radius: 6px; border: 1px solid #333; background: #1b1b1b; color: #fff; }
+  #addDlg .row { display: flex; gap: 8px; justify-content: flex-end; } #addDlg .row button { width: auto; padding: 10px 16px; color: #ff3b30; font-weight: 700; }
   #shade { position: fixed; inset: 0; z-index: 25; background: #0006; display: none; }
 </style>
 </head>
@@ -49,7 +56,7 @@
 <canvas id="c"></canvas>
 <div id="tap">Touchez pour passer en plein écran</div>
 <a id="homeBtn" href="index.html?home" title="Afficher la barre">☰</a>
-<div id="bar"><button id="bMenu" title="Jeux">☰</button><div class="bt"><b>RSIM Dash</b><small id="bSub">—</small></div>
+<div id="bar"><button id="bMenu" title="Jeux">☰</button><img class="lg" src="icon-192.png" alt=""><div class="bt"><b>RSIM <em>Dash</em></b><small id="bSub">—</small></div>
   <button id="bEdit" title="Modifier la page">✏</button><button id="bMore" title="Menu">⋮</button></div>
 <div id="shade"></div>
 <div id="more" class="pop">
@@ -62,7 +69,7 @@
 </div>
 <div id="drawer" class="pop"><div class="dh">Pages par jeu<small>chaque jeu garde ses pages</small></div><div id="glist"></div></div>
 <div id="addDlg" class="pop"><b style="font-size:18px">Ajouter une page</b>
-  <div style="color:#555;font-size:14px;margin-top:4px" id="addFor"></div>
+  <div style="color:#aaa;font-size:14px;margin-top:4px" id="addFor"></div>
   <select id="addSel"></select>
   <div class="row"><button id="addNew">Créer un dash</button><button id="addNo">Annuler</button><button id="addOk">Ajouter</button></div></div>
 <div id="recDot" title="Vidéo en cours" style="position:fixed;left:10px;top:10px;width:16px;height:16px;border-radius:50%;background:#ff1a1a;box-shadow:0 0 10px #ff1a1a;z-index:50;display:none;pointer-events:none"></div>
@@ -182,7 +189,7 @@ function resize() {
   let sw = innerWidth, sh = innerHeight;
   if (comp === 90 || comp === 270) [sw, sh] = [sh, sw];
   // "fill" = tout l'ecran (le dash est etire), "fit" = proportions d'origine (bandes noires)
-  const BAR = !EMBED_ && !document.body.classList.contains("nobar") && comp === 0 ? 56 : 0;
+  const BAR = !EMBED_ && !document.body.classList.contains("nobar") && comp === 0 ? 42 : 0;
   sh -= BAR; cv.style.top = "calc(50% + " + BAR / 2 + "px)";
   let cw = sw, ch = sh;
   if (fitPref === "fit") { const s = Math.min(sw / LW, sh / LH); cw = LW * s; ch = LH * s; }
@@ -671,12 +678,20 @@ if (!EMBED) {
   $m("mHome").onclick = () => location.href = "index.html?home";
   $m("mFull").onclick = async () => { hidePops(); document.body.classList.add("nobar"); localStorage.setItem("barOff", "1"); $m("tap").style.display = "none";
     try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) {} resize(); };
+  /* double appui sur le dash : barre cachee (plein ecran) / barre de retour */
+  let dt = null;
+  cv.addEventListener("pointerdown", e => { if (dt && performance.now() - dt.t < 330 && Math.hypot(e.clientX - dt.x, e.clientY - dt.y) < 50) {
+      dt = null; if (document.body.classList.contains("nobar")) { document.body.classList.remove("nobar"); localStorage.removeItem("barOff"); resize(); }
+      else { document.body.classList.add("nobar"); localStorage.setItem("barOff", "1"); $m("tap").style.display = "none";
+        try { document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {}); } catch (e2) {} resize(); }
+      if (navigator.vibrate) navigator.vibrate(10); }
+    else dt = { t: performance.now(), x: e.clientX, y: e.clientY }; });
   $m("homeBtn").onclick = e => { e.preventDefault(); document.body.classList.remove("nobar"); localStorage.removeItem("barOff"); resize(); };
   $m("bMenu").onclick = async () => {
     showPop("drawer"); const box = $m("glist"); box.innerHTML = '<div style="padding:16px;color:#666">…</div>';
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
     if (!G || !G.games) { box.innerHTML = '<div style="padding:16px;color:#666">PC non connecté.</div>'; return; }
-    box.innerHTML = (G.connected ? '<div style="padding:10px 20px;color:#932b2e;font-size:13px">Jeu lancé : ses pages s\'affichent toutes seules.</div>' : "")
+    box.innerHTML = (G.connected ? '<div style="padding:10px 20px;color:#ff5a4f;font-size:13px">Jeu lancé : ses pages s\'affichent toutes seules.</div>' : "")
       + (G.games.length ? "" : '<div style="padding:16px;color:#666">Lance un jeu une fois : il apparaîtra ici avec ses pages.</div>');
     G.games.forEach(g => { const b = document.createElement("button"); b.className = "g" + (g.game === G.cur ? " on" : "");
       b.innerHTML = `${g.game}<small>${g.pages.length} page${g.pages.length > 1 ? "s" : ""} : ${g.pages.map(p => p.name).join(" · ")}</small>`;
