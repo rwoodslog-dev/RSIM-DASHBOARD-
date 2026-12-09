@@ -66,6 +66,10 @@ class Overlays:
             o["disc"] = b["disc"]
         if b.get("mapStyle") in ("", "3d", "2d", "full", "trackmap"):
             o["mapStyle"] = b["mapStyle"]
+        if b.get("notes") in (0, 1, 2, 3):                     # pack rallye : nombre de notes du copilote affichees (0 = aucune)
+            o["notes"] = int(b["notes"])
+        if b.get("pnStyle") in ("auto", "acr", "dr2", "classic", "arcade", "elegant", "real", "sign"):
+            o["pnStyle"] = b["pnStyle"]
         if "sd" in b:
             o["sd"] = bool(b["sd"])
         for k in ("profile", "ign", "start"):

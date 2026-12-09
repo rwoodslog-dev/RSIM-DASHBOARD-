@@ -1110,6 +1110,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     button: { w: 140, h: 70, text: "START", font: "Roboto", size: 24, color: "#ffffff", bg: "#b3261a", radius: 10, border: "#ffffff", borderW: 2,
       action: "key:S" },
     rect: { w: 200, h: 100, bg: "#222222", radius: 8, border: "#888888", borderW: 0 },
+    pncards: { w: 520, h: 170, count: 3, style: "auto", layout: "auto", warn: 80, bg: "" },
     stagebar: { w: 70, h: 600, color: "#E10600", track: "rgba(255,255,255,.15)", bg: "rgba(8,10,14,.75)", radius: 12, pct: true, ticks: true },
     dashref: { w: 500, h: 225, fit: "contain", transparent: false, page: 0 },
     rpmcurve: { w: 760, h: 440, segments: 34, c1: "#2f8f2f", c2: "#c8b21e", c3: "#c8141e", font: "7 Segments", max: 8000, maxField: "maxRpm" },
@@ -1415,6 +1416,26 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     else if (w.text) txt(c, w.text, w.x + w.w / 2, w.y + w.h * 0.56, w.font || "7 Segments", +w.size || w.h * 0.5, w.color || "#ffffff", "center", false);
   };
   /* ---------------- progression de la speciale (verticale, logo de la marque comme curseur) ---------------- */
+  /* notes du copilote en cartes (1, 2 ou 3), dans un des styles de Pacenotes (ou celui choisi dans Pacenotes) */
+  const PNSAMPLE = { d: 250, len: 1800, next: [{ t: "droite 3 se referme", in: 62 }, { t: "épingle gauche", in: 325 }, { t: "attention sur crête", in: 540 }] };
+  R.pncards = (c, w, d, t) => {
+    frame(c, w, w.bg);
+    const P = window.RSIM && RSIM.PNCARD; if (!P) return;
+    const pn = d.pn && d.pn.next && d.pn.next.length ? d.pn : (!d.connected || d.preview || w._edit ? PNSAMPLE : null);
+    if (!pn) return;
+    const th = P.THS.includes(w.style) ? w.style : P.theme(), n = Math.max(1, Math.min(3, +w.count || 3)), rows = pn.next.slice(0, n);
+    const col = w.layout === "col" || (w.layout !== "row" && w.h > w.w * 1.1), gap = 10, warn = +w.warn || 80;
+    const ws = rows.map(r => P.cardW(c, r, th)), H0 = 150;
+    const tw = col ? Math.max(...ws) : ws.reduce((a, b) => a + b, 0) + gap * (rows.length - 1), th0 = col ? H0 * rows.length + gap * (rows.length - 1) : H0;
+    const k = Math.min(w.w / tw, w.h / th0);
+    let x = w.x + (w.w - tw * k) / 2, y = w.y + (w.h - th0 * k) / 2;
+    rows.forEach((r, i) => {
+      c.save(); c.translate(col ? w.x + (w.w - ws[i] * k) / 2 : x, y); c.scale(k, k);
+      if (i && w.dim !== false) c.globalAlpha *= 0.75;
+      P.card(c, r, th, i === 0, i === 0 && r.in < warn, t); c.restore();
+      if (col) y += (H0 + gap) * k; else x += (ws[i] + gap) * k;
+    });
+  };
   R.stagebar = (c, w, d, t) => {
     const p = Math.max(0, Math.min(1, +val(d, w.field || "lapPct") || 0)), rw = Math.min(w.w * 0.32, 18), cx = w.x + w.w / 2;
     const top = w.y + (w.pct !== false ? 44 : 10), bot = w.y + w.h - 10, H_ = bot - top;
@@ -2036,6 +2057,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     ]],
     ["Rallye", "🗺", [
       ["Pacenotes (prochaines notes)", "pacenotes", {}],
+      ["Notes du copilote · 1 note (style Pacenotes)", "pncards", { count: 1, w: 200, h: 170 }], ["Notes du copilote · 2 notes", "pncards", { count: 2, w: 360, h: 170 }],
+      ["Notes du copilote · 3 notes", "pncards", { count: 3, w: 520, h: 170 }], ["Notes du copilote · 3 en colonne", "pncards", { count: 3, layout: "col", w: 220, h: 500 }],
       ["Distance dans la spéciale", "value", { field: "pn.d", label: "SPÉCIALE (m)" }],
       ["Apprendre les notes (copilote du jeu)", "button", { style: "plain", text: "APPRENDRE NOTES", act: "pn_learn", w: 260 }],
     ]],
@@ -4000,7 +4023,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   function parse(t) {
     const w = String(t || "").toLowerCase().split(/\s+/), dir = w.includes("gauche") ? -1 : w.includes("droite") ? 1 : 0, ep = w.includes("épingle");
     const lv = ep ? 0 : +(w.find(x => /^[1-6]$/.test(x)) || 0);
-    const rest = String(t || "").replace(/^(gauche|droite)\s*/i, "").replace(/^([1-6]|épingle)\s*/i, "").replace(/^(gauche|droite)\s*/i, "");
+    const rest = String(t || "").replace(/^(et|dans|puis)\s+/i, "").replace(/^(gauche|droite)\s*/i, "").replace(/^([1-6]|épingle)\s*/i, "").replace(/^(gauche|droite)\s*/i, "");
     return { dir, ep, lv, rest: (ep ? "épingle " : "") + rest };
   }
   function path(dir, lv, ep) {
@@ -4146,6 +4169,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   }
   RSIM.FAMILIES.pnLane = pnLane;
   RSIM.ASPECT = RSIM.ASPECT || {};
+  RSIM.PNCARD = { card: (...a) => card(...a), cardW: (...a) => cardW(...a), theme: () => theme(), THS };   /* element « notes du copilote » des dashs / overlays */
   /* variante : rapport au centre, prochain virage a gauche, virage d'apres a droite, barre sur toute la largeur */
   function cardW(c, r, th) { const s = ST[th], p = parse(r.t); let lab = p.rest || (p.lv ? "" : r.t); if (s.up) lab = lab.toUpperCase();
     c.font = `${s.it ? "italic " : ""}${s.tw} 19px "${s.font}", Rajdhani, sans-serif`; return Math.max(124, c.measureText(lab).width + 24 + (th === "sign" ? 16 : 0)); }

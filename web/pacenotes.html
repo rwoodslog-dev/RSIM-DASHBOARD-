@@ -44,6 +44,13 @@
   .wxs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; } .wxs button { padding:10px 0; font-weight:700; }
   .wxo { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; } .wxo div { background:#0b0d12; border:1px solid #262c38; padding:7px 9px; font-size:12px; color:var(--m, #999); }
   .wxo b { display:block; font-size:16px; color:#7fb2ff; }
+  .gauge { height:14px; background:#15181e; border:1px solid #2a2f38; border-radius:8px; overflow:hidden; } .gauge i { display:block; height:100%; background:linear-gradient(90deg,#1f5bff,#2fd06b); }
+  .pk { display:grid; grid-template-columns:minmax(0,1fr) 110px auto; gap:10px; align-items:center; padding:9px 0; border-top:1px solid #23272e; }
+  .pkn { display:grid; grid-template-columns:62px minmax(0,1fr) auto; gap:10px; align-items:center; padding:8px 0; border-top:1px solid #23272e; }
+  .pkn .ph { display:inline-flex; gap:6px; align-items:center; margin:2px 8px 2px 0; } .pkn .ok { color:#2fd06b; } .pkn .no { color:#666; }
+  .pkn button, .pk button { padding:6px 10px; } .pkn.cur { background:#10182a; }
+  .tele { text-align:center; padding:26px 10px; } .tele .big { font:800 clamp(30px,7vw,64px)/1.15 Rajdhani,"Segoe UI",sans-serif; color:#fff; text-transform:uppercase; margin:12px 0; }
+  .tele .nx { color:#777; font:600 20px Rajdhani,sans-serif; } .tele .lvl { height:10px; background:#15181e; margin:14px auto; max-width:520px; } .tele .lvl i { display:block; height:100%; width:0; background:#555; }
   .nt s { display:block; color:#6a717d; font-size:12px; } .nt .tag.auto { background:#13254a; color:#7fb2ff; } .nt .tag.toi { background:#0f2e1c; color:#57e08a; }
 </style>
 <link rel="stylesheet" href="theme.css">
@@ -52,6 +59,7 @@
 <header><a href="index.html?home">⌂ Menu</a><h1>Pacenotes</h1><span class="muted" id="sub"></span></header>
 <main id="main"><div class="empty">Chargement…</div></main>
 <script src="api.js"></script>
+<script src="pnrec.js"></script>
 <script>
 "use strict";
 {
@@ -142,8 +150,97 @@ function overlayBind() {
     $(id).oninput = e => { const v = +e.target.value; $(id + "V").textContent = f(v); ovSave({ [k]: v }); });
 }
 
+/* ================= vraies notes (pack) : liste par speciale, ta voix phrase par phrase ================= */
+let PK = null, PKS = null;
+const gauge = pct => `<div class="gauge"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>`;
+function packCard() {
+  if (!PK || PK.offline) return "";
+  if (!PK.ok) return `<div class="card"><b>🎙 Vraies notes AC Rally</b><div class="muted" style="margin:6px 0">Mets le dossier du pack (les .yml, stages.yml et French) dans
+    <b>C:\\rsim-dash\\pacenote_pack</b>, puis touche Recharger.</div><button id="pkRe">↻ Recharger</button></div>`;
+  return `<div class="card"><div class="row" style="justify-content:space-between"><div><b>🎙 Vraies notes AC Rally · ta voix</b>
+      <div class="muted">${PK.stages.length} spéciales · ${PK.total} phrases différentes (une phrase répétée dans plusieurs spéciales ne s'enregistre qu'une fois)</div></div>
+      <button id="pkVoice" class="${PK.packOn ? "on" : ""}">${PK.packOn ? "🔊 Lues en course" : "🔇 Pas lues en course"}</button></div>
+    <div class="row" style="margin:10px 0 4px;justify-content:space-between"><b>${PK.done} / ${PK.total} phrases enregistrées</b><b>${PK.pct} %</b></div>${gauge(PK.pct)}
+    <div class="muted" style="margin-top:6px">En course : ta voix pour chaque phrase enregistrée, sinon la voix du pack. Coupe le copilote du jeu.</div>
+    <div class="row" style="margin-top:10px"><button class="on" id="pkAll">🎙 Prompteur : toutes les phrases restantes</button><button id="pkRe">↻ Recharger</button></div>
+    <div style="margin-top:8px">${PK.stages.map((t, i) => `<div class="pk"><div><b>${esc(t.name)}</b><div class="muted">${(t.len / 1000).toFixed(1)} km · ${t.notes} notes · ${t.rec}/${t.phrases} phrases</div></div>
+      <div>${gauge(t.pct)}<small class="muted">${t.pct} %</small></div><div class="row"><button data-pko="${i}">Notes</button><button data-pkr="${i}">🎙</button></div></div>`).join("")}</div></div>`;
+}
+function packBind() {
+  if ($("pkRe")) $("pkRe").onclick = async () => { PK = await fetch("api/pacenotes/pack?reload=1").then(r => r.json()).catch(() => null); home(); };
+  if ($("pkVoice")) $("pkVoice").onclick = async () => { await post("api/voices/cfg", { packOn: !PK.packOn }); home(); };
+  if ($("pkAll")) $("pkAll").onclick = () => prompter(null);
+  document.querySelectorAll("[data-pko]").forEach(b => b.onclick = () => openPack(PK.stages[+b.dataset.pko].name));
+  document.querySelectorAll("[data-pkr]").forEach(b => b.onclick = () => prompter(PK.stages[+b.dataset.pkr].name));
+}
+let AUDIO = null;
+function playUrl(u) { try { if (AUDIO) AUDIO.pause(); AUDIO = new Audio(u + (u.includes("?") ? "&" : "?") + "t=" + Date.now()); AUDIO.play().catch(() => {}); } catch (e) {} }
+async function openPack(name) {
+  PKS = await fetch("api/pacenotes/pack/stage?name=" + encodeURIComponent(name)).then(r => r.json()).catch(() => null);
+  if (!PKS || PKS.error) return;
+  const ph = new Map(); PKS.notes.forEach(n => n.phr.forEach(p => ph.set(p.id, p)));
+  const done = [...ph.values()].filter(p => p.rec).length, pct = Math.round(done * 100 / Math.max(1, ph.size));
+  $("sub").textContent = name;
+  $("main").innerHTML = `<div class="row"><button id="bBack">← Spéciales</button><button class="on" id="pkRec" style="margin-left:auto">🎙 Prompteur (phrases restantes)</button>
+      <button id="pkRecAll">🎙 Tout réenregistrer</button></div>
+    <div class="card"><div class="row" style="justify-content:space-between"><b>${esc(name)} · ${(PKS.len / 1000).toFixed(1)} km · ${PKS.notes.length} notes</b><b>${done}/${ph.size} phrases · ${pct} %</b></div>${gauge(pct)}
+      <div class="muted" style="margin-top:6px">✔ = ta voix · ○ = voix du pack. ▶ écoute, 🎙 enregistre cette phrase seule. « aussi dans N » : la même phrase sert déjà ailleurs.</div></div>
+    <div class="card">${PKS.notes.map((n, i) => `<div class="pkn" id="pn${i}"><b>${n.at} m</b><div><div style="font-weight:700">${esc(n.text)}</div>
+      ${n.phr.map(p => `<span class="ph"><span class="${p.rec ? "ok" : "no"}">${p.rec ? "✔" : "○"}</span>${esc(p.text)}${p.other ? ` <small class="muted">aussi dans ${p.other}</small>` : ""}
+        <button data-pl="${p.id}" data-mine="${p.rec ? 1 : ""}">▶</button><button data-one="${p.id}">🎙</button>${p.rec ? `<button data-rm="${p.id}" title="Effacer ma voix">✕</button>` : ""}</span>`).join("")}</div></div>`).join("")}</div>`;
+  $("bBack").onclick = () => { PKS = null; home(); };
+  $("pkRec").onclick = () => prompter(name);
+  $("pkRecAll").onclick = () => prompter(name, true);
+  document.querySelectorAll("[data-pl]").forEach(b => b.onclick = () => playUrl("api/pacenotes/phrase?id=" + b.dataset.pl + (b.dataset.mine ? "" : "&pack=1")));
+  document.querySelectorAll("[data-one]").forEach(b => b.onclick = () => prompter(name, true, [ph.get(b.dataset.one)]));
+  document.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => { if (!confirmIn("Effacer ta voix pour cette phrase ?")) return; await post("api/pacenotes/phrase", { id: b.dataset.rm, wav: "" }); openPack(name); });
+}
+/* prompteur : une phrase en grand ; tu la dis, 0,8 s de silence -> enregistree, la suivante s'affiche */
+async function prompter(name, all, only) {
+  let list = only || [];
+  if (!only) {
+    const names = name ? [name] : PK.stages.map(t => t.name), seen = new Set();
+    for (const nm of names) {
+      const st = nm === (PKS && PKS.name) ? PKS : await fetch("api/pacenotes/pack/stage?name=" + encodeURIComponent(nm)).then(r => r.json()).catch(() => null);
+      (st && st.notes || []).forEach(n => n.phr.forEach(p => { if (!seen.has(p.id) && (all || !p.rec)) { seen.add(p.id); list.push(p); } }));
+    }
+  }
+  if (!list.length) { alert("Toutes les phrases sont déjà enregistrées ✔"); return; }
+  let i = 0, last = null, busy = false;
+  $("main").innerHTML = `<div class="row"><button id="bBack">← ${name ? esc(name) : "Spéciales"}</button><span class="muted" style="margin-left:auto" id="tN"></span></div>
+    <div class="card tele"><div class="muted">Dis la phrase naturellement, comme en spéciale. Après ~1 s de silence elle est enregistrée et la suivante arrive.</div>
+      <div class="big" id="tBig"></div><div class="nx" id="tNx"></div><div class="lvl"><i id="tLv"></i></div><div class="muted" id="tSt">Touche Démarrer</div>
+      <div class="row" style="justify-content:center;margin-top:14px"><button class="on" id="tGo">● Démarrer</button><button id="tBk">↺ Refaire la précédente</button>
+        <button id="tSk">⏭ Passer</button><button id="tPl">▶ Réécouter</button><button id="tPk">🔈 Voix du pack</button></div></div>`;
+  const show = () => { const p = list[i];
+    $("tN").textContent = `phrase ${Math.min(i + 1, list.length)} / ${list.length}`;
+    $("tBig").textContent = p ? p.text : "Terminé ✔"; $("tNx").textContent = list[i + 1] ? "ensuite : " + list[i + 1].text : "";
+    if (!p) { PNREC.stop(); $("tGo").textContent = "● Démarrer"; $("tSt").textContent = "Toutes les phrases de la liste sont enregistrées."; } };
+  const back = () => { PNREC.stop(); name ? openPack(name) : home(); };
+  $("bBack").onclick = back;
+  $("tSk").onclick = () => { i = Math.min(list.length, i + 1); show(); };
+  $("tBk").onclick = () => { i = Math.max(0, i - 1); show(); };
+  $("tPl").onclick = () => last && playUrl("api/pacenotes/phrase?id=" + last);
+  $("tPk").onclick = () => list[i] && playUrl("api/pacenotes/phrase?pack=1&id=" + list[i].id);
+  $("tGo").onclick = async () => {
+    if (PNREC.on) { PNREC.stop(); $("tGo").textContent = "● Démarrer"; $("tSt").textContent = "En pause"; return; }
+    try {
+      await PNREC.start(async (x, sr) => {
+        const p = list[i]; if (!p || busy) return; busy = true;
+        try { const r = await post("api/pacenotes/phrase", { id: p.id, wav: await PNREC.wav(x, sr) });
+          if (r && r.ok) { p.rec = true; last = p.id; i++; $("tSt").textContent = "✔ enregistrée · " + (r.done || 0) + " / " + (PK ? PK.total : "?") + " au total"; show(); }
+          else $("tSt").textContent = "⚠ pas enregistrée (PC injoignable ?)"; }
+        finally { busy = false; }
+      }, (d, thr, on) => { const l = $("tLv"); if (l) { l.style.width = Math.max(0, Math.min(100, (d + 70) * 1.6)) + "%"; l.style.background = on ? "#2fd06b" : d > thr ? "#1f5bff" : "#555"; } }, 0.8);
+      $("tGo").textContent = "⏸ Pause"; $("tSt").textContent = "Écoute… (calibrage du silence au début)";
+    } catch (e) { $("tSt").textContent = "⚠ " + e.message; }
+  };
+  show();
+}
+
 async function home() {
   const js = u => fetch(u).then(r => r.json()).catch(() => null);
+  PK = await js("api/pacenotes/pack");
   [STG, PN, STATUS, OVC] = await Promise.all([js("api/stages"), js("api/pacenotes"), js("api/pacenotes/status"), js("api/overlay")]);
   let mem = {}; try { mem = JSON.parse(localStorage.getItem("rsimOv") || "{}"); } catch (e) {}
   OVC = Object.assign({ on: false, locked: true, style: "classic", scale: 1, opacity: 0.85, count: 3, pos: "top" }, mem, OVC && !OVC.offline ? OVC : (OVC && OVC.saved ? OVC : {}));
@@ -170,6 +267,7 @@ async function home() {
         <button class="on" data-i="${i}">${p ? "Ouvrir" : "Créer les notes"}</button></div>`; }).join("")
     : '<div class="empty">Aucune spéciale complète enregistrée. Roule une spéciale en entier : RSIM l\'enregistre, puis crée les notes depuis ton tracé.</div>'}</div>` + learn + overlayCard();
   if (reco) $("main").insertAdjacentHTML("afterbegin", reco);
+  $("main").insertAdjacentHTML("afterbegin", packCard()); packBind();
   document.querySelectorAll(".stg button").forEach(b => b.onclick = () => openStage(STG[+b.dataset.i]));
   overlayBind(); recoCard();
   if ($("bLearn")) $("bLearn").onclick = async () => { await post("api/pacenotes/learn", { on: !STATUS.learn }); home(); };

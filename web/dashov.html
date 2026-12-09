@@ -43,13 +43,13 @@ async function packLoad(j) {
   if (!PROFS) try { PROFS = (await (await fetch("cars.json", { cache: "no-store" })).json()).profiles || []; } catch (e) { PROFS = []; }
   const pid = O.profile || j.pid || frame.autoProfile || "", p = PROFS.find(x => x.id === pid) || PROFS.find(x => x.id === frame.autoProfile) || null;
   const disc = j.disc || (O.disc && O.disc !== "auto" ? O.disc : RSIMPACK.isRally(p, frame) ? "rally" : "circuit");
-  const s2 = JSON.stringify([O.kind, p && p.id, disc, j.dash && j.dash.id, j.dashRev, O.mapStyle, O.ign, O.start, O.sd]);
+  const s2 = JSON.stringify([O.kind, p && p.id, disc, j.dash && j.dash.id, j.dashRev, O.mapStyle, O.notes, O.pnStyle, O.ign, O.start, O.sd]);
   const keep = () => { try { if (PTH && O.kind === "pack") localStorage.setItem("rsimPackTheme", JSON.stringify(Object.assign({ t: Date.now() }, PTH))); } catch (e) {} };
   if (s2 === sig) return keep(); sig = s2;
   const th = await RSIMPACK.theme(p);
   PTH = { accent: th.accent, text: th.text, font: th.font, panel: th.panel, logo: th.logo, car: p && p.id }; keep();
   if (O.kind === "packbtn") DSH = j.dash || RSIMPACK.buttons(th, { ign: O.ign, start: O.start, sd: O.sd });
-  else DSH = j.dash || RSIMPACK.build(p, disc, th, { map: O.mapStyle });
+  else DSH = j.dash || RSIMPACK.build(p, disc, th, { map: O.mapStyle, notes: O.notes, pnStyle: O.pnStyle });
   DSH = JSON.parse(JSON.stringify(DSH)); DSH.bg = "rgba(0,0,0,0)"; (DSH.pages || []).forEach(pg => { if (pg.bg) pg.bg = "rgba(0,0,0,0)"; });
 }
 /* boutons du pack (fenetre cliquable) */

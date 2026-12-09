@@ -55,6 +55,8 @@
     <div class="row" style="margin-top:10px">
       <span class="mut">Type :</span><select id="pkDisc"><option value="auto">Auto (rallye / circuit selon le jeu)</option><option value="rally">Toujours rallye</option><option value="circuit">Toujours circuit</option></select>
       <span class="mut">Carte :</span><select id="pkMap"><option value="">Auto (GPS 3D en rallye, circuit en GT)</option><option value="3d">GPS 3D</option><option value="2d">GPS 2D</option><option value="full">Spéciale entière</option><option value="trackmap">Circuit + voitures</option></select>
+      <span class="mut">Notes copilote (rallye) :</span><select id="pkNotes"><option value="3">3 notes</option><option value="2">2 notes</option><option value="1">1 note</option><option value="0">aucune</option></select>
+      <select id="pkPnSt"><option value="auto">style de Pacenotes</option><option value="acr">ACR</option><option value="dr2">DiRT 2.0</option><option value="classic">Classique</option><option value="arcade">Arcade</option><option value="elegant">Élégant</option><option value="real">Réel (WRC)</option><option value="sign">Panneau</option></select>
       <span class="mut">Jeux :</span><select id="pkGames"><option value="*">Tous</option></select></div>
     <div class="row" style="margin-top:8px">
       <label class="mut"><input type="checkbox" id="pkBtn"> Boutons contact + démarreur (cliquables, en bas à gauche)</label>
@@ -210,6 +212,7 @@ async function packUI() {
   const pk = packOf("pack"), pb = packOf("packbtn");
   $("pkOn").classList.toggle("on", !!(pk && pk.on)); $("pkSt").textContent = pk && pk.on ? "Activé" : "Désactivé";
   $("pkDisc").value = (pk && pk.disc) || "auto"; $("pkMap").value = (pk && pk.mapStyle) || "";
+  $("pkNotes").value = String(pk && pk.notes != null ? pk.notes : 3); $("pkPnSt").value = (pk && pk.pnStyle) || "auto";
   $("pkGames").innerHTML = '<option value="*">Tous les jeux</option>' + (S.games || []).map(g => `<option ${pk && (pk.games || [])[0] === g ? "selected" : ""}>${esc(g)}</option>`).join("");
   $("pkBtn").checked = !!(pb && pb.on); $("pkIgn").value = (pb && pb.ign) || ""; $("pkStart").value = (pb && pb.start) || ""; $("pkSd").checked = !pb || pb.sd !== false;
   if (!PROFS) PROFS = ((await get("cars.json")) || {}).profiles || [];
@@ -222,7 +225,7 @@ async function packUI() {
     || '<div class="mut">Aucune voiture dans cette liste.</div>';
   const custom = {};
   $("pkList").querySelectorAll("[data-pe]").forEach(b => b.onclick = async () => { const p = L[+b.dataset.pe], disc = isR(p) ? "rally" : "circuit", id = pidKey(p.id, disc);
-    if (!mine.has(id)) { const d = RSIMPACK.build(p, disc, await RSIMPACK.theme(p), { map: $("pkMap").value }); d.id = id; d.name = "Pack " + p.name;
+    if (!mine.has(id)) { const d = RSIMPACK.build(p, disc, await RSIMPACK.theme(p), { map: $("pkMap").value, notes: +$("pkNotes").value, pnStyle: $("pkPnSt").value }); d.id = id; d.name = "Pack " + p.name;
       const r = await fetch("api/dashboard", { method: "POST", body: JSON.stringify(d) }).then(x => x.json()).catch(() => null); if (!r || !r.id) { alert("PC injoignable"); return; } }
     location.href = "editor.html?id=" + encodeURIComponent(id) + "&back=overlays"; });
   $("pkList").querySelectorAll("[data-pr]").forEach(b => b.onclick = async () => { const p = L[+b.dataset.pr];
@@ -234,7 +237,7 @@ async function packUI() {
   const cvs = [...$("pkList").querySelectorAll("[data-pk]")], tok = (packUI.tok = (packUI.tok || 0) + 1);
   for (const cv of cvs) { if (tok !== packUI.tok) return; const p = L[+cv.dataset.pk], disc = isR(p) ? "rally" : "circuit", id = pidKey(p.id, disc);
     let d = mine.has(id) ? await get("api/dashboard?id=" + encodeURIComponent(id)) : null;
-    if (!d || !d.pages) d = RSIMPACK.build(p, disc, await RSIMPACK.theme(p), { map: $("pkMap").value });
+    if (!d || !d.pages) d = RSIMPACK.build(p, disc, await RSIMPACK.theme(p), { map: $("pkMap").value, notes: +$("pkNotes").value, pnStyle: $("pkPnSt").value });
     const dr = () => thumb(cv, d, Object.assign({}, PKSAMPLE, { car: p.name, rally: disc === "rally", autoProfile: p.id })); dr(); setTimeout(dr, 900); setTimeout(dr, 2600); }
 }
 const oldThumb = thumb;
@@ -258,6 +261,8 @@ $("pkOn").onclick = async () => { const pk = await ensurePack(), on = !$("pkOn")
 const pkSet = async b => { const pk = await ensurePack(); await post(Object.assign({ do: "set", id: pk.id }, b)); load(); };
 $("pkDisc").onchange = () => pkSet({ disc: $("pkDisc").value });
 $("pkMap").onchange = () => pkSet({ mapStyle: $("pkMap").value || "" });
+$("pkNotes").onchange = () => pkSet({ notes: +$("pkNotes").value });
+$("pkPnSt").onchange = () => pkSet({ pnStyle: $("pkPnSt").value });
 $("pkGames").onchange = async () => { const g = $("pkGames").value === "*" ? ["*"] : [$("pkGames").value]; await pkSet({ games: g }); const pb = packOf("packbtn"); if (pb) await post({ do: "set", id: pb.id, games: g }); load(); };
 const btnSet = async () => { const pb = await ensureBtn(), pk = packOf("pack");
   await post({ do: "set", id: pb.id, on: $("pkBtn").checked && !!(pk && pk.on), ign: $("pkIgn").value.trim(), start: $("pkStart").value.trim(), sd: $("pkSd").checked, games: (pk && pk.games) || ["*"] }); load(); };

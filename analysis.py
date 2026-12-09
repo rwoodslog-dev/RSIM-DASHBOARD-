@@ -1010,6 +1010,7 @@ class Pacenotes:
         self.wx_game = None
         self._gtried = set()
         self.route_of = None                            # (jeu, speciale) -> trace exact {"pts"} (stageroutes, branche par server.py)
+        self.real = None                                # realnotes.RealNotes : vraies notes du pack AC Rally (branche par server.py)
         self._geotried = {}
         self.geo_path = os.path.join(self.dir, "_geo.json")
         self.geo = recorder.load_json(self.geo_path, {}) or {}       # {"flip": {jeu: bool}} : sens gauche/droite cale sur le volant
@@ -1115,6 +1116,48 @@ class Pacenotes:
         j = {"game": game, "track": track, "len": ref["len"], "run": ref["run"], "trk": ref["trk"], "src": ref["src"], "calls": calls, "notes": notes}
         self.save(k, j)
         return j
+
+    def real_apply(self, game, track, force=False):
+        """Speciale du jeu -> ses vraies notes (pack). Le trace exact (s'il est connu) sert a caler la distance sur la position."""
+        name = self.real.match(track) if self.real else None
+        if not name:
+            return None
+        k = self.key(game, track)
+        old = self.get(k) or {}
+        if old.get("pack") == name and not force:
+            return old
+        trk = old.get("trk") if old.get("geo") else None
+        if not trk and self.route_of:
+            r = self.route_of(game, track) or {}
+            if r.get("pts"):
+                trk = [[round(p[0], 1), round(p[1], 1)] for p in self._resample_pts(r["pts"])]
+        notes = self.real.notes(name)
+        j = {"game": game, "track": track, "name": old.get("name") or name, "pack": name, "len": round(self.real.stages[name][-1]["d"]),
+             "trk": trk, "src": "pack", "calls": [], "notes": notes}
+        self.save(k, j)
+        print("  > Vraies notes (pack) :", track, "->", name, "(%d notes)" % len(notes))
+        return j
+
+    def real_install(self):
+        """Pack installe : les anciennes notes (apprises, estimees, tracé) partent dans _archive (rien n'est efface)."""
+        flag = os.path.join(self.dir, "_pack_installe.json")
+        if not (self.real and self.real.ok) or os.path.isfile(flag):
+            return 0
+        arc = os.path.join(self.dir, "_archive_%s" % time.strftime("%Y%m%d_%H%M"))
+        n = 0
+        for fn in os.listdir(self.dir):
+            if fn.endswith(".json") and not fn.startswith("_"):
+                os.makedirs(arc, exist_ok=True)
+                try:
+                    os.replace(os.path.join(self.dir, fn), os.path.join(arc, fn))
+                    n += 1
+                except OSError:
+                    pass
+        self.cache = {}
+        self._gtried = set()
+        recorder.save_json(flag, {"at": time.time(), "archive": arc if n else None, "n": n})
+        print("  > Pack de notes installe : %d anciennes spéciales rangées dans %s" % (n, arc))
+        return n
 
     @staticmethod
     def _resample_pts(pts, step=STEP):
@@ -1483,6 +1526,12 @@ class Pacenotes:
             if L["key"] != k:
                 self._finish()
                 L.update(key=k, i=0, dist=0.0, t=None, timeline=[], game=d.get("game"), track=d.get("track"))
+                if d.get("track") and self.real and self.real.ok and k not in self._gtried:   # pack de vraies notes : la speciale prend ses notes
+                    try:
+                        if self.real_apply(d.get("game"), d.get("track")):
+                            self._gtried.add(k)
+                    except Exception as e:
+                        print("  ! Notes du pack :", e)
                 if d.get("track") and k not in self._gtried:            # nouvelle speciale : vraies notes du jeu si importees
                     self._gtried.add(k)
                     try:
@@ -1491,7 +1540,7 @@ class Pacenotes:
                     except Exception as e:
                         print("  ! Notes du jeu :", e)
             j = self.get(k)
-            if not j and d.get("track") and self.route_of and time.time() - self._geotried.get(k, 0) > 20:   # pas de notes : les notres, depuis le trace exact
+            if not j and d.get("track") and self.route_of and not (self.real and self.real.ok) and time.time() - self._geotried.get(k, 0) > 20:   # pas de notes : les notres, depuis le trace exact
                 self._geotried[k] = time.time()
                 try:
                     j = self.build_geo(d.get("game"), d.get("track"))
@@ -1708,6 +1757,7 @@ def spoken(text):
 class Voice:
     def __init__(self, base):
         self.tom_say = None                             # voix de Tom (synthese de l'ingenieur), branchee par server.py
+        self.phrase_files = None                        # vraies notes : [ids de phrases] -> fichiers wav (realnotes), branche par server.py
         self.dir = os.path.join(base, "voices")
         self.cfg_path = os.path.join(base, "voices.json")
         os.makedirs(self.dir, exist_ok=True)
@@ -1937,6 +1987,8 @@ class Voice:
             self.cfg["ingPid"] = self._id(data["ingPid"]) if data["ingPid"] else ""
         if "tom" in data:
             self.cfg["tom"] = bool(data["tom"])
+        if "packOn" in data:
+            self.cfg["packOn"] = bool(data["packOn"])
         for k in ("on", "lead", "minlead", "gap", "rate"):
             if k in data:
                 v = data[k]
@@ -2108,8 +2160,10 @@ class Voice:
                 if ch > 1:
                     a = array.array("h", a[::ch])
                 sr = sr or r_
-                if r_ == sr:
-                    parts.append(cls.prep(p, a, sr, max(0.8, min(1.6, rate))))
+                if r_ != sr and len(a) > 1:                  # autre frequence (ta voix 24 kHz / voix du pack 44,1 kHz) : reechantillonnee
+                    n2, k = max(1, int(len(a) * sr / r_)), r_ / float(sr)
+                    a = array.array("h", (a[min(len(a) - 1, int(i * k))] for i in range(n2)))
+                parts.append(cls.prep(p, a, sr, max(0.8, min(1.6, rate))))
         if not parts:
             return None
         g = int(sr * gap / 1000.0)
@@ -2159,11 +2213,12 @@ class Voice:
     def tick(self, game, stage_key, dist, speed, notes):
         """Appele a chaque trame (speciale en cours) : annonce chaque note une fois, avec 'lead' secondes d'avance."""
         tom = bool(self.cfg.get("tom")) and self.tom_say is not None     # Tom (voix de l'ingenieur) lit les notes quand pas de voix enregistree
-        if not self.cfg.get("on") and not tom:
+        pk = bool(self.cfg.get("packOn")) and self.phrase_files is not None   # vraies notes : ta voix phrase par phrase, sinon la voix du pack
+        if not self.cfg.get("on") and not tom and not pk:
             return
         pid = (self.cfg["active"].get(game) or self.cfg["active"].get("*")) if self.cfg.get("on") else None
         own = self.cfg.get("on") and any(n.get("clip") for n in notes)    # ta reco : ta voix enregistree note par note
-        if not pid and not own and not tom:
+        if not pid and not own and not tom and not pk:
             return
         k, d0 = self.last
         if k != stage_key or dist < d0 - 60:            # autre speciale ou restart : on reprend depuis le debut
@@ -2176,6 +2231,14 @@ class Voice:
             if n["id"] in self.said:
                 continue
             self.said.add(n["id"])
+            if pk and n.get("ph"):
+                fs = self.phrase_files(n["ph"])
+                if fs:
+                    try:
+                        self.q.put_nowait((fs, int(self.cfg.get("gap", 20)), float(self.cfg.get("rate", 1.0))))
+                    except queue.Full:
+                        pass
+                    continue
             cp = self.clip_of and n.get("clip") and self.clip_of(stage_key, n["clip"])
             if cp:
                 try:

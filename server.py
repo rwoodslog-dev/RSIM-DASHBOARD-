@@ -1160,6 +1160,31 @@ def make_handler(st):
                 return self.send(200, st.macros.state() if getattr(st, "macros", None) else {"cfg": {"enabled": False}, "macros": []})
             if p == "/api/ing":                            # ingenieur en direct : etat
                 return self.send(200, st.ing.state() if getattr(st, "ing", None) else {"on": False, "status": "indisponible"})
+            if p == "/api/pacenotes/pack":                 # vraies notes (pack) : speciales + avancement de ta voix
+                rn = getattr(st.pn, "real", None)
+                if not rn:
+                    return self.send(200, {"ok": False})
+                q0 = parse_qs(urlparse(self.path).query)
+                if (q0.get("reload") or [""])[0]:
+                    rn.load()
+                    st.pn.real_install()
+                o0 = rn.status()
+                o0["packOn"] = bool(st.voice.cfg.get("packOn"))
+                return self.send(200, o0)
+            if p == "/api/pacenotes/pack/stage":
+                rn = getattr(st.pn, "real", None)
+                j0 = rn and rn.stage((parse_qs(urlparse(self.path).query).get("name") or [""])[0])
+                return self.send(200 if j0 else 404, j0 or {"error": "spéciale introuvable"})
+            if p == "/api/pacenotes/phrase":               # ?id=  ta voix (ou ?pack=1 : la voix du pack, mot par mot)
+                rn = getattr(st.pn, "real", None)
+                q0 = parse_qs(urlparse(self.path).query)
+                pid = (q0.get("id") or [""])[0]
+                fs = (rn.files([pid]) if (q0.get("pack") or [""])[0] else [rn.clip(pid)]) if rn else []
+                fs = [f for f in fs if f]
+                if not fs:
+                    return self.send(404, {"error": "pas d'enregistrement"})
+                data0 = analysis.Voice.join(fs, 30, 1.0) if len(fs) > 1 or (q0.get("pack") or [""])[0] else open(fs[0], "rb").read()
+                return self.send(200, data0 or b"", "audio/wav")
             if p == "/api/pacenotes/clip":                 # ta voix pour une note (reco au micro)
                 cp = st.pn.clip_path((q.get("k") or [""])[0], (q.get("f") or [""])[0])
                 if not cp:
@@ -1489,6 +1514,21 @@ def make_handler(st):
             if p == "/api/pacenotes/build":                # (re)faire les notes d'une speciale depuis le meilleur run
                 j = st.pn.build(data.get("game", ""), data.get("track", ""), keep_edits=not data.get("reset"))
                 return self.send(200 if j else 404, dict(j, key=st.pn.key(data.get("game", ""), data.get("track", ""))) if j else {"error": "Aucun run complet sur cette spéciale"})
+            if p == "/api/pacenotes/phrase":               # {id, wav: base64 | ""} : ta voix pour une phrase (sert dans toutes les speciales)
+                rn = getattr(st.pn, "real", None)
+                wav = base64.b64decode(str(data.get("wav") or "").split(",")[-1]) if data.get("wav") else b""
+                ok = bool(rn and rn.set_clip(data.get("id", ""), wav if wav[:4] == b"RIFF" else b""))
+                return self.send(200 if ok else 404, {"ok": ok, "done": rn.status()["done"] if rn else 0})
+            if p == "/api/pacenotes/pack/apply":           # remet les vraies notes sur les speciales deja roulees
+                rn = getattr(st.pn, "real", None)
+                n0 = 0
+                for it in st.pn.listing():
+                    try:
+                        if st.pn.real_apply(it.get("game"), it.get("track"), force=True):
+                            n0 += 1
+                    except Exception:
+                        pass
+                return self.send(200, {"ok": True, "n": n0})
             if p == "/api/pacenotes/geo":                  # nos propres notes depuis le trace exact de la speciale (AC Rally)
                 j = st.pn.build_geo(data.get("game", ""), data.get("track", ""), keep_edits=not data.get("reset"))
                 return self.send(200 if j else 404, dict(j, key=st.pn.key(data.get("game", ""), data.get("track", ""))) if j else
@@ -2455,6 +2495,16 @@ def main():
     st.voice.clip_of = st.pn.clip_path
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
     st.pn.route_of = lambda g, t: st.routes.get(g, t)                # pacenotes RSIM depuis le trace exact de la speciale
+    try:                                                              # vraies notes AC Rally (pack sur le PC) + ta voix phrase par phrase
+        import realnotes
+        st.pn.real = realnotes.RealNotes(BASE, st.pn.dir)
+        if st.pn.real.ok:
+            st.pn.real_install()
+            if "packOn" not in st.voice.cfg:
+                st.voice.save_cfg({"packOn": True})
+        st.voice.phrase_files = lambda ids: st.pn.real.files(ids)
+    except Exception as e:
+        print("  ! Notes du pack :", e)
     st.voice.tom_say = lambda txt: bool(getattr(st.ing, "tts", None) and st.ing.tts.say(txt))   # Tom lit les notes
     st.radio = radio.Radio(BASE)                                    # webradios (memes que Notybat), pilotees a la voix
     st.radio.speaking = lambda: st.ing.speaking()

@@ -216,7 +216,7 @@ function vxTick(f) {
 function parse(t) {
   const w = String(t || "").toLowerCase().split(/\s+/), dir = w.includes("gauche") ? -1 : w.includes("droite") ? 1 : 0, ep = w.includes("épingle");
   const lv = ep ? 0 : +(w.find(x => /^[1-6]$/.test(x)) || 0);
-  const rest = String(t || "").replace(/^(gauche|droite)\s*/i, "").replace(/^([1-6]|épingle)\s*/i, "").replace(/^(gauche|droite)\s*/i, "");
+  const rest = String(t || "").replace(/^(et|dans|puis)\s+/i, "").replace(/^(gauche|droite)\s*/i, "").replace(/^([1-6]|épingle)\s*/i, "").replace(/^(gauche|droite)\s*/i, "");
   return { dir, ep, lv, rest: (ep ? "épingle " : "") + rest };
 }
 /* ---------- dessins de fleches selon le theme ---------- */

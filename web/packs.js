@@ -72,6 +72,7 @@ window.RSIMPACK = (() => {
       else W.push({ id: id(), type: "gps", x, y, w, h, view: v === "full" ? "2d" : v, bg: "rgba(0,0,0,0)", sky: "rgba(0,0,0,0)", lineOnly: true, lineW: 5, shadow: true,
         color: A, acc: hexA(A, 0.35), arrow: A, noInfo: true, zoom: v === "full" ? 0.25 : 1 }); };
     if (disc === "rally") {
+      if (opt.notes !== 0) W.push({ id: id(), type: "pncards", x: 600, y: 22, w: 720, h: 200, count: +opt.notes || 3, style: opt.pnStyle || "auto", layout: "row", warn: 80, bg: "" });   /* notes du copilote */
       W.push({ id: id(), type: "stagebar", x: 34, y: 230, w: 76, h: 620, color: A, track: "rgba(255,255,255,.14)", bg: P, text: T, font: F, logo: th.logo || "", radius: 14 });
       Object.assign(dashW, { x: 610, y: 742, w: 700, h: 315 }); W.push(dashW);
       mapW(1540, 690, 350, 350);
