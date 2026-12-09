@@ -534,6 +534,9 @@ class State:
                 self.pn.feed(d, now)                         # distance dans la speciale + prochaines notes (d["pn"])
             except Exception as e:
                 print("  ! Pacenotes :", e)
+            if getattr(self, "_pnauto", None) != d.get("game"):   # AC Rally lance : notes du copilote visibles + audibles, sans rien regler
+                self._pnauto = d.get("game")
+                threading.Thread(target=pn_autostart, args=(self,), daemon=True).start()
         try:
             self.laps.feed(d, now)
         except Exception as e:
@@ -1959,6 +1962,23 @@ def course_notify(c, brief, live=None):
         except Exception as e:
             print("  ! Overlay course :", e)
     threading.Thread(target=run, daemon=True).start()
+
+
+def pn_autostart(st):
+    """Speciale de rallye : la fenetre des notes s'ouvre (sauf si l'overlay principal affiche deja les notes) et les notes sont lues."""
+    try:
+        rn = getattr(st.pn, "real", None)
+        if rn and rn.ok and "packOn" not in st.voice.cfg or (rn and rn.ok and not st.voice.cfg.get("packOn") and not st.voice.cfg.get("on")
+                                                              and not st.voice.cfg.get("tom") and not st.voice.cfg.get("packOff")):
+            st.voice.save_cfg({"packOn": True})
+        dv = getattr(st, "dov", None)
+        pack_notes = bool(dv and getattr(dv, "master", True) and APP.get("dov") and any(
+            o.get("kind") == "pack" and o.get("on") and o.get("notes", 3) != 0 for o in dv.list))
+        if not pack_notes and not st.ov.get("on"):
+            overlay_set(st, {"on": True})
+            print("  > Notes du copilote : overlay ouvert automatiquement")
+    except Exception as e:
+        print("  ! Notes auto :", e)
 
 
 def overlay_set(st, data):

@@ -1989,6 +1989,8 @@ class Voice:
             self.cfg["tom"] = bool(data["tom"])
         if "packOn" in data:
             self.cfg["packOn"] = bool(data["packOn"])
+        if "packOff" in data:
+            self.cfg["packOff"] = bool(data["packOff"])
         for k in ("on", "lead", "minlead", "gap", "rate"):
             if k in data:
                 v = data[k]
@@ -2133,7 +2135,7 @@ class Voice:
     def prep(cls, path, a, sr, rate):
         """Enregistrement pret a jouer : blancs coupes + vitesse (garde en memoire)."""
         try:
-            key = (path, os.path.getmtime(path), round(rate, 2))
+            key = (path, os.path.getmtime(path), round(rate, 2), sr)
         except OSError:
             key = None
         if key and key in cls._ST:
@@ -2149,6 +2151,24 @@ class Voice:
     def join(cls, files, gap=20, rate=1.0):
         """Enchaine des WAV mono 16 bits : silences coupes, 'gap' ms entre deux (negatif = ils se chevauchent en fondu),
         'rate' = vitesse de lecture (1.1 = 10 % plus rapide). -> octets d'un WAV."""
+        try:                                             # deja prepare (notes prechauffees au depart de la speciale) : instantane
+            jk = (tuple(files), tuple(os.path.getmtime(f) for f in files), gap, round(rate, 2))
+        except OSError:
+            jk = None
+        jc = cls.__dict__.get("_JC")
+        if jc is None:
+            jc = cls._JC = {}
+        if jk and jk in jc:
+            return jc[jk]
+        out_ = cls._join(files, gap, rate)
+        if jk and out_:
+            if len(jc) > 1500:
+                jc.clear()
+            jc[jk] = out_
+        return out_
+
+    @classmethod
+    def _join(cls, files, gap=20, rate=1.0):
         import array
         sr, parts = None, []
         for p in files:
@@ -2193,6 +2213,8 @@ class Voice:
             item = self.q.get()
             files, gap, rate = item[:3]
             vol = item[3] if len(item) > 3 else 1.0              # ingenieur : volume regle dans son menu
+            if len(item) > 4 and time.time() - item[4] > 2.5:    # note en retard (file d'attente) : on la saute plutot que la dire trop tard
+                continue
             data = self.join(files, gap, rate)
             if not data:
                 continue
@@ -2223,6 +2245,18 @@ class Voice:
         k, d0 = self.last
         if k != stage_key or dist < d0 - 60:            # autre speciale ou restart : on reprend depuis le debut
             self.said = set()
+            if pk and k != stage_key:                    # prechauffe toutes les notes de la speciale : plus de retard a l'annonce
+                gap_, rate_ = int(self.cfg.get("gap", 20)), float(self.cfg.get("rate", 1.0))
+                lst = [self.phrase_files(n["ph"]) for n in notes if n.get("ph")]
+
+                def warm(lst=lst):
+                    for fs in lst:
+                        try:
+                            if fs:
+                                self.join(fs, gap_, rate_)
+                        except Exception:
+                            pass
+                threading.Thread(target=warm, daemon=True).start()
         self.last = (stage_key, dist)
         ahead = max(float(self.cfg.get("minlead", 45)), (speed or 0) / 3.6 * float(self.cfg.get("lead", 3.5)))
         for n in notes:
@@ -2235,7 +2269,7 @@ class Voice:
                 fs = self.phrase_files(n["ph"])
                 if fs:
                     try:
-                        self.q.put_nowait((fs, int(self.cfg.get("gap", 20)), float(self.cfg.get("rate", 1.0))))
+                        self.q.put_nowait((fs, int(self.cfg.get("gap", 20)), float(self.cfg.get("rate", 1.0)), 1.0, time.time()))
                     except queue.Full:
                         pass
                     continue

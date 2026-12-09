@@ -168,7 +168,7 @@ function packCard() {
 }
 function packBind() {
   if ($("pkRe")) $("pkRe").onclick = async () => { PK = await fetch("api/pacenotes/pack?reload=1").then(r => r.json()).catch(() => null); home(); };
-  if ($("pkVoice")) $("pkVoice").onclick = async () => { await post("api/voices/cfg", { packOn: !PK.packOn }); home(); };
+  if ($("pkVoice")) $("pkVoice").onclick = async () => { await post("api/voices/cfg", { packOn: !PK.packOn, packOff: !!PK.packOn }); home(); };
   if ($("pkAll")) $("pkAll").onclick = () => prompter(null);
   document.querySelectorAll("[data-pko]").forEach(b => b.onclick = () => openPack(PK.stages[+b.dataset.pko].name));
   document.querySelectorAll("[data-pkr]").forEach(b => b.onclick = () => prompter(PK.stages[+b.dataset.pkr].name));
