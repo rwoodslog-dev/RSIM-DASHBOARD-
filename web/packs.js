@@ -53,37 +53,48 @@ window.RSIMPACK = (() => {
     opt = opt || {}; th = th || {};
     const W = [], A = th.accent || "#E10600", T = th.text || "#fff", P = th.panel || "rgba(8,10,14,.84)", F = th.font || "Rajdhani", G = th.digit || F;
     let n = 0; const id = () => "pk" + (n++);
-    const panel = (x, y, w, h, label) => { W.push({ id: id(), type: "shape", shape: "round", x, y, w, h, bg: P, radius: 10 }, { id: id(), type: "shape", shape: "rect", x, y: y + 8, w: 4, h: h - 16, bg: A });
-      if (label) W.push({ id: id(), type: "label", text: label, x: x + 16, y: y + 6, w: w - 24, h: 26, font: F, size: 18, color: A, align: "left", bold: true }); };
+    const race = disc !== "rally";                         /* circuit : carbone + panneaux aero (coins coupes), bandeau couleur du dash */
+    const panel = (x, y, w, h, label, cond) => { const n0 = W.length;
+      if (race) W.push({ id: id(), type: "shape", shape: "aero", x, y, w, h, bg: hexA("#08090b", 0.9), carbon: 0.75, cut: Math.min(22, h * 0.3), border: hexA(A, 0.55), borderW: 1.5 },
+        { id: id(), type: "shape", shape: "parallelogram", x: x + Math.min(22, h * 0.3) + 6, y: y, w: Math.min(w * 0.42, 170), h: 5, bg: A, skew: 45 },
+        { id: id(), type: "shape", shape: "parallelogram", x: x + w - 70, y: y + h - 5, w: 56, h: 5, bg: hexA(A, 0.6), skew: 45 });
+      else W.push({ id: id(), type: "shape", shape: "round", x, y, w, h, bg: P, radius: 10 }, { id: id(), type: "shape", shape: "rect", x, y: y + 8, w: 4, h: h - 16, bg: A });
+      if (label) W.push({ id: id(), type: "label", text: label, x: x + (race ? 22 : 16), y: y + 8, w: w - 30, h: 24, font: F, size: race ? 17 : 18, color: A, align: "left", bold: true });
+      if (cond) for (let i = n0; i < W.length; i++) W[i].showIf = cond; };
+    const logo = (x, y, w, h) => { if (th.logo) W.push({ id: id(), type: "image", src: th.logo, x, y, w, h, fit: "contain" }); };
     const val = (x, y, w, h, label, field, o) => { panel(x, y, w, h, label);
       W.push(Object.assign({ id: id(), type: "value", x: x + 8, y: y + 28, w: w - 16, h: h - 32, field, label: "", font: G, size: Math.round((h - 32) * 0.72), fit: true, color: T, bg: "", align: "center" }, o || {})); };
     const dashW = Object.assign({ id: id(), type: "dashref", name: p ? p.name : "Dash", fit: "contain", transparent: false },
       p && (p.family === "custom" || /^custom:/.test(p.id || "")) ? { dash: String(p.id).replace(/^custom:/, "") } : { family: (p || {}).family || "gt3", theme: (p || {}).theme || {} });
-    const mapW = (x, y, w, h) => { panel(x, y, w, h, "");
+    const mapW = (x, y, w, h) => {                        /* carte : fond transparent, juste le trace + la fleche, couleur du dash */
       const v = opt.map || (disc === "rally" ? "3d" : "trackmap");
-      if (v === "trackmap") W.push({ id: id(), type: "trackmap", x: x + 8, y: y + 8, w: w - 16, h: h - 16, font: F, bg: "rgba(0,0,0,0)", dot: 11, trackW: 7 });
-      else W.push({ id: id(), type: "gps", x: x + 6, y: y + 6, w: w - 12, h: h - 12, view: v === "full" ? "2d" : v, bg: "rgba(0,0,0,0)", sky: "rgba(0,0,0,0)", lineOnly: true, lineW: 5, shadow: true, color: T, acc: A, arrow: th.accent2 || "#ffcc00", noInfo: true, zoom: v === "full" ? 0.25 : 1 }); };
+      if (v === "trackmap") W.push({ id: id(), type: "trackmap", x, y, w, h, font: F, bg: "rgba(0,0,0,0)", dot: 11, trackW: 9, inK: 0.55, lineOut: "rgba(0,0,0,.45)", lineIn: A, meColor: A });
+      else W.push({ id: id(), type: "gps", x, y, w, h, view: v === "full" ? "2d" : v, bg: "rgba(0,0,0,0)", sky: "rgba(0,0,0,0)", lineOnly: true, lineW: 5, shadow: true,
+        color: A, acc: hexA(A, 0.35), arrow: A, noInfo: true, zoom: v === "full" ? 0.25 : 1 }); };
     if (disc === "rally") {
       W.push({ id: id(), type: "stagebar", x: 34, y: 230, w: 76, h: 620, color: A, track: "rgba(255,255,255,.14)", bg: P, text: T, font: F, logo: th.logo || "", radius: 14 });
       Object.assign(dashW, { x: 610, y: 742, w: 700, h: 315 }); W.push(dashW);
       mapW(1540, 690, 350, 350);
       val(1540, 40, 350, 110, "DELTA", "delta", { format: "delta", decimals: 2, rules: [{ op: "<", v: 0, color: "#21e05d" }, { op: ">", v: 0, color: "#ff3b30" }] });
       val(1540, 162, 350, 110, "TEMPS", "cur", { format: "time" });
-      panel(30, 40, 430, 70, ""); W.push({ id: id(), type: "value", x: 46, y: 46, w: 400, h: 58, field: "car", format: "text", label: "", font: F, size: 34, color: T, bg: "", align: "left" });
+      panel(30, 40, 430, 70, ""); W.push({ id: id(), type: "value", x: 46, y: 46, w: th.logo ? 330 : 400, h: 58, field: "car", format: "text", label: "", font: F, size: 34, fit: true, color: T, bg: "", align: "left" });
+      logo(390, 48, 60, 54);
       val(30, 122, 210, 96, "HEURE", "", {}); W[W.length - 1] = { id: id(), type: "clock", x: 38, y: 150, w: 194, h: 64, label: "", font: G, color: T, bg: "" };
       val(250, 122, 210, 96, "PISTE °C", "roadT", { decimals: 0 });
       panel(1320, 880, 205, 160, "PNEUS"); W.push({ id: id(), type: "tyres", x: 1334, y: 910, w: 177, h: 122, show: "temp", font: F });
     } else {
       Object.assign(dashW, { x: 610, y: 742, w: 700, h: 315 }); W.push(dashW);
-      panel(30, 150, 440, 520, "CLASSEMENT"); W.push({ id: id(), type: "board", x: 38, y: 182, w: 424, h: 480, font: F, rowH: 38, bg: "rgba(0,0,0,0)", radius: 0, mode: "around", gap: "leader", meBg: hexA(A, 0.35), showIf: { field: "board", op: "!=", v: -99999 } });
+      panel(30, 150, 440, 520, "CLASSEMENT", { field: "board", op: "!=", v: -99999 }); W.push({ id: id(), type: "board", x: 38, y: 182, w: 424, h: 480, font: F, rowH: 38, bg: "rgba(0,0,0,0)", radius: 0, mode: "around", gap: "leader", meBg: hexA(A, 0.35), showIf: { field: "board", op: "!=", v: -99999 } });
       W.push({ id: id(), type: "shape", shape: "ellipse", x: 860, y: 380, w: 200, h: 200, bg: hexA("#000000", 0.35), showIf: { field: "posX", op: "!=", v: -99999 } },
         { id: id(), type: "radar", x: 870, y: 390, w: 180, h: 180, bg: "rgba(0,0,0,0)", acc: A, font: F, showIf: { field: "posX", op: "!=", v: -99999 } });
       val(1540, 40, 350, 110, "DELTA", "delta", { format: "delta", decimals: 2, rules: [{ op: "<", v: 0, color: "#21e05d" }, { op: ">", v: 0, color: "#ff3b30" }] });
+      logo(1828, 48, 52, 34);
       val(1540, 162, 350, 110, "TOUR", "cur", { format: "time" });
       val(1540, 284, 170, 96, "MEILLEUR", "best", { format: "time", size: 34 }); val(1720, 284, 170, 96, "DERNIER", "last", { format: "time", size: 34 });
-      panel(30, 40, 440, 96, ""); W.push({ id: id(), type: "value", x: 46, y: 46, w: 420, h: 50, field: "car", format: "text", label: "", font: F, size: 30, color: T, bg: "", align: "left" },
+      panel(30, 40, 440, 96, ""); logo(384, 50, 74, 76);
+      W.push({ id: id(), type: "value", x: 46, y: 46, w: th.logo ? 330 : 420, h: 50, field: "car", format: "text", label: "", font: F, size: 30, fit: true, color: T, bg: "", align: "left" },
         { id: id(), type: "clock", x: 46, y: 92, w: 200, h: 40, label: "", font: G, color: T, bg: "", seconds: false },
-        { id: id(), type: "value", x: 250, y: 92, w: 210, h: 40, field: "roadT", label: "", font: G, size: 28, color: A, bg: "", align: "right", decimals: 0, suffix: " °C piste" });
+        { id: id(), type: "value", x: 200, y: 92, w: 180, h: 40, field: "roadT", label: "", font: G, size: 28, color: A, bg: "", align: "right", decimals: 0, suffix: " °C piste" });
       mapW(1540, 690, 350, 350);
       panel(1320, 880, 205, 160, "PNEUS"); W.push({ id: id(), type: "tyres", x: 1334, y: 910, w: 177, h: 122, show: "temp", font: F });
       panel(30, 880, 560, 160, "FREINAGE / PÉDALES"); W.push({ id: id(), type: "pedals", x: 40, y: 908, w: 540, h: 124, bg: "", mode: "both", clutch: true, brakeColor: "#ff3b30", throttleColor: "#21e05d", clutchColor: "#3f7bff", lineW: 3 });

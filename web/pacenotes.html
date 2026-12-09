@@ -159,7 +159,12 @@ async function home() {
       Laisse la voix du copilote activée et réglée en français.</div>
       <div class="muted" style="margin-top:4px">${STATUS.ok ? "✔ Reconnaissance vocale prête" : "⚠ " + esc(STATUS.why)}${STATUS.listening ? " · écoute en cours" : ""}</div></div>
       <button id="bLearn" class="${STATUS.learn ? "on" : ""}">${STATUS.learn ? "● Apprentissage activé" : "Activer l'apprentissage"}</button></div></div>` : "";
-  $("main").innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0 0 6px">Spéciales</h2><a href="guide.html" class="muted">📘 Comprendre les notes ›</a></div>${STG.length ? STG.map((s, i) => {
+  let VC = null; try { VC = STATUS && !STATUS.offline ? ((await (await fetch("api/voices", { cache: "no-store" })).json()) || {}).cfg : null; } catch (e) {}
+  const tom = VC ? `<div class="card"><div class="row" style="justify-content:space-between">
+      <div><b>🎧 Nos propres notes, lues par Tom</b><div class="muted">Sur AC Rally, RSIM calcule les notes depuis le tracé exact de la spéciale (sens, rayon, serre / s'ouvre, long, distances),
+      même sans avoir roulé. Tom (la voix de l'ingénieur) les annonce. Coupe le copilote du jeu pour ne pas les entendre en double.</div></div>
+      <button id="bTom" class="${VC.tom ? "on" : ""}">${VC.tom ? "● Tom lit les notes" : "Faire lire par Tom"}</button></div></div>` : "";
+  $("main").innerHTML = tom + `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0 0 6px">Spéciales</h2><a href="guide.html" class="muted">📘 Comprendre les notes ›</a></div>${STG.length ? STG.map((s, i) => {
       const p = PN.find(x => x.game === s.game && x.track === s.track);
       return `<div class="stg"><div><b>${esc(p && p.name || s.track)}</b><div class="muted">${p && p.name ? esc(s.track) + " · " : ""}${esc(s.game)}${s.dist ? " · " + (s.dist / 1000).toFixed(1) + " km" : ""}${p ? ` · ${p.n} notes${p.mine ? " · 🎙 " + p.mine + " avec ta voix" : ` (${p.jeu} du jeu${p.edited ? ", " + p.edited + " modifiées" : ""})`}` : " · pas encore de notes"}</div></div>
         <button class="on" data-i="${i}">${p ? "Ouvrir" : "Créer les notes"}</button></div>`; }).join("")
@@ -168,6 +173,7 @@ async function home() {
   document.querySelectorAll(".stg button").forEach(b => b.onclick = () => openStage(STG[+b.dataset.i]));
   overlayBind(); recoCard();
   if ($("bLearn")) $("bLearn").onclick = async () => { await post("api/pacenotes/learn", { on: !STATUS.learn }); home(); };
+  if ($("bTom")) $("bTom").onclick = async () => { await post("api/voices/cfg", { tom: !VC.tom }); home(); };
 }
 async function openStage(s) {
   ST = s; SEL = null; await wxLoad();
@@ -180,7 +186,7 @@ function render() {
   $("sub").textContent = J.name || J.track;
   $("main").innerHTML = `<div class="row"><button id="bBack">← Spéciales</button>
       <span class="muted">${J.notes.length} notes · ${jeu} apprises du jeu · ${(J.len / 1000).toFixed(2)} km</span>
-      <button id="bRegen" style="margin-left:auto">Refaire depuis le meilleur run</button></div>
+      <button id="bGeo" style="margin-left:auto">📐 Nos notes (tracé exact)</button><button id="bRegen">Refaire depuis le meilleur run</button></div>
     <div class="card row"><label class="muted" for="stName">Nom de la spéciale</label>
       <input type="text" id="stName" value="${esc(J.name || J.track)}" style="flex:1;min-width:180px"><button id="bName">✔ Valider</button>
       <span class="muted">nom donné par le jeu : ${esc(J.track)}</span></div>
@@ -194,6 +200,8 @@ function render() {
   $("bBack").onclick = () => { J = null; home(); };
   $("bRegen").onclick = async () => { if (!confirmIn("Refaire les notes depuis le meilleur run ? Tes modifications sont gardées.")) return;
     const r = await post("api/pacenotes/build", { game: J.game, track: J.track }); if (r.error) return toast(r.error); J = r; render(); };
+  $("bGeo").onclick = async () => { if (!confirmIn("Générer nos propres notes depuis le tracé exact de la spéciale ? Tes modifications sont gardées.")) return;
+    const r = await post("api/pacenotes/geo", { game: J.game, track: J.track }); if (r.error) return toast(r.error); J = r; render(); toast(r.notes.length + " notes générées"); };
   list(); drawMap(); editor(); wxBind(render);
   $("bName").onclick = async () => { const r = await post("api/pacenotes/name", { k: J.key, name: $("stName").value }); if (r.error) return toast(r.error); J = r; toast("Nom enregistré"); $("sub").textContent = J.name || J.track; };
   if ($("map")) $("map").onclick = mapClick;

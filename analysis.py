@@ -1009,6 +1009,11 @@ class Pacenotes:
         self.wx_sel = (recorder.load_json(self.wx_path, {}) or {}).get("sel", "auto")      # auto = donnee par le jeu, sinon choix du pilote
         self.wx_game = None
         self._gtried = set()
+        self.route_of = None                            # (jeu, speciale) -> trace exact {"pts"} (stageroutes, branche par server.py)
+        self._geotried = {}
+        self.geo_path = os.path.join(self.dir, "_geo.json")
+        self.geo = recorder.load_json(self.geo_path, {}) or {}       # {"flip": {jeu: bool}} : sens gauche/droite cale sur le volant
+        self._vote = {}
 
     def wx(self):
         return self.wx_sel if self.wx_sel in WX else (self.wx_game if self.wx_game in WX else "dry")
@@ -1110,6 +1115,132 @@ class Pacenotes:
         j = {"game": game, "track": track, "len": ref["len"], "run": ref["run"], "trk": ref["trk"], "src": ref["src"], "calls": calls, "notes": notes}
         self.save(k, j)
         return j
+
+    @staticmethod
+    def _resample_pts(pts, step=STEP):
+        pts = [(float(p[0]), float(p[1])) for p in pts if p and len(p) >= 2]
+        if len(pts) < 3:
+            return []
+        out, acc = [pts[0]], 0.0
+        for i in range(1, len(pts)):
+            a, b_ = pts[i - 1], pts[i]
+            seg = math.dist(a, b_)
+            while seg > 0 and acc + seg >= step:
+                k = (step - acc) / seg
+                a = (a[0] + (b_[0] - a[0]) * k, a[1] + (b_[1] - a[1]) * k)
+                out.append(a)
+                seg = math.dist(a, b_)
+                acc = 0.0
+            acc += seg
+        return out
+
+    def geo_notes(self, pts, flip=False):
+        """Notes de copilote calculees sur le trace exact de la speciale (sans avoir roule) : sens, rayon, serre / s'ouvre, long, distances."""
+        trk = self._resample_pts(pts)
+        n = len(trk)
+        if n < 30:
+            return [], trk
+        hd = [math.atan2(trk[i + 1][0] - trk[i][0], trk[i + 1][1] - trk[i][1]) for i in range(n - 1)] + [0.0]
+        wrap = lambda a: (a + math.pi) % (2 * math.pi) - math.pi
+        rad = [_radius(trk, i, 4) or 1e9 for i in range(n)]
+        sg = [0.0] * n
+        for i in range(3, n - 4):
+            sg[i] = wrap(hd[i + 2] - hd[i - 2])
+        cor, i = [], 4
+        while i < n - 5:
+            if rad[i] >= 170 or abs(sg[i]) < 0.02:
+                i += 1
+                continue
+            sgn, j, miss = 1 if sg[i] > 0 else -1, i, 0
+            while j < n - 5 and miss <= 2:
+                ok = rad[j] < 170 and sg[j] * sgn > 0.005
+                miss = 0 if ok else miss + 1
+                j += 1
+            j -= miss + 1
+            turn = abs(math.degrees(sum(wrap(hd[k + 1] - hd[k]) for k in range(i, j + 1))))
+            if turn >= 14:
+                cor.append((i, j, sgn, turn))
+            i = j + 1
+        notes = []
+        for (a, b_, sgn, turn) in cor:
+            ap = min(range(a, b_ + 1), key=lambda k: rad[k])
+            arc = b_ - a
+            r_in = rad[a + arc // 4] if arc >= 6 else None
+            r_out = rad[b_ - arc // 4] if arc >= 6 else None
+            dr = ("droite" if sgn > 0 else "gauche")
+            if flip:
+                dr = "gauche" if dr == "droite" else "droite"
+            txt = pacenote(dr, min(rad[ap], 400), None, r_in if r_in and r_in < 1e8 else None, r_out if r_out and r_out < 1e8 else None, arc * STEP, turn)
+            if txt:
+                notes.append({"at": round(ap * STEP), "x0": round(a * STEP), "x1": round(b_ * STEP), "text": txt, "sgn": sgn})
+        for k in range(len(notes) - 1):                         # distance jusqu'au virage suivant : « · 100 » / enchaine « et »
+            gap = notes[k + 1]["x0"] - notes[k]["x1"]
+            if gap >= 80:
+                notes[k]["text"] += " · %d" % (min(1000, int(round(gap / 50.0)) * 50) if gap < 300 else min(1000, int(round(gap / 100.0)) * 100))
+        return notes, trk
+
+    def build_geo(self, game, track, pts=None, keep_edits=True):
+        """Pacenotes RSIM a partir du trace exact (AC Rally : acrdaily / trace enregistre) : nos propres notes, modifiables."""
+        k = self.key(game, track)
+        old = self.get(k) or {}
+        if not pts:
+            r = self.route_of(game, track) if self.route_of else None
+            pts = (r or {}).get("pts")
+        if not pts:
+            return None
+        flip = bool((self.geo.get("flip") or {}).get(game))
+        notes, trk = self.geo_notes(pts, flip)
+        if not notes:
+            return None
+        for n in notes:
+            n.update(orig=n["text"], src="auto", corner=None)
+        if keep_edits:
+            for o in old.get("notes", []):
+                if o.get("edited"):
+                    m = next((n for n in notes if abs(n["at"] - o["at"]) < 25), None)
+                    if m:
+                        m.update(text=o["text"], edited=True)
+                    elif o.get("added"):
+                        notes.append(o)
+            notes.sort(key=lambda n: n["at"])
+        for i, n in enumerate(notes):
+            n["id"] = i + 1
+        j = dict(old, game=game, track=track, len=round((len(trk) - 1) * STEP), run=None, trk=[[round(p[0], 1), round(p[1], 1)] for p in trk],
+                 src="trace", geo=True, calls=old.get("calls", []), notes=notes)
+        self.save(k, j)
+        return j
+
+    def _geo_check(self, d, j, L):
+        """Cale le sens gauche/droite du trace sur le volant (une fois par jeu) : si ca ne colle pas, on inverse et on refait."""
+        g = d.get("game")
+        st_ = d.get("steer")
+        if g in (self.geo.get("fixed") or {}) or st_ is None or (d.get("speed") or 0) < 30 or abs(st_) < 0.12:
+            return
+        trk, i = j.get("trk") or [], L["i"]
+        if i < 3 or i + 4 >= len(trk):
+            return
+        a1 = math.atan2(trk[i][0] - trk[i - 3][0], trk[i][1] - trk[i - 3][1])
+        a2 = math.atan2(trk[i + 3][0] - trk[i][0], trk[i + 3][1] - trk[i][1])
+        dh = (a2 - a1 + math.pi) % (2 * math.pi) - math.pi
+        if abs(dh) < 0.08:
+            return
+        flip = bool((self.geo.get("flip") or {}).get(g))
+        geo_right = (dh > 0) != flip
+        v = self._vote.setdefault(g, [0, 0])
+        v[0 if geo_right == (st_ > 0) else 1] += 1
+        if sum(v) >= 40:
+            if v[1] > v[0] * 2:
+                self.geo.setdefault("flip", {})[g] = not flip
+                print("  > Pacenotes trace : sens gauche/droite inverse pour", g)
+                for it in self.listing():
+                    jj = self.get(it["key"])
+                    if jj and jj.get("geo") and jj.get("game") == g:
+                        self.build_geo(g, jj["track"], jj["trk"])
+            self.geo.setdefault("fixed", {})[g] = True
+            try:
+                recorder.save_json(self.geo_path, self.geo)
+            except Exception:
+                pass
 
     def build_raw(self, game, track, calls, length=None):
         """Pas encore de run de reference : les notes restent a l'endroit ou tu les as dites (+60 m)."""
@@ -1360,6 +1491,14 @@ class Pacenotes:
                     except Exception as e:
                         print("  ! Notes du jeu :", e)
             j = self.get(k)
+            if not j and d.get("track") and self.route_of and time.time() - self._geotried.get(k, 0) > 20:   # pas de notes : les notres, depuis le trace exact
+                self._geotried[k] = time.time()
+                try:
+                    j = self.build_geo(d.get("game"), d.get("track"))
+                    if j:
+                        print("  > Pacenotes RSIM generees depuis le trace :", d.get("track"), "(%d notes)" % len(j["notes"]))
+                except Exception as e:
+                    print("  ! Pacenotes trace :", e)
             spd = d.get("speed") or 0
             if L["t"] is not None and not d.get("paused"):
                 L["dist"] += max(0.0, spd / 3.6) * max(0.0, min(0.5, now - L["t"]))
@@ -1373,6 +1512,11 @@ class Pacenotes:
                 if (trk[bi][0] - px) ** 2 + (trk[bi][1] - pz) ** 2 > 40 ** 2:      # perdu (restart, reprise) : recherche sur tout le trace
                     bi = min(range(len(trk)), key=lambda i: (trk[i][0] - px) ** 2 + (trk[i][1] - pz) ** 2)
                 L["i"], L["dist"] = bi, bi * STEP
+            if j and j.get("geo") and trk:
+                try:
+                    self._geo_check(d, j, L)
+                except Exception:
+                    pass
             if spd < 1 and L["dist"] < 30:
                 L["dist"] = 0.0
             if self.learn and spd > 2 and len(L["timeline"]) < 20000 and (not L["timeline"] or now - L["timeline"][-1][0] > 0.1):
@@ -1554,8 +1698,16 @@ def note_keys(text):
     return out
 
 
+def spoken(text):
+    """'gauche 4 serre · 100' -> 'gauche quatre serre, cent' (lu par la voix de synthese)."""
+    nb = {"1": "un", "2": "deux", "3": "trois", "4": "quatre", "5": "cinq", "6": "six"}
+    w = [nb.get(x, x) for x in (text or "").replace("·", " , ").split()]
+    return " ".join(w).replace(" ,", ",")
+
+
 class Voice:
     def __init__(self, base):
+        self.tom_say = None                             # voix de Tom (synthese de l'ingenieur), branchee par server.py
         self.dir = os.path.join(base, "voices")
         self.cfg_path = os.path.join(base, "voices.json")
         os.makedirs(self.dir, exist_ok=True)
@@ -1783,6 +1935,8 @@ class Voice:
             self.cfg["ttsRate"] = max(-10, min(10, int(data["ttsRate"] or 0)))
         if "ingPid" in data:
             self.cfg["ingPid"] = self._id(data["ingPid"]) if data["ingPid"] else ""
+        if "tom" in data:
+            self.cfg["tom"] = bool(data["tom"])
         for k in ("on", "lead", "minlead", "gap", "rate"):
             if k in data:
                 v = data[k]
@@ -2004,11 +2158,12 @@ class Voice:
 
     def tick(self, game, stage_key, dist, speed, notes):
         """Appele a chaque trame (speciale en cours) : annonce chaque note une fois, avec 'lead' secondes d'avance."""
-        if not self.cfg.get("on"):
+        tom = bool(self.cfg.get("tom")) and self.tom_say is not None     # Tom (voix de l'ingenieur) lit les notes quand pas de voix enregistree
+        if not self.cfg.get("on") and not tom:
             return
-        pid = self.cfg["active"].get(game) or self.cfg["active"].get("*")
-        own = any(n.get("clip") for n in notes)                       # ta reco : ta voix enregistree note par note
-        if not pid and not own:
+        pid = (self.cfg["active"].get(game) or self.cfg["active"].get("*")) if self.cfg.get("on") else None
+        own = self.cfg.get("on") and any(n.get("clip") for n in notes)    # ta reco : ta voix enregistree note par note
+        if not pid and not own and not tom:
             return
         k, d0 = self.last
         if k != stage_key or dist < d0 - 60:            # autre speciale ou restart : on reprend depuis le debut
@@ -2029,3 +2184,8 @@ class Voice:
                     pass
             elif pid:
                 self.say(pid, note_keys(n["text"]))
+            elif tom:
+                try:
+                    self.tom_say(spoken(n["text"]))
+                except Exception:
+                    pass

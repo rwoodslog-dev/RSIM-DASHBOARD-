@@ -600,6 +600,15 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
     c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
   }
+  /* motif fibre de carbone (serge 2x2), cree une fois */
+  let CARB = null;
+  function carbonPat(c) {
+    if (CARB === null) { try { const o = document.createElement("canvas"); o.width = o.height = 12; const x = o.getContext("2d");
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const v = (i + j) % 2, g = v ? x.createLinearGradient(i * 6, 0, i * 6 + 6, 0) : x.createLinearGradient(0, j * 6, 0, j * 6 + 6);
+        g.addColorStop(0, v ? "#0c0d0f" : "#16181c"); g.addColorStop(0.5, v ? "#2a2d33" : "#33373e"); g.addColorStop(1, v ? "#0c0d0f" : "#16181c"); x.fillStyle = g; x.fillRect(i * 6, j * 6, 6, 6); }
+      CARB = o; } catch (e) { CARB = false; } }
+    return CARB ? c.createPattern(CARB, "repeat") : null;
+  }
   function frame(c, w, bg) {
     if (bg) { rrect(c, w.x, w.y, w.w, w.h, w.radius); c.fillStyle = bg; c.fill(); }
     if (w.border && w.borderW) { rrect(c, w.x, w.y, w.w, w.h, w.radius); c.lineWidth = w.borderW; c.strokeStyle = w.border; c.stroke(); }
@@ -647,6 +656,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       else if (k === "hexagon") pts([[0.25, 0], [0.75, 0], [1, 0.5], [0.75, 1], [0.25, 1], [0, 0.5]]);
       else if (k === "octagon") pts([[0.3, 0], [0.7, 0], [1, 0.3], [1, 0.7], [0.7, 1], [0.3, 1], [0, 0.7], [0, 0.3]]);
       else if (k === "parallelogram") pts([[sk, 0], [1, 0], [1 - sk, 1], [0, 1]]);
+      else if (k === "aero") { const u = Math.min(0.45, (+w.cut || 18) / W_), v = Math.min(0.45, (+w.cut || 18) / H_);     /* panneau course : coins coupes en biais */
+        pts([[u, 0], [1, 0], [1, 1 - v], [1 - u, 1], [0, 1], [0, v]]); }
       else if (k === "trapeze") pts([[sk, 0], [1 - sk, 0], [1, 1], [0, 1]]);
       else if (k === "chevron") pts([[0, 0], [1 - sk, 0], [1, 0.5], [1 - sk, 1], [0, 1], [sk, 0.5]]);
       else if (k === "arrow") pts([[0, 0.3], [0.6, 0.3], [0.6, 0], [1, 0.5], [0.6, 1], [0.6, 0.7], [0, 0.7]]);
@@ -657,6 +668,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       let fill = (r && r.bg) || w.bg;
       if (fill && w.bg2) { const g = w.gradDir === "h" ? c.createLinearGradient(x, 0, x + W_, 0) : c.createLinearGradient(0, y, 0, y + H_); g.addColorStop(0, fill); g.addColorStop(1, w.bg2); fill = g; }
       if (fill && fill !== "transparent" && w.fill !== false) { if (w.glow) { c.shadowColor = w.bg; c.shadowBlur = +w.glow; } c.fillStyle = fill; c.fill(); c.shadowBlur = 0; }
+      if (w.carbon) { const pat = carbonPat(c); if (pat) { c.save(); c.clip(); c.globalAlpha *= Math.max(0.1, Math.min(1, +w.carbon || 0.55)); c.fillStyle = pat; c.fillRect(x, y, W_, H_); c.restore(); } }   /* fibre de carbone */
       if (w.border && +w.borderW) { c.lineWidth = +w.borderW; c.strokeStyle = w.border; c.lineJoin = "round"; c.stroke(); }
     },
 
@@ -970,7 +982,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       const S = q => { const p = P(q); return [ox + (p[0] - x0) * k, oy + (p[1] - y0) * k]; };
       // contour : segments entre points voisins connus
       c.lineCap = c.lineJoin = "round";
-      for (const [lw, col] of [[w.trackW || 16, "#2a2f36"], [(w.trackW || 16) * 0.45, "#4b5563"]]) {
+      for (const [lw, col] of [[w.trackW || 16, w.lineOut || "#2a2f36"], [(w.trackW || 16) * (+w.inK || 0.45), w.lineIn || "#4b5563"]]) {
         c.beginPath(); c.lineWidth = lw; c.strokeStyle = col; let on = false;
         for (let i = 0; i <= pts.length - (TM.stage ? 1 : 0); i++) {      // speciale : depart -> arrivee, pas de boucle
           const q = pts[i % pts.length]; if (!q) { on = false; continue; }
@@ -988,7 +1000,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       for (const r of cars) {
         const [sx, sy] = S([r.x, r.z]), rad = r.me ? (w.dot || 13) * 1.5 : (w.dot || 13);
         c.beginPath(); c.arc(sx, sy, rad, 0, 7);
-        c.fillStyle = r.me ? "#ff5a14" : (CC[String(r.c || "").toLowerCase().replace(/[^a-z0-9]/g, "")] || "#d1d5db"); c.fill();
+        c.fillStyle = r.me ? (w.meColor || "#ff5a14") : (CC[String(r.c || "").toLowerCase().replace(/[^a-z0-9]/g, "")] || "#d1d5db"); c.fill();
         c.lineWidth = r.me ? 4 : 2; c.strokeStyle = r.me ? "#fff" : "#000"; c.stroke();
         if (r.p) txt(c, String(r.p), sx, sy + 1, f, rad * 1.15, r.me ? "#fff" : "#000", "center", true);
       }
@@ -1940,6 +1952,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       ["Cadre / case", "rect", {}],
     ]],
     ["Formes", "◆", [
+      ["Panneau course (coins coupés)", "shape", { shape: "aero", w: 320, h: 110, bg: "#101215", cut: 18 }], ["Panneau carbone", "shape", { shape: "aero", w: 320, h: 110, bg: "#0b0c0e", carbon: 0.7, cut: 18 }],
       ["Rectangle arrondi", "shape", { shape: "round" }], ["Rectangle", "shape", { shape: "rect" }], ["Cercle / ovale", "shape", { shape: "ellipse", w: 150, h: 150 }],
       ["Triangle", "shape", { shape: "triangle", w: 150, h: 130 }], ["Triangle rectangle", "shape", { shape: "triangleR", w: 150, h: 130 }], ["Losange", "shape", { shape: "diamond", w: 140, h: 140 }],
       ["Hexagone", "shape", { shape: "hexagon", w: 170, h: 150 }], ["Octogone", "shape", { shape: "octagon", w: 150, h: 150 }],

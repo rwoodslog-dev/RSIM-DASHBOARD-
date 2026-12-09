@@ -1489,6 +1489,10 @@ def make_handler(st):
             if p == "/api/pacenotes/build":                # (re)faire les notes d'une speciale depuis le meilleur run
                 j = st.pn.build(data.get("game", ""), data.get("track", ""), keep_edits=not data.get("reset"))
                 return self.send(200 if j else 404, dict(j, key=st.pn.key(data.get("game", ""), data.get("track", ""))) if j else {"error": "Aucun run complet sur cette spéciale"})
+            if p == "/api/pacenotes/geo":                  # nos propres notes depuis le trace exact de la speciale (AC Rally)
+                j = st.pn.build_geo(data.get("game", ""), data.get("track", ""), keep_edits=not data.get("reset"))
+                return self.send(200 if j else 404, dict(j, key=st.pn.key(data.get("game", ""), data.get("track", ""))) if j else
+                                 {"error": "Tracé exact pas encore disponible pour cette spéciale (lance-la une fois en jeu)"})
             if p == "/api/pacenotes/edit":
                 j = st.pn.edit(data.get("k", ""), data.get("id"), data.get("text"), bool(data.get("restore")), bool(data.get("delete")), data.get("add"), data.get("wx"))
                 return self.send(200 if j else 404, dict(j, key=data.get("k")) if j else {"error": "introuvable"})
@@ -2450,6 +2454,8 @@ def main():
     st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None), st.mic)   # jeu ou micro (reco)
     st.voice.clip_of = st.pn.clip_path
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
+    st.pn.route_of = lambda g, t: st.routes.get(g, t)                # pacenotes RSIM depuis le trace exact de la speciale
+    st.voice.tom_say = lambda txt: bool(getattr(st.ing, "tts", None) and st.ing.tts.say(txt))   # Tom lit les notes
     st.radio = radio.Radio(BASE)                                    # webradios (memes que Notybat), pilotees a la voix
     st.radio.speaking = lambda: st.ing.speaking()
     st.ing.radio = st.radio
