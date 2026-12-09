@@ -146,6 +146,8 @@ class RealNotes:
                 p["n"] += 1
                 if name not in p["stages"]:
                     p["stages"].append(name)
+        for k, t in zip(CD_IDS, CD_TXT):                     # depart « 5, 4, 3, 2, 1, partez » (dit par RSIM Dash, ta voix)
+            self.ph[k] = {"id": k, "toks": [], "text": t, "n": 1, "stages": ["Départ"]}
         print("  > Notes AC Rally (pack) : %d spéciales, %d phrases" % (len(self.stages), len(self.ph)))
         return True
 

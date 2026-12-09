@@ -58,11 +58,32 @@ async function home() {
       ${S.pnp ? "" : `<div class="mut" style="margin-top:6px;color:#ffd58a">Dézippe PacenotePal.zip dans <b>C:\\rsim-dash\\PacenotePal</b>, puis recharge cette page.</div>`}
       <div class="row" style="margin-top:10px"><button class="on" id="bPnp" ${S.pnp ? "" : "disabled"}>📤 Envoyer ma voix à Pacenote Pal</button><span class="mut" id="pnpMsg">${S.last ? "dernier envoi : " + S.last.mine + " phrases" : ""}</span></div>
       <div class="mut" style="margin-top:6px">Ensuite : ferme puis relance Pacenote Pal.</div></div>
+    <div class="card"><h3>🏁 Départ : 5, 4, 3, 2, 1, partez</h3>
+      <div class="mut">Pacenote Pal ne sait pas quand tu tires le frein à main : c'est RSIM Dash qui dit le départ, comme le jeu, et cale le « partez » sur le vrai départ (il s'ajuste tout seul à chaque spéciale).</div>
+      <div id="cdBox" class="mut" style="margin-top:8px">…</div></div>
     ${S.pack.ok ? packCard() : '<div class="card">⚠ Pack de notes introuvable : mets le dossier <b>pacenote_pack</b> dans C:\\rsim-dash.</div>'}`;
   $("bPnp").onclick = async () => { $("pnpMsg").textContent = "Envoi…"; const r = await post("api/notes/pnp");
     $("pnpMsg").textContent = r && r.ok ? "✔ " + r.mine + " phrases de ta voix envoyées → relance Pacenote Pal" : "⚠ " + ((r && r.error) || "échec"); };
   packBind();
+  cdCard();
 }
+async function cdCard() {
+  const C = await get("api/countdown"); if (!C || C.error || !$("cdBox")) return; const c = C.cfg;
+  $("cdBox").innerHTML = `<div class="row"><button class="sw ${c.on ? "on" : ""}" id="bCd"></button><b style="color:#fff">${c.on ? "Activé" : "Coupé"}</b><button id="bCdT">▶ Écouter</button></div>
+    <div class="row" style="margin-top:10px"><button id="bHb" class="${c.hb ? "" : "on"}">✋ ${c.hb ? "Réapprendre mon frein à main" : "Apprendre mon frein à main"}</button>
+      <span id="hbMsg">${esc(C.msg || (c.hb ? "Frein à main : " + c.hb.dev : "pas encore appris"))}</span></div>
+    <div class="row" style="margin-top:8px"><span style="width:110px">Frein à main</span><div class="gauge" style="flex:1"><i id="hbBar" style="width:0%"></i></div></div>
+    <div class="row" style="margin-top:8px"><span style="width:110px">« Partez » à</span><input type="range" id="rCd" min="3" max="10" step="0.1" value="${c.lead}"><b id="vCd" style="color:#fff">${(+c.lead).toFixed(1)} s</b><span>après le frein à main (appris tout seul)</span></div>
+    <div class="row" style="margin-top:8px"><button id="bCdRec">🎙 Enregistrer « 5, 4, 3, 2, 1, partez »</button><span>${C.cd.filter(x => x.rec).length}/6 · sinon voix du pack</span></div>`;
+  const P = (u, b) => post("api/countdown/" + u, b);
+  $("bCd").onclick = async () => { await P("cfg", { on: !c.on }); cdCard(); };
+  $("bCdT").onclick = () => P("test");
+  $("bHb").onclick = async () => { await P("learn"); $("hbMsg").textContent = "Tire le frein à main maintenant (6 s)…"; };
+  $("rCd").oninput = e => $("vCd").textContent = (+e.target.value).toFixed(1) + " s"; $("rCd").onchange = e => P("cfg", { lead: +e.target.value });
+  $("bCdRec").onclick = () => prompter(null, true, C.cd.map(x => Object.assign({}, x)));
+}
+setInterval(async () => { if (VIEW !== "home" || !$("hbBar")) return; const C = await get("api/countdown"); if (!C || C.error) return;
+  $("hbBar").style.width = Math.round((C.hbVal || 0) * 100) + "%"; if (C.msg) $("hbMsg").textContent = C.msg; }, 400);
 /* ---------- ta voix : phrase par phrase (une phrase repetee dans plusieurs speciales = un seul enregistrement) ---------- */
 function packCard() {
   if (!PK || !PK.ok) return "";

@@ -522,6 +522,11 @@ class State:
             if self.cap:
                 r = self.cap.small()
                 d["rec"], d["recOn"], d["bufOn"] = r, int(r["on"]), int(r["buf"])
+            if getattr(self, "cd", None):
+                try:
+                    self.cd.feed(d, now)                     # AC Rally : 5, 4, 3, 2, 1, partez au frein a main
+                except Exception as e:
+                    print("  ! Depart :", e)
             if getattr(self, "ing", None):
                 try:
                     self.ing.tick(d)                         # micro des macros vocales
@@ -1191,6 +1196,9 @@ def make_handler(st):
                 return self.send(200, st.macros.state() if getattr(st, "macros", None) else {"cfg": {"enabled": False}, "macros": []})
             if p == "/api/ing":                            # ingenieur en direct : etat
                 return self.send(200, st.ing.state() if getattr(st, "ing", None) else {"on": False, "status": "indisponible"})
+            if p == "/api/countdown":                      # depart au frein a main : reglages + etat
+                cd0 = getattr(st, "cd", None)
+                return self.send(200, cd0.out() if cd0 else {"error": "indisponible"})
             if p == "/api/notes":                          # enregistrement de ta voix + envoi a Pacenote Pal
                 rn = getattr(st.pn, "real", None)
                 cfg0 = load_json(os.path.join(BASE, "pacenote_pal.json"), {}) or {}
@@ -1558,6 +1566,17 @@ def make_handler(st):
                 wav = base64.b64decode(str(data.get("wav") or "").split(",")[-1]) if data.get("wav") else b""
                 ok = bool(rn and rn.set_clip(data.get("id", ""), wav if wav[:4] == b"RIFF" else b""))
                 return self.send(200 if ok else 404, {"ok": ok, "done": rn.status()["done"] if rn else 0})
+            if p in ("/api/countdown/cfg", "/api/countdown/learn", "/api/countdown/test"):
+                cd0 = getattr(st, "cd", None)
+                if not cd0:
+                    return self.send(404, {"error": "indisponible"})
+                if p.endswith("/learn"):
+                    cd0.start_learn()
+                elif p.endswith("/test"):
+                    cd0.play(time.time() - float(cd0.cfg.get("lead", 5.5)) + 5.3)
+                else:
+                    cd0.save(data)
+                return self.send(200, cd0.out())
             if p == "/api/notes/pnp":                      # ta voix -> voix « RSIM » de Pacenote Pal
                 import realnotes as _rn
                 rn = getattr(st.pn, "real", None)
@@ -2581,6 +2600,12 @@ def main():
         st.voice.phrase_files = lambda ids: st.pn.real.files(ids)
     except Exception as e:
         print("  ! Notes du pack :", e)
+    try:                                                              # depart AC Rally au frein a main (Pacenote Pal ne le fait pas)
+        import countdown
+        st.cd = countdown.Countdown(BASE, lambda k: st.pn.real.clip(k) if getattr(st.pn, "real", None) else None,
+                                    lambda: dict(st.pn.real.voices()).get("French") if getattr(st.pn, "real", None) else None)
+    except Exception as e:
+        print("  ! Depart :", e)
     st.voice.tom_say = lambda txt: bool(getattr(st.ing, "tts", None) and st.ing.tts.say(txt))   # Tom lit les notes
     st.radio = None if LITE else radio.Radio(BASE)                  # webradios (pas en mode leger)
     if st.radio:
