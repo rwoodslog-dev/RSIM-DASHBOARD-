@@ -1,0 +1,122 @@
+{
+ "id": "rsim_rally_pedales",
+ "name": "Rallye pédales",
+ "w": 1600,
+ "h": 900,
+ "bg": "#000000",
+ "pages": [
+  {
+   "widgets": [
+    {
+     "type": "bar",
+     "x": 400,
+     "y": 100,
+     "w": 240,
+     "h": 26,
+     "field": "lapPct",
+     "max": 0.33,
+     "segments": 0,
+     "zones": false,
+     "color": "#ff4a55",
+     "bg": "#2a2a2a",
+     "id": "w0"
+    },
+    {
+     "type": "bar",
+     "x": 660,
+     "y": 100,
+     "w": 240,
+     "h": 26,
+     "field": "lapPct",
+     "min": 0.33,
+     "max": 0.66,
+     "segments": 0,
+     "zones": false,
+     "color": "#ff4a55",
+     "bg": "#2a2a2a",
+     "id": "w1"
+    },
+    {
+     "type": "bar",
+     "x": 920,
+     "y": 100,
+     "w": 240,
+     "h": 26,
+     "field": "lapPct",
+     "min": 0.66,
+     "max": 1,
+     "segments": 0,
+     "zones": false,
+     "color": "#ff4a55",
+     "bg": "#2a2a2a",
+     "id": "w2"
+    },
+    {
+     "type": "rpmcurve",
+     "x": 120,
+     "y": 190,
+     "w": 1000,
+     "h": 640,
+     "segments": 30,
+     "thick": 170,
+     "radius": 240,
+     "max": 10000,
+     "c1": "#3a8a2a",
+     "c2": "#9a7a1a",
+     "c3": "#8a1a1a",
+     "font": "Roboto",
+     "id": "w3"
+    },
+    {
+     "type": "gear7",
+     "x": 520,
+     "y": 520,
+     "w": 200,
+     "h": 300,
+     "color": "#ff3b45",
+     "bg": "",
+     "offColor": "rgba(255,255,255,0.05)",
+     "id": "w4"
+    },
+    {
+     "type": "label",
+     "x": 740,
+     "y": 540,
+     "w": 180,
+     "h": 44,
+     "text": "KM/H",
+     "font": "7 Segments",
+     "size": 34,
+     "color": "#8a8a8a",
+     "id": "w5"
+    },
+    {
+     "type": "value",
+     "x": 720,
+     "y": 590,
+     "w": 220,
+     "h": 120,
+     "field": "speed",
+     "label": "",
+     "font": "7 Segments",
+     "size": 100,
+     "color": "#c4b06a",
+     "bg": "",
+     "align": "center",
+     "id": "w6"
+    },
+    {
+     "type": "pedrow",
+     "x": 960,
+     "y": 540,
+     "w": 600,
+     "h": 300,
+     "id": "w7"
+    }
+   ]
+  }
+ ],
+ "category": "Rallye RSIM",
+ "mode": "rally",
+ "note": "Courbe, rapport, vitesse et lignes Steering / Throttle / Brake / Clutch."
+}

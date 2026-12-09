@@ -54,3 +54,6 @@ web/voitures_acr/
 
 # SDK MOZA (licence MOZA) : sur le PC seulement
 moza_sdk/
+
+# images de boutons/fonds tirees de captures (gardees sur le PC seulement)
+web/img/sd/

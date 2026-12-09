@@ -77,7 +77,7 @@
   <button id="hBack" title="Retour">←</button>
   <div class="t"><h1 id="hT">Éditeur de dash</h1><small id="hS">Crée ou modifie un dash</small></div>
   <span id="hAct" style="display:none;gap:6px">
-    <button id="bUndo" title="Annuler (Ctrl+Z)">↶</button><button id="bLay" title="Calques">◫</button><button id="bFull" title="Plein écran : rendu final (Échap pour revenir)">⛶</button><button id="bSave" title="Enregistrer">✓</button><button id="bMenu" title="Menu">⋮</button></span>
+    <button id="bUndo" title="Annuler (Ctrl+Z)">↶</button><button id="bLay" title="Calques">◫</button><button id="bFull" title="Plein écran : rendu final (Échap pour revenir)">⛶</button><button id="bOv" title="Dashboards en overlay sur l'écran du PC">🖥</button><button id="bSave" title="Enregistrer">✓</button><button id="bMenu" title="Menu">⋮</button></span>
 </header>
 
 <div id="home">
@@ -101,6 +101,7 @@
 <div class="sheet" id="shCat"><div class="sh"><b>Ajouter un élément</b><button data-close>✕</button></div><div class="cat"><div class="cl" id="cl"></div><div class="ci" id="ci"></div></div></div>
 <div class="sheet" id="shSty"><div class="sh"><b id="styT">Réglages</b><button data-close>✕</button></div><div class="sb"><div class="props" id="props"></div></div></div>
 <div class="sheet" id="shLay"><div class="sh"><b>Calques de la page</b><button data-close>✕</button></div><div class="sb lay" id="lay"></div></div>
+<div class="sheet" id="shOv"><div class="sh"><b>🖥 Dashboards en overlay sur l'écran</b><button data-close>✕</button></div><div class="sb" id="ovl"></div></div>
 <div class="sheet" id="shMenu"><div class="sh"><b>Menu</b><button data-close>✕</button></div><div class="sb menu" id="menu"></div></div>
 <div id="toast"></div>
 
@@ -418,6 +419,35 @@ $("bMenu").onclick = () => {
 };
 async function save() { try { const r = await post("api/dashboard", D); if (r && r.id) D.id = r.id; SAVED = JSON.stringify(D); LIST = []; toast("✓ Enregistré"); return true; } catch (e) { toast("PC injoignable : non enregistré"); return false; } }
 $("bSave").onclick = save;
+/* onglet Dashboards : n'importe quel dash en overlay par-dessus le jeu (fenetre transparente sur le PC) */
+const OVPOS = [["bottomright", "Bas droite"], ["bottom", "Bas"], ["bottomleft", "Bas gauche"], ["right", "Droite"], ["center", "Centre"], ["left", "Gauche"], ["topright", "Haut droite"], ["top", "Haut"], ["topleft", "Haut gauche"]];
+const ovPost = b => fetch("api/overlays", { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).catch(() => null);
+async function ovSheet() {
+  sheet("shOv"); $("ovl").innerHTML = '<div class="mut" style="padding:10px">Chargement…</div>';
+  const [L, O] = await Promise.all([fetch("api/dashboards", { cache: "no-store" }).then(r => r.json()).catch(() => null), fetch("api/overlays", { cache: "no-store" }).then(r => r.json()).catch(() => null)]);
+  if (!L || !O) { $("ovl").innerHTML = '<div class="mut" style="padding:10px">PC injoignable.</div>'; return; }
+  const byDash = {}; (O.list || []).forEach(o => { if (!byDash[o.dash]) byDash[o.dash] = o; });
+  const cur = D && D.id, rows = L.slice().sort((a, b) => (b.id === cur) - (a.id === cur) || String(a.name).localeCompare(b.name));
+  $("ovl").innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+      <button id="ovPlace" class="${O.place ? "pri" : ""}">${O.place ? "🔒 Verrouiller" : "🖱 Placer à la souris"}</button>
+      <a href="overlays.html" style="color:#9aa3ad;font-size:13px">Réglages avancés (jeux, taille, mode auto) ›</a></div>
+    <div class="mut" style="font-size:13px;margin-bottom:8px">Active un dash : il s'affiche sur l'écran du PC, fond transparent, et s'ouvre tout seul quand un jeu tourne.${O.app ? "" : " (Il faut RSIM.exe à jour sur le PC.)"}</div>` +
+    rows.map(d => { const o = byDash[d.id], on = !!(o && o.on);
+      return `<div style="display:flex;gap:8px;align-items:center;padding:8px 4px;border-top:1px solid #262a31;flex-wrap:wrap">
+        <button data-ovt="${esc(d.id)}" style="min-width:64px" class="${on ? "pri" : ""}">${on ? "ON" : "OFF"}</button>
+        <b style="flex:1;min-width:140px">${esc(d.name)}${d.id === cur ? ' <span style="color:#E10600;font-size:12px">· ce dash</span>' : ""}</b>
+        <select data-ovp="${esc(d.id)}" ${o ? "" : "disabled"}>${OVPOS.map(([v, n]) => `<option value="${v}" ${o && o.x == null && o.pos === v ? "selected" : ""}>${n}</option>`).join("")}${o && o.x != null ? '<option selected value="">Où je l\'ai mis</option>' : ""}</select>
+        <input type="range" min="0.2" max="2" step="0.05" value="${o ? o.scale || 1 : 1}" data-ovs="${esc(d.id)}" ${o ? "" : "disabled"} title="Taille" style="width:110px"></div>`; }).join("");
+  $("ovPlace").onclick = () => ovPost({ do: "place", on: !O.place }).then(ovSheet);
+  $("ovl").querySelectorAll("[data-ovt]").forEach(b => b.onclick = async () => { const id = b.dataset.ovt, o = byDash[id];
+    if (id === cur && JSON.stringify(D) !== SAVED) await save();
+    if (o) await ovPost({ do: "set", id: o.id, on: !o.on });
+    else { const n = (L.find(x => x.id === id) || {}).name || "Dash"; await ovPost({ do: "add", name: n, dash: id, games: ["*"], pos: "bottomright", scale: 0.5 }); }
+    ovSheet(); });
+  $("ovl").querySelectorAll("[data-ovp]").forEach(e => e.onchange = () => e.value && ovPost({ do: "set", id: byDash[e.dataset.ovp].id, pos: e.value }).then(ovSheet));
+  $("ovl").querySelectorAll("[data-ovs]").forEach(e => e.onchange = () => ovPost({ do: "set", id: byDash[e.dataset.ovs].id, scale: +e.value }));
+}
+$("bOv").onclick = ovSheet;
 const BACK = Q.get("back") === "live", BACKOV = Q.get("back") === "overlays";                 /* ouvert depuis le dash (appui long) : retour direct au dash */
 $("hBack").onclick = () => { if (D && $("ed").style.display !== "none") { if (JSON.stringify(D) !== SAVED && !confirm("Quitter sans enregistrer les derniers changements ?")) return;
     if (BACK || BACKOV) { location.href = BACKOV ? "overlays.html" : "live.html"; return; } D = null; history.replaceState(null, "", "editor.html"); home(); } else location.href = BACKOV ? "overlays.html" : BACK ? "live.html" : "hub.html#dashes"; };
