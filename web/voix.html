@@ -359,15 +359,8 @@ async function home() {
   DATA.presets = (DATA.presets || []).filter(p => ENG ? p.kind === "ing" : p.kind !== "ing");
   const c = DATA.cfg || { active: {} }; c.active = c.active || {};
   $("sub").textContent = "";
-  $("main").innerHTML = `<div id="msg" class="warn" style="display:none"></div>${ENG ? `<div class="itabs">${[["gen", "⚙ Paramètres généraux"], ["ov", "🖥 Overlay"], ["mac", "⌨ Macros"]].map(([k, n]) => `<button data-itab="${k}">${n}</button>`).join("")}</div>
+  $("main").innerHTML = `<div id="msg" class="warn" style="display:none"></div>${ENG ? `<div class="itabs" style="display:none"></div>
     <div class="card" id="ingLive" data-t="gen"></div>
-    <div class="card" id="ingOv" data-t="ov"><b style="font-size:17px">🖥 Overlays par-dessus le jeu</b>
-      <div class="muted" style="margin:2px 0 10px">Tout ce qui s'affiche sur l'écran du PC pendant que tu roules.</div>
-      <div id="ingOvSub"></div>
-      <div style="display:grid;gap:8px;margin-top:10px">
-        <a class="ovl" href="overlays.html"><b>🧩 Mes overlays</b><span>Dashs et widgets en overlay (gear, delta, radar, pneus…), éditeur, ouverture auto par jeu</span></a>
-        <a class="ovl" href="course.html"><b>🏁 Overlays de course</b><span>Briefing au départ, barre de progression, GPS tracé</span></a>
-        <a class="ovl" href="radio.html"><b>📻 Bandeau radio</b><span>La radio qui joue, par-dessus le jeu</span></a></div></div>
     <div class="card" id="ingMacros" data-t="mac"></div>` : `<div class="card"><b>Ta voix à la place du copilote</b>
       <div class="muted">Enregistre une fois les ${VOCAB.length} mots et phrases du copilote (prompteur ou mot par mot). RSIM les enchaîne pour dire chaque note
       au bon moment pendant la spéciale, sur le PC. Coupe la voix du copilote dans le menu son du jeu (garde-la seulement pour « Apprendre les notes »).</div></div>`}
@@ -393,8 +386,9 @@ async function home() {
           return `<label class="rng" style="grid-template-columns:120px minmax(0,1fr) 64px auto"><span>${g}</span><input type="range" data-st="${g}" min="-2" max="2" step="0.1" value="${o}"><b>${o > 0 ? "+" : ""}${o.toFixed(1)} s</b><button data-cd="${g}">▶ Test</button></label>`; }).join("")}</div>
         <div id="cdBig" style="display:none;text-align:center;font:900 64px/1.1 sans-serif;margin-top:8px"></div></div>`}
       ${DATA.offline ? '<div class="warn" style="margin-top:10px">Hors-ligne : tu peux enregistrer ta voix ici ; la lecture en course se règle quand le PC est connecté.</div>' : ""}</div>${ENG ? "</details>" : ""}`;
-  if (ENG) { ingLive(); macLive(true); itab(localStorage.getItem("rsimITab") || "gen");
-    document.querySelectorAll("[data-itab]").forEach(b => b.onclick = () => itab(b.dataset.itab)); }
+  if (ENG) { const MAC = new URLSearchParams(location.search).has("mac");      /* Ingenieur = reglages seuls ; Macros = page a part (accueil) */
+    ingLive(); macLive(true); itab(MAC ? "mac" : "gen");
+    const h1 = document.querySelector("header h1, h1"); if (MAC && h1) h1.textContent = "Macros vocales"; }
   $("bNew").onclick = () => { $("newF").style.display = "flex"; $("nName").focus(); };
   $("nOk").onclick = async () => { const name = $("nName").value.trim() || "Ma voix"; const r = await post("api/voices/preset", { name, game: $("nGame").value, kind: ENG ? "ing" : "copilote" });
     if (r && r.id) { if ($("nGame").value) await post("api/voices/cfg", { active: { [$("nGame").value]: r.id } }); openPreset(r.id); } };

@@ -411,9 +411,11 @@ document.addEventListener("fullscreenchange", () => { if (!document.fullscreenEl
 /* menu */
 $("bMenu").onclick = () => {
   $("menu").innerHTML = `<button id="mRen">✏ Renommer le dash</button><button id="mBg">🎨 Couleur de fond de la page</button><button id="mOri">📱 Passer en ${(D.h || 450) > (D.w || 1000) ? "paysage" : "portrait"}</button><button id="mDelP">🗑 Supprimer la page ${PG + 1}</button>
-    <button id="mUse">▶ Mettre en page 1 du dash (téléphone)</button><button id="mAddL">＋ Ajouter à mes pages</button><button id="mFull">⛶ Plein écran</button><button id="mOv">🖥 Afficher ce dash sur l'écran du PC (overlay)</button>
+    <button id="mUse">▶ Mettre en page 1 du dash (téléphone)</button><button id="mAddL">＋ Ajouter à mes pages</button><button id="mFull">⛶ Plein écran</button><button id="mOv">🖥 Ajouter aux overlays (écran du PC)</button>
     <button id="mHelp">❓ Aide</button><button id="mDel" style="color:#ff8a80">🗑 Supprimer ce dash</button>`;
-  $("mOv").onclick = () => ovSheet();
+  $("mOv").onclick = async () => { if (!(await save())) return;          /* plein ecran : choisi dans la bibliotheque ; petit : ajoute aux overlays en plus */
+    if ((D.w || 0) < 1280) await fetch("api/overlays", { method: "POST", body: JSON.stringify({ do: "add", name: D.name, dash: D.id, games: ["*"], pos: "bottomright" }) }).catch(() => null);
+    location.href = "overlays.html"; };
   $("mRen").onclick = () => { const n = prompt("Nom du dash :", D.name || ""); if (n) { D.name = n.trim().slice(0, 40); $("hT").textContent = D.name; } sheet(null); };
   $("mOri").onclick = () => { snap(); const W0 = D.w || 1000, H0 = D.h || 450, W1 = H0, H1 = W0, toP = H0 <= W0;
     if (confirm(toP ? "Passer ce dash en PORTRAIT (téléphone debout) ?\nLes éléments restent droits et sont replacés au mieux : tu les réarranges ensuite (⟳ pour en faire pivoter un)." : "Repasser ce dash en PAYSAGE ?")) {
