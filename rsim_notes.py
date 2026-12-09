@@ -328,25 +328,24 @@ def clickthrough(title, on):
         pass
 
 
-def main():
+def start_backend():
+    """Moteur des notes + son + petit serveur (port 8899). Renvoie l'adresse, ou None s'il tourne deja."""
     global N
     N = Notes()
     try:
         srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     except OSError:
         print("RSIM Notes est deja lance")
-        return
+        return None
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/" % PORT
     print("RSIM Notes :", url)
-    try:
-        import webview
-    except ImportError:
-        import webbrowser
-        webbrowser.open(url + "notes.html")
-        while True:
-            time.sleep(3600)
+    return url
+
+
+def setup_overlay(webview, url):
+    """Fenetre overlay des notes (transparente, par-dessus le jeu). Renvoie la fonction a lancer avec webview.start."""
     OV = {"w": None, "cfg": {}}
 
     def size(c):
@@ -408,7 +407,10 @@ def main():
             threading.Thread(target=clickthrough, args=("RSIM Notes overlay", c.get("locked", True)), daemon=True).start()
 
     N.app_win = overlay
-    main_w = webview.create_window("RSIM Notes", url + "notes.html", width=980, height=760, background_color="#0E0F12")
+    return lambda: overlay(dict(N.cfg))
+
+
+def allow_mic(main_w):
     try:
         from System import Action                     # micro autorise dans la fenetre (enregistrer ta voix)
         from Microsoft.Web.WebView2.Core import CoreWebView2PermissionKind as K, CoreWebView2PermissionState as S
@@ -430,7 +432,23 @@ def main():
         main_w.events.loaded += micro
     except Exception:
         pass
-    webview.start(lambda: overlay(dict(N.cfg)))
+
+
+def main():
+    url = start_backend()
+    if not url:
+        return
+    try:
+        import webview
+    except ImportError:
+        import webbrowser
+        webbrowser.open(url + "notes.html")
+        while True:
+            time.sleep(3600)
+    go = setup_overlay(webview, url)
+    w = webview.create_window("RSIM Notes", url + "notes.html", width=980, height=760, background_color="#0E0F12")
+    allow_mic(w)
+    webview.start(go)
 
 
 if __name__ == "__main__":

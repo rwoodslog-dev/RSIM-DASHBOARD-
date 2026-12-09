@@ -52,7 +52,7 @@ async function home() {
   [S, PK] = await Promise.all([get("api/notes"), get("api/pacenotes/pack")]);
   if (!S) { $("main").innerHTML = '<div class="card">RSIM Notes ne répond pas.</div>'; return; }
   const c = S.cfg, f = S.frame || {}, b = (k, v, l) => `<button data-k="${k}" data-v="${v}" class="${String(c[k]) === String(v) ? "on" : ""}">${l}</button>`;
-  $("main").innerHTML = `<div class="row"><h1><b>R</b>SIM Notes</h1><span class="mut">copilote AC Rally · ton pack de notes · rien d'autre</span></div>
+  $("main").innerHTML = `<div class="row"><button onclick="location.href='http://localhost:8888/dash_home.html'">← RSIM Dash</button><h1><b>R</b>SIM Notes</h1><span class="mut">copilote AC Rally · ton pack de notes</span></div>
     <div class="card"><div class="row"><span class="st ${f.connected ? "ok" : ""}"></span><b class="big" id="sGame">${f.connected ? "AC Rally" : "En attente d'AC Rally…"}</b></div>
       <div class="mut" id="sStage" style="margin-top:4px">${f.connected ? (S.stage ? "Spéciale : <b>" + esc(S.stage) + "</b> · " + S.notes + " notes" : "Spéciale « " + esc(f.track || "") + " » : pas de notes dans le pack") : "Lance AC Rally : les notes démarrent toutes seules."}</div>
       ${S.pack.ok ? "" : `<div style="margin-top:8px;color:#ffd58a">⚠ Pack de notes introuvable : mets le dossier <b>pacenote_pack</b> à côté de RSIM Notes, puis <button id="bRe">↻ Recharger</button></div>`}</div>

@@ -1,5 +1,5 @@
 @echo off
-rem Fabrique RSIM Dash.exe (leger : dash du telephone + macros vocales) dans ce dossier
+rem Fabrique RSIM Dash.exe : UNE appli (dash du telephone + macros vocales + notes du copilote AC Rally)
 cd /d "%~dp0"
 where python >NUL 2>&1
 if errorlevel 1 (
@@ -19,7 +19,7 @@ python -m PyInstaller --noconfirm --onefile --windowed --name "RSIM Dash" --icon
   --hidden-import webview.platforms.edgechromium --collect-all webview --collect-all vosk --collect-all pygame ^
   --hidden-import xml.etree.ElementTree --hidden-import configparser --hidden-import uuid --hidden-import wave ^
   --hidden-import csv --hidden-import datetime --hidden-import random --hidden-import hashlib --hidden-import base64 ^
-  --hidden-import struct --hidden-import http.client --hidden-import queue --hidden-import statistics ^
+  --hidden-import struct --hidden-import rsim_notes --hidden-import realnotes --hidden-import unicodedata --hidden-import http.client --hidden-import queue --hidden-import statistics ^
   --hidden-import html --hidden-import mimetypes --hidden-import tempfile --hidden-import platform --hidden-import winreg --hidden-import zipfile ^
   rsim_dash.py
 if not exist "dist\RSIM Dash.exe" (

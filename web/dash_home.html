@@ -18,9 +18,10 @@
 </head>
 <body>
 <main>
-  <h1><b>R</b>SIM Dash</h1>
+  <h1><b>R</b>SIM Dash</h1><div class="mut">Tout est automatique : lance ton jeu. Dash sur le téléphone, macros vocales, et en AC Rally les notes du copilote.</div>
   <div class="card"><div class="mut">Sur le téléphone (même Wi-Fi), ouvre l'appli RSIM ou cette adresse :</div><div class="url" id="url">…</div></div>
   <div class="card"><div class="big"><span class="st" id="st"></span><span id="game">En attente d'un jeu…</span></div><div class="mut" id="car"></div></div>
+  <a class="btn" href="http://127.0.0.1:8899/notes.html" style="border-color:#5a1410"><div><b>📝 Notes du copilote · AC Rally</b><span class="mut" id="nSt">voix + overlay, automatiques en spéciale</span></div></a>
   <a class="btn go" href="live.html"><div><b>▶ Voir le dash ici</b><span>le dash de ta voiture, tout seul</span></div></a>
   <a class="btn" href="hub.html#dashes"><div><b>🚗 Mes dashs</b><span class="mut">page 1 auto selon la voiture, pages 2, 3…</span></div></a>
   <a class="btn" href="voix.html?kind=ing&amp;mac"><div><b>⌨ Macros vocales</b><span class="mut">une phrase → des touches du jeu · <span id="mac"></span></span></div></a>
@@ -36,7 +37,13 @@ async function tick() {
     $("car").textContent = f.connected ? (f.car || "") + (f.autoProfile ? " · dash : " + f.autoProfile.replace(/^(sh:|custom:)/, "") : "") : "Lance ton jeu : le dash de la voiture s'affiche tout seul."; } catch (e) {}
   try { const m = await (await fetch("api/ing", { cache: "no-store" })).json(); $("mac").textContent = m && m.listening ? "micro à l'écoute" : "micro coupé"; } catch (e) {}
 }
-tick(); setInterval(tick, 2000);
+async function notes() {
+  try { const j = await (await fetch("http://127.0.0.1:8899/api/notes", { cache: "no-store" })).json(); const f = j.frame || {};
+    $("nSt").textContent = (j.cfg.sound ? "🔊 voix" : "🔇 voix coupée") + " · " + (j.cfg.on ? "overlay affiché" : "overlay masqué") +
+      (f.connected ? (j.stage ? " · " + j.stage + " (" + j.notes + " notes)" : " · spéciale sans notes") : " · s'active tout seul en spéciale"); }
+  catch (e) { $("nSt").textContent = "notes indisponibles"; }
+}
+tick(); setInterval(tick, 2000); notes(); setInterval(notes, 3000);
 </script>
 </body>
 </html>

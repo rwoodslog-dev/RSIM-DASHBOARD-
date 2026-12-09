@@ -1,4 +1,5 @@
-# RSIM Dash (leger) : le dash de ta voiture sur le telephone (Wi-Fi) + les macros vocales. Rien d'autre.
+# RSIM Dash (leger) : UNE appli a lancer. Le dash de ta voiture sur le telephone (Wi-Fi), les macros vocales,
+# et en AC Rally le copilote (notes du pack, ta voix, overlay aux styles RSIM). Rien d'autre.
 # Meme agent que RSIM (memes dashs, meme port 8888 : l'appli du telephone ne change pas), en mode leger :
 # pas d'ingenieur, pas de capture, pas d'enregistrement, pas d'overlays. Les dashs se creent / modifient dans RSIM (editeur),
 # ils sont dans le meme dossier : RSIM Dash les voit tout de suite.
@@ -40,6 +41,8 @@ def main():
             if running():
                 break
             time.sleep(0.1)
+    import rsim_notes                     # copilote AC Rally dans la meme appli (port 8899)
+    nurl = rsim_notes.start_backend()
     url = "http://localhost:%d/dash_home.html" % PORT
     try:
         import webview
@@ -48,8 +51,10 @@ def main():
         webbrowser.open(url)
         while True:
             time.sleep(3600)
-    webview.create_window("RSIM Dash", url, width=760, height=720, background_color="#0E0F12")
-    webview.start()
+    go = rsim_notes.setup_overlay(webview, nurl) if nurl else None
+    w = webview.create_window("RSIM Dash", url, width=900, height=780, background_color="#0E0F12")
+    rsim_notes.allow_mic(w)
+    webview.start(go) if go else webview.start()
 
 
 if __name__ == "__main__":
