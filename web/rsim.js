@@ -4,6 +4,7 @@
 /* RSIM Dash - rendu des dashboards (Canvas 2D). Toile logique 1000 x 450 (format 20:9). */
 "use strict";
 const W = 1000, H = 450;
+var RSIMC_loadDash = null;
 const FONTS = {
   mono: "'Roboto Mono', 'DejaVu Sans Mono', ui-monospace, monospace",
   sans: "'Roboto', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
@@ -1097,6 +1098,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     button: { w: 140, h: 70, text: "START", font: "Roboto", size: 24, color: "#ffffff", bg: "#b3261a", radius: 10, border: "#ffffff", borderW: 2,
       action: "key:S" },
     rect: { w: 200, h: 100, bg: "#222222", radius: 8, border: "#888888", borderW: 0 },
+    dashref: { w: 500, h: 225, fit: "contain", transparent: false, page: 0 },
     rpmcurve: { w: 760, h: 440, segments: 34, c1: "#2f8f2f", c2: "#c8b21e", c3: "#c8141e", font: "7 Segments", max: 8000, maxField: "maxRpm" },
     steer: { w: 240, h: 40, style: "slider", mark: "#E10600" },
     pedrow: { w: 540, h: 230, font: "Roboto" },
@@ -1142,7 +1144,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   }
   /* sens de la carte : AC / ACC / AC Rally / AC EVO -> x, z tels quels ; autres jeux (circuits) -> z inverse. w.mirror inverse en plus (reglage par jeu) */
   const mirZ = (game, stage, flip) => ((/assetto|^ac\b/i.test(game || "") || stage) ? false : true) !== !!flip;
-  window.RSIMC = { mirZ, W, H, FONT_LIST, FIELDS, DEFAULTS, draw, hit, val, fmt, loadFonts, drawWidget, local, inside,
+  window.RSIMC = { loadDash: id => RSIMC_loadDash(id), mirZ, W, H, FONT_LIST, FIELDS, DEFAULTS, draw, hit, val, fmt, loadFonts, drawWidget, local, inside,
     R, H_: { rrect, frame, txt, alignX, rule, test, visible, ledColors, fontCss, isNil } };
 })();
 
@@ -1408,6 +1410,30 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     c.fillStyle = w.tick || "#ffffff"; c.fillRect(mid - 1, y - bh * 0.2, 2, bh * 1.2);
     if (w.text !== false) { const tw = w.w * 0.22; c.fillStyle = w.track || "#141a3a"; c.fillRect(mid - tw / 2, y + bh + 2, tw, w.h - bh - 2);
       txt(c, isNil(v) ? "0.00" : Math.abs(v).toFixed(2), mid, y + bh + 2 + (w.h - bh - 2) / 2, w.font || "7 Segments", (w.h - bh) * 0.75, "#ffffff", "center", false); }
+  };
+
+  /* ---------------- un dash entier comme element (deplacable / redimensionnable) ---------------- */
+  const DASHC = {}, DASHP = {};
+  RSIMC_loadDash = id => {                     /* charge un dash perso (api/dashboard) une seule fois */
+    if (DASHC[id]) return Promise.resolve(DASHC[id]);
+    if (!DASHP[id]) DASHP[id] = fetch("api/dashboard?id=" + encodeURIComponent(id)).then(r => r.json()).then(j => (j && j.pages ? (DASHC[id] = j) : null)).catch(() => null);
+    return DASHP[id];
+  };
+  let DEPTH = 0;
+  R.dashref = (c, w, d, t) => {
+    if (w.bg) frame(c, w, w.bg);
+    let dw = 1000, dh = 450, run = null;
+    if (w.family && w.family !== "custom" && window.RSIM && RSIM.FAMILIES && RSIM.FAMILIES[w.family]) run = () => RSIM.FAMILIES[w.family](c, d, w.theme || {}, t);
+    else if (w.dash) { const D = DASHC[w.dash]; if (!D) RSIMC_loadDash(w.dash);
+      else if (DEPTH < 2) { dw = D.w || 1000; dh = D.h || 450; const D2 = w.transparent ? Object.assign({}, D, { bg: "rgba(0,0,0,0)", pages: D.pages.map(p => Object.assign({}, p, { bg: p.bg ? "rgba(0,0,0,0)" : p.bg })) }) : D;
+        run = () => { DEPTH++; try { draw(c, d, D2, +w.page || 0, t); } finally { DEPTH--; } }; } }
+    if (!run) { c.save(); c.strokeStyle = "#555"; c.setLineDash([8, 6]); c.strokeRect(w.x, w.y, w.w, w.h); c.restore();
+      txt(c, w.name || "Dash", w.x + w.w / 2, w.y + w.h / 2, "Roboto", Math.min(28, w.h * 0.12), "#888", "center", true); return; }
+    const kx = w.w / dw, ky = w.h / dh, k = Math.min(kx, ky), st = w.fit === "stretch";
+    c.save(); c.beginPath(); c.rect(w.x, w.y, w.w, w.h); c.clip();
+    if (st) { c.translate(w.x, w.y); c.scale(kx, ky); } else { c.translate(w.x + (w.w - dw * k) / 2, w.y + (w.h - dh * k) / 2); c.scale(k, k); }
+    try { run(); } catch (e) {}
+    c.restore();
   };
 
   /* ---------------- image ---------------- */
@@ -2032,6 +2058,17 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     ]],
   ];
   RSIMC.CATALOG = CAT;
+  /* tous les dashs (comme dans « Mes dashs ») : a poser comme un element */
+  try {
+    fetch("cars.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => {
+      if (!j || !Array.isArray(j.profiles) || CAT.some(c => c[0] === "Dashboards")) return;
+      const L = j.profiles.filter(p => p.cat !== "Multi-pages" && !/^▤/.test(p.name || "") && p.id !== "custom:__live" && p.cat !== "Button box" && !/^custom:(bb|bbg)_/.test(p.id || "") && p.family !== "simhub");
+      const it = L.map(p => [(p.cat ? p.cat + " · " : "") + p.name, "dashref", p.family === "custom" || /^custom:/.test(p.id || "")
+        ? { dash: String(p.id).replace(/^custom:/, ""), name: p.name } : { family: p.family, theme: p.theme || {}, name: p.name }]);
+      CAT.splice(1, 0, ["Dashboards", "📟", it]);
+      if (window.RSIMC_onCat) window.RSIMC_onCat();
+    }).catch(() => {});
+  } catch (e) {}
   /* logos automobiles, marques / sponsors, stickers (images gardees sur le PC seulement : web/img/logos/index.json) */
   try {
     fetch("img/logos/index.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => {

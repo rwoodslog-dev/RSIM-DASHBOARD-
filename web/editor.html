@@ -77,7 +77,7 @@
   <button id="hBack" title="Retour">←</button>
   <div class="t"><h1 id="hT">Éditeur de dash</h1><small id="hS">Crée ou modifie un dash</small></div>
   <span id="hAct" style="display:none;gap:6px">
-    <button id="bUndo" title="Annuler (Ctrl+Z)">↶</button><button id="bLay" title="Calques">◫</button><button id="bFull" title="Plein écran : rendu final (Échap pour revenir)">⛶</button><button id="bOv" title="Dashboards en overlay sur l'écran du PC">🖥</button><button id="bSave" title="Enregistrer">✓</button><button id="bMenu" title="Menu">⋮</button></span>
+    <button id="bUndo" title="Annuler (Ctrl+Z)">↶</button><button id="bLay" title="Calques">◫</button><button id="bFull" title="Plein écran : rendu final (Échap pour revenir)">⛶</button><button id="bSave" title="Enregistrer">✓</button><button id="bMenu" title="Menu">⋮</button></span>
 </header>
 
 <div id="home">
@@ -101,7 +101,7 @@
 <div class="sheet" id="shCat"><div class="sh"><b>Ajouter un élément</b><button data-close>✕</button></div><div class="cat"><div class="cl" id="cl"></div><div class="ci" id="ci"></div></div></div>
 <div class="sheet" id="shSty"><div class="sh"><b id="styT">Réglages</b><button data-close>✕</button></div><div class="sb"><div class="props" id="props"></div></div></div>
 <div class="sheet" id="shLay"><div class="sh"><b>Calques de la page</b><button data-close>✕</button></div><div class="sb lay" id="lay"></div></div>
-<div class="sheet" id="shOv"><div class="sh"><b>🖥 Dashboards en overlay sur l'écran</b><button data-close>✕</button></div><div class="sb" id="ovl"></div></div>
+<div class="sheet" id="shOv"><div class="sh"><b>🖥 Dashs affichés sur l'écran du PC</b><button data-close>✕</button></div><div class="sb" id="ovl"></div></div>
 <div class="sheet" id="shMenu"><div class="sh"><b>Menu</b><button data-close>✕</button></div><div class="sb menu" id="menu"></div></div>
 <div id="toast"></div>
 
@@ -263,18 +263,21 @@ function catalog() {
   $("ci").querySelectorAll("[data-i]").forEach(b => { const it = items[+b.dataset.i], w = newWidget(it[1], it[2]), cv = b.querySelector("canvas");
     if (!cv) { b.onclick = () => { snap(); const n = newWidget(it[1], it[2]); page().widgets.push(n); SEL = n.id; ui(); sheet(null); toast("« " + it[0] + " » ajouté : glisse-le à sa place"); }; return; }
     const c = cv.getContext("2d");
-    const k = Math.min(280 / w.w, 130 / w.h, 1.5); c.fillStyle = "#000"; c.fillRect(0, 0, 300, 150); c.save(); c.translate((300 - w.w * k) / 2, (150 - w.h * k) / 2); c.scale(k, k);
-    try { RSIMC.drawWidget(c, Object.assign({}, w, { x: 0, y: 0 }), JSON.parse(JSON.stringify(SAMPLE)), 1); } catch (e) {} c.restore();
-    b.onclick = () => { snap(); const n = newWidget(it[1], it[2]); page().widgets.push(n); SEL = n.id; ui(); sheet(null); toast("« " + it[0] + " » ajouté : glisse-le à sa place"); }; });
+    const paint = () => { const k = Math.min(280 / w.w, 130 / w.h, 1.5); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#000"; c.fillRect(0, 0, 300, 150); c.save(); c.translate((300 - w.w * k) / 2, (150 - w.h * k) / 2); c.scale(k, k);
+      try { RSIMC.drawWidget(c, Object.assign({}, w, { x: 0, y: 0 }), JSON.parse(JSON.stringify(SAMPLE)), 1); } catch (e) {} c.restore(); };
+    paint();
+    if (it[1] === "dashref" && it[2] && it[2].dash && RSIMC.loadDash) RSIMC.loadDash(it[2].dash).then(D => { if (D) { w.h = Math.round(w.w * (D.h || 450) / (D.w || 1000)); paint(); } });   /* apercu du dash quand il est charge */
+    b.onclick = async () => { if (it[1] === "dashref" && it[2] && it[2].dash && RSIMC.loadDash) { const D = await RSIMC.loadDash(it[2].dash); if (D) it[2] = Object.assign({}, it[2], { h: Math.round((it[2].w || 500) * (D.h || 450) / (D.w || 1000)) }); }
+      snap(); const n = newWidget(it[1], it[2]); page().widgets.push(n); SEL = n.id; ui(); sheet(null); toast("« " + it[0] + " » ajouté : glisse-le à sa place"); }; });
   sheet("shCat");
 }
 /* reglages de l'element choisi : formulaire genere depuis ses proprietes */
-const LAB = { x: "X", y: "Y", w: "Largeur", h: "Hauteur", rot: "Rotation (°)", shape: "Forme", bg2: "2e couleur (dégradé)", gradDir: "Sens du dégradé", fill: "Remplie", skew: "Inclinaison (%)", glow: "Lueur", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
+const LAB = { transparent: "Fond transparent", page: "Page du dash", name: "Nom", x: "X", y: "Y", w: "Largeur", h: "Hauteur", rot: "Rotation (°)", shape: "Forme", bg2: "2e couleur (dégradé)", gradDir: "Sens du dégradé", fill: "Remplie", skew: "Inclinaison (%)", glow: "Lueur", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
   font: "Police", size: "Taille du texte", color: "Couleur", bg: "Fond", radius: "Arrondi", decimals: "Décimales", format: "Format", align: "Alignement",
   bold: "Gras", border: "Bordure", borderW: "Épaisseur bordure", count: "Nombre", key: "Touche", act: "Action", style: "Style", min: "Min", max: "Max",
   opacity: "Opacité (0-1)", suffix: "Suffixe", prefix: "Préfixe", onColor: "Couleur allumé", v: "Seuil", op: "Condition", shape: "Forme", mode: "Sens", icon: "Icône",
   view: "Vue de la carte", zoom: "Zoom", range: "Distance affichée (m)", tilt: "Hauteur caméra 3D", roadW: "Largeur de route (m)", acc: "Couleur trajectoire", doneColor: "Couleur déjà roulé", showName: "Nom de la spéciale" };
-const SKIP = ["id", "type", "rules", "showIf", "zones", "zone1", "zone2", "zoneColor1", "zoneColor2", "dyf"];
+const SKIP = ["id", "type", "rules", "showIf", "zones", "zone1", "zone2", "zoneColor1", "zoneColor2", "dyf", "dash", "family"];
 function style() {
   const w = cur(); if (!w) return;
   $("styT").textContent = "Réglages · " + w.type;
@@ -404,8 +407,9 @@ document.addEventListener("fullscreenchange", () => { if (!document.fullscreenEl
 /* menu */
 $("bMenu").onclick = () => {
   $("menu").innerHTML = `<button id="mRen">✏ Renommer le dash</button><button id="mBg">🎨 Couleur de fond de la page</button><button id="mOri">📱 Passer en ${(D.h || 450) > (D.w || 1000) ? "paysage" : "portrait"}</button><button id="mDelP">🗑 Supprimer la page ${PG + 1}</button>
-    <button id="mUse">▶ Mettre en page 1 du dash (téléphone)</button><button id="mAddL">＋ Ajouter à mes pages</button><button id="mFull">⛶ Plein écran</button>
+    <button id="mUse">▶ Mettre en page 1 du dash (téléphone)</button><button id="mAddL">＋ Ajouter à mes pages</button><button id="mFull">⛶ Plein écran</button><button id="mOv">🖥 Afficher ce dash sur l'écran du PC (overlay)</button>
     <button id="mHelp">❓ Aide</button><button id="mDel" style="color:#ff8a80">🗑 Supprimer ce dash</button>`;
+  $("mOv").onclick = () => ovSheet();
   $("mRen").onclick = () => { const n = prompt("Nom du dash :", D.name || ""); if (n) { D.name = n.trim().slice(0, 40); $("hT").textContent = D.name; } sheet(null); };
   $("mOri").onclick = () => { snap(); const W0 = D.w || 1000, H0 = D.h || 450, W1 = H0, H1 = W0, toP = H0 <= W0;
     if (confirm(toP ? "Passer ce dash en PORTRAIT (téléphone debout) ?\nLes éléments restent droits et sont replacés au mieux : tu les réarranges ensuite (⟳ pour en faire pivoter un)." : "Repasser ce dash en PAYSAGE ?")) {
@@ -454,7 +458,7 @@ async function ovSheet() {
   $("ovl").querySelectorAll("[data-ovp]").forEach(e => e.onchange = () => e.value && ovPost({ do: "set", id: byDash[e.dataset.ovp].id, pos: e.value }).then(ovSheet));
   $("ovl").querySelectorAll("[data-ovs]").forEach(e => e.onchange = () => ovPost({ do: "set", id: byDash[e.dataset.ovs].id, scale: +e.value }));
 }
-$("bOv").onclick = ovSheet;
+
 const BACK = Q.get("back") === "live", BACKOV = Q.get("back") === "overlays";                 /* ouvert depuis le dash (appui long) : retour direct au dash */
 $("hBack").onclick = () => { if (D && $("ed").style.display !== "none") { if (JSON.stringify(D) !== SAVED && !confirm("Quitter sans enregistrer les derniers changements ?")) return;
     if (BACK || BACKOV) { location.href = BACKOV ? "overlays.html" : "live.html"; return; } D = null; history.replaceState(null, "", "editor.html"); home(); } else location.href = BACKOV ? "overlays.html" : BACK ? "live.html" : "hub.html#dashes"; };
