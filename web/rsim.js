@@ -1423,7 +1423,9 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   R.dashref = (c, w, d, t) => {
     if (w.bg) frame(c, w, w.bg);
     let dw = 1000, dh = 450, run = null;
-    if (w.family && w.family !== "custom" && window.RSIM && RSIM.FAMILIES && RSIM.FAMILIES[w.family]) run = () => RSIM.FAMILIES[w.family](c, d, w.theme || {}, t);
+    if (w.family && w.family !== "custom" && window.RSIM && RSIM.FAMILIES && RSIM.FAMILIES[w.family]) {      /* chaque famille a sa propre toile (1000x450, 1600x900...) */
+      const asp = (RSIM.ASPECT && RSIM.ASPECT[w.family]) || [1000, 450]; dw = asp[0]; dh = asp[1];
+      run = () => RSIM.FAMILIES[w.family](c, d, w.theme || {}, t); }
     else if (w.dash) { const D = DASHC[w.dash]; if (!D) RSIMC_loadDash(w.dash);
       else if (DEPTH < 2) { dw = D.w || 1000; dh = D.h || 450; const D2 = w.transparent ? Object.assign({}, D, { bg: "rgba(0,0,0,0)", pages: D.pages.map(p => Object.assign({}, p, { bg: p.bg ? "rgba(0,0,0,0)" : p.bg })) }) : D;
         run = () => { DEPTH++; try { draw(c, d, D2, +w.page || 0, t); } finally { DEPTH--; } }; } }
@@ -2064,7 +2066,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       if (!j || !Array.isArray(j.profiles) || CAT.some(c => c[0] === "Dashboards")) return;
       const L = j.profiles.filter(p => p.cat !== "Multi-pages" && !/^▤/.test(p.name || "") && p.id !== "custom:__live" && p.cat !== "Button box" && !/^custom:(bb|bbg)_/.test(p.id || ""));
       const it = L.map(p => [(p.family === "simhub" ? "SimHub · " + (p.game ? p.game + " · " : "") : p.cat ? p.cat + " · " : "") + p.name, "dashref", p.family === "custom" || /^custom:/.test(p.id || "")
-        ? { dash: String(p.id).replace(/^custom:/, ""), name: p.name } : { family: p.family, theme: p.theme || {}, name: p.name }]);
+        ? { dash: String(p.id).replace(/^custom:/, ""), name: p.name }
+        : ((a) => ({ family: p.family, theme: p.theme || {}, name: p.name, w: 500, h: Math.round(500 * a[1] / a[0]) }))((window.RSIM && RSIM.ASPECT && RSIM.ASPECT[p.family]) || [1000, 450])]);
       CAT.splice(1, 0, ["Dashboards", "📟", it]);
       if (window.RSIMC_onCat) window.RSIMC_onCat();
     }).catch(() => {});
