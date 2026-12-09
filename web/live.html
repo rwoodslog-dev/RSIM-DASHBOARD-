@@ -46,6 +46,7 @@
   #drawer .dh { background: linear-gradient(100deg, #e10600, #7a0300); color: #fff; padding: 18px 20px; font-size: 19px; } #drawer .dh small { display: block; opacity: .8; font-size: 13px; margin-top: 3px; }
   #drawer .g { display: block; } #drawer .g small { display: block; color: #999; font-size: 13px; margin-top: 2px; }
   #drawer .g.on { background: #e1060030; box-shadow: inset 4px 0 #e10600; font-weight: 600; }
+  #editPop { top: 44px; right: 6px; min-width: 270px; }
   #addDlg { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); padding: 18px; }
   #addDlg select { width: 100%; font-size: 16px; padding: 10px; margin: 10px 0; border-radius: 6px; border: 1px solid #333; background: #1b1b1b; color: #fff; }
   #addDlg .row { display: flex; gap: 8px; justify-content: flex-end; } #addDlg .row button { width: auto; padding: 10px 16px; color: #ff3b30; font-weight: 700; }
@@ -66,6 +67,10 @@
   <button id="mSet"><i>⚙</i>Paramètres</button>
   <button id="mHome"><i>⌂</i>Accueil RSIM</button>
   <button id="mFull"><i>⛶</i>Plein écran</button>
+</div>
+<div id="editPop" class="pop">
+  <button id="eMod"><i>✏</i><div>Modifier ce dash<small id="eModS" style="display:block;color:#999;font-size:13px;margin-top:2px"></small></div></button>
+  <button id="eNew"><i>＋</i><div>Nouvelle page vide<small style="display:block;color:#999;font-size:13px;margin-top:2px">crée un nouveau dash, ajouté à la suite des pages</small></div></button>
 </div>
 <div id="drawer" class="pop"><div class="dh">Pages par jeu<small>chaque jeu garde ses pages</small></div><div id="glist"></div></div>
 <div id="addDlg" class="pop"><b style="font-size:18px">Ajouter une page</b>
@@ -645,7 +650,7 @@ $m("place").onclick = () => { PLACE = true; $m("menu").style.display = "none"; }
 /* ---- barre facon SIM Dashboard : pages par jeu, ✏ modifier, ⋮ ajouter / supprimer une page, plein ecran ---- */
 if (!EMBED) {
   let LV = null, lvRev = -1, delArm = 0;
-  const pops = ["more", "drawer", "addDlg"], hidePops = () => { pops.forEach(i => $m(i).style.display = "none"); $m("shade").style.display = "none"; };
+  const pops = ["more", "drawer", "addDlg", "editPop"], hidePops = () => { pops.forEach(i => $m(i).style.display = "none"); $m("shade").style.display = "none"; };
   const showPop = i => { hidePops(); $m(i).style.display = "block"; $m("shade").style.display = "block"; };
   $m("shade").onclick = hidePops;
   const loadLV = async () => { try { LV = await (await fetch("api/live", { cache: "no-store" })).json(); } catch (e) {} };
@@ -658,18 +663,22 @@ if (!EMBED) {
       + (n ? " · page " + (Math.min(pg, n - 1) + 1) + "/" + n : "");
   }
   setInterval(barSub, 500); loadLV();
-  function editCur() {
-    const ed = curView && curView.kind === "custom" && curView.dsh && curView.dsh.id && curView.dsh.id !== "__live" ? curView.dsh.id : null;
-    location.href = "editor.html?back=live" + (ed ? "&id=" + encodeURIComponent(ed) : "");
-  }
-  $m("bEdit").onclick = editCur;
+  /* ✏ : modifier le dash affiche, ou nouvelle page vide (= nouveau dash, ajoute aux pages du jeu une fois enregistre) */
+  const edId = () => curView && curView.kind === "custom" && curView.dsh && curView.dsh.id && curView.dsh.id !== "__live" ? curView.dsh.id : null;
+  try { sessionStorage.removeItem("rsimAddPage"); } catch (e) {}
+  const newPage = () => { try { sessionStorage.setItem("rsimAddPage", "1"); } catch (e) {} location.href = "editor.html?back=live"; };
+  $m("bEdit").onclick = () => { const ed = edId(); $m("eMod").style.opacity = ed ? "1" : ".45";
+    $m("eModS").textContent = ed ? "ouvre l'éditeur sur la page affichée" : "page auto / dash intégré : pas modifiable ici";
+    showPop("editPop"); };
+  $m("eMod").onclick = () => { const ed = edId(); if (ed) location.href = "editor.html?back=live&id=" + encodeURIComponent(ed); };
+  $m("eNew").onclick = newPage;
   $m("bMore").onclick = () => { delArm = 0; $m("mDel").querySelector("span").textContent = "Supprimer la page";
     $m("mDel").style.display = devLock || !LV || (LV.pages || []).length < 2 ? "none" : ""; showPop("more"); };
   $m("mAdd").onclick = () => { $m("addFor").textContent = "Page ajoutée à la suite pour : " + (gameOf() || "ce jeu");
     $m("addSel").innerHTML = '<option value="auto">🚗 Page auto (le dash de la voiture)</option>' + profOptions(); showPop("addDlg"); };
   $m("addOk").onclick = async () => { const v = $m("addSel").value; hidePops(); if (v) { await sendAct("live_add:" + v); loadLV(); } };
   $m("addNo").onclick = hidePops;
-  $m("addNew").onclick = () => location.href = "editor.html?back=live";
+  $m("addNew").onclick = newPage;
   $m("mDel").onclick = async () => {
     if (!delArm) { delArm = 1; $m("mDel").querySelector("span").textContent = "Appuie encore pour supprimer"; return; }
     hidePops(); await sendAct("live_del"); loadLV(); };

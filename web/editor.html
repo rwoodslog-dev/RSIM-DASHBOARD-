@@ -428,13 +428,14 @@ $("bMenu").onclick = () => {
   $("mBg").onclick = () => { const i = document.createElement("input"); i.type = "color"; i.value = page().bg || D.bg || "#000000"; i.oninput = () => { page().bg = i.value; }; i.click(); sheet(null); };
   $("mDelP").onclick = () => { if (D.pages.length < 2) return toast("Il faut garder au moins une page"); if (!confirm("Supprimer la page " + (PG + 1) + " ?")) return; snap(); D.pages.splice(PG, 1); PG = 0; SEL = null; ui(); sheet(null); };
   $("mUse").onclick = async () => { await save(); await post("api/action", { action: "dash:custom:" + D.id }); toast("Dash en page 1"); sheet(null); };
-  $("mAddL").onclick = async () => { await save(); await post("api/action", { action: "live_add:custom:" + D.id }); toast("Ajouté à tes pages"); sheet(null); };
+  $("mAddL").onclick = async () => { await save(); if (window.AUTO_ADDED !== D.id) await post("api/action", { action: "live_add:custom:" + D.id }); toast("Ajouté à tes pages"); sheet(null); };
   $("mFull").onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); sheet(null); };
   $("mHelp").onclick = () => alert("＋ : ajouter un élément ou une page.\nToucher un élément : le choisir (cadre rouge). Le glisser pour le déplacer, tirer le coin en bas à droite pour le redimensionner.\n🎨 : ses réglages (donnée affichée, couleurs, police…). ⤢ ⤡ : plus grand / plus petit. ⧉ : dupliquer. ⬆ / ⬇ : calque devant / derrière. ⛶ : plein écran (rendu final).\n◫ : les calques de la page. ↶ : annuler. ✓ : enregistrer.\nAu clavier : flèches = déplacer (Maj = plus vite), Suppr = supprimer, Ctrl+Z = annuler.");
   $("mDel").onclick = async () => { if (!confirm("Supprimer « " + D.name + " » ?")) return; await post("api/dashboard/delete", { id: D.id }); LIST = []; D = null; history.replaceState(null, "", "editor.html"); home(); sheet(null); };
   sheet("shMenu");
 };
-async function save() { try { const r = await post("api/dashboard", D); if (r && r.id) D.id = r.id; SAVED = JSON.stringify(D); LIST = []; toast("✓ Enregistré"); return true; } catch (e) { toast("PC injoignable : non enregistré"); return false; } }
+async function save() { try { const r = await post("api/dashboard", D); if (r && r.id) D.id = r.id; try { if (r && r.id && sessionStorage.getItem("rsimAddPage")) { sessionStorage.removeItem("rsimAddPage");      /* « nouvelle page vide » depuis le dash : ce dash devient une page du jeu */
+      await post("api/action", { action: "live_add:custom:" + r.id }); window.AUTO_ADDED = r.id; } } catch (e2) {} SAVED = JSON.stringify(D); LIST = []; toast("✓ Enregistré"); return true; } catch (e) { toast("PC injoignable : non enregistré"); return false; } }
 $("bSave").onclick = save;
 /* onglet Dashboards : n'importe quel dash en overlay par-dessus le jeu (fenetre transparente sur le PC) */
 const OVPOS = [["bottomright", "Bas droite"], ["bottom", "Bas"], ["bottomleft", "Bas gauche"], ["right", "Droite"], ["center", "Centre"], ["left", "Gauche"], ["topright", "Haut droite"], ["top", "Haut"], ["topleft", "Haut gauche"]];
