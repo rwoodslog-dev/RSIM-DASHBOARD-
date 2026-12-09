@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060606">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Studio vidéo</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; color:#f4f4f4; font:14px/1.4 sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:12px 18px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; }
+  input, select, button, textarea { font:inherit; padding:6px 10px; color:inherit; }
+  button { cursor:pointer; }
+  .wrap { display:grid; grid-template-columns:240px minmax(0, 1fr) 330px; gap:12px; padding:12px 18px 0; }
+  @media (max-width:1200px) { .wrap { grid-template-columns:1fr; } }
+  .panel { padding:10px; display:grid; gap:8px; align-content:start; max-height:62vh; overflow:auto; }
+  .lib { display:grid; gap:6px; }
+  .lib .v { display:grid; grid-template-columns:86px 1fr; gap:8px; align-items:center; padding:5px; cursor:pointer; border-radius:8px; border:1px solid #262a31; background:#15171c; }
+  .lib .v:hover { border-color:#E10600; }
+  .lib img { width:86px; aspect-ratio:16/9; object-fit:cover; background:#000; display:block; border-radius:4px; }
+  .lib small { display:block; color:#9aa; font-size:11.5px; }
+  .stage { background:#000; display:flex; align-items:center; justify-content:center; min-height:46vh; max-height:62vh; position:relative; border-radius:10px; overflow:hidden; }
+  #cv { max-width:100%; max-height:60vh; display:block; touch-action:none; background:#000; }
+  .tr { display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:8px 0; }
+  .tr b#tc { font:700 15px monospace; min-width:150px; }
+  .tabs { display:flex; gap:4px; } .tabs button { flex:1; } .tabs button.on { background:#E10600; border-color:#E10600; color:#fff; }
+  .sec { font-weight:900; font-style:italic; text-transform:uppercase; letter-spacing:1px; color:#fff; border-bottom:2px solid #e10600; padding-bottom:3px; margin-top:4px; }
+  .panel label { font-size:12px; color:#9b9b9b; display:flex; justify-content:space-between; gap:6px; }
+  .panel input[type=range] { width:100%; padding:0; }
+  .presets { display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; } .presets button { font-size:11px; padding:5px 3px; }
+  .tl { margin:10px 18px 18px; background:#0e1013; border:1px solid #262a31; border-radius:10px; padding:8px; position:relative; user-select:none; }
+  .tlbar { display:flex; gap:8px; align-items:center; margin-bottom:6px; flex-wrap:wrap; }
+  .tls { overflow-x:auto; position:relative; }
+  .tli { position:relative; min-width:100%; }
+  .ruler { height:20px; position:relative; border-bottom:1px solid #2a2e36; cursor:pointer; font:10px monospace; color:#8a9; }
+  .ruler span { position:absolute; top:3px; border-left:1px solid #333; padding-left:3px; height:17px; }
+  .row { position:relative; height:58px; margin-top:6px; }
+  .row.ly { height:24px; margin-top:3px; }
+  .clip { position:absolute; top:0; height:58px; border-radius:6px; border:2px solid #3a3f48; background:#222 center/cover; overflow:hidden; cursor:pointer; }
+  .clip.sel { border-color:#E10600; }
+  .clip b { position:absolute; left:6px; bottom:4px; font-size:11px; text-shadow:0 1px 3px #000; white-space:nowrap; }
+  .clip i { position:absolute; top:0; bottom:0; width:10px; background:rgba(225,6,0,.75); cursor:ew-resize; }
+  .clip i.l { left:0; } .clip i.r { right:0; }
+  .lbar { position:absolute; top:2px; height:20px; border-radius:5px; background:#2b3550; border:1px solid #4a5a88; font-size:11px; padding:0 6px; white-space:nowrap; overflow:hidden; cursor:grab; }
+  .lbar.sel { background:#5a1410; border-color:#E10600; }
+  .ph { position:absolute; top:0; bottom:0; width:2px; background:#E10600; pointer-events:none; z-index:3; }
+  .ph::before { content:""; position:absolute; top:0; left:-6px; border:7px solid transparent; border-top-color:#E10600; }
+  .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); padding:8px 16px; display:none; z-index:60; background:#111; border:1px solid #333; border-radius:10px; }
+  #exp { position:fixed; inset:0; background:rgba(0,0,0,.75); display:none; align-items:center; justify-content:center; z-index:40; }
+  #exp .box { background:#111318; border:1px solid #2a2e36; border-radius:14px; padding:18px; width:min(520px, 94vw); display:grid; gap:10px; }
+  .hint { font-size:12px; color:#9aa; }
+</style>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<header>
+  <a href="index.html?home">⌂ Menu</a><h1>Studio vidéo</h1>
+  <span class="hint">Coupe, colle, filtre, ajoute des stickers et des dashs RSIM synchronisés avec la télémétrie.</span>
+  <span style="margin-left:auto"></span>
+  <button id="bNew">Nouveau projet</button><button class="pri" id="bExp">⬇ Exporter la vidéo</button>
+</header>
+<nav class="gnav"><a href="videos.html">🎥 Vidéos</a><a href="photos.html">🖼 Photos</a><a href="studio.html" class="on">🎞 Studio vidéo</a><a href="montage.html">🎬 Montage TikTok</a></nav>
+<div class="wrap">
+  <div class="card panel"><div class="sec">Mes vidéos</div><div class="hint">Touche une vidéo pour l'ajouter à la fin du montage.</div><div class="lib" id="lib"></div></div>
+  <div>
+    <div class="stage card"><canvas id="cv" width="1280" height="720"></canvas></div>
+    <div class="tr">
+      <button id="bPlay" class="pri" style="min-width:90px">▶ Lire</button><button id="bBeg" title="Début">⏮</button><button id="bPrevF" title="Image précédente">◀</button><button id="bNextF" title="Image suivante">▶</button>
+      <b id="tc">0:00.00 / 0:00.00</b>
+      <button id="bCut" title="Couper le clip à la tête de lecture">✂ Couper ici</button><button id="bDelC" title="Supprimer le clip choisi">🗑 Clip</button>
+      <button id="bUndo" title="Annuler">↶</button><button id="bShot" title="Garder cette image dans la galerie photo">📷 Image</button>
+      <label class="hint" style="margin-left:auto"><input type="checkbox" id="mute"> Muet</label>
+    </div>
+  </div>
+  <div class="card panel">
+    <div class="tabs"><button data-t="clip" class="on">🎚 Clip</button><button data-t="ly">🧩 Calques</button></div>
+    <div id="tClip"></div>
+    <div id="tLy" style="display:none"></div>
+  </div>
+</div>
+<div class="tl">
+  <div class="tlbar"><b>Montage</b><span class="hint" id="tlInfo"></span><span style="margin-left:auto" class="hint">Zoom</span><input type="range" id="zoom" min="4" max="120" value="18" style="width:160px"></div>
+  <div class="tls" id="tls"><div class="tli" id="tli"><div class="ruler" id="ruler"></div><div class="row" id="rowC"></div><div id="rowL"></div><div class="ph" id="ph"></div></div></div>
+</div>
+<div id="exp"><div class="box">
+  <b style="font-size:17px">Exporter la vidéo</b>
+  <label class="hint">Résolution <select id="eRes"><option value="0">Native (comme l'enregistrement)</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="720">720p</option><option value="v">Vertical 1080×1920 (TikTok)</option></select></label>
+  <label class="hint">Images / seconde <select id="eFps"><option value="0">Comme le jeu (cadence de l'enregistrement)</option><option>144</option><option>120</option><option>60</option><option>30</option></select></label>
+  <label class="hint">Qualité <select id="eBr"><option value="0">Maximale (auto)</option><option value="80">80 Mb/s</option><option value="40">40 Mb/s</option><option value="20">20 Mb/s</option><option value="10">10 Mb/s</option></select></label>
+  <div class="hint">L'export se fait en lisant le montage du début à la fin (temps réel), son compris. Laisse la fenêtre ouverte.</div>
+  <progress id="eProg" max="1" value="0" style="width:100%;display:none"></progress><b id="eMsg"></b>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button id="eNo">Fermer</button><button class="pri" id="eGo">⬇ Exporter</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+<script src="api.js"></script>
+<script src="rsim.js"></script>
+<script src="layers.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2600); };
+const media = f => RSIMAPI.url("media/" + encodeURIComponent(f));
+const fmtT = t => { t = Math.max(0, t || 0); return Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0"); };
+const uid = () => "c" + Math.random().toString(36).slice(2, 8);
+const cv = $("cv"), cx = cv.getContext("2d");
+let VIDS = [], INFO = {}, PROJ = { clips: [], layers: [] }, SELC = null, T = 0, PLAY = false, HIST = [], EXP = null;
+const FX0 = { b: 100, c: 100, s: 100, h: 0, blur: 0, gray: 0, sepia: 0, inv: 0, vig: 0 };
+const FXP = { "Naturel": {}, "Punchy": { c: 118, s: 130 }, "Cinéma": { c: 112, s: 85, sepia: 15, vig: 40 }, "N&B": { gray: 100, c: 130 }, "Vintage": { sepia: 45, c: 90, s: 80, vig: 35 },
+  "Nuit néon": { b: 95, c: 125, s: 140, h: -15, vig: 30 }, "Chaud": { sepia: 20, s: 115, b: 104 }, "Froid": { h: 190, s: 110, sepia: 10 }, "Dramatique": { c: 145, s: 90, b: 92, vig: 60 } };
+
+/* ---------- calques (stickers, logos, textes, dashs RSIM sur la telemetrie de la video) ---------- */
+const LY = RSIMLayers({ video: true, onChange: () => { if (!PLAY) draw(); save(); renderTL(); }, time: () => T, aspect: () => cv.width / cv.height });
+
+/* ---------- projet ---------- */
+const dur = c => (c.out - c.in) / (c.speed || 1);
+const total = () => PROJ.clips.reduce((a, c) => a + dur(c), 0);
+function at(t) { let s = 0; for (let i = 0; i < PROJ.clips.length; i++) { const c = PROJ.clips[i], d = dur(c); if (t < s + d || i === PROJ.clips.length - 1) return { i, c, start: s, src: c.in + Math.min(d, Math.max(0, t - s)) * (c.speed || 1) }; s += d; } return null; }
+function save() { PROJ.layers = LY.get(); try { localStorage.setItem("rsimStudio", JSON.stringify(PROJ)); } catch (e) {} }
+function snap() { HIST.push(JSON.stringify(Object.assign({}, PROJ, { layers: LY.get() }))); if (HIST.length > 60) HIST.shift(); }
+$("bUndo").onclick = () => { const s = HIST.pop(); if (!s) return toast("Rien à annuler"); PROJ = JSON.parse(s); LY.set(PROJ.layers || []); SELC = null; refresh(); };
+$("bNew").onclick = () => { if (PROJ.clips.length && !confirm("Commencer un nouveau montage ?")) return; snap(); PROJ = { clips: [], layers: [] }; LY.set([]); T = 0; refresh(); };
+
+/* ---------- videos sources ---------- */
+const POOL = {};
+function vidEl(file) {
+  if (POOL[file]) return POOL[file];
+  const v = document.createElement("video"); v.src = media(file); v.preload = "auto"; v.crossOrigin = "anonymous"; v.playsInline = true;
+  v.onloadeddata = () => { if (!PLAY) draw(); }; v.onseeked = () => { if (!PLAY) draw(); };
+  POOL[file] = v; return v;
+}
+async function info(file) {
+  if (INFO[file]) return INFO[file];
+  try { INFO[file] = await (await fetch("api/video?f=" + encodeURIComponent(file))).json(); } catch (e) { INFO[file] = {}; }
+  return INFO[file];
+}
+const NUM = ["rpm", "speed", "throttle", "brake", "clutch", "steer", "cur", "delta", "fuel", "lapPct", "rpmPct"];
+function teleAt(file, t) {
+  const I = INFO[file], Tl = I && I.tele; if (!Tl || !Tl.length) return { connected: false };
+  t += I.offset || 0; let lo = 0, hi = Tl.length - 1;
+  if (t <= Tl[0][0]) return Object.assign({ connected: true }, Tl[0][1]); if (t >= Tl[hi][0]) return Object.assign({ connected: true }, Tl[hi][1]);
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (Tl[m][0] <= t) lo = m; else hi = m; }
+  const a = Tl[lo], b = Tl[hi], f = (t - a[0]) / Math.max(1e-6, b[0] - a[0]), o = Object.assign({ connected: true }, f < 0.5 ? a[1] : b[1]);
+  for (const k of NUM) if (a[1][k] != null && b[1][k] != null && !(k === "cur" && b[1][k] < a[1][k])) o[k] = a[1][k] + (b[1][k] - a[1][k]) * f;
+  return o;
+}
+async function loadLib() {
+  VIDS = (await (await fetch("api/videos")).json()).filter(v => !v.recording);
+  $("lib").innerHTML = VIDS.map((v, i) => `<div class="v" data-i="${i}">${v.thumb ? `<img src="${media(v.file.replace(/\.(mp4|webm)$/, ".jpg"))}" loading="lazy">` : '<img alt="">'}
+    <div><b style="font-size:12.5px">${v.car || v.game || v.file}</b><small>${v.track || ""} · ${Math.round(v.duration || 0)} s${v.fps ? " · " + v.fps + " i/s" : ""}</small></div></div>`).join("") || '<div class="hint">Aucune vidéo : enregistre avec ⏺ en jeu.</div>';
+  $("lib").querySelectorAll("[data-i]").forEach(e => e.onclick = () => addClip(VIDS[+e.dataset.i]));
+}
+async function addClip(v) {
+  const I = await info(v.file), el = vidEl(v.file);
+  const d = I.duration || v.duration || (el.duration && isFinite(el.duration) ? el.duration : 10);
+  snap(); PROJ.clips.push({ id: uid(), file: v.file, in: 0, out: d, speed: 1, vol: 1, fx: Object.assign({}, FX0), name: v.car || v.game || v.file, fps: I.fps || v.fps || 60 });
+  SELC = PROJ.clips[PROJ.clips.length - 1].id; refresh(); toast("Clip ajouté");
+}
+
+/* ---------- rendu d'une image ---------- */
+function fxCss(f) { f = Object.assign({}, FX0, f || {}); return `brightness(${f.b}%) contrast(${f.c}%) saturate(${f.s}%) hue-rotate(${f.h}deg) blur(${f.blur}px) grayscale(${f.gray}%) sepia(${f.sepia}%) invert(${f.inv}%)`; }
+function draw(c = cx, W = cv.width, H = cv.height, edit = true) {
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#000"; c.fillRect(0, 0, W, H);
+  const a = at(T);
+  if (a) {
+    const v = vidEl(a.c.file), vw = v.videoWidth || 16, vh = v.videoHeight || 9, k = Math.max(W / vw, H / vh) > 1.3 && W < H ? Math.max(W / vw, H / vh) : Math.min(W / vw, H / vh);
+    c.filter = fxCss(a.c.fx);
+    if (v.readyState >= 2) c.drawImage(v, (W - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k);
+    c.filter = "none";
+    const vg = (a.c.fx || {}).vig || 0;
+    if (vg) { const g = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.7); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, `rgba(0,0,0,${vg / 100})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
+    LY.draw(c, W, H, teleAt(a.c.file, a.src), a.src, edit && !PLAY, T);
+  } else { c.fillStyle = "#555"; c.font = "600 28px sans-serif"; c.textAlign = "center"; c.fillText("Ajoute une vidéo depuis « Mes vidéos »", W / 2, H / 2); }
+  c.restore();
+}
+
+/* ---------- lecture ---------- */
+let curV = null, curI = -1, raf = 0;
+function seek(t) {
+  T = Math.max(0, Math.min(total(), t)); const a = at(T);
+  if (a) { const v = vidEl(a.c.file); if (Math.abs(v.currentTime - a.src) > 0.02) v.currentTime = a.src; }
+  draw(); renderPH();
+}
+async function play() {
+  if (!PROJ.clips.length) return; if (T >= total() - 0.05) T = 0;
+  PLAY = true; $("bPlay").textContent = "⏸ Pause"; curI = -1; audioGraph(); step();
+}
+function pause() { PLAY = false; $("bPlay").textContent = "▶ Lire"; cancelAnimationFrame(raf); Object.values(POOL).forEach(v => v.pause()); draw(); }
+function startClip(a) {
+  Object.values(POOL).forEach(v => { if (v !== vidEl(a.c.file)) v.pause(); });
+  curV = vidEl(a.c.file); curI = a.i; curV.currentTime = a.src; curV.playbackRate = a.c.speed || 1;
+  setVol(curV, $("mute").checked && !EXP ? 0 : (a.c.vol ?? 1)); curV.play().catch(() => {});
+}
+function step() {
+  if (!PLAY) return;
+  const a = at(T);
+  if (!a) return pause();
+  if (a.i !== curI) startClip(a);
+  else if (curV) {
+    T = a.start + (curV.currentTime - a.c.in) / (a.c.speed || 1);
+    if (curV.currentTime >= a.c.out - 0.01 || curV.ended) {
+      if (a.i >= PROJ.clips.length - 1) { T = total(); draw(EXP ? EXP.c : cx, EXP ? EXP.W : cv.width, EXP ? EXP.H : cv.height, false); if (EXP) EXP.done(); return pause(); }
+      T = a.start + dur(a.c) + 0.0001; curI = -1;
+    }
+  }
+  if (EXP) { draw(EXP.c, EXP.W, EXP.H, false); EXP.tick(T / total()); }
+  draw(); $("tc").textContent = fmtT(T) + " / " + fmtT(total()); renderPH();
+  raf = requestAnimationFrame(step);
+}
+$("bPlay").onclick = () => PLAY ? pause() : play();
+$("bBeg").onclick = () => { pause(); seek(0); };
+const frameDur = () => { const a = at(T); return 1 / ((a && a.c.fps) || 60); };
+$("bPrevF").onclick = () => { pause(); seek(T - frameDur()); };
+$("bNextF").onclick = () => { pause(); seek(T + frameDur()); };
+document.addEventListener("keydown", e => { if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if (e.code === "Space") { e.preventDefault(); PLAY ? pause() : play(); } else if (e.key === "ArrowLeft") $("bPrevF").onclick(); else if (e.key === "ArrowRight") $("bNextF").onclick();
+  else if (e.key === "s" || e.key === "S") $("bCut").onclick(); else if ((e.ctrlKey || e.metaKey) && e.key === "z") $("bUndo").onclick(); });
+
+/* son : passe par WebAudio (necessaire pour l'export avec le son) */
+let AC = null, MDEST = null; const GAIN = new Map();
+function audioGraph() {
+  if (AC) return; try { AC = new AudioContext(); MDEST = AC.createMediaStreamDestination(); } catch (e) { AC = null; }
+}
+function setVol(v, vol) {
+  if (AC && !GAIN.has(v)) { try { const s = AC.createMediaElementSource(v), g = AC.createGain(); s.connect(g); g.connect(AC.destination); g.connect(MDEST); GAIN.set(v, g); } catch (e) {} }
+  const g = GAIN.get(v); if (g) g.gain.value = vol; else v.volume = Math.max(0, Math.min(1, vol));
+  if (AC && AC.state === "suspended") AC.resume();
+}
+
+/* ---------- edition ---------- */
+$("bCut").onclick = () => { const a = at(T); if (!a) return; const off = a.src;
+  if (off - a.c.in < 0.1 || a.c.out - off < 0.1) return toast("Trop près du bord du clip");
+  snap(); const n = Object.assign(JSON.parse(JSON.stringify(a.c)), { id: uid(), in: off }); a.c.out = off; PROJ.clips.splice(a.i + 1, 0, n); SELC = n.id; refresh(); toast("Clip coupé en deux"); };
+$("bDelC").onclick = () => { const c = PROJ.clips.find(x => x.id === SELC) || (at(T) || {}).c; if (!c) return; snap(); PROJ.clips = PROJ.clips.filter(x => x !== c); SELC = null; seek(Math.min(T, total())); refresh(); };
+$("bShot").onclick = async () => {
+  const a = at(T); if (!a) return; const v = vidEl(a.c.file), W = v.videoWidth || 1920, H = v.videoHeight || 1080, o = document.createElement("canvas"); o.width = W; o.height = H;
+  draw(o.getContext("2d"), W, H, false);
+  await fetch("api/photo/upload", { method: "POST", body: JSON.stringify({ name: "studio", data: o.toDataURL("image/jpeg", 0.95), meta: Object.assign({}, VIDS.find(x => x.file === a.c.file) || {}, { kind: "edit", tele: teleAt(a.c.file, a.src) }) }) });
+  toast("Image gardée dans la galerie (" + W + "×" + H + ")"); };
+
+/* panneau du clip : filtres, vitesse, volume, debut / fin */
+function clipPanel() {
+  const c = PROJ.clips.find(x => x.id === SELC) || (at(T) || {}).c, el = $("tClip");
+  if (!c) { el.innerHTML = '<div class="hint">Choisis un clip dans le montage (en bas).</div>'; return; }
+  const f = Object.assign({}, FX0, c.fx);
+  const sl = (k, l, mn, mx, st = 1) => `<label>${l} <b>${f[k]}</b></label><input type="range" min="${mn}" max="${mx}" step="${st}" value="${f[k]}" data-fx="${k}">`;
+  el.innerHTML = `<div class="sec">${c.name}</div><div class="hint">${fmtT(c.in)} → ${fmtT(c.out)} · ${(c.out - c.in).toFixed(1)} s</div>
+    <div class="sec">Filtres</div><div class="presets">${Object.keys(FXP).map(n => `<button data-p="${n}">${n}</button>`).join("")}</div>
+    ${sl("b", "Luminosité", 30, 200)}${sl("c", "Contraste", 30, 200)}${sl("s", "Saturation", 0, 250)}${sl("h", "Teinte", -180, 180)}${sl("vig", "Vignettage", 0, 100)}
+    ${sl("sepia", "Sépia", 0, 100)}${sl("gray", "Noir & blanc", 0, 100)}${sl("blur", "Flou", 0, 20, 0.5)}
+    <div class="sec">Vitesse & son</div>
+    <label>Vitesse <select data-sp>${[0.25, 0.5, 0.75, 1, 1.5, 2, 4].map(s => `<option ${s === (c.speed || 1) ? "selected" : ""} value="${s}">×${s}</option>`).join("")}</select></label>
+    <label>Volume <b>${Math.round((c.vol ?? 1) * 100)} %</b></label><input type="range" min="0" max="2" step="0.05" value="${c.vol ?? 1}" data-vol>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button data-m="-1">◀ Avancer le clip</button><button data-m="1">Reculer le clip ▶</button></div>
+    <button data-fx0>↺ Filtres à zéro</button>`;
+  el.querySelectorAll("[data-fx]").forEach(r => { r.oninput = () => { c.fx = Object.assign({}, FX0, c.fx, { [r.dataset.fx]: +r.value }); r.previousElementSibling.querySelector("b").textContent = r.value; draw(); }; r.onchange = () => { save(); }; r.onpointerdown = () => snap(); });
+  el.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { snap(); c.fx = Object.assign({}, FX0, FXP[b.dataset.p]); clipPanel(); draw(); save(); });
+  el.querySelector("[data-sp]").onchange = e => { snap(); c.speed = +e.target.value; refresh(); };
+  el.querySelector("[data-vol]").oninput = e => { c.vol = +e.target.value; e.target.previousElementSibling.querySelector("b").textContent = Math.round(c.vol * 100) + " %"; if (curV) setVol(curV, c.vol); save(); };
+  el.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { const i = PROJ.clips.indexOf(c), j = i + +b.dataset.m; if (j < 0 || j >= PROJ.clips.length) return; snap(); PROJ.clips.splice(i, 1); PROJ.clips.splice(j, 0, c); refresh(); });
+  el.querySelector("[data-fx0]").onclick = () => { snap(); c.fx = Object.assign({}, FX0); clipPanel(); draw(); save(); };
+}
+document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { document.querySelectorAll("[data-t]").forEach(x => x.classList.toggle("on", x === b));
+  $("tClip").style.display = b.dataset.t === "clip" ? "" : "none"; $("tLy").style.display = b.dataset.t === "ly" ? "" : "none"; });
+
+/* ---------- frise du montage ---------- */
+let ZOOMED = false;
+const PX = () => { if (!ZOOMED && total() > 0) { const z = Math.max(4, Math.min(120, ($("tls").clientWidth - 30) / total())); $("zoom").value = z; return z; } return +$("zoom").value; };
+function renderTL() {
+  const px = PX(), tot = Math.max(total(), 5), w = Math.max($("tls").clientWidth, tot * px + 40); $("tli").style.width = w + "px";
+  const st = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(v => v * px >= 70) || 600;
+  $("ruler").innerHTML = Array.from({ length: Math.floor(tot / st) + 1 }, (_, i) => `<span style="left:${i * st * px}px">${fmtT(i * st).replace(/\.00$/, "")}</span>`).join("");
+  let s = 0;
+  $("rowC").innerHTML = PROJ.clips.map(c => { const d = dur(c), h = `<div class="clip ${c.id === SELC ? "sel" : ""}" data-c="${c.id}" style="left:${s * px}px;width:${Math.max(14, d * px)}px;background-image:url('${media(c.file.replace(/\.(mp4|webm)$/, ".jpg"))}')">
+      <i class="l" data-tr="l"></i><b>${c.name}${(c.speed || 1) !== 1 ? " ×" + c.speed : ""}</b><i class="r" data-tr="r"></i></div>`; s += d; return h; }).join("");
+  $("rowL").innerHTML = LY.list.map(l => { const a = +l.t0 || 0, b = l.t1 == null ? tot : +l.t1;
+    return `<div class="row ly"><div class="lbar ${l.id === LY.sel ? "sel" : ""}" data-l="${l.id}" style="left:${a * px}px;width:${Math.max(10, (b - a) * px)}px">${l.kind === "text" ? "T " + l.text : "🧩 " + (l.name || "image")}</div></div>`; }).join("");
+  $("tlInfo").textContent = PROJ.clips.length ? PROJ.clips.length + " clip(s) · " + fmtT(total()) + " · " + LY.list.length + " calque(s)" : "vide";
+  renderPH(); bindTL();
+}
+function renderPH() { $("ph").style.left = (T * PX()) + "px"; $("tc").textContent = fmtT(T) + " / " + fmtT(total()); }
+function bindTL() {
+  $("rowC").querySelectorAll("[data-c]").forEach(el => {
+    el.onpointerdown = e => {
+      const c = PROJ.clips.find(x => x.id === el.dataset.c), tr = e.target.dataset.tr; SELC = c.id; el.setPointerCapture(e.pointerId);
+      const x0 = e.clientX, a0 = c.in, b0 = c.out, D = (INFO[c.file] || {}).duration || (vidEl(c.file).duration || b0); let moved = false;
+      if (tr) snap();
+      el.onpointermove = ev => { const ds = (ev.clientX - x0) / PX() * (c.speed || 1); if (Math.abs(ev.clientX - x0) > 3) moved = true; if (!tr) return;
+        if (tr === "l") c.in = Math.max(0, Math.min(c.out - 0.2, a0 + ds)); else c.out = Math.min(D, Math.max(c.in + 0.2, b0 + ds));
+        const s = PROJ.clips.slice(0, PROJ.clips.indexOf(c)).reduce((q, x) => q + dur(x), 0); el.style.width = Math.max(14, dur(c) * PX()) + "px";
+        T = s + (tr === "l" ? 0 : dur(c) - 0.001); const v = vidEl(c.file); v.currentTime = tr === "l" ? c.in : c.out - 0.03; renderPH(); };
+      el.onpointerup = ev => { el.onpointermove = null; if (!tr && !moved) { const r = $("tli").getBoundingClientRect(); seek((ev.clientX - r.left) / PX()); } refresh(); };
+    }; });
+  $("rowL").querySelectorAll("[data-l]").forEach(el => {
+    el.onpointerdown = e => { const l = LY.list.find(x => x.id === el.dataset.l); LY.sel = l.id; el.setPointerCapture(e.pointerId); snap();
+      const x0 = e.clientX, a = +l.t0 || 0, b = l.t1 == null ? total() : +l.t1, r = el.getBoundingClientRect(), edge = e.clientX > r.right - 10 ? "r" : e.clientX < r.left + 10 ? "l" : "m";
+      el.onpointermove = ev => { const d = (ev.clientX - x0) / PX();
+        if (edge === "m") { l.t0 = Math.max(0, a + d); l.t1 = l.t1 == null && edge === "m" && a === 0 && b >= total() - 0.01 ? null : l.t0 + (b - a); }
+        else if (edge === "l") l.t0 = Math.max(0, Math.min(b - 0.2, a + d)); else l.t1 = Math.max(a + 0.2, b + d);
+        el.style.left = (+l.t0 * PX()) + "px"; el.style.width = Math.max(10, ((l.t1 == null ? total() : l.t1) - l.t0) * PX()) + "px"; };
+      el.onpointerup = () => { el.onpointermove = null; LY.renderPanel(); renderTL(); save(); draw(); };
+    }; });
+}
+$("ruler").onpointerdown = e => { const r = $("tli").getBoundingClientRect(), go = ev => seek((ev.clientX - r.left) / PX()); go(e); $("ruler").setPointerCapture(e.pointerId);
+  $("ruler").onpointermove = go; $("ruler").onpointerup = () => { $("ruler").onpointermove = null; }; };
+$("zoom").oninput = () => { ZOOMED = true; renderTL(); };
+function refresh() { if (PROJ.clips.length) { const a = at(T); const v = a && vidEl(a.c.file); if (v && v.videoWidth && !EXP) { cv.width = v.videoWidth; cv.height = v.videoHeight; } }
+  T = Math.min(T, total()); renderTL(); clipPanel(); LY.renderPanel(); save(); draw(); }
+
+/* deplacer / agrandir les calques directement sur l'image */
+const nxy = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+cv.onpointerdown = e => { if (PLAY) return; const [x, y] = nxy(e); if (LY.down(x, y, cv.width, cv.height, T)) { snap(); cv.setPointerCapture(e.pointerId); } };
+cv.onpointermove = e => { if (LY.move(...nxy(e))) draw(); };
+cv.onpointerup = () => { if (LY.up()) { save(); renderTL(); draw(); } };
+
+/* ---------- export : rendu image par image pendant la lecture, son compris ---------- */
+$("bExp").onclick = () => { if (!PROJ.clips.length) return toast("Ajoute d'abord une vidéo"); $("exp").style.display = "flex"; $("eMsg").textContent = ""; $("eProg").style.display = "none"; };
+$("eNo").onclick = () => { if (EXP) { EXP.abort = true; EXP.rec.stop(); } $("exp").style.display = "none"; };
+$("eGo").onclick = async () => {
+  const first = vidEl(PROJ.clips[0].file), nw = first.videoWidth || 1920, nh = first.videoHeight || 1080, r = $("eRes").value;
+  let W = nw, H = nh; if (r === "v") { W = 1080; H = 1920; } else if (+r) { H = +r; W = Math.round(H * nw / nh / 2) * 2; }
+  const fps = +$("eFps").value || PROJ.clips[0].fps || 60, br = (+$("eBr").value || Math.max(20, Math.min(160, W * H * fps * 0.11 / 1e6))) * 1e6;
+  const o = document.createElement("canvas"); o.width = W; o.height = H; const oc = o.getContext("2d");
+  audioGraph();
+  const types = ["video/mp4;codecs=avc1.640033,mp4a.40.2", "video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
+  const mime = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
+  const stream = new MediaStream([...o.captureStream(fps).getVideoTracks(), ...(MDEST ? MDEST.stream.getAudioTracks() : [])]);
+  const rec = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: br, audioBitsPerSecond: 256000 }), chunks = [];
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  const ext = /mp4/.test(rec.mimeType || mime) ? "mp4" : "webm";
+  $("eProg").style.display = "block"; $("eMsg").textContent = `Export ${W}×${H} · ${fps} i/s · ${Math.round(br / 1e6)} Mb/s (${ext})…`;
+  EXP = { c: oc, W, H, rec, tick: p => { $("eProg").value = p; }, done: () => rec.state !== "inactive" && rec.stop() };
+  rec.onstop = async () => {
+    const ab = EXP && EXP.abort; EXP = null; pause();
+    if (ab) { $("eMsg").textContent = "Export annulé."; return; }
+    $("eMsg").textContent = "Envoi dans la bibliothèque…";
+    const blob = new Blob(chunks, { type: rec.mimeType || "video/" + ext });
+    const res = await fetch("api/video/upload?name=" + encodeURIComponent("studio." + ext), { method: "POST", body: blob }).then(x => x.json()).catch(() => null);
+    $("eMsg").textContent = res && res.ok ? "✓ Vidéo enregistrée : " + res.file : "PC injoignable : vidéo non enregistrée"; loadLib();
+  };
+  pause(); T = 0; seek(0); await new Promise(z => setTimeout(z, 400));
+  rec.start(500); play();
+};
+
+/* ---------- demarrage ---------- */
+try { const p = JSON.parse(localStorage.getItem("rsimStudio") || "null"); if (p && Array.isArray(p.clips)) { PROJ = p; LY.set(p.layers || []); } } catch (e) {}
+LY.panel($("tLy"));
+loadLib().then(() => { Promise.all(PROJ.clips.map(c => info(c.file))).then(refresh); });
+const q = new URLSearchParams(location.search).get("v");
+if (q) setTimeout(() => { const v = VIDS.find(x => x.file === q); if (v) addClip(v); }, 800);
+window.addEventListener("resize", renderTL);
+</script>
+</body>
+</html>

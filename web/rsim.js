@@ -2062,8 +2062,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   try {
     fetch("cars.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => {
       if (!j || !Array.isArray(j.profiles) || CAT.some(c => c[0] === "Dashboards")) return;
-      const L = j.profiles.filter(p => p.cat !== "Multi-pages" && !/^▤/.test(p.name || "") && p.id !== "custom:__live" && p.cat !== "Button box" && !/^custom:(bb|bbg)_/.test(p.id || "") && p.family !== "simhub");
-      const it = L.map(p => [(p.cat ? p.cat + " · " : "") + p.name, "dashref", p.family === "custom" || /^custom:/.test(p.id || "")
+      const L = j.profiles.filter(p => p.cat !== "Multi-pages" && !/^▤/.test(p.name || "") && p.id !== "custom:__live" && p.cat !== "Button box" && !/^custom:(bb|bbg)_/.test(p.id || ""));
+      const it = L.map(p => [(p.family === "simhub" ? "SimHub · " + (p.game ? p.game + " · " : "") : p.cat ? p.cat + " · " : "") + p.name, "dashref", p.family === "custom" || /^custom:/.test(p.id || "")
         ? { dash: String(p.id).replace(/^custom:/, ""), name: p.name } : { family: p.family, theme: p.theme || {}, name: p.name }]);
       CAT.splice(1, 0, ["Dashboards", "📟", it]);
       if (window.RSIMC_onCat) window.RSIMC_onCat();

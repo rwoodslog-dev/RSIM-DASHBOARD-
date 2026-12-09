@@ -58,14 +58,18 @@
 
   <button id="bCfg" style="margin-left:auto">⚙ Réglages capture</button>
 </header>
-<nav class="gnav"><a href="videos.html" class="on">🎥 Vidéos</a><a href="photos.html">🖼 Photos</a><a href="montage.html">🎬 Montage TikTok</a></nav>
+<nav class="gnav"><a href="videos.html" class="on">🎥 Vidéos</a><a href="photos.html">🖼 Photos</a><a href="studio.html">🎞 Studio vidéo</a><a href="montage.html">🎬 Montage TikTok</a></nav>
 <main>
   <div class="panel" id="cfg">
     <div id="ffInfo"></div>
     <div class="cfgg">
       <div><label>Méthode de capture</label><select id="cPipe"></select><button id="bProbe" style="margin-top:6px">Tester les méthodes</button><div class="hint" id="probe"></div></div>
       <div><label>Images / seconde (maximum)</label><select id="cFps"><option>30</option><option>60</option><option>120</option><option>144</option><option>165</option><option>240</option></select>
-        <label style="margin-top:6px"><input type="checkbox" id="cVfr"> S'adapter aux FPS du jeu (fluide, pas d'images en double)</label></div>
+        <label style="margin-top:6px"><input type="checkbox" id="cVfr"> S'adapter aux FPS du jeu (fluide, pas d'images en double)</label>
+        <label style="margin-top:6px"><input type="checkbox" id="cFpsG"> Cadence = FPS du jeu (mesurés, ex : 144 i/s)</label>
+        <label style="margin-top:6px"><input type="checkbox" id="cBrA"> Qualité d'origine : débit calculé pour la résolution de l'écran</label>
+        <label style="margin-top:6px"><input type="checkbox" id="cHide"> Cacher les overlays RSIM dans les vidéos et photos (tu les vois toujours)</label>
+        <label style="margin-top:6px"><input type="checkbox" id="cBar"> Bouton ⏺ / 📷 en jeu (glisse-le où tu veux)</label></div>
       <div><label>Débit vidéo (Mbit/s) — 40 = très bonne qualité 1080p</label><input type="number" id="cBr" min="5" max="150"></div>
       <div><label>Écran capturé (0 = principal)</label><input type="number" id="cMon" min="0" max="5"></div>
       <div><label>Son (périphérique d'enregistrement)</label><select id="cAudio"></select>
@@ -159,7 +163,7 @@ function fillCfg() {
   const c = ST.cfg;
   ffInfo();
   $("cPipe").innerHTML = `<option value="auto">Automatique (la meilleure qui marche)</option>` + ST.pipes.map(p => `<option value="${p.id}">${p.label}</option>`).join("");
-  $("cPipe").value = c.pipeline; $("cFps").value = c.fps; $("cVfr").checked = c.vfr !== false; $("cBr").value = c.bitrate; $("cMon").value = c.monitor; $("cBuf").value = c.bufferSec;
+  $("cPipe").value = c.pipeline; $("cFps").value = c.fps; $("cVfr").checked = c.vfr !== false; $("cFpsG").checked = c.fpsGame !== false; $("cBrA").checked = c.bitrateAuto !== false; $("cHide").checked = c.hideOverlays !== false; $("cBar").checked = c.bar !== false; $("cBr").value = c.bitrate; $("cMon").value = c.monitor; $("cBuf").value = c.bufferSec;
   $("cAuto").checked = c.autoBuffer; $("cHR").value = c.hotRec; $("cHC").value = c.hotClip; $("cHB").value = c.hotBuf; $("cHP").value = c.hotSnap || "CTRL+ALT+P";
   $("probe").textContent = ST.probe ? "Fonctionnent : " + (ST.probe.map(id => (ST.pipes.find(p => p.id === id) || {}).label || id).join(" · ") || "aucune") : "";
   fetch("api/capture/audio").then(r => r.json()).then(list => {
@@ -174,7 +178,7 @@ $("bDiag").onclick = async () => {
 };
 $("bProbe").onclick = async () => { $("probe").textContent = "Test en cours (quelques secondes)…"; await fetch("api/capture/probe"); await status(); fillCfg(); };
 $("bCfgSave").onclick = async () => {
-  ST = await post("api/capture/config", { pipeline: $("cPipe").value, fps: +$("cFps").value, vfr: $("cVfr").checked, bitrate: +$("cBr").value, monitor: +$("cMon").value,
+  ST = await post("api/capture/config", { pipeline: $("cPipe").value, fps: +$("cFps").value, vfr: $("cVfr").checked, fpsGame: $("cFpsG").checked, bitrateAuto: $("cBrA").checked, hideOverlays: $("cHide").checked, bar: $("cBar").checked, bitrate: +$("cBr").value, monitor: +$("cMon").value,
     audio: $("cAudio").value, bufferSec: +$("cBuf").value, autoBuffer: $("cAuto").checked, hotRec: $("cHR").value.toUpperCase(),
     hotClip: $("cHC").value.toUpperCase(), hotBuf: $("cHB").value.toUpperCase(), hotSnap: $("cHP").value.toUpperCase() });
   toast("Réglages enregistrés (le replay redémarre au prochain lancement)"); status();

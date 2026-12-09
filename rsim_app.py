@@ -574,6 +574,100 @@ def main():
                 pass
             time.sleep(0.7)
 
+    def nocapture_loop():
+        """Les overlays RSIM restent visibles pour toi mais n'apparaissent pas dans les videos / photos
+        (SetWindowDisplayAffinity WDA_EXCLUDEFROMCAPTURE, Windows 10 2004+)."""
+        try:
+            import ctypes
+            from ctypes import wintypes
+            u, k = ctypes.windll.user32, ctypes.windll.kernel32
+            pid = k.GetCurrentProcessId()
+            PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        except Exception:
+            return
+        done = {}
+        while True:
+            try:
+                st = server.APP.get("st")
+                cap = getattr(st, "cap", None)
+                hide = bool(cap.cfg.get("hideOverlays", True)) if cap else True
+                found = []
+
+                def cb(h, _):
+                    p = wintypes.DWORD()
+                    u.GetWindowThreadProcessId(h, ctypes.byref(p))
+                    if p.value == pid:
+                        n = u.GetWindowTextLengthW(h)
+                        if n:
+                            b = ctypes.create_unicode_buffer(n + 1)
+                            u.GetWindowTextW(h, b, n + 1)
+                            t = b.value
+                            if t.startswith("RSIM ") and not t.startswith("RSIM - "):
+                                found.append(h)
+                    return True
+                u.EnumWindows(PROC(cb), 0)
+                for h in found:
+                    if done.get(h) != hide:
+                        u.SetWindowDisplayAffinity(h, 0x11 if hide else 0)
+                        done[h] = hide
+            except Exception:
+                pass
+            time.sleep(2)
+
+    CB = {"w": None, "vis": False, "un": None}
+    CBOFF = -30800
+
+    def capture_bar():
+        """Bouton d'enregistrement en jeu : ⏺ video / 📷 photo / ⏪ replay, en un clic (cache des captures)."""
+        try:
+            import ctypes
+            sw = ctypes.windll.user32.GetSystemMetrics(0)
+        except Exception:
+            sw = 1920
+        st = server.APP.get("st")
+        cap = getattr(st, "cap", None)
+        if not cap:
+            return
+        kw = dict(width=196, height=58, x=CBOFF, y=CBOFF, frameless=True, on_top=True, easy_drag=True, transparent=True,
+                  background_color="#000000", resizable=False, focus=False)
+        url = URL.rsplit("/", 1)[0] + "/capbar.html"
+        try:
+            try:
+                w = webview.create_window("RSIM Capture", url, **kw)
+            except TypeError:
+                kw.pop("focus", None)
+                w = webview.create_window("RSIM Capture", url, **kw)
+        except Exception as e:
+            print("  ! Barre de capture :", e)
+            return
+        CB["w"] = w
+
+        def moved(x, y):
+            try:
+                if x > -10000 and y > -10000 and CB["vis"]:
+                    cap.save_cfg({"barX": int(x), "barY": int(y)})
+            except Exception:
+                pass
+        try:
+            w.events.moved += moved
+        except Exception:
+            pass
+        time.sleep(2)
+        while True:
+            try:
+                fr = st.frame or {}
+                un = bool(getattr(st, "course", None) and st.course.cfg.get("unlock"))
+                vis = cap.cfg.get("bar", True) and (un or bool(fr.get("connected")) or bool(cap.rec))
+                if vis != CB["vis"]:
+                    CB["vis"] = vis
+                    x, y = cap.cfg.get("barX", -1), cap.cfg.get("barY", -1)
+                    if x is None or y is None or x < 0 or y < 0:
+                        x, y = sw // 2 - 98, 12
+                    w.move(*((x, y) if vis else (CBOFF, CBOFF)))
+            except Exception:
+                pass
+            time.sleep(0.8)
+
     DV = {}                                    # overlays perso : id -> {"w", "geo", "vis", "title"}
     DVOFF = -30500
 
@@ -689,6 +783,8 @@ def main():
                 # overlays de course : rien au lancement, ils se creent quand un jeu demarre (course.feed -> notify)
                 threading.Thread(target=radio_bar, daemon=True).start()   # lecteur radio = bandeau en jeu (visible quand une radio joue)
                 threading.Thread(target=dash_overlays, daemon=True).start()   # overlays perso (crees quand leur jeu tourne)
+                threading.Thread(target=capture_bar, daemon=True).start()     # bouton ⏺ / 📷 en jeu
+                threading.Thread(target=nocapture_loop, daemon=True).start()  # overlays invisibles dans les captures
                 return
             time.sleep(0.1)
     if not deja:

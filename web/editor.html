@@ -266,6 +266,7 @@ function catalog() {
     const paint = () => { const k = Math.min(280 / w.w, 130 / w.h, 1.5); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#000"; c.fillRect(0, 0, 300, 150); c.save(); c.translate((300 - w.w * k) / 2, (150 - w.h * k) / 2); c.scale(k, k);
       try { RSIMC.drawWidget(c, Object.assign({}, w, { x: 0, y: 0 }), JSON.parse(JSON.stringify(SAMPLE)), 1); } catch (e) {} c.restore(); };
     paint();
+    if (it[1] === "dashref" && it[2] && it[2].family) { setTimeout(paint, 900); setTimeout(paint, 2500); }     /* dashs SimHub : leur dessin arrive apres chargement */
     if (it[1] === "dashref" && it[2] && it[2].dash && RSIMC.loadDash) RSIMC.loadDash(it[2].dash).then(D => { if (D) { w.h = Math.round(w.w * (D.h || 450) / (D.w || 1000)); paint(); } });   /* apercu du dash quand il est charge */
     b.onclick = async () => { if (it[1] === "dashref" && it[2] && it[2].dash && RSIMC.loadDash) { const D = await RSIMC.loadDash(it[2].dash); if (D) it[2] = Object.assign({}, it[2], { h: Math.round((it[2].w || 500) * (D.h || 450) / (D.w || 1000)) }); }
       snap(); const n = newWidget(it[1], it[2]); page().widgets.push(n); SEL = n.id; ui(); sheet(null); toast("« " + it[0] + " » ajouté : glisse-le à sa place"); }; });

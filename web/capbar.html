@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>RSIM Capture</title>
+<style>
+  html, body { margin:0; height:100%; background:transparent !important; overflow:hidden; user-select:none; font:700 13px "Segoe UI", sans-serif; color:#fff; }
+  .bar { position:absolute; inset:4px; display:flex; align-items:center; gap:6px; padding:4px 8px 4px 4px; background:rgba(12,14,18,.88); border:1px solid #2c3038; border-left:3px solid #E10600; border-radius:12px; box-shadow:0 4px 18px rgba(0,0,0,.5); }
+  .grip { width:14px; align-self:stretch; display:grid; place-items:center; color:#666; cursor:move; font-size:11px; letter-spacing:-2px; }
+  button { width:40px; height:38px; border-radius:9px; border:1px solid #333842; background:#1b1e24; color:#fff; font-size:17px; cursor:pointer; padding:0; display:grid; place-items:center; }
+  button:hover { border-color:#E10600; }
+  #rec .dot { width:16px; height:16px; border-radius:50%; background:#E10600; }
+  #rec.on { width:auto; padding:0 8px; background:#E10600; border-color:#E10600; display:flex; gap:6px; }
+  #rec.on .dot { width:12px; height:12px; border-radius:2px; background:#fff; animation:none; }
+  #clip.off { opacity:.45; }
+  #fl { position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; transition:opacity .35s; border-radius:12px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="grip pywebview-drag-region" title="Glisse pour déplacer">⋮⋮</div>
+  <button id="rec" title="Enregistrer une vidéo (qualité d'origine, FPS du jeu)"><span class="dot"></span><span id="t"></span></button>
+  <button id="snap" title="Photo plein écran">📷</button>
+  <button id="clip" title="Replay : garder les dernières secondes">⏪</button>
+</div>
+<div id="fl"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const act = a => fetch("api/action", { method: "POST", body: JSON.stringify({ act: a }) }).catch(() => {});
+let S = {};
+async function poll() {
+  try { S = await (await fetch("api/capture", { cache: "no-store" })).json(); } catch (e) {}
+  const on = !!S.recording, t = Math.round(S.recFor || 0);
+  $("rec").classList.toggle("on", on); $("t").textContent = on ? Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0") : "";
+  $("clip").classList.toggle("off", !S.buffering);
+  $("clip").title = S.buffering ? "Garder les " + (S.bufferSec || 60) + " dernières secondes" : "Replay coupé : touche pour l'activer";
+  setTimeout(poll, on ? 500 : 1000);
+}
+$("rec").onclick = () => { act("rec_toggle"); setTimeout(poll, 300); };
+$("snap").onclick = () => { act("snap"); $("fl").style.opacity = .7; setTimeout(() => $("fl").style.opacity = 0, 120); };
+$("clip").onclick = () => { act(S.buffering ? "clip" : "buffer_toggle"); setTimeout(poll, 400); };
+poll();
+</script>
+</body>
+</html>

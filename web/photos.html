@@ -44,7 +44,7 @@
   <button id="bImp">⬆ Importer</button><input type="file" id="fImp" accept="image/*" multiple hidden>
   <span class="hint">Raccourci en jeu : <b id="hk">Ctrl+Alt+P</b> · ou un bouton du volant / de la button box</span>
 </header>
-<nav class="gnav"><a href="videos.html">🎥 Vidéos</a><a href="photos.html" class="on">🖼 Photos</a><a href="montage.html">🎬 Montage TikTok</a></nav>
+<nav class="gnav"><a href="videos.html">🎥 Vidéos</a><a href="photos.html" class="on">🖼 Photos</a><a href="studio.html">🎞 Studio vidéo</a><a href="montage.html">🎬 Montage TikTok</a></nav>
 <main>
   <div id="lib"><div class="grid" id="grid"></div></div>
   <div id="ed">
@@ -67,6 +67,9 @@
         <div class="sec">Texte</div>
         <input id="tTitle" placeholder="Titre (ex : SPA · GT3)">
         <div class="row2"><label style="color:inherit"><input type="checkbox" id="tTele"> Infos télémétrie</label><label style="color:inherit"><input type="checkbox" id="tLogo" checked> Logo RSIM</label></div>
+        <div class="sec">Calques : stickers, logos, textes, dashs</div>
+        <div id="ly"></div>
+        <div class="hint">Touche un calque sur la photo pour le déplacer, le carré rouge pour l'agrandir.</div>
         <button id="bReset">↺ Tout remettre à zéro</button>
       </div>
     </div>
@@ -74,6 +77,8 @@
 </main>
 <div class="toast" id="toast"></div>
 <script src="api.js"></script>
+<script src="rsim.js"></script>
+<script src="layers.js"></script>
 <script>
 "use strict";
 if (RSIMAPI.needsSetup) location.href = "settings.html?first=1";
@@ -138,7 +143,7 @@ async function openEd(p) {
   img = new Image(); img.crossOrigin = "anonymous"; img.src = purl(p.file);
   await img.decode().catch(() => {}); P = { ...ZERO }; zoom = 1; pan = [0, 0]; $("zoom").value = 1;
   $("tTitle").value = p.track ? (p.track + (p.car ? " · " + p.car : "")).toUpperCase() : "";
-  buildUI(); render();
+  buildUI(); LY.set([]); LY.panel($("ly")); render();
 }
 $("bBack").onclick = () => { $("ed").style.display = "none"; $("lib").style.display = "block"; cur = img = null; };
 $("bDel").onclick = async () => { if (!confirm("Supprimer cette photo ?")) return; await post("api/photo/delete", { f: cur.file }); $("bBack").onclick(); loadLib(); };
@@ -156,7 +161,7 @@ function fillRes() { $("res").innerHTML = FORMATS[fmt][2].map((r, i) => `<option
 $("fmt").onchange = () => { fmt = $("fmt").value; fillRes(); pan = [0, 0]; render(); };
 $("res").onchange = () => { resI = +$("res").value; };
 $("zoom").oninput = () => { zoom = +$("zoom").value; $("vzoom").textContent = zoom.toFixed(2); render(); };
-["tTitle", "tTele", "tLogo"].forEach(id => $(id).oninput = () => render());
+["tTitle", "tTele", "tLogo"].forEach(id => $(id).oninput = () => compose());
 $("bReset").onclick = () => { P = { ...ZERO }; zoom = 1; pan = [0, 0]; $("zoom").value = 1; syncSliders(); render(); };
 
 // zone de l'image source a garder (selon format, zoom, deplacement)
@@ -169,10 +174,13 @@ function cropRect() {
   return [mx + pan[0], my + pan[1], cw, ch];
 }
 let drag = null;
-$("pv").onpointerdown = e => { drag = { x: e.clientX, y: e.clientY, p: [...pan] }; $("pv").setPointerCapture(e.pointerId); };
-$("pv").onpointermove = e => { if (!drag) return; const [, , cw] = cropRect(), k = cw / $("pv").getBoundingClientRect().width;
+const nxy = e => { const r = $("pv").getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+$("pv").onpointerdown = e => { $("pv").setPointerCapture(e.pointerId); const [nx, ny] = nxy(e);
+  if (LY.down(nx, ny, $("pv").width, $("pv").height, null)) { drag = null; return; }
+  drag = { x: e.clientX, y: e.clientY, p: [...pan] }; };
+$("pv").onpointermove = e => { if (LY.move(...nxy(e))) return; if (!drag) return; const [, , cw] = cropRect(), k = cw / $("pv").getBoundingClientRect().width;
   pan = [drag.p[0] - (e.clientX - drag.x) * k, drag.p[1] - (e.clientY - drag.y) * k]; render(true); };
-$("pv").onpointerup = () => { drag = null; render(); };
+$("pv").onpointerup = () => { if (LY.up()) return; drag = null; render(); };
 
 /* traitement de l'image (pixels) */
 function blurCanvas(src, r) { const c = document.createElement("canvas"); c.width = src.width; c.height = src.height; const x = c.getContext("2d");
@@ -212,8 +220,14 @@ function process(W, H, fast) {
     }
     c.putImageData(id, 0, 0);
   }
-  decorate(c, W, H);
   return cv;
+}
+/* calques (stickers, logos, textes, dashs RSIM avec la telemetrie de la photo) */
+const LY = RSIMLayers({ onChange: () => compose(), aspect: () => { const [, , cw, ch] = img ? cropRect() : [16, 9, 16, 9]; return cw / ch; } });
+let BASE = null, BKEY = "";
+function compose(edit = true) {
+  const pv = $("pv"); if (!BASE) return; pv.width = BASE.width; pv.height = BASE.height; const c = pv.getContext("2d");
+  c.drawImage(BASE, 0, 0); decorate(c, pv.width, pv.height); LY.draw(c, pv.width, pv.height, (cur && cur.tele) || {}, 0, edit, null);
 }
 function decorate(c, W, H) {   // titre, infos, logo (style course)
   const u = Math.min(W, H) / 1080, t = $("tTitle").value.trim();
@@ -232,13 +246,16 @@ function render(fast) {
   if (!img || !img.naturalWidth) return;
   clearTimeout(rt); rt = setTimeout(() => {
     const [, , cw, ch] = cropRect(), maxW = fast ? 700 : 1400, k = Math.min(1, maxW / cw, 900 / ch);
-    const out = process(Math.round(cw * k), Math.round(ch * k), fast), pv = $("pv");
-    pv.width = out.width; pv.height = out.height; pv.getContext("2d").drawImage(out, 0, 0);
+    const W = Math.round(cw * k), H = Math.round(ch * k), key = JSON.stringify([P, cropRect(), W, H, fast]);
+    if (key !== BKEY || !BASE) { BASE = process(W, H, fast); BKEY = key; }
+    compose(true);
   }, fast ? 0 : 60);
 }
 function full() {
   const r = FORMATS[fmt][2][resI]; const [, , cw, ch] = cropRect();
-  return process(r[1] || Math.round(cw), r[2] || Math.round(ch), false);
+  const cv = process(r[1] || Math.round(cw), r[2] || Math.round(ch), false), c = cv.getContext("2d");
+  decorate(c, cv.width, cv.height); LY.draw(c, cv.width, cv.height, (cur && cur.tele) || {}, 0, false, null);
+  return cv;
 }
 async function withBusy(fn) { $("busy").style.display = "flex"; await new Promise(r => setTimeout(r, 30)); try { return await fn(); } finally { $("busy").style.display = "none"; } }
 $("bDl").onclick = () => withBusy(() => { const cv = full(); const a = document.createElement("a"); a.href = cv.toDataURL("image/png");

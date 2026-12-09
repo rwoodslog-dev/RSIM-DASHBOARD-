@@ -19,7 +19,24 @@ WIN = sys.platform == "win32"
 NOWIN = 0x08000000 if WIN else 0        # CREATE_NO_WINDOW
 
 DEFAULT = {"hotSnap": "CTRL+ALT+P", "fps": 60, "vfr": True, "bitrate": 40, "pipeline": "auto", "monitor": 0, "audio": "pc", "bufferSec": 60,
-           "autoBuffer": False, "hotRec": "CTRL+ALT+R", "hotClip": "CTRL+ALT+C", "hotBuf": "CTRL+ALT+B"}
+           "autoBuffer": False, "hotRec": "CTRL+ALT+R", "hotClip": "CTRL+ALT+C", "hotBuf": "CTRL+ALT+B",
+           "fpsGame": True, "bitrateAuto": True, "hideOverlays": True, "bar": True, "barX": -1, "barY": -1}
+
+STD_FPS = [30, 50, 60, 75, 90, 100, 120, 144, 165, 180, 200, 240]
+
+
+def screen_size():
+    try:
+        import ctypes
+        u, g = ctypes.windll.user32, ctypes.windll.gdi32
+        dc = u.GetDC(0)
+        try:
+            w, h = g.GetDeviceCaps(dc, 118), g.GetDeviceCaps(dc, 117)       # DESKTOPHORZRES / DESKTOPVERTRES : vraie resolution (sans mise a l'echelle)
+        finally:
+            u.ReleaseDC(0, dc)
+        return (w, h) if w and h else (u.GetSystemMetrics(0), u.GetSystemMetrics(1))
+    except Exception:
+        return 1920, 1080
 
 PIPES = [  # id, libelle, source, encodeur
     ("dda_amf", "Écran (GPU) → AMD AMF, zéro copie", "dda", "amf"),
@@ -252,7 +269,7 @@ class Capture:
     def build(self, out_args):
         pid = self.pipeline()
         _, _, src, enc = next(p for p in PIPES if p[0] == pid)
-        fps, mbps = int(self.cfg["fps"]), int(self.cfg["bitrate"])
+        fps, mbps = self.rec_params()
         vfr = bool(self.cfg.get("vfr")) and src in ("dda", "ddadl")
         args = ["-y", "-loglevel", "error", "-stats", "-stats_period", "0.5"] + self.video_in(src, fps, vfr)
         audio = self.cfg.get("audio") if WIN else ""
@@ -266,6 +283,23 @@ class Capture:
         if vfr:
             args += ["-fps_mode", "passthrough"]
         return [self.ffmpeg] + args + self.encoder(enc, fps, mbps) + out_args, pid
+
+    def rec_params(self):
+        """FPS et debit de la video : FPS du jeu (mesure PresentMon) arrondis a la cadence standard au-dessus,
+        debit calcule pour la resolution native de l'ecran (qualite d'origine)."""
+        fps, mbps = int(self.cfg["fps"]), int(self.cfg["bitrate"])
+        if self.cfg.get("fpsGame", True):
+            try:
+                g = float((self.get_frame() or {}).get("fps") or 0)
+            except Exception:
+                g = 0
+            if g >= 20:
+                fps = next((f for f in STD_FPS if f >= g * 0.97), 240)
+        if self.cfg.get("bitrateAuto", True):
+            w, h = screen_size()
+            mbps = int(max(20, min(160, w * h * fps * 0.11 / 1e6)))
+        self.cur_fps = fps
+        return fps, mbps
 
     def spawn(self, cmd, state):
         self.log, self.error = [], ""
@@ -583,7 +617,7 @@ class Capture:
         if tele is None:
             tele = self.ring.window(t0, t1)
         base = os.path.splitext(path)[0]
-        info = dict(meta, kind=kind, start=int(t0), duration=round(dur if dur is not None else t1 - t0, 2), fps=int(self.cfg["fps"]), offset=0.0,
+        info = dict(meta, kind=kind, start=int(t0), duration=round(dur if dur is not None else t1 - t0, 2), fps=int(getattr(self, "cur_fps", 0) or self.cfg["fps"]), offset=0.0,
                     tele=tele, file=os.path.basename(path))
         with open(base + ".json", "w", encoding="utf-8") as f:
             json.dump(info, f, ensure_ascii=False, separators=(",", ":"))
