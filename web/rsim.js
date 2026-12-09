@@ -2032,6 +2032,20 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     ]],
   ];
   RSIMC.CATALOG = CAT;
+  /* logos automobiles, marques / sponsors, stickers (images gardees sur le PC seulement : web/img/logos/index.json) */
+  try {
+    fetch("img/logos/index.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => {
+      if (!j || CAT.some(c => c[0] === "Logos auto")) return;
+      const sz = (o, m) => { const k = Math.min(1, m / Math.max(o.w || m, o.h || m)); return { w: Math.round((o.w || m) * k), h: Math.round((o.h || m) * k) }; };
+      const at = CAT.findIndex(c => c[0] === "Logos & déco") + 1 || CAT.length, add = [];
+      if ((j.cars || []).length) add.push(["Logos auto", "🚘", j.cars.map(o => [o.name, "image", Object.assign({ src: "img/logos/" + o.file, fit: "contain" }, sz(o, 220))])]);
+      if ((j.sponsors || []).length) add.push(["Marques & sponsors", "🏷", [].concat(...j.sponsors.map(o => [[o.name, "image", { src: "img/logos/" + o.file, fit: "contain", w: 200, h: 200 }],
+        ...(o.variants || []).map(v => [o.name + (v === "_blanc" ? " (blanc)" : " (noir)"), "image", { src: "img/logos/" + o.file.replace(".svg", v + ".svg"), fit: "contain", w: 200, h: 200 }])]))]);
+      if ((j.stickers || []).length) add.push(["Stickers", "🏁", j.stickers.map(o => [o.name, "image", { src: "img/logos/" + o.file, fit: "contain", w: 320, h: 110 }])]);
+      CAT.splice(at, 0, ...add);
+      if (window.RSIMC_onCat) window.RSIMC_onCat();
+    }).catch(() => {});
+  } catch (e) {}
   /* boutons / fonds en photo (images gardees sur le PC seulement : web/img/sd/index.json) */
   try {
     fetch("img/sd/index.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => {

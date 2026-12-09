@@ -252,10 +252,17 @@ function newWidget(type, extra) {
 function catalog() {
   const C = RSIMC.CATALOG || [];
   $("cl").innerHTML = C.map((c, i) => `<button data-c="${i}" class="${i === CATI ? "on" : ""}"><span>${c[1]}</span>${esc(c[0])}</button>`).join("");
-  $("cl").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { CATI = +b.dataset.c; catalog(); });
-  const items = (C[CATI] || [])[2] || [];
-  $("ci").innerHTML = items.map((it, i) => `<button data-i="${i}"><canvas width="300" height="150"></canvas>${esc(it[0])}</button>`).join("");
-  $("ci").querySelectorAll("[data-i]").forEach(b => { const it = items[+b.dataset.i], w = newWidget(it[1], it[2]), c = b.querySelector("canvas").getContext("2d");
+  $("cl").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { CATI = +b.dataset.c; catalog.q = ""; catalog(); });
+  const all = (C[CATI] || [])[2] || [], big = all.length > 40, q = big ? (catalog.q || "").toLowerCase() : "";
+  const items = q ? all.filter(it => String(it[0]).toLowerCase().includes(q)) : all;
+  $("ci").innerHTML = (big ? `<input id="ciQ" type="search" placeholder="Chercher (ex : audi, lancia, red bull)…" value="${esc(catalog.q || "")}" style="grid-column:1/-1;padding:10px;border-radius:10px;border:1px solid #2a2e36;background:#111318;color:#fff">` : "") +
+    items.map((it, i) => it[1] === "image" && it[2] && it[2].src
+      ? `<button data-i="${i}"><img src="${esc(it[2].src)}" loading="lazy" alt="" style="width:100%;height:110px;object-fit:contain;background:#000;display:block">${esc(it[0])}</button>`
+      : `<button data-i="${i}"><canvas width="300" height="150"></canvas>${esc(it[0])}</button>`).join("");
+  if (big) { const qi = $("ciQ"); qi.oninput = () => { catalog.q = qi.value; clearTimeout(catalog.t); catalog.t = setTimeout(() => { catalog(); const n = $("ciQ"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); }; }
+  $("ci").querySelectorAll("[data-i]").forEach(b => { const it = items[+b.dataset.i], w = newWidget(it[1], it[2]), cv = b.querySelector("canvas");
+    if (!cv) { b.onclick = () => { snap(); const n = newWidget(it[1], it[2]); page().widgets.push(n); SEL = n.id; ui(); sheet(null); toast("« " + it[0] + " » ajouté : glisse-le à sa place"); }; return; }
+    const c = cv.getContext("2d");
     const k = Math.min(280 / w.w, 130 / w.h, 1.5); c.fillStyle = "#000"; c.fillRect(0, 0, 300, 150); c.save(); c.translate((300 - w.w * k) / 2, (150 - w.h * k) / 2); c.scale(k, k);
     try { RSIMC.drawWidget(c, Object.assign({}, w, { x: 0, y: 0 }), JSON.parse(JSON.stringify(SAMPLE)), 1); } catch (e) {} c.restore();
     b.onclick = () => { snap(); const n = newWidget(it[1], it[2]); page().widgets.push(n); SEL = n.id; ui(); sheet(null); toast("« " + it[0] + " » ajouté : glisse-le à sa place"); }; });
