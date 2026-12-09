@@ -271,13 +271,67 @@ class State:
         for ref in [self.live.get("main") or "auto"] + list(self.live.get("pages", [])):
             pages += self.expand(ref)
         return {"id": "__live", "name": "Dash en direct", "type": "multi", "w": 1600, "h": 900, "pages": pages,
-                "main": self.live.get("main") or "auto", "extra": list(self.live.get("pages", []))}
+                "main": self.live.get("main") or "auto", "extra": list(self.live.get("pages", [])), "game": self.live.get("cur") or ""}
+
+    def use_game(self, game):
+        """Pages par jeu (facon SIM Dashboard) : chaque jeu garde sa suite de pages (page auto et/ou dashs au choix)."""
+        game = (game or "").strip()
+        if not game or game == self.live.get("cur"):
+            return False
+        G = self.live.setdefault("games", {})
+        cur = self.live.get("cur")
+        if cur:
+            G[cur] = {"main": self.live.get("main") or "auto", "pages": list(self.live.get("pages", []))}
+        elif not G:                                           # 1er jeu : il reprend les pages deja reglees
+            G[game] = {"main": self.live.get("main") or "auto", "pages": list(self.live.get("pages", []))}
+        g = G.get(game) or {"main": "auto", "pages": []}       # nouveau jeu = une page auto
+        self.live.update(cur=game, main=g.get("main") or "auto", pages=list(g.get("pages", [])))
+        G[game] = {"main": self.live["main"], "pages": list(self.live["pages"])}
+        save_json(LIVE_PATH, self.live)
+        self.ui["page"] = 0
+        self.dash_rev += 1
+        return True
+
+    def live_games(self):
+        G = dict(self.live.get("games", {}))
+        if self.live.get("cur"):
+            G[self.live["cur"]] = {"main": self.live.get("main") or "auto", "pages": list(self.live.get("pages", []))}
+        known = list(G) + [v["game"] for v in sorted(self.seen.values(), key=lambda x: -x["last"]) if v.get("game")]
+        out = []
+        for g in known:
+            if g in [o["game"] for o in out] or "/" in g:
+                continue
+            e = G.get(g) or {"main": "auto", "pages": []}
+            refs = [e.get("main") or "auto"] + list(e.get("pages", []))
+            out.append({"game": g, "pages": [{"ref": r, "name": "Page auto" if r == "auto" else self.name_of(r)} for r in refs]})
+        return {"cur": self.live.get("cur") or "", "connected": bool(self.frame.get("connected")), "games": out}
+
+    def live_del(self, idx=None):
+        """Supprime la page affichee (ou la page idx) du jeu en cours ; il reste toujours au moins une page."""
+        refs = [self.live.get("main") or "auto"] + list(self.live.get("pages", []))
+        if len(refs) < 2:
+            return False
+        if idx is None:
+            n, idx = 0, len(refs) - 1
+            for i, r in enumerate(refs):
+                n += len(self.expand(r))
+                if self.ui["page"] < n:
+                    idx = i
+                    break
+        idx = max(0, min(int(idx), len(refs) - 1))
+        refs.pop(idx)
+        self.live["main"] = refs[0]
+        self.set_live(pages=refs[1:])
+        self.ui["page"] = max(0, min(self.ui["page"], len(self.live_dash()["pages"]) - 1))
+        return True
 
     def set_live(self, main=None, pages=None):
         if main is not None:
             self.live["main"] = main or "auto"
         if pages is not None:
             self.live["pages"] = [p for p in pages if p and p != "custom:__live"][:20]
+        if self.live.get("cur"):
+            self.live.setdefault("games", {})[self.live["cur"]] = {"main": self.live.get("main") or "auto", "pages": list(self.live.get("pages", []))}
         save_json(LIVE_PATH, self.live)
         self.ui["page"] = min(self.ui["page"], len(self.live_dash()["pages"]) - 1)
         self.dash_rev += 1
@@ -326,8 +380,14 @@ class State:
         elif act.startswith("dash:"):                         # dash choisi = page 1 bloquee
             self.set_live(main=act[5:])
             self.ui["page"] = 0
-        elif act.startswith("live_add:"):                     # ajoute une page a la suite
+        elif act.startswith("live_add:"):                     # ajoute une page a la suite (et l'affiche)
             self.set_live(pages=self.live.get("pages", []) + [act[9:]])
+            self.ui["page"] = len(self.live_dash()["pages"]) - 1
+        elif act == "live_del":                               # supprime la page affichee (jeu en cours)
+            self.live_del()
+        elif act.startswith("live_game:"):                    # voir / regler les pages d'un autre jeu (menu ☰)
+            if not self.frame.get("connected"):
+                self.use_game(act[10:])
             self.ui["page"] = self.pages_of(cur) - 1
         elif act.startswith("ctr:"):                          # compteur tenu par RSIM (ABS, TC, essuie-glace... que le jeu n'envoie pas)
             # ctr:<nom>:<+1|-1>:<min>:<max>[:<depart>]   ou   ctr:<nom>:cycle:<nb positions>   ou   ctr:<nom>:set:<valeur>
@@ -459,7 +519,7 @@ class State:
     def publish(self, d):
         if d is None:   # pas de jeu : on garde le dernier dash affiche (le telephone le montre en attente)
             with self.lock:
-                self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "liveMain": self.live.get("main"),
+                self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "liveMain": self.live.get("main"), "liveGame": self.live.get("cur") or "",
                               "dashRev": self.dash_rev, "autoProfile": self.ui.get("lastAuto"),
                               "dashShow": time.time() - self.ui.get("shownAt", 0) < 900,
                               "ingOpen": bool(getattr(self, "ing", None) and getattr(self.ing, "open", False) and self.ing.on),     # dash demande a la voix : visible sans jeu (15 min)
@@ -478,6 +538,8 @@ class State:
                     print("  ! Ingénieur :", e)
             return
         self.last_game = d["game"]
+        if d["game"] and "/" not in d["game"]:
+            self.use_game(d["game"])
         tt = d.get("tyreT") or []
         if any(isinstance(v, (int, float)) and v > 200 for v in tt):   # certains jeux (AC Rally) donnent les pneus en Kelvin
             d["tyreT"] = [round(v - 273.15, 1) if isinstance(v, (int, float)) and v > 200 else v for v in tt]
@@ -498,6 +560,7 @@ class State:
         main = self.live.get("main") or "auto"
         prof, how = "custom:__live", ("auto · " + how_auto if main == "auto" else "bloqué")
         d["liveMain"] = main
+        d["liveGame"] = self.live.get("cur") or ""
         d["fuelPerLap"] = self.fuel_avg(d)
         d["fuelLaps"] = d["fuel"] / d["fuelPerLap"] if d["fuelPerLap"] > 0 else None
         now = time.time()
@@ -1054,6 +1117,8 @@ def make_handler(st):
                                         "mode": mode_of(dict(v, id=k, cat=v.get("category") or "Mes dashboards perso"))} for k, v in st.dashes.items()])
             if p == "/api/live":
                 return self.send(200, st.live_dash())
+            if p == "/api/live/games":
+                return self.send(200, st.live_games())
             if p == "/api/dashboard":
                 if (q.get("id") or [""])[0] == "__live":
                     return self.send(200, st.live_dash())

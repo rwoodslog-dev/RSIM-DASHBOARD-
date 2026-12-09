@@ -37,6 +37,8 @@
   <a class="btn" href="settings.html"><span class="i">⚙</span><div><b>Paramètres</b><span>connexion au PC, écrans, dash en direct, hors-ligne, mises à jour</span></div></a>
   <a class="btn" href="notes.html"><span class="i">🎧</span><div><b>Ma voix pour Pacenote Pal</b><span id="pnS">enregistrer les notes du copilote, puis les envoyer à Pacenote Pal</span></div></a>
 </main>
+<script>/* appli telephone : s'ouvre direct sur le dash (facon SIM Dashboard) ; l'accueil = index.html?home */
+if (window.RSIMNative && !/[?&]home\b/.test(location.search)) location.replace("live.html");</script>
 <script src="api.js"></script>
 <script>
 "use strict";

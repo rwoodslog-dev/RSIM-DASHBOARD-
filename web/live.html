@@ -22,12 +22,49 @@
   #homeBtn { position: fixed; top: 8px; left: max(8px, env(safe-area-inset-left)); width: 42px; height: 42px; border-radius: 12px; z-index: 5;
     display: flex; align-items: center; justify-content: center; text-decoration: none; color: #fff; font: 24px sans-serif;
     background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.15); opacity: .55; }
+  /* barre facon SIM Dashboard : ☰ jeux · titre · ✏ modifier · ⋮ menu */
+  #bar { position: fixed; left: 0; right: 0; top: 0; height: 56px; z-index: 20; display: flex; align-items: center; gap: 4px;
+    padding: 0 max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left)); background: #932b2e; color: #fff; font-family: Roboto, sans-serif; box-shadow: 0 2px 6px #0008; }
+  #bar button { background: none; border: 0; color: #fff; font-size: 26px; width: 48px; height: 48px; border-radius: 50%; padding: 0; }
+  #bar button:active { background: #fff3; }
+  #bar .bt { flex: 1; min-width: 0; line-height: 1.15; } #bar .bt b { font-size: 19px; font-weight: 500; display: block; }
+  #bar .bt small { font-size: 14px; opacity: .85; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body:not(.nobar) #recDot { top: 66px !important; } #menu { z-index: 40; } body:not(.nobar) #tap { display: none !important; }
+  body.nobar #bar { display: none; } body:not(.nobar) #homeBtn { display: none; }
+  .pop { position: fixed; z-index: 30; display: none; background: #fafafa; color: #111; border-radius: 4px; box-shadow: 0 6px 24px #000a; font: 17px Roboto, sans-serif; max-height: 92vh; overflow: auto; }
+  .pop button { display: flex; align-items: center; gap: 16px; width: 100%; background: none; border: 0; text-align: left; padding: 14px 20px; font: inherit; color: inherit; }
+  .pop button:active { background: #0001; } .pop button i { font-style: normal; width: 26px; text-align: center; font-size: 20px; }
+  #more { top: 4px; right: 4px; min-width: 270px; }
+  #drawer { top: 0; left: 0; bottom: 0; width: min(380px, 80vw); border-radius: 0; max-height: none; }
+  #drawer .dh { background: #932b2e; color: #fff; padding: 18px 20px; font-size: 19px; } #drawer .dh small { display: block; opacity: .8; font-size: 13px; margin-top: 3px; }
+  #drawer .g { display: block; } #drawer .g small { display: block; color: #666; font-size: 13px; margin-top: 2px; }
+  #drawer .g.on { background: #932b2e1c; font-weight: 600; }
+  #addDlg { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); padding: 18px; }
+  #addDlg select { width: 100%; font-size: 16px; padding: 10px; margin: 10px 0; border-radius: 6px; border: 1px solid #bbb; background: #fff; color: #111; }
+  #addDlg .row { display: flex; gap: 8px; justify-content: flex-end; } #addDlg .row button { width: auto; padding: 10px 16px; color: #932b2e; font-weight: 700; }
+  #shade { position: fixed; inset: 0; z-index: 25; background: #0006; display: none; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="tap">Touchez pour passer en plein écran</div>
-<a id="homeBtn" href="index.html?home" title="Menu">⌂</a>
+<a id="homeBtn" href="index.html?home" title="Afficher la barre">☰</a>
+<div id="bar"><button id="bMenu" title="Jeux">☰</button><div class="bt"><b>RSIM Dash</b><small id="bSub">—</small></div>
+  <button id="bEdit" title="Modifier la page">✏</button><button id="bMore" title="Menu">⋮</button></div>
+<div id="shade"></div>
+<div id="more" class="pop">
+  <button id="mAdd"><i>＋</i>Ajouter une page</button>
+  <button id="mDel"><i>🗑</i><span>Supprimer la page</span></button>
+  <button id="mDisp"><i>🖥</i>Affichage (orientation, écran)</button>
+  <button id="mSet"><i>⚙</i>Paramètres</button>
+  <button id="mHome"><i>⌂</i>Accueil RSIM</button>
+  <button id="mFull"><i>⛶</i>Plein écran</button>
+</div>
+<div id="drawer" class="pop"><div class="dh">Pages par jeu<small>chaque jeu garde ses pages</small></div><div id="glist"></div></div>
+<div id="addDlg" class="pop"><b style="font-size:18px">Ajouter une page</b>
+  <div style="color:#555;font-size:14px;margin-top:4px" id="addFor"></div>
+  <select id="addSel"></select>
+  <div class="row"><button id="addNew">Créer un dash</button><button id="addNo">Annuler</button><button id="addOk">Ajouter</button></div></div>
 <div id="recDot" title="Vidéo en cours" style="position:fixed;left:10px;top:10px;width:16px;height:16px;border-radius:50%;background:#ff1a1a;box-shadow:0 0 10px #ff1a1a;z-index:50;display:none;pointer-events:none"></div>
 <div id="shotFlash" style="position:fixed;inset:0;background:#fff;opacity:0;z-index:49;pointer-events:none;transition:opacity .35s"></div>
 <div id="menu">
@@ -85,6 +122,8 @@ fetch("cars.json").then(r => r.json()).then(fillProfiles).catch(() => {}); }
    1) verrou natif (plein ecran Android) ; 2) sinon compensation : on tourne le dessin
    a l'inverse de la rotation de l'ecran. */
 let fitPref = localStorage.getItem("fit") || "fill";
+const EMBED_ = new URLSearchParams(location.search).has("embed");
+if (EMBED_ || localStorage.getItem("barOff") === "1") document.body.classList.add("nobar");
 let orientPref = localStorage.getItem("orient") || "landscape-primary", nativeLock = false, comp = 0;
 const ANG = { "portrait-primary": 0, "landscape-primary": 90, "portrait-secondary": 180, "landscape-secondary": 270 };
 /* dash portrait (plus haut que large) : le verrou passe en portrait tout seul */
@@ -143,6 +182,8 @@ function resize() {
   let sw = innerWidth, sh = innerHeight;
   if (comp === 90 || comp === 270) [sw, sh] = [sh, sw];
   // "fill" = tout l'ecran (le dash est etire), "fit" = proportions d'origine (bandes noires)
+  const BAR = !EMBED_ && !document.body.classList.contains("nobar") && comp === 0 ? 56 : 0;
+  sh -= BAR; cv.style.top = "calc(50% + " + BAR / 2 + "px)";
   let cw = sw, ch = sh;
   if (fitPref === "fit") { const s = Math.min(sw / LW, sh / LH); cw = LW * s; ch = LH * s; }
   cv.style.width = cw + "px"; cv.style.height = ch + "px";
@@ -251,6 +292,8 @@ document.getElementById("tap").addEventListener("click", async () => {
   document.getElementById("tap").style.display = "none";
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && wake) keepAwake(); });
+/* barre affichee : le dash s'ouvre direct (pas d'ecran « touchez ») ; 1er appui = orientation verrouillee + ecran allume */
+document.addEventListener("pointerdown", () => { if (!document.body.classList.contains("nobar")) { lockOrient(); keepAwake(); } }, { once: true, capture: true });
 
 /* appui court sur un bouton tactile = action ; appui long = menu */
 let pressT = null, longDone = false, lastPress = null;
@@ -266,7 +309,7 @@ let savedProf = null;
    live.html?show=custom:bbg_acr  -> reserve directement cet appareil a cette box */
 const qShow = new URLSearchParams(location.search).get("show");
 const EMBED = new URLSearchParams(location.search).has("embed");   // affiche dans une autre page (telecommande) : ne touche a rien
-if (EMBED) { document.getElementById("tap").remove(); document.getElementById("homeBtn").remove(); }
+if (EMBED) { ["tap", "homeBtn", "bar", "more", "drawer", "addDlg", "shade"].forEach(i => { const el = document.getElementById(i); if (el) el.remove(); }); }
 if (qShow !== null && !EMBED) localStorage.setItem("devLock", qShow === "live" ? "" : qShow);
 let devLock = EMBED ? (qShow || "") : (localStorage.getItem("devLock") || ""), devPage = 0;
 if (devLock === "remote") { if (qShow === null) location.replace("remote.html"); devLock = ""; }
@@ -592,6 +635,56 @@ function capInd(f) {
 $m("home").onclick = () => location.href = "index.html?home";
 $m("close").onclick = () => $m("menu").style.display = "none";
 $m("place").onclick = () => { PLACE = true; $m("menu").style.display = "none"; };
+/* ---- barre facon SIM Dashboard : pages par jeu, ✏ modifier, ⋮ ajouter / supprimer une page, plein ecran ---- */
+if (!EMBED) {
+  let LV = null, lvRev = -1, delArm = 0;
+  const pops = ["more", "drawer", "addDlg"], hidePops = () => { pops.forEach(i => $m(i).style.display = "none"); $m("shade").style.display = "none"; };
+  const showPop = i => { hidePops(); $m(i).style.display = "block"; $m("shade").style.display = "block"; };
+  $m("shade").onclick = hidePops;
+  const loadLV = async () => { try { LV = await (await fetch("api/live", { cache: "no-store" })).json(); } catch (e) {} };
+  const gameOf = () => (frame.connected && frame.game) || frame.liveGame || (LV && LV.game) || "";
+  function barSub() {
+    if (frame.dashRev !== undefined && frame.dashRev !== lvRev) { lvRev = frame.dashRev; loadLV(); }
+    const n = devLock ? null : LV && LV.pages ? LV.pages.length : null, pg = devLock ? devPage : frame.page || 0;
+    const g = gameOf();
+    $m("bSub").textContent = (devLock ? "Dash réservé à cet appareil" : (g || "Aucun jeu")) + (frame.connected ? "" : " (en attente)")
+      + (n ? " · page " + (Math.min(pg, n - 1) + 1) + "/" + n : "");
+  }
+  setInterval(barSub, 500); loadLV();
+  function editCur() {
+    const ed = curView && curView.kind === "custom" && curView.dsh && curView.dsh.id && curView.dsh.id !== "__live" ? curView.dsh.id : null;
+    location.href = "editor.html?back=live" + (ed ? "&id=" + encodeURIComponent(ed) : "");
+  }
+  $m("bEdit").onclick = editCur;
+  $m("bMore").onclick = () => { delArm = 0; $m("mDel").querySelector("span").textContent = "Supprimer la page";
+    $m("mDel").style.display = devLock || !LV || (LV.pages || []).length < 2 ? "none" : ""; showPop("more"); };
+  $m("mAdd").onclick = () => { $m("addFor").textContent = "Page ajoutée à la suite pour : " + (gameOf() || "ce jeu");
+    $m("addSel").innerHTML = '<option value="auto">🚗 Page auto (le dash de la voiture)</option>' + profOptions(); showPop("addDlg"); };
+  $m("addOk").onclick = async () => { const v = $m("addSel").value; hidePops(); if (v) { await sendAct("live_add:" + v); loadLV(); } };
+  $m("addNo").onclick = hidePops;
+  $m("addNew").onclick = () => location.href = "editor.html?back=live";
+  $m("mDel").onclick = async () => {
+    if (!delArm) { delArm = 1; $m("mDel").querySelector("span").textContent = "Appuie encore pour supprimer"; return; }
+    hidePops(); await sendAct("live_del"); loadLV(); };
+  $m("mDisp").onclick = () => { hidePops(); openMenu(); };
+  $m("mSet").onclick = () => location.href = "settings.html";
+  $m("mHome").onclick = () => location.href = "index.html?home";
+  $m("mFull").onclick = async () => { hidePops(); document.body.classList.add("nobar"); localStorage.setItem("barOff", "1"); $m("tap").style.display = "none";
+    try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) {} resize(); };
+  $m("homeBtn").onclick = e => { e.preventDefault(); document.body.classList.remove("nobar"); localStorage.removeItem("barOff"); resize(); };
+  $m("bMenu").onclick = async () => {
+    showPop("drawer"); const box = $m("glist"); box.innerHTML = '<div style="padding:16px;color:#666">…</div>';
+    let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
+    if (!G || !G.games) { box.innerHTML = '<div style="padding:16px;color:#666">PC non connecté.</div>'; return; }
+    box.innerHTML = (G.connected ? '<div style="padding:10px 20px;color:#932b2e;font-size:13px">Jeu lancé : ses pages s\'affichent toutes seules.</div>' : "")
+      + (G.games.length ? "" : '<div style="padding:16px;color:#666">Lance un jeu une fois : il apparaîtra ici avec ses pages.</div>');
+    G.games.forEach(g => { const b = document.createElement("button"); b.className = "g" + (g.game === G.cur ? " on" : "");
+      b.innerHTML = `${g.game}<small>${g.pages.length} page${g.pages.length > 1 ? "s" : ""} : ${g.pages.map(p => p.name).join(" · ")}</small>`;
+      b.onclick = async () => { if (G.connected && g.game !== G.cur) { b.querySelector("small").textContent = "Ferme le jeu en cours pour voir les pages de celui-ci."; return; }
+        hidePops(); await sendAct("live_game:" + g.game); loadLV(); };
+      box.appendChild(b); });
+  };
+}
 </script>
 </body>
 </html>
