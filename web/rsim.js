@@ -3918,6 +3918,9 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       cell(1385, 244, 185, 196, "FPS", "fps", { decimals: 0, empty: "--", rules: fpsRules });
       cell(1180, 458, 390, 196, "DERNIER", "last", { format: "time" }); cell(1180, 672, 390, 208, "DELTA", "delta", { format: "delta",
         rules: [{ op: ">", v: 0, color: BD }, { op: "<=", v: 0, color: GD }] });
+      const pb = (x, txt, act) => L.push({ type: "button", x, y: 776, w: 230, h: 84, text: txt, act, when: "press", font: F2, size: 40, bold: true,
+        color: T.text, bg: T.bg, border: T.acc, borderW: 3, radius: 14 });
+      pb(50, "◀ PAGE", "page_prev"); pb(910, "PAGE ▶", "page_next");     // changer de page sans glisser (sur la carte)
     } else if (ref === "auto:radar") {
       head("RADAR");
       L.push({ type: "radar", x: 30, y: 90, w: 1000, h: 790, font: F2, bg: T.panel, radius: 14, acc: T.acc });

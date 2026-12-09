@@ -30,10 +30,10 @@
   <a class="btn go" href="live.html"><span class="i">▶</span><div><b>Lancer le dash</b><span>le dash de ta voiture · glisse pour tes autres pages</span></div></a>
   <div class="grid">
     <a class="btn" href="hub.html#dashes"><span class="i">🚗</span><div><b>Mes dashs</b><span>choisir, créer, modifier (éditeur)</span></div></a>
-    <a class="btn" href="overlays.html"><span class="i">🧩</span><div><b>Overlays</b><span id="ovS">tes dashs par-dessus le jeu</span></div></a>
     <a class="btn" href="videos.html"><span class="i">⏺</span><div><b>Capture vidéo / photo</b><span>bouton ⏺ / 📷 en jeu, qualité et fps du jeu</span></div></a>
     <a class="btn" href="voix.html?kind=ing&amp;mac"><span class="i">🎙</span><div><b>Macros vocales</b><span id="macS">une phrase → des touches du jeu</span></div></a>
   </div>
+  <a class="btn" href="settings.html"><span class="i">⚙</span><div><b>Paramètres</b><span>connexion au PC, écrans, dash en direct, hors-ligne, mises à jour</span></div></a>
   <a class="btn" href="notes.html"><span class="i">🎧</span><div><b>Ma voix pour Pacenote Pal</b><span id="pnS">enregistrer les notes du copilote, puis les envoyer à Pacenote Pal</span></div></a>
 </main>
 <script src="api.js"></script>
@@ -42,13 +42,11 @@
 const $ = id => document.getElementById(id);
 const get = u => fetch(u, { cache: "no-store" }).then(r => r.json()).catch(() => null);
 async function tick() {
-  const [p, s, ov] = await Promise.all([get("api/ping"), get("api/state"), get("api/overlays")]);
+  const [p, s] = await Promise.all([get("api/ping"), get("api/state")]);
   if (p) $("url").textContent = (p.phoneUrl || location.origin).replace(/^https?:\/\//, "");
   const f = s && (s.frame || s) || {};
   $("st").classList.toggle("ok", !!f.connected); $("game").textContent = f.connected ? f.game : "En attente d'un jeu…";
   $("car").textContent = f.connected ? "· " + (f.car || "") : "";
-  if (ov && !ov.error) { const pk = (ov.list || []).find(o => o.kind === "pack"), n = (ov.list || []).filter(o => o.on).length;
-    $("ovS").textContent = ov.master === false ? "arrêtés" : n ? n + " actif(s)" + (pk && pk.on ? " · principal " + (pk.profile || pk.fixedDash ? "fixe" : "auto") : "") : "aucun activé"; }
 }
 async function slow() {
   const [m, pk] = await Promise.all([get("api/ing"), get("api/pacenotes/pack")]);
