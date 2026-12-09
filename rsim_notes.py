@@ -27,6 +27,7 @@ CFG_F = os.path.join(BASE, "rsim_notes.json")
 PN_DIR = os.path.join(BASE, "telemetry", "pacenotes")
 DEF = {"style": "acr", "scale": 1.2, "opacity": 0.9, "count": 3, "warn": 80, "pos": "top", "x": None, "y": None, "locked": True, "on": True,
        "voice": "French", "mine": True, "callS": 4.0, "minM": 40, "sound": True,
+       "rate": 1.0, "gapMs": 0,
        "cdOn": True, "cdLead": 5.5, "hb": None}            # depart : 5, 4, 3, 2, 1, partez cale sur le frein a main (hb = commande apprise)
 MIME = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css", ".png": "image/png",
         ".svg": "image/svg+xml", ".json": "application/json", ".wav": "audio/wav", ".ico": "image/x-icon", ".woff2": "font/woff2", ".ttf": "font/ttf"}
@@ -170,6 +171,10 @@ class Notes:
         threading.Thread(target=run, daemon=True).start()
 
     def save(self, b=None):
+        if any(k in (b or {}) for k in ("rate", "gapMs", "voice", "mine")):
+            self.cache.clear()
+            if self.notes:
+                threading.Thread(target=self.warm, args=(list(self.notes),), daemon=True).start()
         for k, v in (b or {}).items():
             if k in DEF:
                 self.cfg[k] = v
@@ -186,12 +191,17 @@ class Notes:
 
     # ---------- son
     def join(self, files):
-        key = tuple(files)
+        rate, gms = float(self.cfg.get("rate", 1.0) or 1.0), int(self.cfg.get("gapMs", 0) or 0)
+        key = (tuple(files), rate, gms)
         if key in self.cache:
             return self.cache[key]
         import array
+        try:
+            from analysis import Voice as _V                 # memes outils que la voix de RSIM : blancs, vitesse sans changer la voix
+        except Exception:
+            _V = None
         sr, out = 44100, array.array("h")
-        gap = array.array("h", bytes(2 * int(sr * 0.04)))
+        xf = int(sr * 0.012)                               # fondu enchaine 12 ms entre deux mots : plus de « et … » hache ni de clic
         for i, p in enumerate(files):
             try:
                 with wave.open(p) as w:
@@ -206,12 +216,27 @@ class Notes:
             if r_ != sr and len(a) > 1:                  # ta voix (24 kHz) -> 44,1 kHz
                 k = r_ / float(sr)
                 a = array.array("h", (a[min(len(a) - 1, int(j * k))] for j in range(int(len(a) / k))))
-            th = 500                                     # blancs coupes au debut / a la fin
-            s0 = next((j for j in range(len(a)) if abs(a[j]) > th), 0)
-            s1 = next((j for j in range(len(a) - 1, -1, -1) if abs(a[j]) > th), len(a) - 1)
-            if i:
-                out.extend(gap)
-            out.extend(a[max(0, s0 - 300):min(len(a), s1 + 600)])
+            if _V:
+                try:
+                    a = _V.trim(a, thr=0.02, keep=0.02, sr=sr)
+                    a = _V.squeeze(a, sr=sr)
+                    if abs(rate - 1.0) > 0.02:
+                        a = _V.stretch(a, rate, sr=sr)
+                except Exception:
+                    pass
+            if not out:
+                out.extend(a)
+                continue
+            if gms > 0:
+                out.extend(array.array("h", bytes(2 * int(sr * gms / 1000.0))))
+                out.extend(a)
+                continue
+            n = min(xf, len(out), len(a))
+            st = len(out) - n
+            for j in range(n):
+                k = j / float(n)
+                out[st + j] = max(-32768, min(32767, int(out[st + j] * (1 - k) + a[j] * k)))
+            out.extend(a[n:])
         if not out:
             return None
         import io
@@ -462,7 +487,7 @@ def start_backend():
     global N
     N = Notes()
     try:
-        srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+        srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)       # le telephone peut aussi ouvrir les reglages des notes
     except OSError:
         print("RSIM Notes est deja lance")
         return None

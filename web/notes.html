@@ -52,7 +52,7 @@ async function home() {
   [S, PK] = await Promise.all([get("api/notes"), get("api/pacenotes/pack")]);
   if (!S) { $("main").innerHTML = '<div class="card">RSIM Notes ne répond pas.</div>'; return; }
   const c = S.cfg, f = S.frame || {}, b = (k, v, l) => `<button data-k="${k}" data-v="${v}" class="${String(c[k]) === String(v) ? "on" : ""}">${l}</button>`;
-  $("main").innerHTML = `<div class="row"><button onclick="location.href='http://localhost:8888/dash_home.html'">← RSIM Dash</button><h1><b>R</b>SIM Notes</h1><span class="mut">copilote AC Rally · ton pack de notes</span></div>
+  $("main").innerHTML = `<div class="row"><button onclick="location.href='http://' + location.hostname + ':8888/dash_home.html'">← RSIM Dash</button><h1><b>R</b>SIM Notes</h1><span class="mut">copilote AC Rally · ton pack de notes</span></div>
     <div class="card"><div class="row"><span class="st ${f.connected ? "ok" : ""}"></span><b class="big" id="sGame">${f.connected ? "AC Rally" : "En attente d'AC Rally…"}</b></div>
       <div class="mut" id="sStage" style="margin-top:4px">${f.connected ? (S.stage ? "Spéciale : <b>" + esc(S.stage) + "</b> · " + S.notes + " notes" : "Spéciale « " + esc(f.track || "") + " » : pas de notes dans le pack") : "Lance AC Rally : les notes démarrent toutes seules."}</div>
       ${S.pack.ok ? "" : `<div style="margin-top:8px;color:#ffd58a">⚠ Pack de notes introuvable : mets le dossier <b>pacenote_pack</b> à côté de RSIM Notes, puis <button id="bRe">↻ Recharger</button></div>`}</div>
@@ -60,7 +60,9 @@ async function home() {
       <div class="row"><button class="sw ${c.sound ? "on" : ""}" id="bSound"></button><b>${c.sound ? "Notes dites en course" : "Son coupé"}</b><button id="bTest">▶ Tester</button></div>
       <div class="row" style="margin-top:10px"><span class="mut">Voix :</span><select id="sVoice">${(S.voices || []).map(v => `<option ${v === c.voice ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
         <label class="mut"><input type="checkbox" id="cMine" ${c.mine ? "checked" : ""}> ma voix quand la phrase est enregistrée</label></div>
-      <div class="row" style="margin-top:10px"><span class="mut" style="width:110px">Avance</span><input type="range" id="rCall" min="2" max="7" step="0.5" value="${c.callS}"><b id="vCall">${c.callS} s</b></div>
+      <div class="row" style="margin-top:10px"><span class="mut" style="width:110px">Vitesse de parole</span><input type="range" id="rRate" min="0.8" max="1.5" step="0.05" value="${c.rate || 1}"><b id="vRate">${Math.round((c.rate || 1) * 100)} %</b></div>
+      <div class="row" style="margin-top:6px"><span class="mut" style="width:110px">Entre les mots</span><input type="range" id="rGap" min="0" max="150" step="10" value="${c.gapMs || 0}"><b id="vGap">${c.gapMs ? c.gapMs + " ms" : "enchaîné"}</b></div>
+      <div class="row" style="margin-top:6px"><span class="mut" style="width:110px">Avance</span><input type="range" id="rCall" min="2" max="7" step="0.5" value="${c.callS}"><b id="vCall">${c.callS} s</b></div>
       <div class="mut">Coupe le copilote du jeu (volume du copilote à 0 dans AC Rally).</div></div>
     <div class="card"><h3>🏁 Départ : 5, 4, 3, 2, 1, partez</h3>
       <div class="mut">Dans AC Rally, le compte à rebours démarre quand tu tires le frein à main. RSIM fait pareil, et cale le « partez » sur le vrai départ du jeu (il s'ajuste tout seul à chaque spéciale).</div>
@@ -86,6 +88,8 @@ async function home() {
   $("bTest").onclick = () => post("api/notes/test");
   $("sVoice").onchange = e => set({ voice: e.target.value });
   $("cMine").onchange = e => set({ mine: e.target.checked });
+  $("rRate").oninput = e => $("vRate").textContent = Math.round(e.target.value * 100) + " %"; $("rRate").onchange = e => set({ rate: +e.target.value });
+  $("rGap").oninput = e => $("vGap").textContent = +e.target.value ? e.target.value + " ms" : "enchaîné"; $("rGap").onchange = e => set({ gapMs: +e.target.value });
   $("rCall").oninput = e => $("vCall").textContent = e.target.value + " s"; $("rCall").onchange = e => set({ callS: +e.target.value });
   $("bOv").onclick = () => set({ on: !c.on });
   $("bLock").onclick = () => set({ locked: !c.locked });

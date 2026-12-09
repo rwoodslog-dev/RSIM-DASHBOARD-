@@ -792,7 +792,7 @@ def make_handler(st):
         def do_GET(self):
             p = urlparse(self.path).path
             if p in ("/", "/index.html"):
-                return self.static("index.html")
+                return self.static("dash_home.html" if LITE and os.path.isfile(os.path.join(WEB, "dash_home.html")) else "index.html")
             if p in ("/admin", "/hub"):
                 return self.static("hub.html")
             if p == "/ws" and self.headers.get("Upgrade", "").lower() == "websocket":
