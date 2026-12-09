@@ -26,7 +26,8 @@ WEB = os.path.join(BASE, "web")
 CFG_F = os.path.join(BASE, "rsim_notes.json")
 PN_DIR = os.path.join(BASE, "telemetry", "pacenotes")
 DEF = {"style": "acr", "scale": 1.2, "opacity": 0.9, "count": 3, "warn": 80, "pos": "top", "x": None, "y": None, "locked": True, "on": True,
-       "voice": "French", "mine": True, "callS": 4.0, "minM": 40, "sound": True}
+       "voice": "French", "mine": True, "callS": 4.0, "minM": 40, "sound": True,
+       "cdOn": True, "cdLead": 5.5, "hb": None}            # depart : 5, 4, 3, 2, 1, partez cale sur le frein a main (hb = commande apprise)
 MIME = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css", ".png": "image/png",
         ".svg": "image/svg+xml", ".json": "application/json", ".wav": "audio/wav", ".ico": "image/x-icon", ".woff2": "font/woff2", ".ttf": "font/ttf"}
 
@@ -50,8 +51,123 @@ class Notes:
         self.q = queue.Queue(maxsize=6)
         self.cache = {}
         self.app_win = None                  # rappel de la fenetre overlay (pywebview)
+        self.hb_val, self.hb_learn, self.hb_msg = 0.0, None, ""
+        self.cd = {"armed": False, "pull": None, "done": False}
         threading.Thread(target=self.loop, daemon=True).start()
         threading.Thread(target=self.player, daemon=True).start()
+        threading.Thread(target=self.hb_loop, daemon=True).start()
+
+    # ---------- frein a main (volant / frein a main USB) : lance le compte a rebours comme dans le jeu
+    def hb_loop(self):
+        try:
+            os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+            os.environ["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"] = "1"
+            os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+            import pygame
+            pygame.display.init()
+            pygame.joystick.init()
+        except Exception as e:
+            self.hb_msg = "manettes illisibles (%s)" % e
+            return
+        joys, scan_at = [], 0
+
+        def state(j):
+            return [j.get_axis(k) for k in range(j.get_numaxes())], [j.get_button(k) for k in range(j.get_numbuttons())]
+        while True:
+            try:
+                if time.time() - scan_at > 5:
+                    scan_at = time.time()
+                    if pygame.joystick.get_count() != len(joys):
+                        joys = [pygame.joystick.Joystick(i) for i in range(pygame.joystick.get_count())]
+                        for j in joys:
+                            try:
+                                j.init()
+                            except Exception:
+                                pass
+                pygame.event.pump()
+                L = self.hb_learn
+                if L is not None:                            # apprentissage : ce qui bouge le plus pendant que tu tires
+                    if "base" not in L:
+                        L["base"] = {j.get_name() + "#%d" % i: state(j) for i, j in enumerate(joys)}
+                        L["best"] = None
+                    for i, j in enumerate(joys):
+                        k = j.get_name() + "#%d" % i
+                        ax, bt = state(j)
+                        b0 = L["base"].get(k)
+                        if not b0:
+                            continue
+                        for n, v in enumerate(ax):
+                            dlt = abs(v - b0[0][n]) if n < len(b0[0]) else 0
+                            if dlt > 0.5 and (not L["best"] or dlt > L["best"][3]):
+                                L["best"] = (j.get_name(), "axis", n, dlt, b0[0][n], v)
+                        for n, v in enumerate(bt):
+                            if v and n < len(b0[1]) and not b0[1][n] and not L["best"]:
+                                L["best"] = (j.get_name(), "button", n, 1.0, 0, 1)
+                    if time.time() > L["until"]:
+                        bst = L["best"]
+                        self.hb_learn = None
+                        if bst:
+                            name, kind, n, _, rest, pull = bst
+                            self.save({"hb": {"dev": name, "kind": kind, "n": n, "rest": round(rest, 3), "pull": round(pull, 3)}})
+                            self.hb_msg = "Frein à main appris : %s (%s %d)" % (name, "axe" if kind == "axis" else "bouton", n + 1)
+                        else:
+                            self.hb_msg = "Rien détecté : recommence en tirant bien le frein à main"
+                hb = self.cfg.get("hb")
+                v = 0.0
+                if hb:
+                    j = next((x for x in joys if x.get_name() == hb["dev"]), None)
+                    if j:
+                        if hb["kind"] == "button":
+                            v = 1.0 if hb["n"] < j.get_numbuttons() and j.get_button(hb["n"]) else 0.0
+                        elif hb["n"] < j.get_numaxes():
+                            span = (hb["pull"] - hb["rest"]) or 1
+                            v = max(0.0, min(1.0, (j.get_axis(hb["n"]) - hb["rest"]) / span))
+                self.hb_val = v
+            except Exception as e:
+                self.hb_msg = "manette : %s" % e
+            time.sleep(0.02)
+
+    def countdown(self, d, now):
+        """Avant le depart : frein a main tire -> 5, 4, 3, 2, 1, partez, cales sur le depart du jeu (appris a chaque depart)."""
+        C, cur = self.cd, d.get("cur") or 0
+        at_start = (d.get("speed") or 0) < 1 and self.dist < 5 and cur <= 0
+        if at_start and not C["pull"]:
+            C["armed"] = True
+        if C["armed"] and not C["pull"] and self.hb_val > 0.6:
+            C["pull"], C["armed"] = now, False
+            if self.cfg.get("cdOn", True) and self.cfg.get("sound", True):
+                self.cd_play(now)
+        if C["pull"] and cur > 0:                       # le chrono du jeu demarre = « partez » : on apprend le vrai delai
+            go = now - cur
+            meas = go - C["pull"]
+            if 2.0 < meas < 15.0:
+                self.save({"cdLead": round(0.5 * float(self.cfg.get("cdLead", 5.5)) + 0.5 * meas, 2)})
+            C["pull"] = None
+        if C["pull"] and now - C["pull"] > 20:
+            C["pull"] = None
+
+    def cd_play(self, t0):
+        L = float(self.cfg.get("cdLead", 5.5))
+        mine = [self.rn.clip(k) for k in realnotes.CD_IDS] if self.cfg.get("mine", True) else [None] * 6
+        plan = []
+        if all(mine):                                  # ta voix : chaque chiffre a sa seconde
+            plan = [(t0 + L - (5 - i), [mine[i]]) for i in range(6)]
+        else:                                           # voix du pack : « 5, 4, 3, 2, 1 » d'une traite puis « partez »
+            fd = dict(self.rn.voices()).get(self.cfg.get("voice") or "French") or ""
+            a, b = os.path.join(fd, "EventCountdown.wav"), os.path.join(fd, "EventCountdownGo.wav")
+            if os.path.isfile(a):
+                plan.append((t0 + L - 5, [a]))
+            if os.path.isfile(b):
+                plan.append((t0 + L, [b]))
+
+        def run():
+            for t, fs in plan:
+                time.sleep(max(0.0, t - time.time()))
+                try:
+                    self.q.put_nowait((fs, time.time()))
+                except queue.Full:
+                    pass
+        threading.Thread(target=run, daemon=True).start()
 
     def save(self, b=None):
         for k, v in (b or {}).items():
@@ -190,6 +306,10 @@ class Notes:
         if dist < 3 and spd < 1:
             self.said = set()
         self.dist, self.last_d = dist, dist
+        try:
+            self.countdown(d, now)
+        except Exception as e:
+            print("  ! depart :", e)
         lead = max(float(self.cfg.get("minM", 40)), spd / 3.6 * float(self.cfg.get("callS", 4.0)))
         if self.cfg.get("sound", True) and not d.get("paused"):
             i = 0
@@ -257,7 +377,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"cfg": {"on": False}, "presets": []})
             if p == "/api/notes":
                 st = N.rn.status() if N.rn.ok else {"ok": False}
-                return self.send(200, {"cfg": N.cfg, "frame": N.frame, "stage": N.stage, "notes": len(N.notes),
+                return self.send(200, {"cfg": N.cfg, "frame": N.frame, "stage": N.stage, "notes": len(N.notes), "hbVal": round(N.hb_val, 2), "hbMsg": N.hb_msg,
+                                       "hbLearn": N.hb_learn is not None,
+                                       "cd": [{"id": k, "text": t, "rec": bool(N.rn.clip(k))} for k, t in zip(realnotes.CD_IDS, realnotes.CD_TXT)],
                                        "voices": [v for v, _ in N.rn.voices()], "pack": {k: st.get(k) for k in ("ok", "dir", "total", "done", "pct")}})
             if p == "/api/pacenotes/pack":
                 o = N.rn.status() if N.rn.ok else {"ok": False}
@@ -298,6 +420,13 @@ class H(BaseHTTPRequestHandler):
             ok = N.rn.set_clip(b.get("id", ""), wav if wav[:4] == b"RIFF" else b"")
             N.cache.clear()
             return self.send(200 if ok else 404, {"ok": ok, "done": N.rn.status()["done"]})
+        if p == "/api/notes/hb":                         # apprendre le frein a main : tire-le dans les 6 s
+            N.hb_msg = "Tire le frein à main maintenant…"
+            N.hb_learn = {"until": time.time() + 6}
+            return self.send(200, {"ok": True})
+        if p == "/api/notes/cdtest":                     # ecouter le depart tel qu'il sera dit
+            N.cd_play(time.time() - float(N.cfg.get("cdLead", 5.5)) + 5.2)
+            return self.send(200, {"ok": True})
         if p == "/api/notes/reload":
             N.rn.load()
             N.set_stage(N.frame.get("track"))

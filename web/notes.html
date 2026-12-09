@@ -62,6 +62,15 @@ async function home() {
         <label class="mut"><input type="checkbox" id="cMine" ${c.mine ? "checked" : ""}> ma voix quand la phrase est enregistrée</label></div>
       <div class="row" style="margin-top:10px"><span class="mut" style="width:110px">Avance</span><input type="range" id="rCall" min="2" max="7" step="0.5" value="${c.callS}"><b id="vCall">${c.callS} s</b></div>
       <div class="mut">Coupe le copilote du jeu (volume du copilote à 0 dans AC Rally).</div></div>
+    <div class="card"><h3>🏁 Départ : 5, 4, 3, 2, 1, partez</h3>
+      <div class="mut">Dans AC Rally, le compte à rebours démarre quand tu tires le frein à main. RSIM fait pareil, et cale le « partez » sur le vrai départ du jeu (il s'ajuste tout seul à chaque spéciale).</div>
+      <div class="row" style="margin-top:10px"><button class="sw ${c.cdOn ? "on" : ""}" id="bCd"></button><b>${c.cdOn ? "Compte à rebours activé" : "Compte à rebours coupé"}</b><button id="bCdT">▶ Écouter</button></div>
+      <div class="row" style="margin-top:10px"><button id="bHb" class="${c.hb ? "" : "on"}">✋ ${c.hb ? "Réapprendre mon frein à main" : "Apprendre mon frein à main"}</button>
+        <span class="mut" id="hbMsg">${esc(S.hbMsg || (c.hb ? "Frein à main : " + c.hb.dev + " (" + (c.hb.kind === "axis" ? "axe " : "bouton ") + (c.hb.n + 1) + ")" : "pas encore appris"))}</span></div>
+      <div class="row" style="margin-top:8px"><span class="mut" style="width:110px">Frein à main</span><div class="gauge" style="flex:1"><i id="hbBar" style="width:0%"></i></div></div>
+      <div class="row" style="margin-top:8px"><span class="mut" style="width:110px">« Partez » à</span><input type="range" id="rCd" min="3" max="10" step="0.1" value="${c.cdLead}"><b id="vCd">${(+c.cdLead).toFixed(1)} s</b><span class="mut">après le frein à main (appris tout seul)</span></div>
+      <div class="row" style="margin-top:8px"><button id="bCdRec">🎙 Enregistrer « 5, 4, 3, 2, 1, partez » avec ma voix</button>
+        <span class="mut">${(S.cd || []).filter(x => x.rec).length}/6 enregistrés · sinon voix du pack</span></div></div>
     <div class="card"><h3>🖥 Overlay des notes</h3>
       <div class="row"><button class="sw ${c.on ? "on" : ""}" id="bOv"></button><b>${c.on ? "Affiché par-dessus le jeu" : "Masqué"}</b>
         <button id="bLock" class="${c.locked ? "" : "on"}" style="margin-left:auto">${c.locked ? "✥ Déplacer à la souris" : "🔒 Verrouiller ici"}</button></div>
@@ -83,6 +92,11 @@ async function home() {
   $("sPos").onchange = e => set({ pos: e.target.value, x: null, y: null });
   $("rScale").onchange = e => set({ scale: +e.target.value });
   $("rOp").onchange = e => set({ opacity: +e.target.value });
+  $("bCd").onclick = () => set({ cdOn: !c.cdOn });
+  $("bCdT").onclick = () => post("api/notes/cdtest");
+  $("bHb").onclick = async () => { await post("api/notes/hb"); $("hbMsg").textContent = "Tire le frein à main maintenant (6 s)…"; };
+  $("rCd").oninput = e => $("vCd").textContent = (+e.target.value).toFixed(1) + " s"; $("rCd").onchange = e => set({ cdLead: +e.target.value });
+  $("bCdRec").onclick = () => prompter(null, true, (S.cd || []).map(x => Object.assign({}, x)));
   if ($("bRe")) $("bRe").onclick = async () => { await post("api/notes/reload"); home(); };
   packBind();
 }
@@ -163,8 +177,10 @@ async function prompter(name, all, only) {
 }
 /* etat en direct (jeu / speciale) sans tout redessiner */
 setInterval(async () => { if (VIEW !== "home") return; const j = await get("api/notes"); if (!j || !$("sGame")) return; const f = j.frame || {};
+  if ($("hbBar")) { $("hbBar").style.width = Math.round((j.hbVal || 0) * 100) + "%"; if (j.hbMsg) $("hbMsg").textContent = j.hbMsg;
+    if (!j.hbLearn && S && JSON.stringify(j.cfg.hb) !== JSON.stringify(S.cfg.hb)) home(); }
   $("sGame").textContent = f.connected ? "AC Rally" + (f.pn ? " · " + f.pn.d + " m" : "") : "En attente d'AC Rally…";
-  $("sStage").innerHTML = f.connected ? (j.stage ? "Spéciale : <b>" + esc(j.stage) + "</b> · " + j.notes + " notes" : "Spéciale « " + esc(f.track || "") + " » : pas de notes dans le pack") : "Lance AC Rally : les notes démarrent toutes seules."; }, 1000);
+  $("sStage").innerHTML = f.connected ? (j.stage ? "Spéciale : <b>" + esc(j.stage) + "</b> · " + j.notes + " notes" : "Spéciale « " + esc(f.track || "") + " » : pas de notes dans le pack") : "Lance AC Rally : les notes démarrent toutes seules."; }, 400);
 home();
 }
 </script>

@@ -41,6 +41,10 @@ for _i in range(1, 6):
     FR["Tighten%d" % _i] = "se referme en %d" % _i
 
 
+CD_IDS = ["cd5", "cd4", "cd3", "cd2", "cd1", "cd0"]          # depart : 5, 4, 3, 2, 1, partez (ta voix, mot par mot)
+CD_TXT = ["Cinq", "Quatre", "Trois", "Deux", "Un", "Partez !"]
+
+
 def word(t):
     if t.startswith("Pause"):
         return ""
@@ -140,6 +144,8 @@ class RealNotes:
                 p["n"] += 1
                 if name not in p["stages"]:
                     p["stages"].append(name)
+        for k, t in zip(CD_IDS, CD_TXT):
+            self.ph[k] = {"id": k, "toks": [], "text": t, "n": 1, "stages": ["Départ"]}
         print("  > Notes AC Rally (pack) : %d spéciales, %d phrases" % (len(self.stages), len(self.ph)))
         return True
 
