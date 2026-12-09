@@ -69,6 +69,32 @@
   .stage.drop::after { content:"Lâche l'image ici"; position:absolute; inset:10px; border:3px dashed var(--r); border-radius:12px; display:flex; align-items:center; justify-content:center;
     font:italic 900 26px "Titillium Web",sans-serif; color:#fff; background:rgba(225,6,0,.12); pointer-events:none; }
   .props .img { grid-column:1/-1; display:flex; gap:10px; align-items:center; } .props .img img { max-height:70px; max-width:160px; background:#000; border-radius:4px; }
+  /* ----- mode telephone facon SIM Dashboard : le dash en plein ecran (memes proportions que sur le dash), barre par-dessus, grille, boutons ronds a cote de l'element ----- */
+  body.sd { overflow:hidden; }
+  body.sd header { position:fixed; left:0; right:0; top:0; z-index:15; height:44px; padding:0 max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left)); gap:4px;
+    background:linear-gradient(100deg, #e10600 0 46px, #000 46px 50px, #e10600 50px 56px, transparent 56px), repeating-linear-gradient(115deg, #ffffff06 0 2px, transparent 2px 8px), linear-gradient(180deg, #1b1b1bee, #070707ee);
+    border-bottom:2px solid #e10600; }
+  body.sd header h1 { font-size:16px; letter-spacing:.05em; } body.sd header small { color:#bbb; font-size:11.5px; }
+  body.sd header button { background:none; width:40px; height:40px; padding:0; font-size:19px; border-radius:8px; } body.sd header #hBack { width:46px; }
+  body.sd header button:active { background:#e1060055; }
+  body.sd #ed { position:fixed; inset:0; height:auto; z-index:1; }
+  body.sd .stage { padding:0; background:#000; }
+  body.sd #cv { width:100vw; height:100vh; max-width:none; max-height:none; border-radius:0; box-shadow:none; }
+  body.sd .pbar { position:fixed; left:50%; bottom:6px; transform:translateX(-50%); background:#000b; border:1px solid #2a2a2a; border-radius:22px; padding:3px 6px; z-index:12; }
+  body.sd .pbar button { background:none; border:0; padding:4px 10px; }
+  body.sd .fab { position:fixed; right:max(14px, env(safe-area-inset-right)); bottom:14px; z-index:12; }
+  body.sd .fabm { position:fixed; right:max(14px, env(safe-area-inset-right)); bottom:82px; z-index:12; }
+  body.sd .side { position:fixed; top:calc(50% + 22px); transform:translateY(-50%); bottom:auto; z-index:12; gap:6px; }
+  body.sd .side #sDup, body.sd .side #sTop, body.sd .side #sBot { display:none; } #bDup { display:none; } body.sd #bDup.on { display:inline-block; }
+  body.sd.hasSel .fab, body.sd.hasSel .fabm { display:none; }
+  body.sd .side button { width:42px; height:42px; background:#bdbdbd; color:#222; font-size:18px; }
+  body.sd .side .del { background:#e53935; color:#fff; } body.sd .side .sty { background:#7cc21b; color:#fff; }
+  body.sd .side #sCol { width:58px; height:58px; margin-left:-7px; background:#9e9e9e; color:#fff; font-size:22px; }
+  body.sd .side.col button:not(#sCol) { display:none; }
+  #rotDlg { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:30; background:#111; border:1px solid #2a2a2a; border-top:2px solid #e10600; border-radius:10px;
+    padding:16px 18px; width:min(300px, 90vw); display:none; text-align:center; box-shadow:0 10px 40px #000; } #rotDlg.on { display:block; }
+  #rotDlg .rv { font:800 40px Rajdhani,"Titillium Web",sans-serif; margin:4px 0 8px; } #rotDlg input { padding:0; }
+  #rotDlg .q { display:flex; gap:6px; justify-content:center; margin:10px 0; } #rotDlg .q button { padding:6px 10px; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1e2128; border:1px solid var(--b); padding:10px 16px; border-radius:8px; display:none; z-index:40; }
 </style>
 </head>
@@ -77,7 +103,7 @@
   <button id="hBack" title="Retour">←</button>
   <div class="t"><h1 id="hT">Éditeur de dash</h1><small id="hS">Crée ou modifie un dash</small></div>
   <span id="hAct" style="display:none;gap:6px">
-    <button id="bUndo" title="Annuler (Ctrl+Z)">↶</button><button id="bLay" title="Calques">◫</button><button id="bFull" title="Plein écran : rendu final (Échap pour revenir)">⛶</button><button id="bSave" title="Enregistrer">✓</button><button id="bMenu" title="Menu">⋮</button></span>
+    <button id="bUndo" title="Annuler (Ctrl+Z)">↶</button><button id="bDup" title="Dupliquer l'élément">⧉</button><button id="bLay" title="Calques">◫</button><button id="bFull" title="Plein écran : rendu final (Échap pour revenir)">⛶</button><button id="bSave" title="Enregistrer">✓</button><button id="bMenu" title="Menu">⋮</button></span>
 </header>
 
 <div id="home">
@@ -90,7 +116,7 @@
     <canvas id="cv" width="1000" height="450"></canvas>
     <div class="side" id="side" style="display:none">
       <button class="del" id="sDel" title="Supprimer">🗑</button><button class="sty" id="sSty" title="Style / réglages">🎨</button>
-      <button id="sDup" title="Dupliquer">⧉</button><button id="sBig" title="Agrandir">⤢</button><button id="sSmall" title="Réduire">⤡</button><button id="sTop" title="Mettre devant (calque au-dessus)">⬆</button><button id="sBot" title="Mettre derrière (calque en dessous)">⬇</button><button id="sRot" title="Pivoter de 90° (réglages 🎨 : angle libre)">⟳</button>
+      <button id="sDup" title="Dupliquer">⧉</button><button id="sBig" title="Agrandir">⤢</button><button id="sSmall" title="Réduire">⤡</button><button id="sTop" title="Mettre devant (calque au-dessus)">⬆</button><button id="sBot" title="Mettre derrière (calque en dessous)">⬇</button><button id="sRot" title="Rotation">⟳</button><button id="sCol" title="Replier / déplier">▬</button>
     </div>
     <div class="fabm" id="fabm"><button id="fAdd">🖼 Ajouter un élément</button><button id="fPage">📄 Ajouter une page</button></div>
     <button class="fab" id="fab">＋</button>
@@ -104,6 +130,9 @@
 <div class="sheet" id="shOv"><div class="sh"><b>🖥 Dashs affichés sur l'écran du PC</b><button data-close>✕</button></div><div class="sb" id="ovl"></div></div>
 <div class="sheet" id="shMenu"><div class="sh"><b>Menu</b><button data-close>✕</button></div><div class="sb menu" id="menu"></div></div>
 <div id="toast"></div>
+<div id="rotDlg"><b>Rotation</b><div class="rv" id="rotV">0°</div><input type="range" id="rotR" min="0" max="359" step="1" value="0">
+  <div class="q"><button data-rq="0">0°</button><button data-rq="90">90°</button><button data-rq="180">180°</button><button data-rq="270">270°</button></div>
+  <button class="pri" id="rotOk" style="width:100%">OK</button></div>
 
 <div id="fs"><canvas id="fsC"></canvas><div id="fsBar"><button data-fb="">Noir</button><button data-fb="ss-sec.jpg">Circuit</button><button data-fb="circuit-nuit.jpg">Nuit</button><button data-fb="ss-terre.jpg">Rallye terre</button><button data-fb="ss-neige.jpg">Neige</button><button data-fb="custom" id="fsMine">🖼 Mon image…</button><input type="file" id="fsFile" accept="image/*" hidden><button data-fb="game" id="fsGame" title="Dernière capture faite par RSIM (« ingénieur, capture d'écran » en jeu)">📸 Capture du jeu</button><button id="fsSnap" title="RSIM capture l'écran dans 10 s : retourne dans le jeu">⏱ Capturer dans 10 s</button>
   <button id="fsFit">Ajusté</button><button id="fsX">✕ Quitter (Échap)</button></div></div>
@@ -138,6 +167,7 @@ async function loadList() {
 const isBox = d => d.category === "Button box" || /^(bb|bbg)_/.test(d.id || "");
 const isTpl = d => /^(bb|bbg|multi)_/.test(d.id || "") || d.tpl;
 async function home() {
+  document.body.classList.remove("sd");
   $("home").style.display = ""; $("ed").style.display = "none"; $("hAct").style.display = "none";
   $("hT").textContent = "Éditeur de dash"; $("hS").textContent = "Crée ou modifie un dash";
   const P = $("proj");
@@ -167,9 +197,28 @@ async function home() {
 /* ===================== editeur ===================== */
 const cv = $("cv"), cx = cv.getContext("2d");
 const page = () => D.pages[PG] || (D.pages[PG] = { widgets: [] });
+/* telephone : edition facon SIM Dashboard, au format exact de l'ecran du dash (meme calcul que le dash en direct) */
+const SDM = () => new URLSearchParams(location.search).get("back") === "live" || matchMedia("(pointer:coarse)").matches;
+const KEEP_SHAPE = w => ["knob", "lamp", "stick", "leds", "gear7", "image", "arcbar"].includes(w.type)
+  || (w.type === "button" && ["start", "push", "shift", "round"].includes(w.style)) || w.type === "switch" || Math.abs(w.w / (w.h || 1) - 1) < 0.18;
+function toScreen(dsh) {
+  if (dsh.type === "multi") return false;
+  const sw = Math.max(innerWidth, innerHeight), sh = Math.min(innerWidth, innerHeight);
+  const W = dsh.w || 1600, H = dsh.h || 900; if (H > W) return false;
+  const TH = Math.round(W * sh / sw), k = TH / H; if (Math.abs(k - 1) < 0.06) return false;
+  (dsh.pages || []).forEach(p => (p.widgets || []).forEach(w => {
+    if (w.y === undefined || w.h === undefined) return;
+    if (w.type === "panel" && w.y <= 2 && w.h >= H - 4) { w.h = TH; return; }
+    const cy = (w.y + w.h / 2) * k; if (!KEEP_SHAPE(w)) w.h = Math.round(w.h * k); w.y = Math.round(cy - w.h / 2); }));
+  dsh.h = TH; cv.width = W; cv.height = TH; return true;
+}
+function lockLand() { try { const o = localStorage.getItem("orient") || "landscape-primary"; if (o !== "off" && window.RSIMNative && RSIMNative.orient) RSIMNative.orient(o); } catch (e) {} }
+if (SDM()) { addEventListener("load", () => setTimeout(lockLand, 50)); }
 function open(d) {
   D = d; D.pages = D.pages && D.pages.length ? D.pages : [{ widgets: [] }]; PG = 0; SEL = null; HIST = [];
   D.pages.forEach(p => (p.widgets || (p.widgets = [])).forEach(w => w.id = w.id || uid())); SAVED = JSON.stringify(D);
+  document.body.classList.toggle("sd", SDM());
+  if (SDM() && toScreen(D)) setTimeout(() => toast("Dash mis au format de ton écran : enregistre (✓) pour le garder"), 400);
   cv.width = D.w || 1000; cv.height = D.h || 450;
   $("home").style.display = "none"; $("ed").style.display = "flex"; $("hAct").style.display = "inline-flex";
   $("hT").textContent = D.name || "Mon dash"; $("hS").textContent = (D.w || 1000) + "×" + (D.h || 450) + " · touche un élément pour le régler";
@@ -177,7 +226,7 @@ function open(d) {
 }
 const snap = (D_) => HIST.push(JSON.stringify(D_ || D)) > 40 && HIST.shift();
 function ui() {
-  $("side").style.display = SEL ? "flex" : "none";
+  $("side").style.display = SEL ? "flex" : "none"; $("bDup").classList.toggle("on", !!SEL); document.body.classList.toggle("hasSel", !!SEL);
   $("dots").innerHTML = D.pages.map((p, i) => `<i class="${i === PG ? "on" : ""}" data-p="${i}" title="Page ${i + 1}"></i>`).join("");
   $("dots").querySelectorAll("[data-p]").forEach(i => i.onclick = () => { PG = +i.dataset.p; SEL = null; ui(); });
   $("pN").textContent = "Page " + (PG + 1) + " / " + D.pages.length;
@@ -188,7 +237,13 @@ function frame(ts) {
     const trn = /rgba\([^)]*,\s*0\)|transparent/.test(String((D.pages[PG] || {}).bg || D.bg || "")); cx.canvas.classList.toggle("tr", trn);   /* overlay : fond transparent (damier) */
     if (trn) cx.clearRect(0, 0, cx.canvas.width, cx.canvas.height);
     try { RSIMC.draw(cx, d, D, PG, ts / 1000); } catch (e) {}
+    if (document.body.classList.contains("sd")) {          /* grille de reperes (croix) facon SIM Dashboard */
+      const st = 40, W = cv.width, H = cv.height, a = 5; cx.save(); cx.strokeStyle = "rgba(255,255,255,.16)"; cx.lineWidth = 1.2; cx.beginPath();
+      for (let x = st; x < W; x += st) for (let y = st; y < H; y += st) { cx.moveTo(x - a, y); cx.lineTo(x + a, y); cx.moveTo(x, y - a); cx.lineTo(x, y + a); }
+      cx.stroke(); cx.restore(); }
     const w = SEL && page().widgets.find(x => x.id === SEL);
+    if (document.body.classList.contains("sd")) { const sd = $("side"), left = w && (w.x + w.w / 2) > (D.w || 1000) / 2;      /* boutons du cote oppose a l'element */
+      sd.style.left = left ? "max(12px, env(safe-area-inset-left))" : "auto"; sd.style.right = left ? "auto" : "max(12px, env(safe-area-inset-right))"; }
     if (w) { cx.save(); if (+w.rot) { const ox = w.x + w.w / 2, oy = w.y + w.h / 2; cx.translate(ox, oy); cx.rotate(+w.rot * Math.PI / 180); cx.translate(-ox, -oy); }
       cx.strokeStyle = "#e10600"; cx.lineWidth = Math.max(2, cv.width / 400); cx.setLineDash([10, 6]); cx.strokeRect(w.x, w.y, w.w, w.h);
       cx.setLineDash([]); cx.fillStyle = "#e10600"; [[w.x, w.y], [w.x + w.w, w.y], [w.x, w.y + w.h], [w.x + w.w, w.y + w.h]].forEach(([x, y]) => cx.fillRect(x - 6, y - 6, 12, 12)); cx.restore(); }
@@ -232,7 +287,13 @@ $("sBig").onclick = () => scale(1.1); $("sSmall").onclick = () => scale(1 / 1.1)
 $("sTop").onclick = () => { const w = cur(); if (!w) return; snap(); page().widgets = page().widgets.filter(x => x !== w).concat(w); };
 $("sBot").onclick = () => { const w = cur(); if (!w) return; snap(); const ws = page().widgets, i = ws.indexOf(w); if (i > 0) { ws.splice(i, 1); ws.splice(i - 1, 0, w); } };   /* un cran vers l'arriere */
 $("sSty").onclick = () => style();
-$("sRot").onclick = () => { const w = cur(); if (!w) return; snap(); w.rot = (((+w.rot || 0) + 90) % 360 + 360) % 360; if (!w.rot) delete w.rot; toast("Rotation : " + (w.rot || 0) + "°"); };
+$("sRot").onclick = () => { const w = cur(); if (!w) return; snap(); $("rotR").value = +w.rot || 0; $("rotV").textContent = (+w.rot || 0) + "°"; $("rotDlg").classList.add("on"); };
+const rotSet = v => { const w = cur(); if (!w) return; v = ((Math.round(+v) % 360) + 360) % 360; if (v) w.rot = v; else delete w.rot; $("rotR").value = v; $("rotV").textContent = v + "°"; };
+$("rotR").oninput = e => rotSet(e.target.value);
+document.querySelectorAll("[data-rq]").forEach(b => b.onclick = () => rotSet(b.dataset.rq));
+$("rotOk").onclick = () => $("rotDlg").classList.remove("on");
+$("bDup").onclick = () => $("sDup").click();
+$("sCol").onclick = () => { const c = $("side").classList.toggle("col"); $("sCol").textContent = c ? "✏" : "▬"; };
 /* bouton + */
 $("fab").onclick = () => $("fabm").classList.toggle("on");
 $("fAdd").onclick = () => { $("fabm").classList.remove("on"); catalog(); };
@@ -436,7 +497,7 @@ $("bMenu").onclick = () => {
 };
 async function save() { try { const r = await post("api/dashboard", D); if (r && r.id) D.id = r.id; try { if (r && r.id && sessionStorage.getItem("rsimAddPage")) { sessionStorage.removeItem("rsimAddPage");      /* « nouvelle page vide » depuis le dash : ce dash devient une page du jeu */
       await post("api/action", { action: "live_add:custom:" + r.id }); window.AUTO_ADDED = r.id; } } catch (e2) {} SAVED = JSON.stringify(D); LIST = []; toast("✓ Enregistré"); return true; } catch (e) { toast("PC injoignable : non enregistré"); return false; } }
-$("bSave").onclick = save;
+$("bSave").onclick = async () => { if (await save() && BACK && document.body.classList.contains("sd")) setTimeout(() => location.href = "live.html", 400); };   /* ✓ depuis le dash : enregistre et revient au dash */
 /* onglet Dashboards : n'importe quel dash en overlay par-dessus le jeu (fenetre transparente sur le PC) */
 const OVPOS = [["bottomright", "Bas droite"], ["bottom", "Bas"], ["bottomleft", "Bas gauche"], ["right", "Droite"], ["center", "Centre"], ["left", "Gauche"], ["topright", "Haut droite"], ["top", "Haut"], ["topleft", "Haut gauche"]];
 const ovPost = b => fetch("api/overlays", { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).catch(() => null);

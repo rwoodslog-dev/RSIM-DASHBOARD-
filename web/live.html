@@ -200,7 +200,7 @@ function resize() {
   let sw = innerWidth, sh = innerHeight;
   if (comp === 90 || comp === 270) [sw, sh] = [sh, sw];
   // "fill" = tout l'ecran (le dash est etire), "fit" = proportions d'origine (bandes noires)
-  const BAR = !EMBED_ && !document.body.classList.contains("nobar") && comp === 0 ? 42 : 0;
+  const BAR = 0;          /* barre par-dessus le dash (facon SIM Dashboard) : memes proportions que dans l'editeur */
   sh -= BAR; cv.style.top = "calc(50% + " + BAR / 2 + "px)";
   let cw = sw, ch = sh;
   if (fitPref === "fit") { const s = Math.min(sw / LW, sh / LH); cw = LW * s; ch = LH * s; }
