@@ -86,6 +86,7 @@
   body.sd .fabm { position:fixed; right:max(14px, env(safe-area-inset-right)); bottom:82px; z-index:12; }
   body.sd .side { position:fixed; top:calc(50% + 22px); transform:translateY(-50%); bottom:auto; z-index:12; gap:6px; }
   body.sd .side #sDup, body.sd .side #sTop, body.sd .side #sBot { display:none; } #bDup { display:none; } body.sd #bDup.on { display:inline-block; }
+  body.sd.nobarE header { display:none; }
   body.sd.hasSel .fab, body.sd.hasSel .fabm { display:none; }
   body.sd .side button { width:42px; height:42px; background:#bdbdbd; color:#222; font-size:18px; }
   body.sd .side .del { background:#e53935; color:#fff; } body.sd .side .sty { background:#7cc21b; color:#fff; }
@@ -253,21 +254,31 @@ function frame(ts) {
 requestAnimationFrame(frame);
 /* toucher : choisir / deplacer ; poignee de coin = redimensionner */
 const toC = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
-let drag = null;
+let drag = null, TAP0 = null, PICK0 = null;
 cv.onpointerdown = e => {
   if (!D) return; const [x, y] = toC(e), ws = page().widgets, g = Math.max(14, cv.width / 60);
   const s = SEL && ws.find(w => w.id === SEL);
   const L = (w) => RSIMC.local ? RSIMC.local(w, x, y) : [x, y], IN = w => { const [a, b] = L(w); return a >= w.x && a <= w.x + w.w && b >= w.y && b <= w.y + w.h; };
   if (s) { const [lx, ly] = L(s); if (Math.abs(lx - (s.x + s.w)) < g && Math.abs(ly - (s.y + s.h)) < g) { snap(); drag = { w: s, mode: "size", x, y, w0: s.w, h0: s.h }; cv.setPointerCapture(e.pointerId); return; } }
-  let hitW = null; for (let i = ws.length - 1; i >= 0; i--) { const w = ws[i]; if (IN(w) && !(w.type === "panel" && i === 0 && ws.length > 1 && SEL !== w.id && ws.slice(1).some(IN))) { hitW = w; break; } }
+  /* element touche : le plus petit sous le doigt, meme s'il est dessous dans les calques ; re-toucher au meme endroit = l'element suivant en dessous */
+  const hits = ws.filter((w, i) => IN(w) && !(w.type === "panel" && i === 0 && ws.length > 1 && ws.slice(1).some(IN))).sort((a, b) => a.w * a.h - b.w * b.h);
+  const now = performance.now(), dbl = TAP0 && now - TAP0.t < 320 && Math.hypot(e.clientX - TAP0.x, e.clientY - TAP0.y) < 40;
+  TAP0 = dbl ? null : { t: now, x: e.clientX, y: e.clientY };
+  if (dbl && document.body.classList.contains("sd")) { document.body.classList.toggle("nobarE"); return; }       /* double appui : cache / remet le bandeau */
+  const again = !!(s && hits.includes(s));                 /* deja choisi : on le garde (pour le deplacer) ; simple appui sans bouger = element suivant dessous */
+  const hitW = again ? s : hits[0] || null;
+  PICK0 = again && hits.length > 1 ? hits[(hits.indexOf(s) + 1) % hits.length] : null;
   SEL = hitW ? hitW.id : null; ui();
   if (hitW) { snap(); drag = { w: hitW, mode: "move", x, y, x0: hitW.x, y0: hitW.y, moved: false }; cv.setPointerCapture(e.pointerId); }
 };
 cv.onpointermove = e => { if (!drag) return; const [x, y] = toC(e), w = drag.w, st = 5;
+  if (drag.mode === "move" && !drag.moved && Math.hypot(x - drag.x, y - drag.y) < 12) return;     /* petit tremblement du doigt = appui, pas un deplacement */
   if (drag.mode === "move") { w.x = Math.round((drag.x0 + x - drag.x) / st) * st; w.y = Math.round((drag.y0 + y - drag.y) / st) * st; drag.moved = true; }
   else { const a = -(+w.rot || 0) * Math.PI / 180, dx = x - drag.x, dy = y - drag.y, lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
     w.w = Math.max(20, Math.round((drag.w0 + lx) / st) * st); w.h = Math.max(14, Math.round((drag.h0 + ly) / st) * st); } };
-cv.onpointerup = cv.onpointercancel = () => { if (drag && drag.mode === "move" && !drag.moved) HIST.pop(); drag = null; };
+cv.onpointerup = cv.onpointercancel = e => { const tap = drag && drag.mode === "move" && !drag.moved;
+  if (tap) HIST.pop(); drag = null;
+  if (tap && e.type === "pointerup" && PICK0) { SEL = PICK0.id; PICK0 = null; ui(); } };
 addEventListener("keydown", e => { if (!D || /INPUT|SELECT/.test(document.activeElement.tagName)) return;
   const w = SEL && page().widgets.find(x => x.id === SEL);
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
