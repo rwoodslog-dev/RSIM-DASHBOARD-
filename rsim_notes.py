@@ -28,6 +28,7 @@ PN_DIR = os.path.join(BASE, "telemetry", "pacenotes")
 DEF = {"style": "acr", "scale": 1.2, "opacity": 0.9, "count": 3, "warn": 80, "pos": "top", "x": None, "y": None, "locked": True, "on": True,
        "voice": "French", "mine": True, "callS": 4.0, "minM": 40, "sound": True,
        "rate": 1.0, "gapMs": 0,
+       "pnpDir": "",                                       # dossier de Pacenote Pal (ta voix y est exportee)
        "cdOn": True, "cdLead": 5.5, "hb": None}            # depart : 5, 4, 3, 2, 1, partez cale sur le frein a main (hb = commande apprise)
 MIME = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css", ".png": "image/png",
         ".svg": "image/svg+xml", ".json": "application/json", ".wav": "audio/wav", ".ico": "image/x-icon", ".woff2": "font/woff2", ".ttf": "font/ttf"}
@@ -38,6 +39,50 @@ def load_cfg():
         return dict(DEF, **json.load(open(CFG_F, encoding="utf-8")))
     except Exception:
         return dict(DEF)
+
+
+def pnp_dirs(extra=""):
+    """Ou est Pacenote Pal ? (dossier qui contient PacenotePal.exe)"""
+    h = os.path.expanduser("~")
+    roots = [extra, os.path.join(BASE, "PacenotePal"), BASE] + [os.path.join(h, d) for d in ("Desktop", "Bureau", "Downloads", "Téléchargements", "Documents")]
+    out = []
+    for r in roots:
+        if not r or not os.path.isdir(r):
+            continue
+        for d in [r] + [os.path.join(r, n) for n in os.listdir(r) if "pacenote" in n.lower() and os.path.isdir(os.path.join(r, n))]:
+            for d2 in (d, os.path.join(d, "PacenotePal")):
+                if os.path.isfile(os.path.join(d2, "PacenotePal.exe")) and d2 not in out:
+                    out.append(d2)
+    return out
+
+
+def wav44(src):
+    """Ta voix (24 kHz) -> PCM 16 bits mono 44,1 kHz (format de Pacenote Pal), octets bruts."""
+    import array
+    with wave.open(src) as w:
+        r_, ch = w.getframerate(), w.getnchannels()
+        a = array.array("h", w.readframes(w.getnframes()))
+    if ch > 1:
+        a = array.array("h", a[::ch])
+    if r_ == 44100 or len(a) < 2:
+        return a
+    k, n = r_ / 44100.0, int(len(a) * 44100 / r_)
+    out = array.array("h", bytes(2 * n))
+    for j in range(n):
+        x = j * k
+        i = int(x)
+        f = x - i
+        b = a[i + 1] if i + 1 < len(a) else a[i]
+        out[j] = int(a[i] * (1 - f) + b * f)
+    return out
+
+
+def write44(path, a):
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(44100)
+        w.writeframes(a.tobytes())
 
 
 class Notes:
@@ -188,6 +233,64 @@ class Notes:
             except Exception as e:
                 print("  ! overlay :", e)
         return self.cfg
+
+    def pnp_dir(self):
+        if self.cfg.get("pnpDir"):
+            return self.cfg["pnpDir"]
+        if time.time() - getattr(self, "_pnp_at", 0) > 15:
+            self._pnp_at = time.time()
+            self._pnp = next(iter(pnp_dirs()), "")
+        return self._pnp
+
+    # ---------- Pacenote Pal : ta voix exportee comme une voix de Pacenote Pal
+    def pnp_export(self, d=None, name="RSIM"):
+        import array
+        import shutil
+        dd = d or self.pnp_dir() or None
+        if not dd or not os.path.isfile(os.path.join(dd, "PacenotePal.exe")):
+            return {"ok": False, "error": "Pacenote Pal introuvable : dézippe-le dans C:\\rsim-dash\\PacenotePal (ou donne son dossier)"}
+        vd = os.path.join(dd, "voices", name)
+        os.makedirs(vd, exist_ok=True)
+        base_v = os.path.join(dd, "voices", self.cfg.get("voice") or "French")
+        if not os.path.isdir(base_v):
+            base_v = dict(self.rn.voices()).get(self.cfg.get("voice") or "French")
+        n_base = 0
+        if base_v and os.path.isdir(base_v):            # voix de base pour tout ce que tu n'as pas encore enregistre
+            for f in os.listdir(base_v):
+                if f.lower().endswith(".wav") and not os.path.isfile(os.path.join(vd, f)):
+                    shutil.copyfile(os.path.join(base_v, f), os.path.join(vd, f))
+                    n_base += 1
+        n = 0
+        for pid, p in self.rn.ph.items():                # chaque phrase enregistree = fichier combine « Into-Left4-Long.wav »
+            c = self.rn.clip(pid)
+            if not c or not p.get("toks"):
+                continue
+            try:
+                write44(os.path.join(vd, "-".join(p["toks"]) + ".wav"), wav44(c))
+                n += 1
+            except Exception as e:
+                print("  ! export", pid, e)
+        cds = [self.rn.clip(k) for k in realnotes.CD_IDS]
+        if all(cds[:5]):                                 # 5, 4, 3, 2, 1 (une seconde chacun) -> EventCountdown.wav
+            out = array.array("h")
+            for c in cds[:5]:
+                a = wav44(c)[:44100]
+                out.extend(a)
+                out.extend(array.array("h", bytes(2 * (44100 - len(a)))))
+            write44(os.path.join(vd, "EventCountdown.wav"), out)
+            n += 5
+        if cds[5]:
+            write44(os.path.join(vd, "EventCountdownGo.wav"), wav44(cds[5]))
+            n += 1
+        cf = os.path.join(dd, "config.yml")              # Pacenote Pal prend cette voix (au prochain lancement)
+        try:
+            txt = open(cf, encoding="utf-8").read() if os.path.isfile(cf) else ""
+            lines = [ln for ln in txt.splitlines() if not ln.startswith("voice:")] + ["voice: " + name]
+            open(cf, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+        except OSError as e:
+            print("  ! config Pacenote Pal :", e)
+        self.save({"pnpDir": dd, "sound": False, "on": False, "cdOn": False})     # RSIM ne parle plus : c'est Pacenote Pal
+        return {"ok": True, "dir": vd, "mine": n, "base": n_base}
 
     # ---------- son
     def join(self, files):
@@ -403,7 +506,7 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/notes":
                 st = N.rn.status() if N.rn.ok else {"ok": False}
                 return self.send(200, {"cfg": N.cfg, "frame": N.frame, "stage": N.stage, "notes": len(N.notes), "hbVal": round(N.hb_val, 2), "hbMsg": N.hb_msg,
-                                       "hbLearn": N.hb_learn is not None,
+                                       "hbLearn": N.hb_learn is not None, "pnp": N.pnp_dir(),
                                        "cd": [{"id": k, "text": t, "rec": bool(N.rn.clip(k))} for k, t in zip(realnotes.CD_IDS, realnotes.CD_TXT)],
                                        "voices": [v for v, _ in N.rn.voices()], "pack": {k: st.get(k) for k in ("ok", "dir", "total", "done", "pct")}})
             if p == "/api/pacenotes/pack":
@@ -445,6 +548,8 @@ class H(BaseHTTPRequestHandler):
             ok = N.rn.set_clip(b.get("id", ""), wav if wav[:4] == b"RIFF" else b"")
             N.cache.clear()
             return self.send(200 if ok else 404, {"ok": ok, "done": N.rn.status()["done"]})
+        if p == "/api/notes/pnp":                        # {dir?} : exporter ta voix vers Pacenote Pal
+            return self.send(200, N.pnp_export(b.get("dir") or None))
         if p == "/api/notes/hb":                         # apprendre le frein a main : tire-le dans les 6 s
             N.hb_msg = "Tire le frein à main maintenant…"
             N.hb_learn = {"until": time.time() + 6}

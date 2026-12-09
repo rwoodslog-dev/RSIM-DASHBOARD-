@@ -56,7 +56,14 @@ async function home() {
     <div class="card"><div class="row"><span class="st ${f.connected ? "ok" : ""}"></span><b class="big" id="sGame">${f.connected ? "AC Rally" : "En attente d'AC Rally…"}</b></div>
       <div class="mut" id="sStage" style="margin-top:4px">${f.connected ? (S.stage ? "Spéciale : <b>" + esc(S.stage) + "</b> · " + S.notes + " notes" : "Spéciale « " + esc(f.track || "") + " » : pas de notes dans le pack") : "Lance AC Rally : les notes démarrent toutes seules."}</div>
       ${S.pack.ok ? "" : `<div style="margin-top:8px;color:#ffd58a">⚠ Pack de notes introuvable : mets le dossier <b>pacenote_pack</b> à côté de RSIM Notes, puis <button id="bRe">↻ Recharger</button></div>`}</div>
-    <div class="card"><h3>🔊 Voix du copilote</h3>
+    <div class="card" style="border-color:#1f5bff"><h3>🎧 Ta voix dans Pacenote Pal</h3>
+      <div class="mut">Tu enregistres ta voix ici (plus bas), puis un clic l'envoie dans Pacenote Pal comme une voix « RSIM ». Pacenote Pal dit les notes, AC Rally garde ses notes à l'écran, RSIM ne parle plus (moins gourmand).
+        Les phrases pas encore enregistrées gardent la voix de base.</div>
+      <div class="row" style="margin-top:10px"><span class="mut">Pacenote Pal :</span><b id="pnpDir">${esc(S.pnp || "introuvable")}</b></div>
+      ${S.pnp ? "" : `<div class="mut" style="margin-top:6px;color:#ffd58a">Dézippe PacenotePal.zip dans <b>C:\\rsim-dash\\PacenotePal</b> (ou sur le Bureau), puis recharge cette page.</div>`}
+      <div class="row" style="margin-top:10px"><button class="on" id="bPnp" ${S.pnp ? "" : "disabled"}>📤 Envoyer ma voix à Pacenote Pal</button><span class="mut" id="pnpMsg"></span></div>
+      <div class="mut" style="margin-top:6px">Ensuite : ferme puis relance Pacenote Pal (voix « RSIM » choisie toute seule), volume du copilote d'AC Rally à 0.</div></div>
+    <div class="card"><h3>🔊 Voix du copilote (RSIM)</h3>
       <div class="row"><button class="sw ${c.sound ? "on" : ""}" id="bSound"></button><b>${c.sound ? "Notes dites en course" : "Son coupé"}</b><button id="bTest">▶ Tester</button></div>
       <div class="row" style="margin-top:10px"><span class="mut">Voix :</span><select id="sVoice">${(S.voices || []).map(v => `<option ${v === c.voice ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
         <label class="mut"><input type="checkbox" id="cMine" ${c.mine ? "checked" : ""}> ma voix quand la phrase est enregistrée</label></div>
@@ -96,6 +103,9 @@ async function home() {
   $("sPos").onchange = e => set({ pos: e.target.value, x: null, y: null });
   $("rScale").onchange = e => set({ scale: +e.target.value });
   $("rOp").onchange = e => set({ opacity: +e.target.value });
+  $("bPnp").onclick = async () => { $("pnpMsg").textContent = "Envoi…"; const r = await post("api/notes/pnp");
+    $("pnpMsg").textContent = r && r.ok ? "✔ " + r.mine + " phrases de ta voix envoyées (+ " + r.base + " sons de base) → relance Pacenote Pal" : "⚠ " + ((r && r.error) || "échec");
+    if (r && r.ok) setTimeout(home, 2500); };
   $("bCd").onclick = () => set({ cdOn: !c.cdOn });
   $("bCdT").onclick = () => post("api/notes/cdtest");
   $("bHb").onclick = async () => { await post("api/notes/hb"); $("hbMsg").textContent = "Tire le frein à main maintenant (6 s)…"; };
