@@ -926,6 +926,13 @@ def make_handler(st):
                 if not o0:
                     return self.send(404, {"error": "introuvable"})
                 fr = st.frame or {}
+                if o0.get("kind") in ("pack", "packbtn"):      # mode overlays auto : pack de la voiture detectee (modifie par l'utilisateur ou construit par la page)
+                    pid = o0.get("profile") or fr.get("autoProfile") or st.ui.get("lastAuto") or ""
+                    disc = o0.get("disc") if o0.get("disc") in ("rally", "circuit") else (
+                        "rally" if fr.get("rally") or "rally" in str(fr.get("game") or "").lower() or "wrc" in str(fr.get("game") or "").lower() else "circuit")
+                    did = ("packbtn_" if o0.get("kind") == "packbtn" else "pack_") + re.sub(r"[^a-zA-Z0-9_-]", "_", pid) + "_" + disc
+                    return self.send(200, {"o": o0, "dash": st.dashes.get(did), "pid": pid, "disc": disc, "packId": did,
+                                           "place": bool(st.course.cfg.get("unlock")), "rev": st.dov.rev, "dashRev": st.dash_rev})
                 did = st.dov.dash_for(o0, fr.get("car") or fr.get("carName"))
                 return self.send(200, {"o": o0, "dash": st.dashes.get(did.replace("custom:", "")), "place": bool(st.course.cfg.get("unlock")),
                                        "rev": st.dov.rev, "dashRev": st.dash_rev})

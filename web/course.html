@@ -286,6 +286,7 @@ function renderBrief(b, d) {
   const len = b.len || (t && t.km ? t.km * 1000 : null);
   if (BID === b.id) { const ty = el.querySelector(".tyres"); if (ty && d) ty.outerHTML = tyres(d.tyreT); return; }
   BID = b.id;
+  const pt = packTh(); el.style.setProperty("--c", pt ? pt.accent : ""); el.style.fontFamily = pt ? `"${pt.font}", "Segoe UI", sans-serif` : "";
   const st = (k, v) => v == null || v === "" ? "" : `<div class="st"><small>${k}</small><b>${esc(v)}</b></div>`;
   const left = b.left > 0 ? (b.left >= 3600 ? Math.floor(b.left / 3600) + " h " : "") + Math.round((b.left % 3600) / 60) + " min" : null;
   const stats = b.rally
@@ -326,8 +327,11 @@ function briefLoop() {
 let BK = "";
 const upURL = k => `api/carphoto?game=_rsim&car=${k}&v=${(CFG0.v || 0)}`;
 let CFG0 = {};
+/* mode overlays auto actif (pack de la voiture) : barre + GPS deja dans le pack, le briefing prend ses couleurs */
+function packTh() { if (DEMO) return null; try { const t = JSON.parse(localStorage.getItem("rsimPackTheme") || "null"); return t && Date.now() - t.t < 6000 ? t : null; } catch (e) { return null; } }
 function renderBar(c, d) {
   const el = $("bar"); c = Object.assign({}, DEF, c || {});
+  if (packTh() && !PLACE) { el.className = ""; return; }
   const show = d && d.rally && d.lapPct != null && c.bar !== false;
   if (!show) { el.className = ""; return; }
   CFG0 = c;
@@ -383,7 +387,7 @@ const mirOn = (c, g) => !!g && String(c.gpsMir || "").includes("|" + g + "|");  
 function renderGps(c, d) {
   c = Object.assign({}, DEF, c || {});
   const el = $("gps");
-  if (!d || !d.track || c.gps === false && !DEMO && !PLACE) { el.className = ""; return; }
+  if (!d || !d.track || c.gps === false && !DEMO && !PLACE || packTh() && !PLACE) { el.className = ""; return; }
   if (c.gpsView !== "full" && window.RSIMC && (!DEMO || d.preview) && !PLACE) {               /* 3D / 2D suivie : le meme rendu que le GPS du dash, fond transparent */
     if (!GC || !el.contains(GC)) { el.innerHTML = ""; GC = document.createElement("canvas"); el.appendChild(GC); }
     const dpr = window.devicePixelRatio || 1, W = el.clientWidth || 320, H = el.clientHeight || 320;

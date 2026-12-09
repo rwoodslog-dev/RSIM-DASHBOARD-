@@ -31,6 +31,11 @@
   .sw.on::after { left:23px; background:#fff; }
   .warn { background:#2a1a10; border:1px solid #6a3a10; border-radius:10px; padding:10px 12px; font-size:13.5px; }
   @media (max-width:640px) { .ov { grid-template-columns:1fr; } }
+  .pk { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; margin-top:10px; }
+  .pkc { background:#111318; border:1px solid #2a2e36; border-radius:12px; padding:8px; } .pkc.mod { border-color:#c8a21a; }
+  .pkc .pv { width:100%; aspect-ratio:16/9; border-radius:8px; display:block; background:repeating-conic-gradient(#2a2d33 0 25%, #1b1d22 0 50%) 0 0/16px 16px; }
+  .pkc b { display:block; margin:6px 0 4px; font-size:13.5px; } .pkc .row button { padding:5px 9px; font-size:12.5px; }
+  .tag { font-size:11px; font-weight:800; background:#c8a21a; color:#111; border-radius:6px; padding:1px 6px; margin-left:4px; }
 </style>
 </head>
 <body>
@@ -43,6 +48,22 @@
   <div class="row"><a href="course.html" class="mut" style="color:#ddd">🏁 Overlays de course (briefing, barre de spéciale, GPS) ›</a>
     <a href="radio.html" class="mut" style="color:#ddd;margin-left:14px">📻 Bandeau radio ›</a>
     <button id="packR" style="margin-left:auto">⚡ Pack AC Rally : barre à gauche + GPS bas droite + rapport</button></div>
+
+  <div class="card" id="packCard"><h3>⚡ Mode overlays auto <small>un pack complet par voiture, au style de son dash</small></h3>
+    <div class="row"><button class="sw" id="pkOn" aria-label="Mode overlays auto"></button><b id="pkSt">Désactivé</b>
+      <span class="mut">À chaque voiture détectée : son dash + delta, temps, carte, pneus, heure, piste… aux couleurs, police et logo de la voiture.</span></div>
+    <div class="row" style="margin-top:10px">
+      <span class="mut">Type :</span><select id="pkDisc"><option value="auto">Auto (rallye / circuit selon le jeu)</option><option value="rally">Toujours rallye</option><option value="circuit">Toujours circuit</option></select>
+      <span class="mut">Carte :</span><select id="pkMap"><option value="">Auto (GPS 3D en rallye, circuit en GT)</option><option value="3d">GPS 3D</option><option value="2d">GPS 2D</option><option value="full">Spéciale entière</option><option value="trackmap">Circuit + voitures</option></select>
+      <span class="mut">Jeux :</span><select id="pkGames"><option value="*">Tous</option></select></div>
+    <div class="row" style="margin-top:8px">
+      <label class="mut"><input type="checkbox" id="pkBtn"> Boutons contact + démarreur (cliquables, en bas à gauche)</label>
+      <span class="mut">touches</span><input type="text" id="pkIgn" style="width:60px" placeholder="I"><input type="text" id="pkStart" style="width:60px" placeholder="S">
+      <label class="mut"><input type="checkbox" id="pkSd" checked> visuel boutons réels</label></div>
+    <details style="margin-top:10px" open><summary class="mut" style="cursor:pointer">🚗 Voitures couvertes (<span id="pkN">0</span>) — ✏ Modifier enregistre ta version, ↺ la remet d'origine</summary>
+      <div class="row" style="margin-top:8px"><button class="chip on" data-pf="rally">Rallye</button><button class="chip" data-pf="gt3">Circuit / GT3</button><button class="chip" data-pf="all">Toutes</button></div>
+      <div class="pk" id="pkList"></div></details>
+  </div>
 
   <div class="card"><h3>Mes overlays <small id="nOv"></small></h3><div id="list"></div></div>
 
@@ -57,6 +78,7 @@
 </main>
 <script src="api.js"></script>
 <script src="rsim.js"></script>
+<script src="packs.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -107,7 +129,8 @@ let S = null;
 const POS = [["topleft", "Haut gauche"], ["top", "Haut"], ["topright", "Haut droite"], ["left", "Gauche"], ["center", "Centre"], ["right", "Droite"], ["bottomleft", "Bas gauche"], ["bottom", "Bas"], ["bottomright", "Bas droite"]];
 async function load() {
   S = await get("api/overlays");
-  if (S && !S.error) { S.list = S.list || []; S.dashes = S.dashes || []; S.games = S.games || []; } else S = null;
+  if (S && !S.error) { S.list = S.list || []; S.dashes = S.dashes || []; S.games = S.games || [];
+    S.packs = S.list.filter(o => o.kind === "pack" || o.kind === "packbtn"); S.list = S.list.filter(o => !o.kind || o.kind === "dash"); } else S = null;
   if (!S) { $("warn").innerHTML = '<div class="warn">PC injoignable : ouvre cette page depuis RSIM sur le PC (ou relie le téléphone).</div>'; return; }
   $("warn").innerHTML = S.app ? "" : '<div class="warn">Les overlays s\'affichent avec l\'appli RSIM du PC (RSIM.exe à jour).</div>';
   $("place").classList.toggle("on", !!S.place); $("place").textContent = S.place ? "🔒 Verrouiller" : "🖱 Placer à la souris";
@@ -133,6 +156,7 @@ async function load() {
           ${(o.cars || []).map((c, k) => `<div class="row" style="margin-top:4px"><input type="text" value="${esc(c.match)}" data-cm="${i}|${k}" placeholder="mot (ex : audi)" style="width:140px"><select data-cd="${i}|${k}">${dsel(c.dash)}</select><button data-cx="${i}|${k}">✕</button></div>`).join("")}
           <button data-ca="${i}" style="margin-top:6px">＋ Ajouter une voiture</button></details>
       </div></div>`; }).join("") : '<div class="mut">Aucun overlay pour l\'instant : choisis-en un ci-dessous.</div>';
+  packUI();
   $("list").querySelectorAll("[data-pv]").forEach(cv => { const id = cv.dataset.pv; get("api/dashboard?id=" + encodeURIComponent(id)).then(d => d && d.pages && thumb(cv, d)); });
   bind();
 }
@@ -176,6 +200,69 @@ $("packR").onclick = async () => {
   if (id) await post({ do: "add", name: "Rapport AC Rally", dash: id, games: ["AC Rally"], pos: "bottom" });
   load(); alert("Pack AC Rally prêt : barre de progression à gauche, GPS en bas à droite, rapport en bas (déplaçable avec « Placer à la souris »).");
 };
+/* ---------- mode overlays auto (packs) ---------- */
+let PROFS = null, PF = "rally";
+const PKSAMPLE = Object.assign({}, SAMPLE, { rally: false, lapPct: 0.42, roadT: 31, airT: 22, preview: true });
+const packOf = k => (S.packs || []).find(o => o.kind === k);
+const isR = p => RSIMPACK.isRally(p, null) && (!!RSIMPACK.CARS[p.family] || p.family === "analog" || p.family === "simhub"), isG = p => /^lmu_/.test(p.id) || (p.family === "simhub" && /gt3|lmgt3/i.test(p.id + " " + p.name));
+const pidKey = (pid, disc, btn) => (btn ? "packbtn_" : "pack_") + String(pid).replace(/[^a-zA-Z0-9_-]/g, "_") + "_" + disc;
+async function packUI() {
+  const pk = packOf("pack"), pb = packOf("packbtn");
+  $("pkOn").classList.toggle("on", !!(pk && pk.on)); $("pkSt").textContent = pk && pk.on ? "Activé" : "Désactivé";
+  $("pkDisc").value = (pk && pk.disc) || "auto"; $("pkMap").value = (pk && pk.mapStyle) || "";
+  $("pkGames").innerHTML = '<option value="*">Tous les jeux</option>' + (S.games || []).map(g => `<option ${pk && (pk.games || [])[0] === g ? "selected" : ""}>${esc(g)}</option>`).join("");
+  $("pkBtn").checked = !!(pb && pb.on); $("pkIgn").value = (pb && pb.ign) || ""; $("pkStart").value = (pb && pb.start) || ""; $("pkSd").checked = !pb || pb.sd !== false;
+  if (!PROFS) PROFS = ((await get("cars.json")) || {}).profiles || [];
+  const L = PROFS.filter(p => p.family !== "custom" && (PF === "all" ? isR(p) || isG(p) : PF === "rally" ? isR(p) : isG(p) && !isR(p)));
+  $("pkN").textContent = PROFS.filter(p => p.family !== "custom" && (isR(p) || isG(p))).length;
+  const mine = new Set((S.dashes || []).map(d => d.id));
+  $("pkList").innerHTML = L.map((p, i) => { const disc = isR(p) ? "rally" : "circuit", id = pidKey(p.id, disc), m = mine.has(id);
+    return `<div class="pkc ${m ? "mod" : ""}"><canvas class="pv" width="384" height="216" data-pk="${i}"></canvas><b>${esc(p.name)}${m ? '<span class="tag">MODIFIÉ</span>' : ""}</b>
+      <div class="row"><button data-pe="${i}">✏ Modifier</button>${m ? `<button data-pr="${i}">↺ Réinitialiser</button>` : ""}<button data-pf2="${i}" title="Forcer ce pack (sinon : voiture détectée)">${pk && pk.profile === p.id ? "📌 Forcé" : "📌"}</button></div></div>`; }).join("")
+    || '<div class="mut">Aucune voiture dans cette liste.</div>';
+  const custom = {};
+  $("pkList").querySelectorAll("[data-pe]").forEach(b => b.onclick = async () => { const p = L[+b.dataset.pe], disc = isR(p) ? "rally" : "circuit", id = pidKey(p.id, disc);
+    if (!mine.has(id)) { const d = RSIMPACK.build(p, disc, await RSIMPACK.theme(p), { map: $("pkMap").value }); d.id = id; d.name = "Pack " + p.name;
+      const r = await fetch("api/dashboard", { method: "POST", body: JSON.stringify(d) }).then(x => x.json()).catch(() => null); if (!r || !r.id) { alert("PC injoignable"); return; } }
+    location.href = "editor.html?id=" + encodeURIComponent(id) + "&back=overlays"; });
+  $("pkList").querySelectorAll("[data-pr]").forEach(b => b.onclick = async () => { const p = L[+b.dataset.pr];
+    if (!confirm("Remettre le pack « " + p.name + " » d'origine ? Tes modifications seront effacées.")) return;
+    await fetch("api/dashboard/delete", { method: "POST", body: JSON.stringify({ id: pidKey(p.id, isR(p) ? "rally" : "circuit") }) }).catch(() => null); load(); });
+  $("pkList").querySelectorAll("[data-pf2]").forEach(b => b.onclick = async () => { const p = L[+b.dataset.pf2]; await ensurePack();
+    await post({ do: "set", id: packOf("pack").id, profile: packOf("pack").profile === p.id ? "" : p.id }); load(); });
+  /* apercus (un par un : les dashs SimHub se chargent) */
+  const cvs = [...$("pkList").querySelectorAll("[data-pk]")], tok = (packUI.tok = (packUI.tok || 0) + 1);
+  for (const cv of cvs) { if (tok !== packUI.tok) return; const p = L[+cv.dataset.pk], disc = isR(p) ? "rally" : "circuit", id = pidKey(p.id, disc);
+    let d = mine.has(id) ? await get("api/dashboard?id=" + encodeURIComponent(id)) : null;
+    if (!d || !d.pages) d = RSIMPACK.build(p, disc, await RSIMPACK.theme(p), { map: $("pkMap").value });
+    const dr = () => thumb(cv, d, Object.assign({}, PKSAMPLE, { car: p.name, rally: disc === "rally", autoProfile: p.id })); dr(); setTimeout(dr, 900); setTimeout(dr, 2600); }
+}
+const oldThumb = thumb;
+thumb = function (cv, dash, smp) {
+  if (!smp) return oldThumb(cv, dash);
+  const k = Math.min(cv.width / dash.w, cv.height / dash.h), c = cv.getContext("2d");
+  c.clearRect(0, 0, cv.width, cv.height); c.setTransform(k, 0, 0, k, (cv.width - dash.w * k) / 2, (cv.height - dash.h * k) / 2);
+  try { RSIMC.draw(c, JSON.parse(JSON.stringify(smp)), dash, 0, performance.now() / 1000); } catch (e) {}
+  c.setTransform(1, 0, 0, 1, 0, 0);
+};
+async function ensurePack() {
+  if (!packOf("pack")) { const r = await post({ do: "add", kind: "pack", name: "⚡ Pack auto", dash: "", games: ["*"], disc: "auto" }); if (r && r.list) S.packs = r.list.filter(o => o.kind === "pack" || o.kind === "packbtn"); }
+  return packOf("pack");
+}
+async function ensureBtn() {
+  if (!packOf("packbtn")) { const r = await post({ do: "add", kind: "packbtn", name: "⚡ Pack auto · boutons", dash: "", games: ["*"] }); if (r && r.list) S.packs = r.list.filter(o => o.kind === "pack" || o.kind === "packbtn"); }
+  return packOf("packbtn");
+}
+$("pkOn").onclick = async () => { const pk = await ensurePack(), on = !$("pkOn").classList.contains("on");
+  await post({ do: "set", id: pk.id, on }); const pb = packOf("packbtn"); if (pb) await post({ do: "set", id: pb.id, on: on && $("pkBtn").checked }); load(); };
+const pkSet = async b => { const pk = await ensurePack(); await post(Object.assign({ do: "set", id: pk.id }, b)); load(); };
+$("pkDisc").onchange = () => pkSet({ disc: $("pkDisc").value });
+$("pkMap").onchange = () => pkSet({ mapStyle: $("pkMap").value || "" });
+$("pkGames").onchange = async () => { const g = $("pkGames").value === "*" ? ["*"] : [$("pkGames").value]; await pkSet({ games: g }); const pb = packOf("packbtn"); if (pb) await post({ do: "set", id: pb.id, games: g }); load(); };
+const btnSet = async () => { const pb = await ensureBtn(), pk = packOf("pack");
+  await post({ do: "set", id: pb.id, on: $("pkBtn").checked && !!(pk && pk.on), ign: $("pkIgn").value.trim(), start: $("pkStart").value.trim(), sd: $("pkSd").checked, games: (pk && pk.games) || ["*"] }); load(); };
+$("pkBtn").onchange = btnSet; $("pkIgn").onchange = btnSet; $("pkStart").onchange = btnSet; $("pkSd").onchange = btnSet;
+document.querySelectorAll("[data-pf]").forEach(b => b.onclick = () => { PF = b.dataset.pf; document.querySelectorAll("[data-pf]").forEach(x => x.classList.toggle("on", x === b)); packUI(); });
 $("place").onclick = () => post({ do: "place", on: !(S && S.place) }).then(load);
 RSIMC.loadFonts && RSIMC.loadFonts();
 load();

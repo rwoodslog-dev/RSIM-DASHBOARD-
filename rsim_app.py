@@ -672,6 +672,15 @@ def main():
     DVOFF = -30500
 
     def dov_geo(o, st, sw, sh):
+        if o.get("kind") == "pack":                # pack : tout l'ecran (fond transparent, clics vers le jeu)
+            return (sw, sh, 0, 0)
+        if o.get("kind") == "packbtn":             # boutons contact / demarreur : petite fenetre cliquable
+            k = float(o.get("scale") or 1)
+            ww, hh = int(340 * k), int(170 * k)
+            x, y = o.get("x"), o.get("y")
+            if x is None or y is None:
+                x, y = 24, sh - hh - 64
+            return (ww, hh, int(x), int(y))
         dsh = st.dashes.get((o.get("dash") or "").replace("custom:", "")) or {}
         k = float(o.get("scale") or 1)
         ww, hh = max(60, int((dsh.get("w") or 400) * k)), max(40, int((dsh.get("h") or 200) * k))
@@ -757,9 +766,10 @@ def main():
                         except Exception:
                             pass
                     e["geo"], e["vis"] = geo, want
-                    if e["un"] != un:
-                        e["un"] = un
-                        threading.Thread(target=ov_clickthrough, args=(e["title"], not un), daemon=True).start()
+                    ct = True if o.get("kind") == "pack" else (False if o.get("kind") == "packbtn" else not un)
+                    if e["un"] != ct:
+                        e["un"] = ct
+                        threading.Thread(target=ov_clickthrough, args=(e["title"], ct), daemon=True).start()
                 for oid in [k for k in DV if k not in ids]:          # overlay supprime -> fenetre fermee
                     try:
                         DV.pop(oid)["w"].destroy()

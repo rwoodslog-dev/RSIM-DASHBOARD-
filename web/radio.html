@@ -121,7 +121,13 @@ async function tick() {
   } else if (cur) { au.pause(); au.removeAttribute("src"); au.load(); cur = ""; }
   setTimeout(tick, N && N.duck ? 300 : 800);
 }
-if (PLAYER) { document.body.classList.add("player"); tick(); }
+if (PLAYER) { document.body.classList.add("player"); tick();
+  /* mode overlays auto : le bandeau prend les couleurs / la police du dash de la voiture */
+  setInterval(() => { let t = null; try { t = JSON.parse(localStorage.getItem("rsimPackTheme") || "null"); } catch (e) {}
+    const on = t && Date.now() - t.t < 6000, b = $("bar");
+    b.style.background = on ? t.panel : ""; b.style.borderColor = on ? t.accent : ""; b.style.fontFamily = on ? `"${t.font}"` : "";
+    $("bN").style.fontFamily = on ? `"${t.font}"` : ""; $("bN").style.color = on ? t.text : "";
+    b.querySelectorAll(".q i").forEach(i => i.style.background = on ? t.accent : ""); }, 2000); }
 
 /* ---------- page de reglages ---------- */
 let S = null, G = localStorage.getItem("rsimRadioG") || "rock";

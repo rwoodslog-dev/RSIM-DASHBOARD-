@@ -17,6 +17,7 @@
 <div id="pl" class="pywebview-drag-region"><b id="plN">Overlay</b></div>
 <script src="api.js"></script>
 <script src="rsim.js"></script>
+<script src="packs.js"></script>
 <script>
 "use strict";
 /* Overlay perso : un dash RSIM dessine sur fond transparent, par-dessus le jeu (fenetre creee par l'appli PC) */
@@ -29,12 +30,37 @@ async function load() {
     const j = await (await fetch("api/overlays/one?id=" + encodeURIComponent(ID), { cache: "no-store" })).json();
     O = j.o || null; document.body.classList.toggle("place", !!j.place);
     document.getElementById("plN").textContent = (O && O.name || "Overlay") + " · glisse pour placer";
+    if (O && (O.kind === "pack" || O.kind === "packbtn")) { await packLoad(j); setTimeout(load, 1500); return; }
     const s2 = JSON.stringify([j.dash && j.dash.id, j.dashRev, O && O.transparent, O && O.opacity]);
     if (s2 !== sig) { sig = s2; DSH = j.dash ? JSON.parse(JSON.stringify(j.dash)) : null;
       if (DSH && O && O.transparent !== false) { DSH.bg = "rgba(0,0,0,0)"; (DSH.pages || []).forEach(p => { if (p.bg) p.bg = "rgba(0,0,0,0)"; }); } }
   } catch (e) {}
   setTimeout(load, 1500);
 }
+/* ---- mode overlays auto : pack complet selon la voiture detectee (dash de la voiture + overlays a son style) ---- */
+let PROFS = null, PTH = null;
+async function packLoad(j) {
+  if (!PROFS) try { PROFS = (await (await fetch("cars.json", { cache: "no-store" })).json()).profiles || []; } catch (e) { PROFS = []; }
+  const pid = O.profile || j.pid || frame.autoProfile || "", p = PROFS.find(x => x.id === pid) || PROFS.find(x => x.id === frame.autoProfile) || null;
+  const disc = j.disc || (O.disc && O.disc !== "auto" ? O.disc : RSIMPACK.isRally(p, frame) ? "rally" : "circuit");
+  const s2 = JSON.stringify([O.kind, p && p.id, disc, j.dash && j.dash.id, j.dashRev, O.mapStyle, O.ign, O.start, O.sd]);
+  const keep = () => { try { if (PTH && O.kind === "pack") localStorage.setItem("rsimPackTheme", JSON.stringify(Object.assign({ t: Date.now() }, PTH))); } catch (e) {} };
+  if (s2 === sig) return keep(); sig = s2;
+  const th = await RSIMPACK.theme(p);
+  PTH = { accent: th.accent, text: th.text, font: th.font, panel: th.panel, logo: th.logo, car: p && p.id }; keep();
+  if (O.kind === "packbtn") DSH = j.dash || RSIMPACK.buttons(th, { ign: O.ign, start: O.start, sd: O.sd });
+  else DSH = j.dash || RSIMPACK.build(p, disc, th, { map: O.mapStyle });
+  DSH = JSON.parse(JSON.stringify(DSH)); DSH.bg = "rgba(0,0,0,0)"; (DSH.pages || []).forEach(pg => { if (pg.bg) pg.bg = "rgba(0,0,0,0)"; });
+}
+/* boutons du pack (fenetre cliquable) */
+cv.addEventListener("pointerdown", e => {
+  if (!DSH || !O || O.kind !== "packbtn") return;
+  const k = Math.min(innerWidth / DSH.w, innerHeight / DSH.h), w = RSIMC.hit(DSH, 0, e.clientX / k, e.clientY / k);
+  if (!w) return; w._down = true; cv.setPointerCapture(e.pointerId); cv._w = w;
+  RSIMC.pressActions(w, "down", frame).forEach(sendAct);
+});
+cv.addEventListener("pointerup", () => { const w = cv._w; if (!w) return; cv._w = null; w._down = false; RSIMC.pressActions(w, "up", frame).forEach(sendAct); });
+function sendAct(a) { if (a) fetch("api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: a }) }).catch(() => {}); }
 function connect() {
   const es = new EventSource("api/stream");
   es.onmessage = e => { try { frame = JSON.parse(e.data); } catch (x) {} };

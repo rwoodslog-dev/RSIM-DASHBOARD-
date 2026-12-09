@@ -60,6 +60,17 @@ class Overlays:
                     pass
         if "pos" in b and b["pos"] in ("topleft", "top", "topright", "left", "center", "right", "bottomleft", "bottom", "bottomright"):
             o["pos"], o["x"], o["y"] = b["pos"], None, None
+        if b.get("kind") in ("dash", "pack", "packbtn"):       # pack = ecran complet de la voiture, packbtn = boutons contact / demarreur
+            o["kind"] = b["kind"]
+        if b.get("disc") in ("auto", "rally", "circuit"):
+            o["disc"] = b["disc"]
+        if b.get("mapStyle") in ("", "3d", "2d", "full", "trackmap"):
+            o["mapStyle"] = b["mapStyle"]
+        if "sd" in b:
+            o["sd"] = bool(b["sd"])
+        for k in ("profile", "ign", "start"):
+            if isinstance(b.get(k), str) and re.match(r"^[\w:. +-]{0,80}$", b[k]):
+                o[k] = b[k]
         if isinstance(b.get("games"), list):
             o["games"] = [str(g)[:40] for g in b["games"]][:20]
         if isinstance(b.get("cars"), list):          # mode auto : [{"match": "audi", "dash": "dash_x"}]

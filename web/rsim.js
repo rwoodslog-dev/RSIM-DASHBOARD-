@@ -1098,6 +1098,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     button: { w: 140, h: 70, text: "START", font: "Roboto", size: 24, color: "#ffffff", bg: "#b3261a", radius: 10, border: "#ffffff", borderW: 2,
       action: "key:S" },
     rect: { w: 200, h: 100, bg: "#222222", radius: 8, border: "#888888", borderW: 0 },
+    stagebar: { w: 70, h: 600, color: "#E10600", track: "rgba(255,255,255,.15)", bg: "rgba(8,10,14,.75)", radius: 12, pct: true, ticks: true },
     dashref: { w: 500, h: 225, fit: "contain", transparent: false, page: 0 },
     rpmcurve: { w: 760, h: 440, segments: 34, c1: "#2f8f2f", c2: "#c8b21e", c3: "#c8141e", font: "7 Segments", max: 8000, maxField: "maxRpm" },
     steer: { w: 240, h: 40, style: "slider", mark: "#E10600" },
@@ -1401,6 +1402,20 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     if (w.field) { const v = val(d, w.field); txt(c, isNil(v) ? (w.empty || "-") : fmt(v, w) + (w.suffix || ""), w.x + w.w / 2, w.y + w.h * 0.56, w.font || "7 Segments", +w.size || w.h * 0.5, w.color || "#ffffff", "center", false); }
     else if (w.text) txt(c, w.text, w.x + w.w / 2, w.y + w.h * 0.56, w.font || "7 Segments", +w.size || w.h * 0.5, w.color || "#ffffff", "center", false);
   };
+  /* ---------------- progression de la speciale (verticale, logo de la marque comme curseur) ---------------- */
+  R.stagebar = (c, w, d, t) => {
+    const p = Math.max(0, Math.min(1, +val(d, w.field || "lapPct") || 0)), rw = Math.min(w.w * 0.32, 18), cx = w.x + w.w / 2;
+    const top = w.y + (w.pct !== false ? 44 : 10), bot = w.y + w.h - 10, H_ = bot - top;
+    if (w.bg) { rrect(c, w.x, w.y, w.w, w.h, w.radius ?? 10); c.fillStyle = w.bg; c.fill(); }
+    rrect(c, cx - rw / 2, top, rw, H_, rw / 2); c.fillStyle = w.track || "rgba(255,255,255,.15)"; c.fill();
+    if (p > 0) { rrect(c, cx - rw / 2, bot - H_ * p, rw, H_ * p, rw / 2); c.fillStyle = w.color || "#E10600"; c.fill(); }
+    if (w.ticks !== false) { c.fillStyle = w.tickColor || "rgba(255,255,255,.55)"; for (let i = 1; i < 10; i++) { const y = bot - H_ * i / 10; c.fillRect(cx - rw / 2 - (i % 5 ? 4 : 9), y - 1, i % 5 ? 4 : 9, 2); } }
+    const cy = bot - H_ * p, cs = Math.min(w.w * 0.95, 64);
+    if (w.logo && drawImg(c, w.logo, cx - cs / 2, cy - cs / 2, cs, cs, "contain")) {}
+    else { c.beginPath(); c.arc(cx, cy, cs * 0.28, 0, Math.PI * 2); c.fillStyle = w.cursor || w.color || "#E10600"; c.fill(); c.lineWidth = 3; c.strokeStyle = w.text || "#fff"; c.stroke(); }
+    if (w.pct !== false) txt(c, Math.round(p * 100) + "%", cx, w.y + 22, w.font || "Rajdhani", 26, w.text || "#fff", "center", true);
+  };
+
   /* ---------------- barre de delta (centre = 0) ---------------- */
   R.deltabar = (c, w, d, t) => {
     frame(c, w, w.bg);
@@ -2039,7 +2054,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       ["Direction : curseur", "steer", {}], ["Direction : volant", "steer", { style: "wheel", w: 90, h: 90 }],
       ["Pédales : lignes Steering / Throttle / Brake / Clutch", "pedrow", {}],
       ["Case à titre (chrono)", "tbox", {}], ["Case à titre (régime)", "tbox", { title: "RPM", field: "rpm", format: "", w: 280, h: 110 }],
-      ["Barre de delta", "deltabar", {}],
+      ["Barre de delta", "deltabar", {}], ["Progression de la spéciale (verticale)", "stagebar", {}],
       ["Barre verticale : frein", "bar", { field: "brake", max: 1, orient: "v", segments: 0, zones: false, color: "#d01818", w: 50, h: 300 }],
       ["Barre verticale : accélérateur", "bar", { field: "throttle", max: 1, orient: "v", segments: 0, zones: false, color: "#20e020", w: 50, h: 300 }],
       ["Barre verticale : embrayage", "bar", { field: "clutch", max: 1, orient: "v", segments: 0, zones: false, color: "#1a3ad0", w: 50, h: 300 }],
@@ -3745,8 +3760,21 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     return { font: big ? (big.it ? "i:" : "") + (C.fontMap[big.font] || big.font) : "", text: big && argb(big.col) || "",
       bg: argb(sc.bg && !/^#00/i.test(sc.bg) ? sc.bg : C.ds.bg) || "" };
   }
+  function palette(th) {                                     // couleurs du dash SimHub : texte, couleur vive dominante, fond des cases (pour les packs d'overlays)
+    const base = style(th); if (!base) return null;
+    const C = CACHE[(th || {}).sh || ""], sc = (C.ds.screens || [])[0], acc = {}, pan = {};
+    const hsl = h => { const m = /^#?([0-9a-f]{6})/i.exec(h || ""); if (!m) return null; const n = parseInt(m[1], 16), r = (n >> 16) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255,
+      mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, s = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1)); return { s, l }; };
+    const walk = its => (its || []).forEach(it => { if (it.t === "layer") return walk(it.ch);
+      const a = (it.w || 0) * (it.h || 0), col = argb(it.col), bg = argb(it.bg);
+      [col, bg].forEach((cc, i) => { const q = hsl(cc); if (q && q.s > 0.45 && q.l > 0.25 && q.l < 0.8) acc[cc.slice(0, 7)] = (acc[cc.slice(0, 7)] || 0) + (i ? a * 0.2 : (it.size || 10) * 40); });
+      const q = hsl(bg); if (q && q.l < 0.25 && a > 400) pan[bg.slice(0, 7)] = (pan[bg.slice(0, 7)] || 0) + a; });
+    walk(sc.items);
+    const top = o => Object.keys(o).sort((x, y) => o[y] - o[x])[0];
+    return Object.assign({}, base, { accent: top(acc) || "", panel: top(pan) || base.bg || "" });
+  }
   const ready = th => { const C = CACHE[(th || {}).sh || ""]; return !!(C && C.ready && Object.values(C.imgs).every(im => im.complete)); };
-  RSIM.SIMHUB = { load, prop, tap, popup, editStart, editMove, editEnd, editOverlay, style, ready };
+  RSIM.SIMHUB = { load, prop, tap, popup, editStart, editMove, editEnd, editOverlay, style, palette, ready };
 })();
 
 ;
