@@ -715,7 +715,7 @@ def main():
                 for o in list(dv.list):
                     oid = o["id"]
                     ids.add(oid)
-                    want = (un and o.get("on")) or dv.want(o, game)
+                    want = (un and o.get("on") and getattr(dv, "master", True)) or dv.want(o, game)
                     geo = dov_geo(o, st, sw, sh)
                     e = DV.get(oid)
                     if not e and want:

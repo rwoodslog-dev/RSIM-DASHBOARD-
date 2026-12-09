@@ -22,12 +22,13 @@ class Overlays:
         except Exception:
             j = {}
         self.list = [o for o in (j.get("list") or []) if isinstance(o, dict) and o.get("id")]
+        self.master = j.get("on", True) is not False         # « Lancer l'overlay » (accueil) : tous les overlays on / off
         self.rev = 0
 
     def _save(self):
         self.rev += 1
         try:
-            json.dump({"list": self.list}, open(self.file, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            json.dump({"on": self.master, "list": self.list}, open(self.file, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         except OSError:
             pass
 
@@ -35,7 +36,7 @@ class Overlays:
         return next((o for o in self.list if o["id"] == oid), None)
 
     def out(self):
-        return {"list": self.list, "games": GAMES, "rev": self.rev}
+        return {"list": self.list, "games": GAMES, "rev": self.rev, "master": self.master}
 
     @staticmethod
     def _clean(o, b):
@@ -72,6 +73,8 @@ class Overlays:
             o["pnStyle"] = b["pnStyle"]
         if "sd" in b:
             o["sd"] = bool(b["sd"])
+        if isinstance(b.get("fixedDash"), str) and re.match(r"^[\w:.-]{0,80}$", b["fixedDash"]):   # overlay principal « toujours le meme » (un de mes overlays)
+            o["fixedDash"] = b["fixedDash"]
         for k in ("profile", "ign", "start"):
             if isinstance(b.get(k), str) and re.match(r"^[\w:. +-]{0,80}$", b[k]):
                 o[k] = b[k]
@@ -84,6 +87,10 @@ class Overlays:
 
     def set(self, b):
         do = b.get("do")
+        if do == "master":
+            self.master = bool(b.get("on"))
+            self._save()
+            return {"ok": True, "master": self.master}
         if do == "add":
             o = self._clean({"id": _id(), "name": "Overlay", "dash": "", "on": True, "scale": 1.0, "opacity": 1.0, "transparent": True,
                              "pos": "bottomright", "x": None, "y": None, "games": ["*"], "cars": []}, b)
@@ -107,7 +114,7 @@ class Overlays:
 
     def want(self, o, game):
         """doit-il etre visible pour ce jeu ? (hors mode « placer »)"""
-        if not o.get("on") or not game:
+        if not self.master or not o.get("on") or not game:
             return False
         g = o.get("games") or []
         return "*" in g or game in g or any(x and x.lower() in game.lower() for x in g)

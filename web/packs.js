@@ -46,7 +46,7 @@ window.RSIMPACK = (() => {
     return th;
   }
   function hexA(h, a) { const m = /^#?([0-9a-f]{6})/i.exec(h || ""); if (!m) return h; const n = parseInt(m[1], 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; }
-  const isRally = (p, d) => !!((d && d.rally) || /rally|wrc|dirt/i.test((d && d.game) || "") || (p && (/rally|wrc/i.test((p.games || []).join(" ") + " " + (p.cat || "") + " " + (p.id || "")) || /^acr_|^sh:acr_/.test(p.id || ""))));
+  const isRally = (p, d) => !!((d && d.rally) || /rally|wrc|dirt/i.test((d && d.game) || "") || (p && (/rally|wrc/i.test((p.games || []).join(" ") + " " + (p.game || "") + " " + (p.cat || "") + " " + (p.id || "")) || /^acr_|^sh:acr_/.test(p.id || ""))));
 
   /* ---------- construction du pack (ecran 1920x1080, fond transparent) ---------- */
   function build(p, disc, th, opt) {

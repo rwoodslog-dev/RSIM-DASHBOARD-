@@ -84,6 +84,11 @@
         <div class="t"><svg width="26" height="26" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Lancer le dash</div>
         <small id="goSub">le dash de ta voiture, tout seul · glisse pour tes autres pages</small>
       </a>
+      <div class="card ing ovgo" style="border-color:#5a1410">
+        <span class="ico" style="width:30px;height:30px"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:28px;height:28px"><rect x="3" y="5" width="18" height="12" rx="2"/><path class="r" d="M7 13l3-3 2 2 4-4"/><path d="M9 20h6"/></svg></span>
+        <a class="tx" href="overlays.html" style="color:inherit;text-decoration:none"><b id="ovT">Lancer l'overlay</b><span id="ovS">sur l'écran du PC · touche pour choisir</span></a>
+        <button class="sw" id="ovSw" aria-label="Lancer ou arrêter l'overlay"></button>
+      </div>
       <div class="card ing ph">
         <span class="ico" style="width:30px;height:30px"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:28px;height:28px"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="6" rx="1.6"/><rect x="17" y="13" width="4" height="6" rx="1.6"/><path class="r" d="M19 19c0 1.5-2 2.5-5 2.5h-1.5"/></svg></span>
         <div class="tx"><b id="ingT">Ingénieur</b><span id="ingS">…</span></div>
@@ -216,6 +221,22 @@ $("cVol").onchange = () => ingSet({ volume: $("cVol").value / 100 });
 fetch("api/live", { cache: "no-store" }).then(r => r.json()).then(L => { const n = (L.extra || L.pages || []).length;
   $("gPages").textContent = "page 1 " + (L.main === "auto" ? "auto" : "fixe") + (n ? " + " + n : ""); }).catch(() => {});
 poll(); setInterval(poll, 3000); ing(); setInterval(ing, 3000);
+/* overlay par-dessus le jeu (PC) : meme logique que « Lancer le dash » */
+let OVS = null;
+async function ovg() {
+  try { OVS = await (await fetch("api/overlays", { cache: "no-store" })).json(); } catch (e) { return; }
+  if (!OVS || OVS.error) return;
+  const on = OVS.master !== false, pk = (OVS.list || []).find(o => o.kind === "pack"), L = OVS.live || {};
+  $("ovSw").classList.toggle("on", on);
+  $("ovT").textContent = on ? "Overlay lancé" : "Lancer l'overlay";
+  $("ovS").textContent = !on ? "par-dessus le jeu, sur l'écran du PC" : !pk || !pk.on ? "overlay principal : aucun · touche pour choisir" :
+    (pk.profile || pk.fixedDash ? "toujours le même" : "auto selon la voiture") + (L.connected && L.car ? " · " + L.car : " · s'affiche quand le jeu tourne");
+}
+$("ovSw").onclick = async () => { await fetch("api/overlays", { method: "POST", body: JSON.stringify({ do: "master", on: !(OVS && OVS.master !== false) }) }).catch(() => {});
+  const pk = OVS && (OVS.list || []).find(o => o.kind === "pack");
+  if (!pk && !(OVS && OVS.master !== false)) await fetch("api/overlays", { method: "POST", body: JSON.stringify({ do: "add", kind: "pack", name: "Overlay principal", dash: "", games: ["*"], disc: "auto" }) }).catch(() => {});
+  ovg(); };
+ovg(); setInterval(ovg, 4000);
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(v => { if (!v) return;
   $("ver").textContent = "RSIM · version n° " + v.build + " · mises à jour ›"; $("gVer").textContent = "n° " + v.build; }).catch(() => {});
 </script>

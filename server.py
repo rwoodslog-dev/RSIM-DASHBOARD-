@@ -919,6 +919,9 @@ def make_handler(st):
                 o0["dashes"] = [{"id": k, "name": v.get("name", k), "w": v.get("w"), "h": v.get("h"), "cat": v.get("category") or ""} for k, v in st.dashes.items()]
                 o0["place"] = bool(st.course.cfg.get("unlock"))
                 o0["app"] = bool(APP.get("dov"))
+                fr0 = st.frame or {}
+                o0["live"] = {"connected": bool(fr0.get("connected")), "game": fr0.get("game"), "car": fr0.get("car"), "autoProfile": fr0.get("autoProfile") or st.ui.get("lastAuto"),
+                              "rally": bool(fr0.get("rally"))}
                 return self.send(200, o0)
             if p == "/api/overlays/one":                   # fenetre d'un overlay : reglages + dash a afficher (selon la voiture)
                 q0 = parse_qs(urlparse(self.path).query)
@@ -926,6 +929,10 @@ def make_handler(st):
                 if not o0:
                     return self.send(404, {"error": "introuvable"})
                 fr = st.frame or {}
+                if o0.get("kind") == "pack" and o0.get("fixedDash") and st.dashes.get(o0["fixedDash"].replace("custom:", "")):   # toujours le meme overlay
+                    dd = st.dashes.get(o0["fixedDash"].replace("custom:", ""))
+                    return self.send(200, {"o": o0, "dash": dd, "pid": "", "disc": "", "packId": dd.get("id"), "place": bool(st.course.cfg.get("unlock")),
+                                           "rev": st.dov.rev, "dashRev": st.dash_rev})
                 if o0.get("kind") in ("pack", "packbtn"):      # mode overlays auto : pack de la voiture detectee (modifie par l'utilisateur ou construit par la page)
                     pid = o0.get("profile") or fr.get("autoProfile") or st.ui.get("lastAuto") or ""
                     disc = o0.get("disc") if o0.get("disc") in ("rally", "circuit") else (
