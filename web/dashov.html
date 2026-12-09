@@ -49,7 +49,7 @@ async function packLoad(j) {
   const th = await RSIMPACK.theme(p);
   PTH = { accent: th.accent, text: th.text, font: th.font, panel: th.panel, logo: th.logo, car: p && p.id }; keep();
   if (O.kind === "packbtn") DSH = j.dash || RSIMPACK.buttons(th, { ign: O.ign, start: O.start, sd: O.sd });
-  else DSH = j.dash || RSIMPACK.build(p, disc, th, { map: O.mapStyle, notes: O.notes, pnStyle: O.pnStyle });
+  else DSH = j.dash || RSIMPACK.build(p, disc, th, { map: O.mapStyle, notes: O.notes == null ? 0 : O.notes, pnStyle: O.pnStyle });
   DSH = JSON.parse(JSON.stringify(DSH)); DSH.bg = "rgba(0,0,0,0)"; (DSH.pages || []).forEach(pg => { if (pg.bg) pg.bg = "rgba(0,0,0,0)"; });
 }
 /* boutons du pack (fenetre cliquable) */

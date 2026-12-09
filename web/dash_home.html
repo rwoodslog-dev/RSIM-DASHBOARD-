@@ -2,50 +2,60 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>RSIM Dash</title>
+<link rel="icon" href="icon-192.png">
 <style>
   :root { --bg:#0E0F12; --p:#17191E; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2fd06b; }
   * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
-  main { max-width:720px; margin:0 auto; padding:16px; display:grid; gap:12px; }
-  h1 { margin:0; font:900 italic 26px "Segoe UI"; } h1 b { color:var(--acc); }
-  .card { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:16px; } .mut { color:var(--m); font-size:13.5px; }
-  .big { font:800 22px "Segoe UI"; } .url { font:800 26px "Segoe UI"; color:#fff; letter-spacing:.5px; }
-  a.btn { display:flex; align-items:center; gap:12px; background:var(--p); border:1px solid var(--b); border-radius:14px; padding:16px; color:inherit; text-decoration:none; }
-  a.btn b { display:block; font-size:17px; } a.btn.go { background:var(--acc); border-color:var(--acc); } a.btn.go span { color:#ffe3e1; }
+  main { max-width:760px; margin:0 auto; padding:16px; display:grid; gap:12px; }
+  h1 { margin:0; font:900 italic 28px "Segoe UI"; } h1 b { color:var(--acc); }
+  .card { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:14px 16px; } .mut { color:var(--m); font-size:13.5px; }
+  .url { font:800 22px "Segoe UI"; color:#fff; }
   .st { display:inline-block; width:10px; height:10px; border-radius:50%; background:#555; margin-right:6px; } .st.ok { background:var(--ok); }
+  a.btn { display:flex; align-items:center; gap:14px; background:var(--p); border:1px solid var(--b); border-radius:14px; padding:16px; color:inherit; text-decoration:none; }
+  a.btn .i { font-size:26px; width:34px; text-align:center; } a.btn b { display:block; font-size:17px; } a.btn span { color:var(--m); font-size:13.5px; }
+  a.btn.go { background:var(--acc); border-color:var(--acc); } a.btn.go span { color:#ffe3e1; } a.btn.go b { font:900 italic 22px "Segoe UI"; text-transform:uppercase; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; } @media (max-width:560px) { .grid { grid-template-columns:1fr; } }
+  .sw { width:52px; height:30px; border-radius:20px; padding:0; position:relative; flex:none; margin-left:auto; background:#1E2127; border:1px solid #30343C; cursor:pointer; }
+  .sw::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#888; transition:.15s; }
+  .sw.on { background:var(--acc); border-color:var(--acc); } .sw.on::after { left:25px; background:#fff; }
 </style>
 </head>
 <body>
 <main>
-  <h1><b>R</b>SIM Dash</h1><div class="mut">Tout est automatique : lance ton jeu. Dash sur le téléphone, macros vocales, et en AC Rally les notes du copilote.</div>
-  <div class="card"><div class="mut">Sur le téléphone (même Wi-Fi), ouvre l'appli RSIM ou cette adresse :</div><div class="url" id="url">…</div></div>
-  <div class="card"><div class="big"><span class="st" id="st"></span><span id="game">En attente d'un jeu…</span></div><div class="mut" id="car"></div></div>
-  <a class="btn" id="nLink" href="#" style="border-color:#5a1410"><div><b>📝 Notes du copilote · AC Rally</b><span class="mut" id="nSt">voix + overlay, automatiques en spéciale</span></div></a>
-  <a class="btn go" href="live.html"><div><b>▶ Voir le dash ici</b><span>le dash de ta voiture, tout seul</span></div></a>
-  <a class="btn" href="hub.html#dashes"><div><b>🚗 Mes dashs</b><span class="mut">page 1 auto selon la voiture, pages 2, 3…</span></div></a>
-  <a class="btn" href="voix.html?kind=ing&amp;mac"><div><b>⌨ Macros vocales</b><span class="mut">une phrase → des touches du jeu · <span id="mac"></span></span></div></a>
-  <div class="mut">Créer / modifier un dash : dans RSIM (éditeur). C'est le même dossier : RSIM Dash le voit tout de suite.</div>
+  <div><h1><b>R</b>SIM Dash</h1><div class="mut">Lance ton jeu : le dash de ta voiture s'affiche tout seul.</div></div>
+  <div class="card"><div><span class="st" id="st"></span><b id="game">En attente d'un jeu…</b> <span class="mut" id="car"></span></div>
+    <div class="mut" style="margin-top:6px">Téléphone (même Wi-Fi) : appli RSIM ou <b class="url" id="url" style="font-size:16px">…</b></div></div>
+  <a class="btn go" href="live.html"><span class="i">▶</span><div><b>Lancer le dash</b><span>le dash de ta voiture · glisse pour tes autres pages</span></div></a>
+  <div class="grid">
+    <a class="btn" href="hub.html#dashes"><span class="i">🚗</span><div><b>Mes dashs</b><span>choisir, créer, modifier (éditeur)</span></div></a>
+    <a class="btn" href="overlays.html"><span class="i">🧩</span><div><b>Overlays</b><span id="ovS">tes dashs par-dessus le jeu</span></div></a>
+    <a class="btn" href="videos.html"><span class="i">⏺</span><div><b>Capture vidéo / photo</b><span>bouton ⏺ / 📷 en jeu, qualité et fps du jeu</span></div></a>
+    <a class="btn" href="voix.html?kind=ing&amp;mac"><span class="i">🎙</span><div><b>Macros vocales</b><span id="macS">une phrase → des touches du jeu</span></div></a>
+  </div>
+  <a class="btn" href="notes.html"><span class="i">🎧</span><div><b>Ma voix pour Pacenote Pal</b><span id="pnS">enregistrer les notes du copilote, puis les envoyer à Pacenote Pal</span></div></a>
 </main>
+<script src="api.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const NOTES = "http://" + (location.hostname || "127.0.0.1") + ":8899/";
-$("nLink").href = NOTES + "notes.html";
+const get = u => fetch(u, { cache: "no-store" }).then(r => r.json()).catch(() => null);
 async function tick() {
-  try { const p = await (await fetch("api/ping", { cache: "no-store" })).json(); $("url").textContent = (p.phoneUrl || location.origin).replace(/^https?:\/\//, ""); } catch (e) {}
-  try { const s = await (await fetch("api/state", { cache: "no-store" })).json(); const f = s.frame || s;
-    $("st").classList.toggle("ok", !!f.connected); $("game").textContent = f.connected ? f.game : "En attente d'un jeu…";
-    $("car").textContent = f.connected ? (f.car || "") + (f.autoProfile ? " · dash : " + f.autoProfile.replace(/^(sh:|custom:)/, "") : "") : "Lance ton jeu : le dash de la voiture s'affiche tout seul."; } catch (e) {}
-  try { const m = await (await fetch("api/ing", { cache: "no-store" })).json(); $("mac").textContent = m && m.listening ? "micro à l'écoute" : "micro coupé"; } catch (e) {}
+  const [p, s, ov] = await Promise.all([get("api/ping"), get("api/state"), get("api/overlays")]);
+  if (p) $("url").textContent = (p.phoneUrl || location.origin).replace(/^https?:\/\//, "");
+  const f = s && (s.frame || s) || {};
+  $("st").classList.toggle("ok", !!f.connected); $("game").textContent = f.connected ? f.game : "En attente d'un jeu…";
+  $("car").textContent = f.connected ? "· " + (f.car || "") : "";
+  if (ov && !ov.error) { const pk = (ov.list || []).find(o => o.kind === "pack"), n = (ov.list || []).filter(o => o.on).length;
+    $("ovS").textContent = ov.master === false ? "arrêtés" : n ? n + " actif(s)" + (pk && pk.on ? " · principal " + (pk.profile || pk.fixedDash ? "fixe" : "auto") : "") : "aucun activé"; }
 }
-async function notes() {
-  try { const j = await (await fetch(NOTES + "api/notes", { cache: "no-store" })).json(); const f = j.frame || {};
-    $("nSt").textContent = (j.cfg.sound ? "🔊 voix" : "🔇 voix coupée") + " · " + (j.cfg.on ? "overlay affiché" : "overlay masqué") +
-      (f.connected ? (j.stage ? " · " + j.stage + " (" + j.notes + " notes)" : " · spéciale sans notes") : " · s'active tout seul en spéciale"); }
-  catch (e) { $("nSt").textContent = "notes indisponibles"; }
+async function slow() {
+  const [m, pk] = await Promise.all([get("api/ing"), get("api/pacenotes/pack")]);
+  if (m) $("macS").textContent = m.listening ? "micro à l'écoute" : "micro coupé · une phrase → des touches";
+  if (pk && pk.ok) $("pnS").textContent = "ta voix : " + pk.done + " / " + pk.total + " phrases (" + pk.pct + " %)";
 }
-tick(); setInterval(tick, 2000); notes(); setInterval(notes, 3000);
+tick(); setInterval(tick, 2000); slow(); setInterval(slow, 8000);
 </script>
 </body>
 </html>

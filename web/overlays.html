@@ -63,8 +63,8 @@
       <span class="mut">Type :</span><select id="pkDisc"><option value="auto">Auto (rallye / circuit selon le jeu)</option><option value="rally">Toujours rallye</option><option value="circuit">Toujours circuit</option></select>
       <span class="mut">Carte :</span><select id="pkMap"><option value="">Auto (GPS 3D en rallye, circuit en GT)</option><option value="3d">GPS 3D</option><option value="2d">GPS 2D</option><option value="full">Spéciale entière</option><option value="trackmap">Circuit + voitures</option></select></div>
     <div class="row" style="margin-top:8px">
-      <span class="mut">Notes du copilote (rallye) :</span><select id="pkNotes"><option value="3">3 notes</option><option value="2">2 notes</option><option value="1">1 note</option><option value="0">aucune</option></select>
-      <select id="pkPnSt"><option value="auto">style de Pacenotes</option><option value="acr">ACR</option><option value="dr2">DiRT 2.0</option><option value="classic">Classique</option><option value="arcade">Arcade</option><option value="elegant">Élégant</option><option value="real">Réel (WRC)</option><option value="sign">Panneau</option></select>
+      <span class="mut" style="display:none">Notes du copilote (rallye) :</span><select id="pkNotes" style="display:none"><option value="3">3 notes</option><option value="2">2 notes</option><option value="1">1 note</option><option value="0">aucune</option></select>
+      <select id="pkPnSt" style="display:none"><option value="auto">style de Pacenotes</option><option value="acr">ACR</option><option value="dr2">DiRT 2.0</option><option value="classic">Classique</option><option value="arcade">Arcade</option><option value="elegant">Élégant</option><option value="real">Réel (WRC)</option><option value="sign">Panneau</option></select>
       <span class="mut">Jeux :</span><select id="pkGames"><option value="*">Tous</option></select></div>
     <div class="row" style="margin-top:8px">
       <label class="mut"><input type="checkbox" id="pkBtn"> Boutons contact + démarreur (cliquables, en bas à gauche)</label>
@@ -77,7 +77,7 @@
       <span class="mut" id="pkN" style="margin-left:auto"></span></div>
     <div class="pk" id="pkList"></div></div>
 
-  <div class="card"><h3>3 · Aussi par-dessus le jeu <small>un interrupteur chacun, le reste se règle tout seul</small></h3>
+  <div class="card"><h3>3 · Sous-titres <small>par-dessus le jeu</small></h3>
     <div class="xw" id="xw"></div></div>
 
   <div class="card"><h3>4 · Overlays en plus <small id="nOv">petits éléments en même temps (pages 2, 3…)</small></h3><div id="list"></div></div>
@@ -260,7 +260,7 @@ async function packUI() {
   if ($("mainBtns").querySelector("[data-edd]")) $("mainBtns").querySelector("[data-edd]").onclick = () => location.href = "editor.html?id=" + encodeURIComponent(fixedD.id) + "&back=overlays";
   /* reglages */
   $("pkDisc").value = (pk && pk.disc) || "auto"; $("pkMap").value = (pk && pk.mapStyle) || "";
-  $("pkNotes").value = String(pk && pk.notes != null ? pk.notes : 3); $("pkPnSt").value = (pk && pk.pnStyle) || "auto";
+  $("pkNotes").value = String(pk && pk.notes != null ? pk.notes : 0); $("pkPnSt").value = (pk && pk.pnStyle) || "auto";
   $("pkGames").innerHTML = '<option value="*">Tous les jeux</option>' + (S.games || []).map(g => `<option ${pk && (pk.games || [])[0] === g ? "selected" : ""}>${esc(g)}</option>`).join("");
   $("pkBtn").checked = !!(pb && pb.on); $("pkIgn").value = (pb && pb.ign) || ""; $("pkStart").value = (pb && pb.start) || ""; $("pkSd").checked = !pb || pb.sd !== false;
   /* bibliotheque */
@@ -306,14 +306,9 @@ thumb = function (cv, dash, smp) {
 };
 /* fenetres annexes : notes du copilote, sous-titres ingenieur, bandeau radio, briefing, barre de speciale + GPS */
 async function extras() {
-  const [ov, sub, rad, cr] = await Promise.all([get("api/overlay"), get("api/sub"), get("api/radio"), get("api/course")]);
-  const cs = (cr && (cr.cfg || cr)) || {}, sb = (sub && (sub.cfg || sub)) || {}, rc = (rad && (rad.cfg || rad)) || {};
+  const sub = await get("api/sub"), sb = (sub && (sub.cfg || sub)) || {};
   const X = [
-    ["notes", "📝 Notes du copilote", "en rallye : s'ouvrent toutes seules sur AC Rally", ov && ov.on, "pacenotes.html", "style ›"],
-    ["sub", "🎧 Sous-titres de l'ingénieur", "ce que dit l'ingénieur, à l'écran", sb.on, "voix.html?kind=ing", "ingénieur ›"],
-    ["radio", "📻 Bandeau radio", "la radio qui joue", rc.bar !== false, "radio.html", "radio ›"],
-    ["brief", "🏁 Briefing de départ", "spéciale / circuit, météo, pneus, au départ", cs.brief !== false, "course.html", "réglages ›"],
-    ["bar", "📏 Barre de spéciale + GPS", "progression à gauche, tracé en bas à droite (inutile si l'overlay principal est en rallye)", cs.bar !== false && cs.gps !== false, "course.html", "réglages ›"],
+    ["sub", "🎙 Sous-titres des macros vocales", "ce que tu as dit, à l'écran pendant 2 s", sb.on, "voix.html?kind=ing&mac", "macros ›"],
   ];
   $("xw").innerHTML = X.map(([k, t, d, on, href, l]) => `<div class="it"><button class="sw ${on ? "on" : ""}" data-xw="${k}" data-on="${on ? 1 : ""}"></button><div><b>${t}</b><span class="mut">${d}</span></div><a href="${href}">${l}</a></div>`).join("");
   $("xw").querySelectorAll("[data-xw]").forEach(b => b.onclick = async () => { const on = !b.dataset.on, k = b.dataset.xw, P = (u, o) => fetch(u, { method: "POST", body: JSON.stringify(o) }).catch(() => null);

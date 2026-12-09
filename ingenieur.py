@@ -1248,6 +1248,8 @@ class Engineer:
                     return
                 if m.handle(t.split(w, 1)[1].strip() if w in t else t, conf):
                     self.heard = text
+                    now_ = time.time()                     # sous-titre a l'ecran : ce que tu as dit (2,5 s)
+                    self.sub = {"id": self.sub.get("id", 0) + 1, "text": "🎙 « %s »" % text, "t": now_, "prio": 2, "spot": 2.5, "start": now_}
             return
         now = time.time()
         m = self.macros

@@ -16,6 +16,7 @@ if sys.stdout is None or getattr(sys, "frozen", False):
     sys.stdout = sys.stderr = LOG          # pas de console : tout va dans rsim.log
 
 PORT = 8888
+LITE = bool(os.environ.get("RSIM_LITE"))  # RSIM Dash : dash, editeur, overlays de dash, capture video, macros vocales
 URL = "http://localhost:%d/index.html" % PORT
 
 
@@ -70,7 +71,7 @@ def main():
     except Exception:
         pass
     import server                          # import explicite = PyInstaller embarque tout ce dont l'agent a besoin
-    import telemetry, recorder, ffb, capture, inputs, analysis, optimize, devices, shimport  # noqa: F401
+    import telemetry, recorder, capture, inputs, analysis, optimize, devices, shimport  # noqa: F401
     if "--no-browser" in sys.argv:         # demarrage auto avec Windows : agent seul, sans fenetre
         if not running():
             sys.argv = [sys.argv[0], "--no-browser", "--port", str(PORT)]
@@ -132,7 +133,7 @@ def main():
                 break
             time.sleep(0.1)
 
-    win = webview.create_window("RSIM", URL, width=1360, height=820, min_size=(900, 560), background_color="#000000")
+    win = webview.create_window("RSIM Dash" if LITE else "RSIM", URL, width=1360, height=820, min_size=(900, 560), background_color="#000000")
     win.events.loaded += lambda: micro_ok(win)
 
     def ouvrir(url):                       # galerie / telemetrie demandees depuis le telephone -> nouvelle fenetre RSIM
@@ -784,14 +785,15 @@ def main():
         for _ in range(100):
             st = server.APP.get("st")
             if st:
-                if st.ov.get("on"):
+                if st.ov.get("on") and not LITE:
                     overlay(dict(st.ov))
-                if st.ffbs.get("on"):
+                if st.ffbs.get("on") and not LITE:
                     ffbov(dict(st.ffbs))
                 if getattr(st, "subs", {}).get("on"):
                     subov(dict(st.subs))
                 # overlays de course : rien au lancement, ils se creent quand un jeu demarre (course.feed -> notify)
-                threading.Thread(target=radio_bar, daemon=True).start()   # lecteur radio = bandeau en jeu (visible quand une radio joue)
+                if not LITE:
+                    threading.Thread(target=radio_bar, daemon=True).start()   # lecteur radio = bandeau en jeu (visible quand une radio joue)
                 threading.Thread(target=dash_overlays, daemon=True).start()   # overlays perso (crees quand leur jeu tourne)
                 threading.Thread(target=capture_bar, daemon=True).start()     # bouton ⏺ / 📷 en jeu
                 threading.Thread(target=nocapture_loop, daemon=True).start()  # overlays invisibles dans les captures

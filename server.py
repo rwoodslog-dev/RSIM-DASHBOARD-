@@ -28,15 +28,18 @@ import devices
 import optimize
 import acsuite
 import training
-import coaching
-import acserver
-import radio
 import overlays
 import course
-import moza
-import rigs
-import pithouse
 import analysis
+try:                    # modules de l'ancienne appli complete : absents de RSIM Dash (mode leger), ils ne sont plus charges
+    import coaching
+    import acserver
+    import radio
+    import moza
+    import rigs
+    import pithouse
+except ImportError:
+    coaching = acserver = radio = moza = rigs = pithouse = None
 
 BASE = os.path.dirname(os.path.abspath(sys.argv[0] if getattr(sys, "frozen", False) else __file__))
 WEB = os.path.join(BASE, "web")
@@ -179,7 +182,7 @@ class State:
         self.ctr_at = {}
         self.laps = recorder.LapRecorder(os.path.join(BASE, "telemetry"))
         self.runs = recorder.RunRecorder(os.path.join(BASE, "telemetry"))  # speciales completes (montage sur les replays)
-        self.fps = _NoFps() if LITE else optimize.FpsMon(BASE)
+        self.fps = optimize.FpsMon(BASE)              # fps du jeu (videos enregistrees aux fps du jeu)
         self.devs = devices.Devices(os.path.join(BASE, "devices.json"))
         self.last_game = ""
         self.tracks = analysis.TrackMaps(os.path.join(BASE, "telemetry", "circuits"))
@@ -510,11 +513,15 @@ class State:
             self.blink_game = True
         if not getattr(self, "blink_game", False):
             d["blinkL"], d["blinkR"] = self.ctr.get("blinkL", 0), self.ctr.get("blinkR", 0)
-        if LITE:                                             # leger : pas d'enregistrement, pas de capture, pas d'overlays de course
+        if LITE:                                             # leger : dash, capture video, macros ; pas d'enregistrement de tours ni de notes
+            self.ring.feed(d, now)                           # memoire des dernieres secondes (donnees incrustees dans les videos)
             try:
                 self.tracks.feed(d, now)
             except Exception:
                 pass
+            if self.cap:
+                r = self.cap.small()
+                d["rec"], d["recOn"], d["bufOn"] = r, int(r["on"]), int(r["buf"])
             if getattr(self, "ing", None):
                 try:
                     self.ing.tick(d)                         # micro des macros vocales
@@ -1184,6 +1191,12 @@ def make_handler(st):
                 return self.send(200, st.macros.state() if getattr(st, "macros", None) else {"cfg": {"enabled": False}, "macros": []})
             if p == "/api/ing":                            # ingenieur en direct : etat
                 return self.send(200, st.ing.state() if getattr(st, "ing", None) else {"on": False, "status": "indisponible"})
+            if p == "/api/notes":                          # enregistrement de ta voix + envoi a Pacenote Pal
+                rn = getattr(st.pn, "real", None)
+                cfg0 = load_json(os.path.join(BASE, "pacenote_pal.json"), {}) or {}
+                import realnotes as _rn
+                d0 = cfg0.get("dir") if cfg0.get("dir") and os.path.isfile(os.path.join(cfg0["dir"], "PacenotePal.exe")) else next(iter(_rn.pnp_dirs(BASE)), "")
+                return self.send(200, {"pnp": d0, "last": cfg0.get("last"), "pack": {"ok": bool(rn and rn.ok)}})
             if p == "/api/pacenotes/pack":                 # vraies notes (pack) : speciales + avancement de ta voix
                 rn = getattr(st.pn, "real", None)
                 if not rn:
@@ -1545,6 +1558,15 @@ def make_handler(st):
                 wav = base64.b64decode(str(data.get("wav") or "").split(",")[-1]) if data.get("wav") else b""
                 ok = bool(rn and rn.set_clip(data.get("id", ""), wav if wav[:4] == b"RIFF" else b""))
                 return self.send(200 if ok else 404, {"ok": ok, "done": rn.status()["done"] if rn else 0})
+            if p == "/api/notes/pnp":                      # ta voix -> voix « RSIM » de Pacenote Pal
+                import realnotes as _rn
+                rn = getattr(st.pn, "real", None)
+                cfg0 = load_json(os.path.join(BASE, "pacenote_pal.json"), {}) or {}
+                dd = data.get("dir") or cfg0.get("dir") or next(iter(_rn.pnp_dirs(BASE)), "")
+                r0 = _rn.pnp_export(rn, dd) if rn else {"ok": False, "error": "pack de notes introuvable"}
+                if r0.get("ok"):
+                    save_json(os.path.join(BASE, "pacenote_pal.json"), {"dir": dd, "last": r0})
+                return self.send(200, r0)
             if p == "/api/pacenotes/pack/apply":           # remet les vraies notes sur les speciales deja roulees
                 rn = getattr(st.pn, "real", None)
                 n0 = 0
@@ -2543,20 +2565,16 @@ def main():
     threading.Thread(target=source_loop, args=(st,), daemon=True).start()
     st.joy = inputs.JoyWatcher(st.on_button)
     st.joy.start()
-    st.cap = None if LITE else capture.Capture(BASE, st.ring, lambda: st.frame)
-    if LITE:
-        st.fps = _NoFps()
+    st.cap = capture.Capture(BASE, st.ring, lambda: st.frame)          # capture video / photo en jeu (gardee aussi en mode leger)
     st.mic = capture.Loopback(20, mic=True)                    # micro par defaut de Windows : reco des speciales + ingenieur
     st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None), st.mic)   # jeu ou micro (reco)
     st.voice.clip_of = st.pn.clip_path
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
     st.pn.route_of = lambda g, t: st.routes.get(g, t)                # pacenotes RSIM depuis le trace exact de la speciale
     try:                                                              # vraies notes AC Rally (pack sur le PC) + ta voix phrase par phrase
-        if LITE:
-            raise RuntimeError("RSIM Dash leger : les notes sont dans RSIM Notes")
         import realnotes
         st.pn.real = realnotes.RealNotes(BASE, st.pn.dir)
-        if st.pn.real.ok:
+        if st.pn.real.ok and not LITE:
             st.pn.real_install()
             if "packOn" not in st.voice.cfg:
                 st.voice.save_cfg({"packOn": True})
@@ -2564,18 +2582,19 @@ def main():
     except Exception as e:
         print("  ! Notes du pack :", e)
     st.voice.tom_say = lambda txt: bool(getattr(st.ing, "tts", None) and st.ing.tts.say(txt))   # Tom lit les notes
-    st.radio = radio.Radio(BASE)                                    # webradios (memes que Notybat), pilotees a la voix
-    st.radio.speaking = lambda: st.ing.speaking()
-    st.ing.radio = st.radio
+    st.radio = None if LITE else radio.Radio(BASE)                  # webradios (pas en mode leger)
+    if st.radio:
+        st.radio.speaking = lambda: st.ing.speaking()
+        st.ing.radio = st.radio
     st.ing.capture = lambda: bool(screen_capture(st))                # « ingénieur, capture d'écran »
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
     st.dov = overlays.Overlays(BASE)                                  # overlays perso (dashs par-dessus le jeu)
-    st.acsrv = acserver.ACServer(BASE, st.ac.ac_dir)                 # serveur AC entre amis (Radmin VPN)
+    st.acsrv = None if LITE else acserver.ACServer(BASE, st.ac.ac_dir)                 # serveur AC entre amis (Radmin VPN)
     st.train = training.Training(BASE, st.ac.ac_dir)    # entrainement : planning, objectifs, temps, progres
-    st.coach = coaching.Coaching(BASE, st.train, rigs_fn=lambda: getattr(st, "rigs", None))        # coaching : analyse virage par virage, boucle du jour, bilans
-    st.moza = moza.Moza(BASE)                       # SDK MOZA officiel (dossier moza_sdk/, hors depot)
-    st.rigs = rigs.Rigs(BASE, st.moza, st.ac, lambda g: g == "ACC" and "acc.exe" in telemetry.running_processes())
+    st.coach = None if LITE else coaching.Coaching(BASE, st.train, rigs_fn=lambda: getattr(st, "rigs", None))        # coaching : analyse virage par virage, boucle du jour, bilans
+    st.moza = None if LITE else moza.Moza(BASE)                       # SDK MOZA officiel (dossier moza_sdk/, hors depot)
+    st.rigs = None if LITE else rigs.Rigs(BASE, st.moza, st.ac, lambda g: g == "ACC" and "acc.exe" in telemetry.running_processes())
     st.course = course.Course(BASE, st.train, lambda g: game_mode(g) == "rally",   # briefing de depart + barre de speciale
                               course_notify,
                               lambda g, t: st.routes.get(g, t) or {})

@@ -6,7 +6,9 @@ Le pack reste sur le PC (dossier pacenote_pack a cote de RSIM, jamais dans le de
 import hashlib
 import os
 import re
+import time
 import unicodedata
+import wave
 
 FR = {
     "And": "et", "Into": "dans", "Over": "sur", "Inside": "intérieur", "Caution": "attention", "Brake": "freine", "HeavyBrake": "gros freinage",
@@ -144,8 +146,6 @@ class RealNotes:
                 p["n"] += 1
                 if name not in p["stages"]:
                     p["stages"].append(name)
-        for k, t in zip(CD_IDS, CD_TXT):
-            self.ph[k] = {"id": k, "toks": [], "text": t, "n": 1, "stages": ["Départ"]}
         print("  > Notes AC Rally (pack) : %d spéciales, %d phrases" % (len(self.stages), len(self.ph)))
         return True
 
@@ -262,3 +262,89 @@ class RealNotes:
             n["phr"] = [{"id": p, "text": self.ph[p]["text"], "rec": bool(self.clip(p)), "n": self.ph[p]["n"], "other": len(self.ph[p]["stages"]) - 1}
                         for p in n["ph"] if p in self.ph]
         return {"name": name, "notes": ns, "len": round(self.stages[name][-1]["d"])}
+
+
+# ---------------------------------------------------------------- Pacenote Pal : ta voix exportee comme une voix « RSIM »
+def pnp_dirs(base, extra=""):
+    """Dossiers qui contiennent PacenotePal.exe (dans RSIM, sur le Bureau, dans Telechargements / Documents)."""
+    h = os.path.expanduser("~")
+    roots = [extra, os.path.join(base, "PacenotePal"), base] + [os.path.join(h, d) for d in ("Desktop", "Bureau", "Downloads", "Téléchargements", "Documents")]
+    out = []
+    for r in roots:
+        if not r or not os.path.isdir(r):
+            continue
+        try:
+            subs = [os.path.join(r, n) for n in os.listdir(r) if "pacenote" in n.lower() and os.path.isdir(os.path.join(r, n))]
+        except OSError:
+            subs = []
+        for d in [r] + subs:
+            for d2 in (d, os.path.join(d, "PacenotePal")):
+                if os.path.isfile(os.path.join(d2, "PacenotePal.exe")) and d2 not in out:
+                    out.append(d2)
+    return out
+
+
+def wav44(src):
+    """Ta voix (24 kHz) -> PCM 16 bits mono 44,1 kHz (format de Pacenote Pal)."""
+    import array
+    with wave.open(src) as w:
+        r_, ch = w.getframerate(), w.getnchannels()
+        a = array.array("h", w.readframes(w.getnframes()))
+    if ch > 1:
+        a = array.array("h", a[::ch])
+    if r_ == 44100 or len(a) < 2:
+        return a
+    k, n = r_ / 44100.0, int(len(a) * 44100 / r_)
+    out = array.array("h", bytes(2 * n))
+    for j in range(n):
+        x = j * k
+        i = int(x)
+        f = x - i
+        b = a[i + 1] if i + 1 < len(a) else a[i]
+        out[j] = int(a[i] * (1 - f) + b * f)
+    return out
+
+
+def write44(path, a):
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(44100)
+        w.writeframes(a.tobytes())
+
+
+def pnp_export(rn, dd, base_voice="French", name="RSIM"):
+    """Chaque phrase enregistree -> fichier combine (« And-Right5-Short.wav ») dans voices/RSIM de Pacenote Pal,
+    + la voix de base pour le reste ; Pacenote Pal prend la voix RSIM au prochain lancement."""
+    import shutil
+    if not dd or not os.path.isfile(os.path.join(dd, "PacenotePal.exe")):
+        return {"ok": False, "error": "Pacenote Pal introuvable : dézippe-le dans C:\\rsim-dash\\PacenotePal"}
+    vd = os.path.join(dd, "voices", name)
+    os.makedirs(vd, exist_ok=True)
+    bv = os.path.join(dd, "voices", base_voice)
+    if not os.path.isdir(bv):
+        bv = dict(rn.voices()).get(base_voice)
+    n_base = 0
+    if bv and os.path.isdir(bv):
+        for f in os.listdir(bv):
+            if f.lower().endswith(".wav") and not os.path.isfile(os.path.join(vd, f)):
+                shutil.copyfile(os.path.join(bv, f), os.path.join(vd, f))
+                n_base += 1
+    n = 0
+    for pid, p in rn.ph.items():
+        c = rn.clip(pid)
+        if not c or not p.get("toks"):
+            continue
+        try:
+            write44(os.path.join(vd, "-".join(p["toks"]) + ".wav"), wav44(c))
+            n += 1
+        except Exception as e:
+            print("  ! export", pid, e)
+    cf = os.path.join(dd, "config.yml")
+    try:
+        txt = open(cf, encoding="utf-8").read() if os.path.isfile(cf) else ""
+        lines = [ln for ln in txt.splitlines() if not ln.startswith("voice:")] + ["voice: " + name]
+        open(cf, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+    except OSError as e:
+        print("  ! config Pacenote Pal :", e)
+    return {"ok": True, "dir": vd, "mine": n, "base": n_base, "at": time.time()}

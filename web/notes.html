@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RSIM Notes</title>
+<title>RSIM · Ma voix pour Pacenote Pal</title>
 <style>
   :root { --bg:#0E0F12; --p:#17191E; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2fd06b; }
   * { box-sizing:border-box; } button, input, select { font:inherit; color:inherit; }
@@ -50,68 +50,17 @@ const set = async b => { await post("api/notes/cfg", b); S.cfg = Object.assign(S
 async function home() {
   VIEW = "home";
   [S, PK] = await Promise.all([get("api/notes"), get("api/pacenotes/pack")]);
-  if (!S) { $("main").innerHTML = '<div class="card">RSIM Notes ne répond pas.</div>'; return; }
-  const c = S.cfg, f = S.frame || {}, b = (k, v, l) => `<button data-k="${k}" data-v="${v}" class="${String(c[k]) === String(v) ? "on" : ""}">${l}</button>`;
-  $("main").innerHTML = `<div class="row"><button onclick="location.href='http://' + location.hostname + ':8888/dash_home.html'">← RSIM Dash</button><h1><b>R</b>SIM Notes</h1><span class="mut">copilote AC Rally · ton pack de notes</span></div>
-    <div class="card"><div class="row"><span class="st ${f.connected ? "ok" : ""}"></span><b class="big" id="sGame">${f.connected ? "AC Rally" : "En attente d'AC Rally…"}</b></div>
-      <div class="mut" id="sStage" style="margin-top:4px">${f.connected ? (S.stage ? "Spéciale : <b>" + esc(S.stage) + "</b> · " + S.notes + " notes" : "Spéciale « " + esc(f.track || "") + " » : pas de notes dans le pack") : "Lance AC Rally : les notes démarrent toutes seules."}</div>
-      ${S.pack.ok ? "" : `<div style="margin-top:8px;color:#ffd58a">⚠ Pack de notes introuvable : mets le dossier <b>pacenote_pack</b> à côté de RSIM Notes, puis <button id="bRe">↻ Recharger</button></div>`}</div>
-    <div class="card" style="border-color:#1f5bff"><h3>🎧 Ta voix dans Pacenote Pal</h3>
-      <div class="mut">Tu enregistres ta voix ici (plus bas), puis un clic l'envoie dans Pacenote Pal comme une voix « RSIM ». Pacenote Pal dit les notes, AC Rally garde ses notes à l'écran, RSIM ne parle plus (moins gourmand).
-        Les phrases pas encore enregistrées gardent la voix de base.</div>
-      <div class="row" style="margin-top:10px"><span class="mut">Pacenote Pal :</span><b id="pnpDir">${esc(S.pnp || "introuvable")}</b></div>
-      ${S.pnp ? "" : `<div class="mut" style="margin-top:6px;color:#ffd58a">Dézippe PacenotePal.zip dans <b>C:\\rsim-dash\\PacenotePal</b> (ou sur le Bureau), puis recharge cette page.</div>`}
-      <div class="row" style="margin-top:10px"><button class="on" id="bPnp" ${S.pnp ? "" : "disabled"}>📤 Envoyer ma voix à Pacenote Pal</button><span class="mut" id="pnpMsg"></span></div>
-      <div class="mut" style="margin-top:6px">Ensuite : ferme puis relance Pacenote Pal (voix « RSIM » choisie toute seule), volume du copilote d'AC Rally à 0.</div></div>
-    <div class="card"><h3>🔊 Voix du copilote (RSIM)</h3>
-      <div class="row"><button class="sw ${c.sound ? "on" : ""}" id="bSound"></button><b>${c.sound ? "Notes dites en course" : "Son coupé"}</b><button id="bTest">▶ Tester</button></div>
-      <div class="row" style="margin-top:10px"><span class="mut">Voix :</span><select id="sVoice">${(S.voices || []).map(v => `<option ${v === c.voice ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
-        <label class="mut"><input type="checkbox" id="cMine" ${c.mine ? "checked" : ""}> ma voix quand la phrase est enregistrée</label></div>
-      <div class="row" style="margin-top:10px"><span class="mut" style="width:110px">Vitesse de parole</span><input type="range" id="rRate" min="0.8" max="1.5" step="0.05" value="${c.rate || 1}"><b id="vRate">${Math.round((c.rate || 1) * 100)} %</b></div>
-      <div class="row" style="margin-top:6px"><span class="mut" style="width:110px">Entre les mots</span><input type="range" id="rGap" min="0" max="150" step="10" value="${c.gapMs || 0}"><b id="vGap">${c.gapMs ? c.gapMs + " ms" : "enchaîné"}</b></div>
-      <div class="row" style="margin-top:6px"><span class="mut" style="width:110px">Avance</span><input type="range" id="rCall" min="2" max="7" step="0.5" value="${c.callS}"><b id="vCall">${c.callS} s</b></div>
-      <div class="mut">Coupe le copilote du jeu (volume du copilote à 0 dans AC Rally).</div></div>
-    <div class="card"><h3>🏁 Départ : 5, 4, 3, 2, 1, partez</h3>
-      <div class="mut">Dans AC Rally, le compte à rebours démarre quand tu tires le frein à main. RSIM fait pareil, et cale le « partez » sur le vrai départ du jeu (il s'ajuste tout seul à chaque spéciale).</div>
-      <div class="row" style="margin-top:10px"><button class="sw ${c.cdOn ? "on" : ""}" id="bCd"></button><b>${c.cdOn ? "Compte à rebours activé" : "Compte à rebours coupé"}</b><button id="bCdT">▶ Écouter</button></div>
-      <div class="row" style="margin-top:10px"><button id="bHb" class="${c.hb ? "" : "on"}">✋ ${c.hb ? "Réapprendre mon frein à main" : "Apprendre mon frein à main"}</button>
-        <span class="mut" id="hbMsg">${esc(S.hbMsg || (c.hb ? "Frein à main : " + c.hb.dev + " (" + (c.hb.kind === "axis" ? "axe " : "bouton ") + (c.hb.n + 1) + ")" : "pas encore appris"))}</span></div>
-      <div class="row" style="margin-top:8px"><span class="mut" style="width:110px">Frein à main</span><div class="gauge" style="flex:1"><i id="hbBar" style="width:0%"></i></div></div>
-      <div class="row" style="margin-top:8px"><span class="mut" style="width:110px">« Partez » à</span><input type="range" id="rCd" min="3" max="10" step="0.1" value="${c.cdLead}"><b id="vCd">${(+c.cdLead).toFixed(1)} s</b><span class="mut">après le frein à main (appris tout seul)</span></div>
-      <div class="row" style="margin-top:8px"><button id="bCdRec">🎙 Enregistrer « 5, 4, 3, 2, 1, partez » avec ma voix</button>
-        <span class="mut">${(S.cd || []).filter(x => x.rec).length}/6 enregistrés · sinon voix du pack</span></div></div>
-    <div class="card"><h3>🖥 Overlay des notes</h3>
-      <div class="row"><button class="sw ${c.on ? "on" : ""}" id="bOv"></button><b>${c.on ? "Affiché par-dessus le jeu" : "Masqué"}</b>
-        <button id="bLock" class="${c.locked ? "" : "on"}" style="margin-left:auto">${c.locked ? "✥ Déplacer à la souris" : "🔒 Verrouiller ici"}</button></div>
-      <div class="pv" style="margin-top:10px"><iframe id="pv" src="overlay.html?demo&style=${c.style}&count=${c.count}&scale=1"></iframe></div>
-      <div class="row" style="margin-top:10px">${STY.map(([v, l]) => b("style", v, l)).join("")}</div>
-      <div class="row" style="margin-top:10px"><span class="mut">Notes :</span>${[1, 2, 3, 4].map(n => b("count", n, n)).join("")}
-        <span class="mut" style="margin-left:10px">Position :</span><select id="sPos">${POS.map(([v, l]) => `<option value="${v}" ${c.pos === v ? "selected" : ""}>${l}</option>`).join("")}${c.pos === "custom" ? '<option selected value="custom">Où je l\'ai mis</option>' : ""}</select></div>
-      <div class="row" style="margin-top:10px"><span class="mut" style="width:110px">Taille</span><input type="range" id="rScale" min="0.6" max="2.5" step="0.1" value="${c.scale}"><b>${Math.round(c.scale * 100)} %</b></div>
-      <div class="row"><span class="mut" style="width:110px">Opacité</span><input type="range" id="rOp" min="0.3" max="1" step="0.05" value="${c.opacity}"><b>${Math.round(c.opacity * 100)} %</b></div></div>
-    ${packCard()}`;
-  $("main").querySelectorAll("[data-k]").forEach(e => e.onclick = () => set({ [e.dataset.k]: e.dataset.k === "count" ? +e.dataset.v : e.dataset.v }));
-  $("bSound").onclick = () => set({ sound: !c.sound });
-  $("bTest").onclick = () => post("api/notes/test");
-  $("sVoice").onchange = e => set({ voice: e.target.value });
-  $("cMine").onchange = e => set({ mine: e.target.checked });
-  $("rRate").oninput = e => $("vRate").textContent = Math.round(e.target.value * 100) + " %"; $("rRate").onchange = e => set({ rate: +e.target.value });
-  $("rGap").oninput = e => $("vGap").textContent = +e.target.value ? e.target.value + " ms" : "enchaîné"; $("rGap").onchange = e => set({ gapMs: +e.target.value });
-  $("rCall").oninput = e => $("vCall").textContent = e.target.value + " s"; $("rCall").onchange = e => set({ callS: +e.target.value });
-  $("bOv").onclick = () => set({ on: !c.on });
-  $("bLock").onclick = () => set({ locked: !c.locked });
-  $("sPos").onchange = e => set({ pos: e.target.value, x: null, y: null });
-  $("rScale").onchange = e => set({ scale: +e.target.value });
-  $("rOp").onchange = e => set({ opacity: +e.target.value });
+  if (!S) { $("main").innerHTML = '<div class="card">RSIM ne répond pas.</div>'; return; }
+  $("main").innerHTML = `<div class="row"><button onclick="location.href='index.html'">← RSIM Dash</button><h1>🎧 Ma voix pour Pacenote Pal</h1></div>
+    <div class="card" style="border-color:#1f5bff"><h3>📤 Envoyer ma voix à Pacenote Pal</h3>
+      <div class="mut">Enregistre tes phrases plus bas, puis un clic les met dans Pacenote Pal (voix « RSIM »). Les phrases pas encore enregistrées gardent la voix de base.</div>
+      <div class="row" style="margin-top:10px"><span class="mut">Pacenote Pal :</span><b>${esc(S.pnp || "introuvable")}</b></div>
+      ${S.pnp ? "" : `<div class="mut" style="margin-top:6px;color:#ffd58a">Dézippe PacenotePal.zip dans <b>C:\\rsim-dash\\PacenotePal</b>, puis recharge cette page.</div>`}
+      <div class="row" style="margin-top:10px"><button class="on" id="bPnp" ${S.pnp ? "" : "disabled"}>📤 Envoyer ma voix à Pacenote Pal</button><span class="mut" id="pnpMsg">${S.last ? "dernier envoi : " + S.last.mine + " phrases" : ""}</span></div>
+      <div class="mut" style="margin-top:6px">Ensuite : ferme puis relance Pacenote Pal.</div></div>
+    ${S.pack.ok ? packCard() : '<div class="card">⚠ Pack de notes introuvable : mets le dossier <b>pacenote_pack</b> dans C:\\rsim-dash.</div>'}`;
   $("bPnp").onclick = async () => { $("pnpMsg").textContent = "Envoi…"; const r = await post("api/notes/pnp");
-    $("pnpMsg").textContent = r && r.ok ? "✔ " + r.mine + " phrases de ta voix envoyées (+ " + r.base + " sons de base) → relance Pacenote Pal" : "⚠ " + ((r && r.error) || "échec");
-    if (r && r.ok) setTimeout(home, 2500); };
-  $("bCd").onclick = () => set({ cdOn: !c.cdOn });
-  $("bCdT").onclick = () => post("api/notes/cdtest");
-  $("bHb").onclick = async () => { await post("api/notes/hb"); $("hbMsg").textContent = "Tire le frein à main maintenant (6 s)…"; };
-  $("rCd").oninput = e => $("vCd").textContent = (+e.target.value).toFixed(1) + " s"; $("rCd").onchange = e => set({ cdLead: +e.target.value });
-  $("bCdRec").onclick = () => prompter(null, true, (S.cd || []).map(x => Object.assign({}, x)));
-  if ($("bRe")) $("bRe").onclick = async () => { await post("api/notes/reload"); home(); };
+    $("pnpMsg").textContent = r && r.ok ? "✔ " + r.mine + " phrases de ta voix envoyées → relance Pacenote Pal" : "⚠ " + ((r && r.error) || "échec"); };
   packBind();
 }
 /* ---------- ta voix : phrase par phrase (une phrase repetee dans plusieurs speciales = un seul enregistrement) ---------- */
@@ -189,12 +138,6 @@ async function prompter(name, all, only) {
   };
   show();
 }
-/* etat en direct (jeu / speciale) sans tout redessiner */
-setInterval(async () => { if (VIEW !== "home") return; const j = await get("api/notes"); if (!j || !$("sGame")) return; const f = j.frame || {};
-  if ($("hbBar")) { $("hbBar").style.width = Math.round((j.hbVal || 0) * 100) + "%"; if (j.hbMsg) $("hbMsg").textContent = j.hbMsg;
-    if (!j.hbLearn && S && JSON.stringify(j.cfg.hb) !== JSON.stringify(S.cfg.hb)) home(); }
-  $("sGame").textContent = f.connected ? "AC Rally" + (f.pn ? " · " + f.pn.d + " m" : "") : "En attente d'AC Rally…";
-  $("sStage").innerHTML = f.connected ? (j.stage ? "Spéciale : <b>" + esc(j.stage) + "</b> · " + j.notes + " notes" : "Spéciale « " + esc(f.track || "") + " » : pas de notes dans le pack") : "Lance AC Rally : les notes démarrent toutes seules."; }, 400);
 home();
 }
 </script>
