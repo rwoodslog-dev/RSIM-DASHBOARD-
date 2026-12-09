@@ -42,6 +42,7 @@
   <a href="index.html?home">⌂ Menu</a><h1>Galerie</h1>
   <button class="pri" id="bSnap">📷 Photo de l'écran</button>
   <button id="bImp">⬆ Importer</button><input type="file" id="fImp" accept="image/*" multiple hidden>
+  <button id="bLoc">📱 Retoucher une photo du téléphone</button><input type="file" id="fLoc" accept="image/*" hidden>
   <span class="hint">Raccourci en jeu : <b id="hk">Ctrl+Alt+P</b> · ou un bouton du volant / de la button box</span>
 </header>
 <nav class="gnav"><a href="videos.html">🎥 Vidéos</a><a href="photos.html" class="on">🖼 Photos</a><a href="studio.html">🎞 Studio vidéo</a><a href="montage.html">🎬 Montage TikTok</a></nav>
@@ -51,7 +52,7 @@
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
       <button id="bBack">← Galerie</button><b id="edName"></b>
       <span style="margin-left:auto"></span>
-      <button id="bSave" class="pri">💾 Enregistrer dans la galerie</button><button id="bDl">⬇ Télécharger</button><button class="dan" id="bDel">Supprimer l'original</button>
+      <button id="bShare" class="pri">📤 Partager (TikTok, galerie…)</button><button id="bSave">💾 Garder sur le PC</button><button id="bDl">⬇ Télécharger</button><button class="dan" id="bDel">Supprimer l'original</button>
     </div>
     <div class="edw">
       <div class="stage"><canvas id="pv"></canvas><div id="busy">Rendu en cours…</div></div>
@@ -90,7 +91,7 @@ let PH = [], cur = null, img = null;
 
 /* ---------------- galerie ---------------- */
 async function loadLib() {
-  PH = await (await fetch("api/photos")).json();
+  try { PH = await (await fetch("api/photos")).json(); } catch (e) { PH = []; }
   const g = $("grid"); g.innerHTML = PH.length ? "" : '<p class="hint">Aucune photo. « 📷 Photo de l\'écran » (ou Ctrl+Alt+P en jeu), « ⬆ Importer », ou « 📷 Garder cette image » en regardant une vidéo.</p>';
   PH.forEach(p => { const el = document.createElement("div"); el.className = "ph card";
     const d = new Date((p.at || p.mtime) * 1000);
@@ -100,6 +101,9 @@ async function loadLib() {
 }
 $("bSnap").onclick = async () => { await post("api/action", { action: "snap" }); toast("Photo prise"); setTimeout(loadLib, 1500); };
 $("bImp").onclick = () => $("fImp").click();
+$("bLoc").onclick = () => $("fLoc").click();
+$("fLoc").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  openEd({ file: null, local: URL.createObjectURL(f), car: f.name.replace(/\.[^.]+$/, ""), kind: "import" }); };
 $("fImp").onchange = async e => {
   for (const f of e.target.files) { const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
     await post("api/photo/upload", { name: f.name, data, meta: { kind: "import" } }); }
@@ -140,7 +144,8 @@ let P = { ...ZERO }, fmt = "desk", resI = 0, zoom = 1, pan = [0, 0];
 
 async function openEd(p) {
   cur = p; $("lib").style.display = "none"; $("ed").style.display = "block"; $("edName").textContent = p.car || p.file;
-  img = new Image(); img.crossOrigin = "anonymous"; img.src = purl(p.file);
+  img = new Image(); img.crossOrigin = "anonymous"; img.src = p.local || purl(p.file);
+  $("bDel").style.display = p.local ? "none" : "";
   await img.decode().catch(() => {}); P = { ...ZERO }; zoom = 1; pan = [0, 0]; $("zoom").value = 1;
   $("tTitle").value = p.track ? (p.track + (p.car ? " · " + p.car : "")).toUpperCase() : "";
   buildUI(); LY.set([]); LY.panel($("ly")); render();
@@ -258,11 +263,12 @@ function full() {
   return cv;
 }
 async function withBusy(fn) { $("busy").style.display = "flex"; await new Promise(r => setTimeout(r, 30)); try { return await fn(); } finally { $("busy").style.display = "none"; } }
-$("bDl").onclick = () => withBusy(() => { const cv = full(); const a = document.createElement("a"); a.href = cv.toDataURL("image/png");
+$("bShare").onclick = () => withBusy(() => new Promise(ok => full().toBlob(async b => { const r = await RSIMAPI.shareFile(b, "RSIM_" + (cur.car || "photo").replace(/\W+/g, "_") + "_" + Date.now() + ".jpg", "Photo RSIM"); if (r === "download") toast("Photo téléchargée"); ok(); }, "image/jpeg", 0.95)));
+$("bDl").onclick = () => RSIMAPI.isApp ? $("bShare").onclick() : withBusy(() => { const cv = full(); const a = document.createElement("a"); a.href = cv.toDataURL("image/png");
   a.download = "RSIM_" + (cur.car || "photo").replace(/\W+/g, "_") + "_" + cv.width + "x" + cv.height + ".png"; a.click(); });
 $("bSave").onclick = () => withBusy(async () => { const cv = full();
-  await post("api/photo/upload", { name: "retouche", data: cv.toDataURL("image/jpeg", 0.95), meta: Object.assign({}, cur, { kind: "edit", from: cur.file }) });
-  toast("Enregistrée dans la galerie (" + cv.width + "×" + cv.height + ")"); loadLib(); });
+  const r = await post("api/photo/upload", { name: "retouche", data: cv.toDataURL("image/jpeg", 0.95), meta: Object.assign({}, cur, { kind: "edit", from: cur.file, local: undefined }) }).catch(() => null);
+  if (r && r.ok) { toast("Gardée sur le PC (" + cv.width + "×" + cv.height + ")"); loadLib(); } else toast("PC non relié : utilise « Partager »"); });
 
 fetch("api/capture").then(r => r.json()).then(s => { if (s.cfg && s.cfg.hotSnap) $("hk").textContent = s.cfg.hotSnap; }).catch(() => {});
 loadLib();

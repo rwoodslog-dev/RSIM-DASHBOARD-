@@ -126,3 +126,32 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
   window.EventSource = function (u, c) { return new OE(rewrite(u), c); };
   window.EventSource.prototype = OE.prototype;
 })();
+
+/* Partager / garder un fichier cree dans l'appli (photo, video montee) : TikTok, galerie, WhatsApp...
+   APK : ecrit le fichier dans le cache de l'appli puis ouvre le menu de partage Android.
+   Navigateur : partage natif si possible, sinon telechargement. */
+window.RSIMAPI = window.RSIMAPI || {};
+RSIMAPI.shareFile = async function (blob, name, title) {
+  const P = window.Capacitor && window.Capacitor.Plugins;
+  if (P && P.Filesystem && P.Share) {
+    try {
+      const b64 = b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = ko; r.readAsDataURL(b); });
+      const CH = 3 * 1024 * 1024;                     /* par morceaux : pas de chaine geante en memoire */
+      for (let i = 0; i < blob.size; i += CH) {
+        const part = await b64(blob.slice(i, i + CH));
+        if (i === 0) await P.Filesystem.writeFile({ path: name, data: part, directory: "CACHE" });
+        else await P.Filesystem.appendFile({ path: name, data: part, directory: "CACHE" });
+      }
+      const { uri } = await P.Filesystem.getUri({ path: name, directory: "CACHE" });
+      await P.Share.share({ title: title || name, files: [uri], dialogTitle: "Partager (TikTok, galerie…)" });
+      return "share";
+    } catch (e) { if (/cancel/i.test(String(e && e.message))) return "cancel"; console.warn("partage :", e); }
+  }
+  try {
+    const f = new File([blob], name, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: title || name }); return "share"; }
+  } catch (e) { if (e && e.name === "AbortError") return "cancel"; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  return "download";
+};
