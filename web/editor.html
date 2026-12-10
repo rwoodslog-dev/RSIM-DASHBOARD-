@@ -152,7 +152,7 @@ if (RSIMC.loadFonts) RSIMC.loadFonts();
 const SAMPLE = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, rpmPct: 87, speed: 187, throttle: 1, brake: 0, clutch: 0, fuel: 42.6, fuelCap: 100, fuelPerLap: 3.1, fuelLaps: 13.7,
   tc: 3, abs: 2, map: 1, bb: 52.4, limiter: false, lights: true, water: 91, oil: 104, turbo: 1.42, tyreT: [62, 84, 92, 107], tyreP: [1.72, 1.74, 1.69, 1.70],
   brakeT: [450, 460, 380, 390], tyreWear: [0.98, 0.98, 0.99, 0.99], lap: 7, pos: 4, cur: 41.233, last: 89.412, best: 88.903, delta: -0.214, sessionLeft: 2400,
-  car: "Ma voiture", game: "AC Rally", page: 0, pn: { d: 1250, next: [{ t: "droite 4", in: 80 }, { t: "gauche 3 serre", in: 160 }] } };
+  car: "Ma voiture", game: "AC Rally", page: 0, pn: { d: 4300, len: 9800, next: [{ t: "droite 4", in: 80 }, { t: "gauche 3 serre", in: 160 }] } };
 const FORMATS = [["Téléphone 20:9", 1000, 450], ["Écran 16:9", 1600, 900], ["Tablette 4:3", 1200, 900], ["Téléphone portrait", 450, 1000], ["Tablette portrait", 900, 1200],
   ["Overlay plein écran (1920×1080)", 1920, 1080], ["Overlay petit (400×200)", 400, 200]];
 let SAVED = "", D = null, PG = 0, SEL = null, HIST = [], FMT = 0, LIST = [];
@@ -235,7 +235,7 @@ function ui() {
 }
 function frame(ts) {
   if (D) {
-    const d = JSON.parse(JSON.stringify(SAMPLE)); d.rpm = 5200 + 2600 * (0.5 + 0.5 * Math.sin(ts / 700)); d.rpmPct = d.rpm / 80; d.page = PG;
+    const d = JSON.parse(JSON.stringify(SAMPLE)); d.rpm = 5200 + 2600 * (0.5 + 0.5 * Math.sin(ts / 700)); d.rpmPct = d.rpm / 80; d.page = PG; d.pn.d = (ts * 0.35) % 9800;   /* la speciale avance dans l'apercu */
     const trn = /rgba\([^)]*,\s*0\)|transparent/.test(String((D.pages[PG] || {}).bg || D.bg || "")); cx.canvas.classList.toggle("tr", trn);   /* overlay : fond transparent (damier) */
     if (trn) cx.clearRect(0, 0, cx.canvas.width, cx.canvas.height);
     try { RSIMC.draw(cx, d, D, PG, ts / 1000); } catch (e) {}
@@ -341,7 +341,7 @@ function catalog() {
   const items = q ? all.filter(it => String(it[0]).toLowerCase().includes(q)) : all;
   $("ci").innerHTML = (big ? `<input id="ciQ" type="search" placeholder="Chercher (ex : audi, lancia, red bull)…" value="${esc(catalog.q || "")}" style="grid-column:1/-1;padding:10px;border-radius:10px;border:1px solid #2a2e36;background:#111318;color:#fff">` : "") +
     items.map((it, i) => it[1] === "image" && it[2] && it[2].src
-      ? `<button data-i="${i}"><img src="${esc(it[2].src)}" loading="lazy" alt="" style="width:100%;height:110px;object-fit:contain;background:#000;display:block">${esc(it[0])}</button>`
+      ? `<button data-i="${i}"><img src="${esc(RSIMC.imgSrc ? RSIMC.imgSrc(it[2].src) : it[2].src)}" loading="lazy" alt="" style="width:100%;height:110px;object-fit:contain;background:#000;display:block">${esc(it[0])}</button>`
       : `<button data-i="${i}"><canvas width="300" height="150"></canvas>${esc(it[0])}</button>`).join("");
   if (big) { const qi = $("ciQ"); qi.oninput = () => { catalog.q = qi.value; clearTimeout(catalog.t); catalog.t = setTimeout(() => { catalog(); const n = $("ciQ"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); }; }
   $("ci").querySelectorAll("[data-i]").forEach(b => { const it = items[+b.dataset.i], w = newWidget(it[1], it[2]), cv = b.querySelector("canvas");
@@ -367,6 +367,35 @@ Object.assign(LAB, (window.RSIMC && RSIMC.PLUS_LAB) || {});
 const SKIP = ["id", "type", "rules", "showIf", "zones", "zone1", "zone2", "zoneColor1", "zoneColor2", "dyf", "dash", "family"];
 /* ---------- courbe de regime : degrade a plusieurs couleurs (facon SIM Dashboard) ---------- */
 let GSEL = 0;
+const GRADT = ["rpmflex", "stageprog"];               /* elements avec degrade de couleurs */
+/* curseur de la progression de speciale : image PNG de la galerie ou logo du PC (copie aussi sur le telephone) */
+function curUI(w) {
+  const src = w.cursorSrc, im = src ? (RSIMC.imgSrc ? RSIMC.imgSrc(src) : src) : "";
+  return `<div style="grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px;border:1px solid #2a2e36;border-radius:10px;margin-bottom:6px">
+    <b>Curseur image</b>${im ? `<img src="${esc(im)}" style="width:44px;height:44px;object-fit:contain;background:#000;border-radius:6px">` : '<span style="color:var(--m)">aucune</span>'}
+    <button type="button" data-c="gal">${TOUCH ? "📷 Galerie" : "🖼 Fichier PNG"}</button><button type="button" data-c="logo">🚘 Logos</button>${src ? '<button type="button" data-c="rm">✕</button>' : ""}
+    <span style="color:var(--m);font-size:12.5px">Taille : réglage « Taille du curseur » plus bas</span></div>`;
+}
+function curWire(w) {
+  const q = k => $("props").querySelector(`[data-c="${k}"]`);
+  q("gal").onclick = () => pickFile(src => { snap(); w.cursorSrc = src; w.cursor = "png"; style(); });
+  q("logo").onclick = () => logoPick(src => { snap(); w.cursorSrc = src; w.cursor = "png"; style(); });
+  if (q("rm")) q("rm").onclick = () => { snap(); delete w.cursorSrc; if (w.cursor === "png") w.cursor = "dot"; style(); };
+}
+function logoPick(cb) {                              /* choisir un logo (voitures, marques, stickers) */
+  fetch("img/logos/index.json").then(r => r.ok ? r.json() : null).catch(() => null).then(j => {
+    const L = j ? [].concat((j.cars || []).map(o => [o.name, o.file]), (j.sponsors || []).map(o => [o.name, o.file]), (j.stickers || []).map(o => [o.name, o.file])) : [];
+    if (!L.length) return toast("Pas de logos : ouvre l'appli une fois avec le PC allumé pour les copier");
+    const m = document.createElement("div"); m.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.85);display:flex;flex-direction:column;padding:12px";
+    m.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:8px"><input type="search" placeholder="Chercher (audi, peugeot, red bull…)" style="flex:1;padding:10px;border-radius:10px;border:1px solid #333;background:#111;color:#fff"><button style="padding:8px 14px">✕</button></div>
+      <div style="flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px"></div>`;
+    document.body.appendChild(m); const g = m.querySelector("div:last-child"), inp = m.querySelector("input");
+    const draw = () => { const qv = inp.value.toLowerCase(); g.innerHTML = L.filter(x => !qv || x[0].toLowerCase().includes(qv)).slice(0, 300).map(([n, f]) =>
+      `<button data-lf="${esc(f)}" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;background:#15181d;border:1px solid #2a2e36;border-radius:8px;color:#ddd;font-size:11px">
+        <img src="${esc(RSIMC.imgSrc ? RSIMC.imgSrc("img/logos/" + f) : "img/logos/" + f)}" loading="lazy" style="width:72px;height:56px;object-fit:contain">${esc(n)}</button>`).join("");
+      g.querySelectorAll("[data-lf]").forEach(b => b.onclick = () => { m.remove(); cb("img/logos/" + b.dataset.lf); }); };
+    inp.oninput = draw; m.querySelector("button").onclick = () => m.remove(); draw(); });
+}
 function gradOf(w) {
   if (!Array.isArray(w.grad) || !w.grad.length) {          /* ancien reglage c1..c5 -> degrade libre */
     const cs = [w.c1 || "#21e05d", w.c2 || "#ffd000", w.c3 || "#ff1a0d", w.c4, w.c5].filter(Boolean), n = cs.length;
@@ -388,7 +417,7 @@ function gradUI(w) {
         <span>Position</span><input type="range" min="0" max="100" data-g="sp" value="${Math.round(g[GSEL][0] * 100)}" style="flex:1;min-width:120px"><b data-g="spv">${Math.round(g[GSEL][0] * 100)} %</b>
         <button type="button" data-g="del" ${g.length <= 2 ? "disabled" : ""}>🗑</button><button type="button" data-g="add">+ couleur</button></div>`
       : `<label style="display:flex;gap:8px;align-items:center">Couleur active <input type="color" data-g="col" value="${/^#[0-9a-f]{6}$/i.test(w.color || "") ? w.color : "#ffffff"}"></label>`}
-    ${w.shape !== "custom" ? `<button type="button" data-g="free">✋ Modifier la courbe à la main (poignées)</button>` : `<div style="font-size:12.5px;color:var(--m)">Courbe libre : fais glisser les poignées blanches (bord extérieur) et grises (bord intérieur) sur le dash.</div>`}
+    ${w.type !== "rpmflex" ? "" : w.shape !== "custom" ? `<button type="button" data-g="free">✋ Modifier la courbe à la main (poignées)</button>` : `<div style="font-size:12.5px;color:var(--m)">Courbe libre : fais glisser les poignées blanches (bord extérieur) et grises (bord intérieur) sur le dash.</div>`}
   </div>`;
 }
 function gradWire(w) {
@@ -423,13 +452,13 @@ function style() {
   const w = cur(); if (!w) return;
   $("styT").textContent = "Réglages · " + w.type;
   if (w.rot === undefined) w.rot = 0;
-  const keys = ["x", "y", "w", "h", "rot"].concat(Object.keys(w).filter(k => !["x", "y", "w", "h", "rot", "src"].includes(k) && !SKIP.includes(k) && !(w.type === "rpmflex" && /^(c[1-5]|p[2-5]|pLast|color|useGrad)$/.test(k)) && (typeof w[k] !== "object" || w[k] === null)));
+  const keys = ["x", "y", "w", "h", "rot"].concat(Object.keys(w).filter(k => !["x", "y", "w", "h", "rot", "src"].includes(k) && !SKIP.includes(k) && !(GRADT.includes(w.type) && /^(c[1-5]|p[2-5]|pLast|color|useGrad|cursorSrc)$/.test(k)) && (typeof w[k] !== "object" || w[k] === null)));
   const hasImg = w.type === "image" || (w.type === "panel" && w.style === "image") || (w.type === "button" && w.style === "image");
   if (["value", "bar", "gauge", "lamp"].includes(w.type) && !keys.includes("field")) keys.splice(4, 0, "field");
   if (w.type === "button") { ["when", "holdSec"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });       /* facon d'appuyer : en tete des reglages */
     keys.splice(5, 0, "when"); if (w.when === "timed") keys.splice(6, 0, "holdSec"); }
   const inp = k => { const v = w[k];
-    const PO = (RSIMC.PLUS_OPTS || {})[k]; if (PO && w.type === "rpmflex") return `<select data-k="${k}">${PO.map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    const PO = (RSIMC.PLUS_OPTS || {})[k + "_" + w.type] || (RSIMC.PLUS_OPTS || {})[k]; if (PO && GRADT.includes(w.type)) return `<select data-k="${k}">${PO.map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "when") return `<select data-k="when">${[["press", "Appui simple"], ["repeat", "Répété tant que j'appuie (rafale)"], ["hold", "Maintenu tant que j'appuie"],
       ["timed", "1 appui = maintien de X secondes"], ["release", "Au relâchement"]].map(([a, b]) => `<option value="${a}" ${a === (v || "press") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "holdSec") return `<select data-k="holdSec">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(a => `<option value="${a}" ${a === (+v || 2) ? "selected" : ""}>${a} s</option>`).join("")}</select>`;
@@ -449,14 +478,16 @@ function style() {
     if (typeof v === "boolean") return `<input type="checkbox" data-k="${k}" ${v ? "checked" : ""}>`;
     if (/color|^bg$|border$|Color/.test(k) && (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v))) return `<input type="color" data-k="${k}" value="${esc(v)}">`;
     return `<input type="${typeof v === "number" ? "number" : "text"}" data-k="${k}" value="${esc(v)}">`; };
-  $("props").innerHTML = (w.type === "rpmflex" ? gradUI(w) : "") + (hasImg ? `<div class="img">${w.src ? `<img src="${esc(w.src)}">` : '<span style="color:var(--m)">Pas encore d\'image</span>'}<button id="pImg" class="pri">${TOUCH ? "📷 Choisir dans la galerie" : "🖼 Choisir une image"}</button>
+  $("props").innerHTML = (GRADT.includes(w.type) ? gradUI(w) : "") + (w.type === "stageprog" ? curUI(w) : "") + (hasImg ? `<div class="img">${w.src ? `<img src="${esc(w.src)}">` : '<span style="color:var(--m)">Pas encore d\'image</span>'}<button id="pImg" class="pri">${TOUCH ? "📷 Choisir dans la galerie" : "🖼 Choisir une image"}</button>
       ${TOUCH ? "" : '<span style="color:var(--m);font-size:12.5px">ou glisse-dépose un fichier sur le dash</span>'}</div>` : "") + keys.map(k => `<label class="${typeof w[k] === "boolean" ? "cb" : ""}">${typeof w[k] === "boolean" ? inp(k) + esc(LAB[k] || k) : esc(LAB[k] || k) + inp(k)}</label>`).join("");
   $("props").querySelectorAll("[data-nog]").forEach(b => b.onclick = () => { w.bg2 = ""; style(); });
   $("props").querySelectorAll("[data-k]").forEach(i => i.oninput = i.onchange = () => { const k = i.dataset.k, o = w[k];
     if (i.type === "checkbox") w[k] = i.checked; else if (k === "holdSec") w[k] = +i.value; else if (typeof o === "number" || i.type === "number") { const n = parseFloat(i.value); if (!isNaN(n)) w[k] = n; } else w[k] = i.value;
     if (k === "when" && i.type !== "checkbox" && (w.when === "timed") !== !!$("props").querySelector('[data-k="holdSec"]')) style(); });
   if ($("pImg")) $("pImg").onclick = () => pickFile(src => { snap(); w.src = src; if (w.type === "panel") w.style = "image"; style(); });
-  if (w.type === "rpmflex") { gradWire(w); const sh = $("props").querySelector('[data-k="shape"]'); if (sh) sh.addEventListener("change", () => { if (w.shape === "custom" && RSIMC.rpmToCustom) { w.shape = "hook"; RSIMC.rpmToCustom(w); } }); }
+  if (w.type === "stageprog") curWire(w);
+  if (GRADT.includes(w.type)) gradWire(w);
+  if (w.type === "rpmflex") { const sh = $("props").querySelector('[data-k="shape"]'); if (sh) sh.addEventListener("change", () => { if (w.shape === "custom" && RSIMC.rpmToCustom) { w.shape = "hook"; RSIMC.rpmToCustom(w); } }); }
   sheet("shSty");
 }
 /* ---------- images : glisser-deposer, coller, ou choisir un fichier (telephone : galerie native, voir api.js) ---------- */
@@ -532,7 +563,7 @@ function fsLoop(ts) {
   if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); cv.style.width = cw + "px"; cv.style.height = ch + "px"; }
   cv.style.left = (W - cw) / 2 + "px"; cv.style.top = (H - ch) / 2 + "px";
   const c = cv.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(k * dpr, 0, 0, k * dpr, 0, 0);
-  const d = JSON.parse(JSON.stringify(SAMPLE)); d.rpm = 5200 + 2600 * (0.5 + 0.5 * Math.sin(ts / 700)); d.rpmPct = d.rpm / 80; d.page = PG;
+  const d = JSON.parse(JSON.stringify(SAMPLE)); d.rpm = 5200 + 2600 * (0.5 + 0.5 * Math.sin(ts / 700)); d.rpmPct = d.rpm / 80; d.page = PG; d.pn.d = (ts * 0.35) % 9800;   /* la speciale avance dans l'apercu */
   d.throttle = 0.5 + 0.5 * Math.sin(ts / 900); d.brake = Math.max(0, -Math.sin(ts / 900)); d.delta = Math.sin(ts / 3000) * 0.4;
   try { RSIMC.draw(c, d, D, PG, ts / 1000); } catch (e) {}
   requestAnimationFrame(fsLoop);

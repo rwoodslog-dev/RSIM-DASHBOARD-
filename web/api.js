@@ -96,6 +96,13 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
             bar.style.cssText = "position:fixed;left:50%;top:40%;transform:translateX(-50%);z-index:99999;font:700 15px system-ui,sans-serif;padding:14px 20px;border-radius:12px;background:#111;color:#fff;border:1px solid #E10600"; }
           if (bar) bar.textContent = "Copie des dashs pour le hors-ligne… " + (i + 1) + " / " + n; });
       } catch (e) {}
+      try {                                                    /* logos du PC (voitures, marques, stickers) pour le hors-ligne */
+        let bar = null;
+        await window.RSIMAPI.imgCache(base, (i, n) => { if (!n || i >= n) { bar && bar.remove(); return; }
+          if (!bar && document.body) { bar = document.createElement("div"); document.body.appendChild(bar);
+            bar.style.cssText = "position:fixed;left:50%;top:40%;transform:translateX(-50%);z-index:99999;font:700 15px system-ui,sans-serif;padding:14px 20px;border-radius:12px;background:#111;color:#fff;border:1px solid #E10600"; }
+          if (bar) bar.textContent = "Copie des logos pour le hors-ligne… " + i + " / " + n; });
+      } catch (e) {}
       const qs = location.search + (sent ? (location.search ? "&" : "?") + "synced=" + sent : "");
       if (isApp && !/[?&]local\b/.test(location.search)) location.replace(base + location.pathname.replace(/^\//, "") + qs);
       else if (offline) { sessionStorage.removeItem("rsimOff"); location.reload(); } };
@@ -143,6 +150,20 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
     Object.keys(have).forEach(id => { if (!(id in sigs)) { delete have[id]; KV.set("shb:" + id, null); } });   /* dash supprime sur le PC */
     await KV.set("shb:sigs", have);
     onProg && onProg(todo.length, todo.length);
+    return n;
+  };
+  /* logos / images du PC (web/img/logos, web/img/sd) copies sur le telephone : IndexedDB "img:<chemin>" (fichier), "img:sigs" (empreintes) */
+  window.RSIMAPI.imgCache = async (pc, onProg) => {
+    pc = pc != null ? pc : base;
+    let sigs = null; try { const r = await rawFetch(pc + "api/imgs/sigs", { cache: "no-store" }); if (r.ok) sigs = await r.json(); } catch (e) {}
+    if (!sigs) return 0;
+    const have = (await KV.get("img:sigs")) || {}, todo = Object.keys(sigs).filter(k => have[k] !== sigs[k]);
+    let n = 0, i = 0;
+    const one = async k => { try { const r = await rawFetch(pc + "img/" + k.split("/").map(encodeURIComponent).join("/"), { cache: "no-store" });
+      if (r.ok && await KV.set("img:" + k, await r.blob())) { have[k] = sigs[k]; n++; } } catch (e) {} onProg && onProg(++i, todo.length); };
+    for (let j = 0; j < todo.length; j += 8) { await Promise.all(todo.slice(j, j + 8).map(one)); if (j % 80 === 0) await KV.set("img:sigs", have); }
+    Object.keys(have).forEach(k => { if (!(k in sigs)) { delete have[k]; KV.set("img:" + k, null); } });
+    await KV.set("img:sigs", have); onProg && onProg(todo.length, todo.length);
     return n;
   };
   window.RSIMAPI.pending = async () => ((await KV.get("outbox")) || []).length;

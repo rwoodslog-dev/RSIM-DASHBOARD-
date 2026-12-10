@@ -1139,6 +1139,19 @@ def make_handler(st):
                 return self.send(200, st.live_dash())
             if p == "/api/live/games":
                 return self.send(200, st.live_games())
+            if p == "/api/imgs/sigs":                     # logos / images du PC (web/img/logos, web/img/sd) -> copies sur le telephone (hors ligne)
+                out = {}
+                for sub in ("logos", "sd"):
+                    root = os.path.join(WEB, "img", sub)
+                    for dp, _, fs in os.walk(root):
+                        for f in fs:
+                            fp = os.path.join(dp, f)
+                            try:
+                                stt = os.stat(fp)
+                            except OSError:
+                                continue
+                            out[os.path.relpath(fp, os.path.join(WEB, "img")).replace(os.sep, "/")] = "%d-%d" % (stt.st_size, int(stt.st_mtime))
+                return self.send(200, out)
             if p == "/api/simhub/sigs":                    # empreinte de chaque dash SimHub (le telephone ne recopie que ceux qui ont change)
                 out = {}
                 if os.path.isdir(SIMHUB):

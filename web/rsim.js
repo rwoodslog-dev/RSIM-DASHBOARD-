@@ -1177,6 +1177,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   const IMG = {};
   function img(src) {
     if (!src) return null;
+    if (/^img\/(logos|sd)\//.test(src) && window.RSIMOFF && RSIMOFF.imgURL) { const u = RSIMOFF.imgURL(src); if (!u) return null; src = u; }   /* hors ligne : copie du telephone */
     if (!IMG[src]) { const i = new Image(); i.src = src; IMG[src] = i; }
     return IMG[src].complete && IMG[src].naturalWidth ? IMG[src] : null;
   }

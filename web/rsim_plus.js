@@ -875,4 +875,142 @@
   if (C.CATALOG && OK.includes("SHIFTBG") && !C.CATALOG.some(x => x[0] === "Fonds au rupteur")) C.CATALOG.splice(4, 0, ["Fonds au rupteur", "⚡", SHIFTBG]);
   C.PLUS.SHIFTBG = SHIFTBG;
   GEARS.push(...GEARS.slice(0, 12).map(([n, ty, o]) => [n.replace("Rapport", "Chiffre seul") , ty, Object.assign({}, o, { bare: true, w: 160, h: 220 })]));
+
+  /* =====================================================================================================
+     PROGRESSION DE LA SPECIALE (rallye) : horizontale ou verticale, barre / trait / pointilles / segments / route / rails,
+     degrade ou couleur, graduations (km, 10 %, 25 %, pas libre), texte % ou km au fil de la speciale, curseur au choix ou PNG / logo
+     ===================================================================================================== */
+  const IMGS = {};
+  function pimg(src) {                                    /* image du curseur (PNG de la galerie ou logo du PC / copie sur le telephone) */
+    if (!src) return null; let s2 = src;
+    if (/^img\//.test(src) && window.RSIMOFF && RSIMOFF.imgURL) { s2 = RSIMOFF.imgURL(src); if (!s2) return null; }
+    let i = IMGS[s2]; if (!i) { i = IMGS[s2] = new Image(); i.src = s2; }
+    return i.complete && i.naturalWidth ? i : null;
+  }
+  C.pimg = pimg;
+  C.imgSrc = src => (src && /^img\/(logos|sd)\//.test(src) && window.RSIMOFF && RSIMOFF.imgURL && RSIMOFF.imgURL(src)) || src;   /* <img> : copie locale hors ligne */
+  function stageData(d) {
+    const pn = d.pn || {}, len = +(pn.len || d.stageLen || 0), pos = +(pn.d ?? d.stageDist ?? 0);
+    return { len, pos: cl(pos, 0, len || pos), p: len ? cl(pos / len, 0, 1) : 0 };
+  }
+  function cursorDraw(c, w, x, y, ang, sz, col) {      /* curseur : ang = sens d'avancee (radians) */
+    const k = w.cursor || "dot";
+    c.save(); c.translate(x, y);
+    if (w.cursorGlow !== false) { c.shadowColor = col; c.shadowBlur = w.cursorGlow ?? 12; }
+    c.fillStyle = col; c.strokeStyle = col;
+    if (k === "png") { const im = pimg(w.cursorSrc); c.shadowBlur = 0; if (im) { const s = sz * 2, r = im.naturalWidth / im.naturalHeight, iw = r >= 1 ? s : s * r, ih = r >= 1 ? s / r : s;
+        if (w.cursorRot) c.rotate(ang); c.drawImage(im, -iw / 2, -ih / 2, iw, ih); } else { c.beginPath(); c.arc(0, 0, sz * 0.6, 0, TAU); c.fillStyle = "rgba(255,255,255,.25)"; c.fill(); } }
+    else if (k === "ring") { c.beginPath(); c.arc(0, 0, sz * 0.8, 0, TAU); c.lineWidth = sz * 0.3; c.stroke(); c.beginPath(); c.arc(0, 0, sz * 0.3, 0, TAU); c.fillStyle = "#fff"; c.fill(); }
+    else if (k === "triangle" || k === "arrow") { c.rotate(ang); c.beginPath();
+      if (k === "triangle") { c.moveTo(sz, 0); c.lineTo(-sz * 0.7, -sz * 0.8); c.lineTo(-sz * 0.7, sz * 0.8); }
+      else { c.moveTo(sz, 0); c.lineTo(-sz * 0.6, -sz * 0.75); c.lineTo(-sz * 0.2, 0); c.lineTo(-sz * 0.6, sz * 0.75); } c.closePath(); c.fill(); }
+    else if (k === "diamond") { c.beginPath(); c.moveTo(0, -sz); c.lineTo(sz * 0.7, 0); c.lineTo(0, sz); c.lineTo(-sz * 0.7, 0); c.closePath(); c.fill(); }
+    else if (k === "line") { c.rotate(ang + PI / 2); RR(c, -sz * 0.15, -sz * 1.3, sz * 0.3, sz * 2.6, sz * 0.15); c.fill(); }
+    else if (k === "car") { c.rotate(ang); c.shadowBlur = 0; RR(c, -sz * 1.1, -sz * 0.55, sz * 2.2, sz * 1.1, sz * 0.4); c.fill();
+      c.fillStyle = "rgba(0,0,0,.55)"; RR(c, -sz * 0.15, -sz * 0.42, sz * 0.75, sz * 0.84, sz * 0.2); c.fill();
+      c.fillStyle = "#111"; [[-0.7, -0.62], [0.6, -0.62], [-0.7, 0.62], [0.6, 0.62]].forEach(([a, b]) => c.fillRect(sz * a - sz * 0.22, sz * b - sz * 0.1, sz * 0.44, sz * 0.2)); }
+    else if (k === "flag") { c.shadowBlur = 0; c.fillStyle = "#ddd"; c.fillRect(-sz * 0.08, -sz * 1.6, sz * 0.16, sz * 1.8); const fw = sz * 1.2, fh = sz * 0.8, n = 4;
+      for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) { c.fillStyle = (i + j) % 2 ? "#111" : "#fff"; c.fillRect(sz * 0.08 + i * fw / n, -sz * 1.6 + j * fh / 3, fw / n, fh / 3); } }
+    else if (k !== "none") { c.beginPath(); c.arc(0, 0, sz, 0, TAU); c.fill(); c.shadowBlur = 0; c.beginPath(); c.arc(0, 0, sz * 0.45, 0, TAU); c.fillStyle = w.cursorInner || "#ffffff"; c.fill(); }
+    c.restore(); c.shadowBlur = 0;
+  }
+  R.stageprog = (c, w, d, t) => {
+    box(c, w, w.bg, w.border, w.borderW);
+    const S = d._previewStage || stageData(d), p = w.reverse ? 1 - S.p : S.p;
+    const vert = w.orient === "v" || (w.orient !== "h" && w.h > w.w * 1.15), pad = w.pad ?? 0.12;
+    const L = vert ? w.h : w.w, X = vert ? w.w : w.h;             /* longueur / largeur de la jauge */
+    const m0 = L * (w.margin ?? 0.06), m1 = L - m0, cross = X * (w.trackPos ?? 0.5), th = Math.max(2, X * (w.thick ?? 0.18));
+    const pt = (k, o) => vert ? [w.x + cross + (o || 0), w.y + m1 - (m1 - m0) * k] : [w.x + m0 + (m1 - m0) * k, w.y + cross + (o || 0)];  /* vertical : monte du bas vers le haut */
+    const seg = (k0, k1, o0, o1) => { const a = pt(k0, o0), b = pt(k1, o1); return vert ? [Math.min(a[0], b[0]), b[1], Math.abs(b[0] - a[0]) || th, a[1] - b[1]] : [a[0], Math.min(a[1], b[1]), b[0] - a[0], Math.abs(b[1] - a[1]) || th]; };
+    const st = w.style || "bar", r = w.round === false ? 0 : th / 2, trk = w.track || "rgba(255,255,255,.12)";
+    const fill = (k0, k1, col) => { const [x, y, ww, hh] = seg(k0, k1, -th / 2, th / 2); RR(c, x, y, ww, hh, Math.min(r, ww / 2, hh / 2)); c.fillStyle = col; c.fill(); };
+    const gradFill = () => { const a = pt(0), b = pt(1), g = c.createLinearGradient(a[0], a[1], b[0], b[1]);
+      if (w.useGrad === false) return w.color || "#E10600"; const G = Array.isArray(w.grad) && w.grad.length ? w.grad.slice().sort((x, y) => x[0] - y[0]) : [[0, w.c1 || "#21e05d"], [0.6, w.c2 || "#ffd000"], [1, w.c3 || "#E10600"]];
+      if (w.blend === "zones") G.forEach(([q, cc], i) => { g.addColorStop(q, cc); if (G[i + 1]) g.addColorStop(Math.max(q, G[i + 1][0] - 0.0001), cc); }); else G.forEach(([q, cc]) => g.addColorStop(q, cc)); return g; };
+    const doneCol = gradFill();
+    const lastC = w.useGrad === false ? (w.color || "#E10600") : (Array.isArray(w.grad) && w.grad.length ? w.grad.slice().sort((x, y) => x[0] - y[0]).slice(-1)[0][1] : (w.c3 || "#E10600"));
+    c.save(); if (w.glow) { c.shadowColor = w.glowColor || lastC; }
+    if (st === "bar" || st === "road") {
+      fill(0, 1, st === "road" ? (w.track || "#2b2d31") : trk);
+      if (st === "road") { c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = Math.max(1, th * 0.08); c.setLineDash([th * 0.6, th * 0.6]); const a = pt(0), b = pt(1); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]);
+        [-1, 1].forEach(s2 => { const a2 = pt(0, s2 * th * 0.42), b2 = pt(1, s2 * th * 0.42); c.beginPath(); c.moveTo(a2[0], a2[1]); c.lineTo(b2[0], b2[1]); c.lineWidth = Math.max(1, th * 0.06); c.strokeStyle = "rgba(255,255,255,.8)"; c.stroke(); }); }
+      if (p > 0) { if (w.glow) c.shadowBlur = w.glow; const [x, y, ww, hh] = seg(0, p, -th / 2, th / 2); RR(c, x, y, ww, hh, Math.min(r, ww / 2, hh / 2)); c.fillStyle = doneCol; c.globalAlpha = st === "road" ? 0.55 : 1; c.fill(); c.globalAlpha = 1; c.shadowBlur = 0; }
+    } else if (st === "line" || st === "dash" || st === "dots" || st === "rail") {
+      const lw = Math.max(1.5, th * (st === "line" ? 0.25 : 0.35)), a = pt(0), b = pt(1), e = pt(p);
+      c.lineCap = st === "dots" ? "round" : "butt";
+      const stroke = (from, to, col, dashArr, width) => { c.beginPath(); c.moveTo(from[0], from[1]); c.lineTo(to[0], to[1]); c.setLineDash(dashArr || []); c.lineWidth = width; c.strokeStyle = col; c.stroke(); c.setLineDash([]); };
+      const dsh = st === "dash" ? [th * 0.9, th * 0.6] : st === "dots" ? [0.1, th * 0.75] : null, ww = st === "dots" ? th * 0.55 : lw;
+      if (st === "rail") { [-1, 1].forEach(s2 => { stroke(pt(0, s2 * th * 0.4), pt(1, s2 * th * 0.4), trk, null, lw * 0.6); if (w.glow) c.shadowBlur = w.glow; stroke(pt(0, s2 * th * 0.4), pt(p, s2 * th * 0.4), doneCol, null, lw * 0.6); c.shadowBlur = 0; });
+        for (let k = 0; k <= 1.0001; k += 1 / 40) { const s1 = pt(k, -th * 0.55), s2 = pt(k, th * 0.55); c.beginPath(); c.moveTo(s1[0], s1[1]); c.lineTo(s2[0], s2[1]); c.lineWidth = Math.max(1, lw * 0.35); c.strokeStyle = k <= p ? doneCol : trk; c.stroke(); } }
+      else { stroke(a, b, trk, dsh, ww); if (p > 0) { if (w.glow) c.shadowBlur = w.glow; stroke(a, e, doneCol, dsh, st === "line" ? lw * (w.doneThick ?? 2.2) : ww); c.shadowBlur = 0; } }
+    } else if (st === "segments") {
+      const n = w.segments || 20, gap = w.gap ?? 0.25;
+      for (let i = 0; i < n; i++) { const k0 = i / n, k1 = (i + 1 - gap) / n, on = (i + 0.5) / n <= p;
+        const [x, y, ww, hh] = seg(k0, k1, -th / 2, th / 2); RR(c, x, y, ww, hh, Math.min(w.segRound ?? 3, ww / 2, hh / 2));
+        if (on) { c.fillStyle = w.useGrad === false ? (w.color || "#E10600") : colorAtSP(w, (i + 0.5) / n); if (w.glow) { c.shadowColor = c.fillStyle; c.shadowBlur = w.glow; } } else { c.fillStyle = trk; c.shadowBlur = 0; }
+        c.fill(); } c.shadowBlur = 0; }
+    c.restore();
+    /* graduations */
+    const tk = w.ticks || "km", step = tk === "km" ? (S.len ? 1000 / S.len : 0) : tk === "pct10" ? 0.1 : tk === "pct25" ? 0.25 : tk === "custom" ? (S.len ? (+w.tickStep || 500) / S.len : 0) : 0;
+    if (step > 0 && step < 1) { const side = w.tickSide === "both" ? [-1, 1] : [w.tickSide === "before" ? -1 : 1], tl = th * (w.tickLen ?? 0.7), lab = w.tickLabels !== false;
+      let i = 0; for (let k = step; k < 1 - step * 0.2; k += step) { i++; const kk = w.reverse ? 1 - k : k, major = tk !== "km" || i % (w.majorEvery || 1) === 0;
+        side.forEach(s2 => { const a = pt(kk, s2 * th / 2 + s2 * 2), b = pt(kk, s2 * (th / 2 + tl * (major ? 1 : 0.55)));
+          c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.lineWidth = w.tickW || 2; c.strokeStyle = w.tickColor || "#cfd6de"; c.stroke(); });
+        if (lab && major) { const q0 = pt(kk, side[side.length - 1] * (th / 2 + tl + (w.labelSize || 0.16) * X * 0.7)), lsz = (w.labelSize || 0.16) * X,
+            q = vert ? [cl(q0[0], w.x + lsz, w.x + w.w - lsz), q0[1]] : [q0[0], cl(q0[1], w.y + lsz * 0.6, w.y + w.h - lsz * 0.6)], s = tk === "km" || tk === "custom" ? ((k * S.len) / 1000).toFixed(tk === "custom" && (+w.tickStep || 500) % 1000 ? 1 : 0) : Math.round(k * 100) + (w.pctSign === false ? "" : "%");
+          T(c, s, q[0], q[1], { font: w.font || "Rajdhani", size: (w.labelSize || 0.16) * X, color: w.tickColor || "#cfd6de" }); } } }
+    /* depart / arrivee */
+    if (w.flags !== false) { const fs = th * 0.9, s0 = pt(w.reverse ? 1 : 0), s1 = pt(w.reverse ? 0 : 1);
+      c.fillStyle = "#21e05d"; c.beginPath(); c.arc(s0[0], s0[1], fs * 0.35, 0, TAU); c.fill();
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { c.fillStyle = (i + j) % 2 ? "#111" : "#fff"; c.fillRect(s1[0] - fs * 0.45 + i * fs * 0.3, s1[1] - fs * 0.45 + j * fs * 0.3, fs * 0.3, fs * 0.3); } }
+    /* curseur */
+    const e = pt(p), ang = vert ? (w.reverse ? PI / 2 : -PI / 2) : (w.reverse ? PI : 0), csz = Math.max(4, X * (w.cursorSize ?? 0.22));
+    cursorDraw(c, w, e[0], e[1], ang, csz, w.cursorColor || "#ffffff");
+    /* texte : % ou km, au fil de la speciale */
+    const dsp = w.display || "pct";
+    if (dsp !== "none") {
+      const km = S.pos / 1000, tot = S.len / 1000, left = Math.max(0, tot - km);
+      const s = dsp === "km" ? km.toFixed(2) + (w.showTotal ? " / " + tot.toFixed(2) : "") + " km" : dsp === "kmLeft" ? "reste " + left.toFixed(2) + " km" : dsp === "both" ? Math.round(S.p * 100) + " % · " + km.toFixed(2) + " km" : Math.round(S.p * 100) + " %";
+      const fs = (w.textSize || 0.24) * X, pos = w.textPos || "follow", tc = w.textColor || "#ffffff";
+      let q, al = "center";
+      if (pos === "follow") q = pt(p, -(th / 2 + csz + fs * 0.6)) ;
+      else if (pos === "start") { q = pt(w.reverse ? 1 : 0, -(th / 2 + fs * 0.9)); al = vert ? "center" : "left"; }
+      else if (pos === "end") { q = pt(w.reverse ? 0 : 1, -(th / 2 + fs * 0.9)); al = vert ? "center" : "right"; }
+      else q = vert ? [w.x + w.w / 2, w.y + fs * 0.7] : [w.x + w.w / 2, w.y + fs * 0.7];
+      if (vert && pos === "follow") { q = [Math.min(w.x + w.w - 4, e[0] + th / 2 + csz + 6), e[1]]; al = "left"; }
+      q = [q[0], cl(q[1], w.y + fs * 0.6, w.y + w.h - fs * 0.6)];                       /* reste dans la case de l'element */
+      if (al === "center" && !vert) { c.font = F(w.tfont || w.font || "Rajdhani", fs); const hw = c.measureText(s).width / 2 + 4; q[0] = cl(q[0], w.x + hw, w.x + w.w - hw); }
+      T(c, s, q[0], q[1], { font: w.tfont || w.font || "Rajdhani", size: fs, color: tc, align: al, glow: w.textGlow || 0 });
+    }
+  };
+  function colorAtSP(w, k) { if (Array.isArray(w.grad) && w.grad.length) return colorAt(w, k); return colorAt(Object.assign({}, w, { c1: w.c1 || "#21e05d", c2: w.c2 || "#ffd000", c3: w.c3 || "#E10600" }), k); }
+  Object.assign(C.DEFAULTS, { stageprog: { w: 800, h: 110, orient: "auto", style: "bar", thick: 0.2, round: true, track: "#2a2e35", useGrad: true, color: "#E10600", blend: "fondu", glow: 0,
+    ticks: "km", tickSide: "after", tickLen: 0.6, tickLabels: true, tickColor: "#cfd6de", labelSize: 0.16, font: "Rajdhani", display: "pct", showTotal: true, textPos: "follow", textSize: 0.22, textColor: "#ffffff",
+    cursor: "dot", cursorSize: 0.22, cursorColor: "#ffffff", cursorRot: false, flags: true, reverse: false, segments: 20, gap: 0.25, margin: 0.06 } });
+  Object.assign(C.PLUS_LAB, { orient: "Sens", thick: "Épaisseur de la jauge", round: "Bouts arrondis", ticks: "Graduations", tickSide: "Côté des graduations", tickLen: "Longueur des graduations", tickLabels: "Chiffres des graduations",
+    tickColor: "Couleur des graduations", tickStep: "Pas des graduations (m)", labelSize: "Taille des chiffres", display: "Affichage", showTotal: "Afficher le total (km)", textPos: "Position du texte", textSize: "Taille du texte",
+    textColor: "Couleur du texte", cursor: "Curseur", cursorSize: "Taille du curseur", cursorColor: "Couleur du curseur", cursorRot: "Tourner le curseur dans le sens de la route", flags: "Drapeaux départ / arrivée", margin: "Marge aux bouts", trackPos: "Position de la jauge" });
+  Object.assign(C.PLUS_OPTS, { orient: [["auto", "Automatique"], ["h", "Paysage (horizontal)"], ["v", "Portrait (vertical)"]],
+    ticks: [["km", "Chaque km"], ["pct10", "Tous les 10 %"], ["pct25", "Tous les 25 %"], ["custom", "Pas libre (m)"], ["none", "Aucune"]],
+    tickSide: [["after", "Dessous / droite"], ["before", "Dessus / gauche"], ["both", "Des deux côtés"]],
+    display: [["pct", "Pourcentage"], ["km", "Kilomètres faits"], ["kmLeft", "Kilomètres restants"], ["both", "% + km"], ["none", "Rien"]],
+    textPos: [["follow", "Suit le curseur"], ["start", "Au départ"], ["end", "À l'arrivée"], ["top", "En haut au centre"]],
+    cursor: [["dot", "Point"], ["ring", "Anneau"], ["triangle", "Triangle"], ["arrow", "Flèche"], ["diamond", "Losange"], ["line", "Trait"], ["car", "Voiture"], ["flag", "Drapeau"], ["png", "Image PNG / logo"], ["none", "Aucun"]] });
+  C.PLUS_OPTS.style_stageprog = [["bar", "Barre"], ["line", "Trait"], ["dash", "Tirets"], ["dots", "Pointillés"], ["segments", "Segments"], ["road", "Route"], ["rail", "Rails"]];
+  const STAGE = [
+    ["Progression : barre dégradée (km)", "stageprog", {}],
+    ["Progression : barre fine + flèche (%)", "stageprog", { thick: 0.1, cursor: "arrow", ticks: "pct25", display: "pct", h: 90 }],
+    ["Progression : trait néon", "stageprog", { style: "line", glow: 14, grad: [[0, "#00e5ff"], [1, "#ff2bd6"]], cursor: "ring", cursorColor: "#00e5ff", display: "km", ticks: "none" }],
+    ["Progression : tirets + voiture", "stageprog", { style: "dash", cursor: "car", cursorColor: "#E10600", ticks: "km", display: "kmLeft", textPos: "end" }],
+    ["Progression : pointillés + drapeau", "stageprog", { style: "dots", cursor: "flag", ticks: "pct10", tickLabels: false, display: "pct" }],
+    ["Progression : segments (zones)", "stageprog", { style: "segments", segments: 24, blend: "zones", grad: [[0, "#21e05d"], [0.5, "#ffd000"], [0.85, "#E10600"]], cursor: "none", display: "both", textPos: "top", h: 120 }],
+    ["Progression : route", "stageprog", { style: "road", thick: 0.36, trackPos: 0.45, cursor: "car", cursorColor: "#ffd000", cursorRot: true, cursorSize: 0.2, ticks: "km", tickColor: "#9aa3ad", display: "km", textPos: "start", h: 140 }],
+    ["Progression : rails", "stageprog", { style: "rail", thick: 0.32, cursor: "diamond", cursorColor: "#ffd000", ticks: "none", display: "pct", h: 120 }],
+    ["Progression verticale (portrait)", "stageprog", { orient: "v", w: 110, h: 520, thick: 0.22, cursor: "triangle", ticks: "km", display: "km", showTotal: false }],
+    ["Progression verticale fine + %", "stageprog", { orient: "v", w: 90, h: 520, thick: 0.1, style: "line", cursor: "dot", ticks: "pct25", display: "pct" }],
+    ["Progression épaisse unie (rouge RSIM)", "stageprog", { useGrad: false, color: "#E10600", thick: 0.42, round: false, cursor: "line", ticks: "pct10", tickLabels: false, display: "pct", textPos: "end", h: 120 }],
+    ["Progression avec ton logo (PNG)", "stageprog", { cursor: "png", cursorSize: 0.3, ticks: "km", display: "km" }],
+  ];
+  if (C.CATALOG && !C.CATALOG.some(x => x[0] === "Progression spéciale")) { const i = C.CATALOG.findIndex(x => x[0] === "Rallye"); C.CATALOG.splice(i >= 0 ? i + 1 : 4, 0, ["Progression spéciale", "🏁", STAGE]); }
+  C.PLUS.STAGE = STAGE;
 })();

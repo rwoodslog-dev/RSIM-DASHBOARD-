@@ -425,7 +425,16 @@
   /* ---------- branchement : fetch + EventSource ---------- */
   const isApi = u => typeof u === "string" && /^\/?(api\/|cars\.json)/.test(u);
   const of = window.__rsimFetch = window.fetch.bind(window);
-  window.fetch = (u, o) => isApi(u) ? route(u, o) : of(u, o);
+  /* logos / images du PC copies sur le telephone (RSIMAPI.imgCache) : img/logos/..., img/sd/... */
+  const IMGU = {}, IMGW = {};
+  const imgKey = u => { const m = /(?:^|\/)img\/((?:logos|sd)\/[^?#]+)/.exec(String(u || "")); return m ? decodeURIComponent(m[1]) : null; };
+  OFF.imgURL = src => { const k = imgKey(src); if (!k) return null; if (IMGU[k]) return IMGU[k];
+    if (!IMGW[k]) IMGW[k] = IDB.get("img:" + k).then(b => { if (b) IMGU[k] = URL.createObjectURL(b); }); return null; };
+  OFF.ready.then(async () => { const sg = await IDB.get("img:sigs"); if (!sg) return;              /* en fond : tout pret pour le catalogue */
+    for (const k of Object.keys(sg)) { if (!IMGU[k]) { const b = await IDB.get("img:" + k); if (b) IMGU[k] = URL.createObjectURL(b); } } });
+  window.fetch = (u, o) => { const k = imgKey(typeof u === "string" ? u : u && u.url);
+    if (k) return IDB.get("img:" + k).then(b => b ? new Response(b, { status: 200, headers: { "Content-Type": b.type || (/json$/.test(k) ? "application/json" : "application/octet-stream") } }) : of(u, o));
+    return isApi(u) ? route(u, o) : of(u, o); };
   const OE = window.EventSource;
   function FakeES(url) {
     if (!isApi(url)) return new OE(url);
