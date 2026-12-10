@@ -51,6 +51,9 @@
   #pgDlg .pr span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #pgDlg .pr span b { color: #e10600; margin-right: 6px; }
   #pgDlg .pr button { width: 40px; height: 36px; padding: 0; justify-content: center; border: 1px solid #333; border-radius: 6px; } #pgDlg .pr button:disabled { opacity: .25; }
   #pgDlg .row { display: flex; gap: 8px; justify-content: flex-end; } #pgDlg .row button { width: auto; padding: 10px 14px; color: #e10600; font-weight: 700; }
+  #devPop { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 94vw); padding: 16px; }
+  #devPop .dv { border: 1px solid #2a2a2a; border-radius: 8px; margin-bottom: 6px; } #devPop .dv.on { border-color: #e10600; background: #e1060025; font-weight: 700; }
+  #devPop .dv small { display: block; color: #999; font-size: 13px; font-weight: 400; margin-top: 2px; }
   #editPop { top: 44px; right: 6px; min-width: 270px; }
   #addDlg { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); padding: 18px; }
   #addDlg .addc { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 8px; }
@@ -74,6 +77,7 @@
   <button id="mAdd"><i>＋</i>Ajouter une page</button>
   <button id="mPages"><i>☰</i>Gérer les pages</button>
   <button id="mDel"><i>🗑</i><span>Supprimer la page</span></button>
+  <button id="mDevSel"><i>📱</i><div>Choisir l'appareil<small id="mDevS" style="display:block;color:#999;font-size:13px;margin-top:2px"></small></div></button>
   <button id="mDisp"><i>🖥</i>Affichage (orientation, écran)</button>
   <button id="mSet"><i>⚙</i>Paramètres</button>
   <button id="mHome"><i>⌂</i>Accueil RSIM</button>
@@ -83,6 +87,9 @@
   <button id="eMod"><i>✏</i><div>Modifier ce dash<small id="eModS" style="display:block;color:#999;font-size:13px;margin-top:2px"></small></div></button>
   <button id="eNew"><i>＋</i><div>Nouvelle page vide<small style="display:block;color:#999;font-size:13px;margin-top:2px">crée un nouveau dash, ajouté à la suite des pages</small></div></button>
 </div>
+<div id="devPop" class="pop"><b style="font-size:18px">Cet écran est l'appareil…</b>
+  <div style="color:#999;font-size:13px;margin-top:3px">Deux écrans sur le même appareil affichent la même chose (même dash, même page).</div>
+  <div id="devPopList" style="margin:10px 0;max-height:60vh;overflow:auto"></div></div>
 <div id="pgDlg" class="pop"><b style="font-size:18px">Gérer les pages</b><div style="color:#999;font-size:13px;margin-top:3px" id="pgFor"></div>
   <div id="pgList" style="margin:10px 0;max-height:52vh;overflow:auto"></div>
   <div class="row"><button id="pgNo">Annuler</button><button id="pgOk">Enregistrer</button></div></div>
@@ -346,9 +353,13 @@ if (qShow !== null && !EMBED) localStorage.setItem("devLock", qShow === "live" ?
 let devLock = EMBED ? (qShow || "") : (localStorage.getItem("devLock") || ""), devPage = 0;
 if (devLock === "remote") { if (qShow === null) location.replace("remote.html"); devLock = ""; }
 /* appareil gere depuis le PC (adresse /d/<code>) : le PC decide du role et de ce qui s'affiche */
-const DEVC = EMBED ? "" : (new URLSearchParams(location.search).get("dev") || "").replace(/\W/g, "");
+const DEVC = EMBED ? "" : (new URLSearchParams(location.search).get("dev") || localStorage.getItem("rsimDevSel") || "").replace(/\W/g, "");   // ?dev= ou appareil choisi dans le menu
 if (DEVC) { localStorage.setItem("rsimDev", DEVC); devLock = ""; }
-let devRev = -1, devSync = DEVC === "1", devProfSeen = null;
+let devRev = -1, devSync = DEVC === "1", devProfSeen = null, devLocalAt = 0;
+function devTurn(dl) {                                    // page suivante / precedente de CET appareil (les autres ecrans du meme appareil suivent)
+  devPage += dl; devLocalAt = performance.now();
+  if (DEVC) fetch("api/devices", { method: "POST", body: JSON.stringify({ action: "page", code: DEVC, page: devPage }) }).catch(() => {});
+}
 const ownPages = () => !!devLock || (!!DEVC && !devSync);   // cet appareil tourne ses pages tout seul (pas celles du volant)
 async function devPoll() {
   try {
@@ -361,9 +372,10 @@ async function devPoll() {
     if (want !== devLock) { devLock = want; devPage = 0; }
     devRev = j.rev;
     if (typeof j.sync === "boolean" && j.sync !== devSync) { devSync = j.sync; devPage = 0; }
+    if (ownPages() && typeof j.page === "number" && j.page !== devPage && performance.now() - devLocalAt > 2500) devPage = j.page;   // un autre ecran a tourne la page
   } catch (e) { }
 }
-if (DEVC) { devPoll(); setInterval(devPoll, 2000); }
+if (DEVC) { devPoll(); setInterval(devPoll, 1000); }
 /* valeurs "au repos" quand aucun jeu ne tourne */
 const IDLE = { connected: false, game: "", car: "", gear: 0, rpm: 0, maxRpm: 8000, shiftRpm: 0, speed: 0, throttle: 0, brake: 0, clutch: 0, fuel: 0, fuelCap: 0,
   fuelPerLap: 0, fuelLaps: null, tc: null, abs: null, map: null, bb: null, limiter: false, lights: false, absActive: false, tcActive: false, water: null, oil: null,
@@ -572,12 +584,12 @@ cv.addEventListener("pointermove", e => {   // glisser = changer de page (ecrans
   if (Math.abs(dx) > LW * 0.09 && Math.abs(dx) > Math.abs(dy) * 1.3) {
     swipe = null;
     if (curView && curView.multi) { if (navigator.vibrate) navigator.vibrate(15);
-      if (ownPages()) devPage += dx < 0 ? 1 : -1; else sendAct(dx < 0 ? "page_next" : "page_prev"); }
+      if (ownPages()) devTurn(dx < 0 ? 1 : -1); else sendAct(dx < 0 ? "page_next" : "page_prev"); }
   }
 });
 /* boutons volume du telephone (appli Android) : + = page suivante, - = page precedente */
 window.rsimVol = d => { if (EMBED || !curView || !curView.multi) return; if (navigator.vibrate) navigator.vibrate(15);
-  if (ownPages()) devPage += d > 0 ? 1 : -1; else sendAct(d > 0 ? "page_next" : "page_prev"); };
+  if (ownPages()) devTurn(d > 0 ? 1 : -1); else sendAct(d > 0 ? "page_next" : "page_prev"); };
 try { if (!EMBED && window.RSIMNative && RSIMNative.volNav) { RSIMNative.volNav(true); addEventListener("pagehide", () => RSIMNative.volNav(false)); } } catch (e) {}
 let gpsTap = null;
 function release(e) {
@@ -674,7 +686,7 @@ $m("place").onclick = () => { PLACE = true; $m("menu").style.display = "none"; }
 /* ---- barre facon SIM Dashboard : pages par jeu, ✏ modifier, ⋮ ajouter / supprimer une page, plein ecran ---- */
 if (!EMBED) {
   let LV = null, lvRev = -1, delArm = 0;
-  const pops = ["more", "drawer", "addDlg", "editPop", "pgDlg"], hidePops = () => { pops.forEach(i => $m(i).style.display = "none"); $m("shade").style.display = "none"; };
+  const pops = ["more", "drawer", "addDlg", "editPop", "pgDlg", "devPop"], hidePops = () => { pops.forEach(i => $m(i).style.display = "none"); $m("shade").style.display = "none"; };
   const showPop = i => { hidePops(); $m(i).style.display = "block"; $m("shade").style.display = "block"; };
   $m("shade").onclick = hidePops;
   const loadLV = async () => { try { LV = await (await fetch("api/live", { cache: "no-store" })).json(); } catch (e) {} };
@@ -738,6 +750,24 @@ if (!EMBED) {
     if (!delArm) { delArm = 1; $m("mDel").querySelector("span").textContent = "Appuie encore pour supprimer"; return; }
     hidePops(); await sendAct("live_del"); loadLV(); };
   $m("mDisp").onclick = () => { hidePops(); openMenu(); };
+  /* choisir l'appareil : cet ecran prend le role / le dash / la page d'un appareil enregistre sur le PC */
+  fetch("api/devices", { cache: "no-store" }).then(r => r.json()).then(j => { const d = (j.devices || []).find(x => x.code === DEVC);
+    $m("mDevS").textContent = DEVC ? "actuel : " + ((d && d.name) || "appareil " + DEVC) : "aucun (écran libre)"; }).catch(() => {});
+  $m("mDevSel").onclick = async () => {
+    showPop("devPop"); const L = $m("devPopList"); L.innerHTML = "<div style='color:#999;padding:8px'>Chargement…</div>";
+    let devs = []; try { devs = (await (await fetch("api/devices", { cache: "no-store" })).json()).devices || []; } catch (e) { L.innerHTML = "<div style='color:#f66;padding:8px'>PC injoignable</div>"; return; }
+    const RL = { dash: "🏁 Dashboard", box: "🎛 Button box", remote: "🖱 Télécommande" };
+    const opts = devs.map(d => ({ code: d.code, t: (d.name || "").trim() || "Appareil " + d.code, s: (RL[d.role] || "rôle à choisir") + (d.online ? " · en ligne" : "") }));
+    opts.push({ code: "", t: "Aucun (écran libre)", s: "suit le volant, sans appareil" });
+    L.innerHTML = "";
+    opts.forEach(o => { const b = document.createElement("button"); b.className = "dv" + (o.code === DEVC ? " on" : "");
+      b.innerHTML = "<div>" + o.t.replace(/</g, "&lt;") + "<small>" + o.s + "</small></div>";
+      b.onclick = () => {
+        if (o.code) { localStorage.setItem("rsimDevSel", o.code); localStorage.setItem("rsimDev", o.code); location.replace("live.html?dev=" + o.code); }
+        else { localStorage.removeItem("rsimDevSel"); localStorage.removeItem("rsimDev"); location.replace("live.html"); }
+      };
+      L.appendChild(b); });
+  };
   $m("mSet").onclick = () => location.href = "settings.html";
   $m("mHome").onclick = () => location.href = "index.html?home";
   $m("mFull").onclick = async () => { hidePops(); document.body.classList.add("nobar"); localStorage.setItem("barOff", "1"); $m("tap").style.display = "none";

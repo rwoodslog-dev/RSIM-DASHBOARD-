@@ -1590,6 +1590,9 @@ def make_handler(st):
                         return self.send(404, {"ok": False})
                 elif a == "delete":
                     st.devs.delete(str(b.get("code")))
+                elif a == "page":                          # un telephone tourne la page de son appareil
+                    st.devs.pages[str(b.get("code"))] = [int(b.get("page") or 0), time.time()]
+                    return self.send(200, {"ok": True})
                 return self.send(200, {"ok": True, "devices": st.devs.listing()})
             if u.path == "/api/simhub/delete":         # retire un dash SimHub de la bibliotheque (deplace dans simhub_corbeille, recuperable)
                 b = json.loads(self.rfile.read(n) or b"{}")
