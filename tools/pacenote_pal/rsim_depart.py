@@ -22,7 +22,7 @@ import threading
 import time
 import traceback
 
-VERSION = "1.3"
+VERSION = "1.4"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
@@ -123,7 +123,8 @@ class Depart:
         self.joys = Joys()
         self.hb_val, self.msg, self.learn = 0.0, "", None
         self.pull, self.armed, self.prev = None, False, 0.0
-        self.released, self.top = True, None
+        self.released, self.top, self.t_pull, self.t_prev = True, None, 0, 0
+        self.base, self.last_t = 0.0, 0
         self.etat_at = 0
         self.lock = threading.Lock()
 
@@ -270,32 +271,42 @@ class Depart:
                 if a is not None and not getattr(a, "exit_all", False):
                     t_ms = getattr(a, "time", 0) or 0
                     spd = getattr(a, "speed_kmh", 0) or 0
+                    dist = getattr(a, "distance", 0) or 0
                     seuil = min(0.97, float(self.cfg.get("seuil", 0.95)))
+                    if t_ms + 300 < self.last_t or dist + 5 < self.base:   # restart (chrono ou distance qui repartent) : nouvelle ligne de départ
+                        self.base = dist
+                    self.last_t = t_ms
+                    dist = max(0.0, dist - self.base)
                     if v < 0.5:                                  # frein à main relâché : prêt pour le prochain coup
                         if self.top is not None and not self.pull and self.top > 0.3:
                             log("frein à main relâché à %d %% (seuil %d %%) sans départ" % (self.top * 100, seuil * 100))
                         self.released, self.top = True, None
                     elif self.released:
                         self.top = max(self.top or 0, v)
-                    if self.pull and t_ms <= 0 and now - self.pull > float(self.cfg.get("lead", 5.2)) + 4:
+                    if self.pull and spd < 3 and now - self.pull > float(self.cfg.get("lead", 5.2)) + 6:
                         self.pull = None                         # départ annulé (restart, menu) : on réarme
                     if self.released and not self.pull and v >= seuil:
                         self.released = False
-                        if t_ms <= 0 and spd < 3:                # sur la ligne : arrêté, chrono à 0 (l'odomètre n'est plus exigé)
-                            self.pull = now
-                            log("frein à main tiré (%d %%)" % (v * 100))
+                        # sur la ligne = arrêté et pas encore roulé (AC Rally fait tourner son chrono avant le départ : on ne s'y fie plus)
+                        if spd < 3 and dist < float(self.cfg.get("maxDist", 60)):
+                            self.pull, self.t_pull, self.t_prev = now, t_ms, t_ms
+                            log("frein à main tiré (%d %%, chrono %d ms, %.0f m)" % (v * 100, t_ms, dist))
                             if self.cfg.get("on", True):
                                 self.play(now)
                         else:
-                            log("frein à main tiré mais pas sur la ligne (chrono %d ms, %d km/h)" % (t_ms, spd))
-                    if self.pull and t_ms > 0:           # le chrono du jeu démarre = « GO » : on apprend le vrai délai
-                        meas = (now - t_ms / 1000.0) - self.pull
-                        if 4.0 < meas < 7.5:                     # le compte à rebours du jeu dure ~5 s : sinon mesure ratée, on n'apprend pas
-                            self.save(lead=round(0.7 * float(self.cfg.get("lead", 5.2)) + 0.3 * meas, 2))
-                            log("délai mesuré %.2f s -> %.2f s" % (meas, self.cfg["lead"]))
-                        else:
-                            log("délai mesuré %.2f s ignoré" % meas)
-                        self.pull = None
+                            log("frein à main tiré mais pas sur la ligne (%.0f m parcourus, %d km/h)" % (dist, spd))
+                    if self.pull:                                # le chrono du jeu repart de 0 au « GO » : on apprend le vrai délai
+                        if t_ms + 300 < (self.t_prev or 0):
+                            meas = (now - t_ms / 1000.0) - self.pull
+                            if 4.0 < meas < 7.5:
+                                self.save(lead=round(0.7 * float(self.cfg.get("lead", 5.2)) + 0.3 * meas, 2))
+                                log("GO détecté : délai %.2f s -> %.2f s" % (meas, self.cfg["lead"]))
+                            else:
+                                log("GO détecté : délai %.2f s ignoré" % meas)
+                            self.pull = None
+                        elif spd > 8 and now - self.pull > 2:
+                            log("voiture partie (%.1f s après le frein à main)" % (now - self.pull)); self.pull = None
+                        self.t_prev = t_ms
                     if self.pull and now - self.pull > 20:
                         self.pull = None
                 self.prev = v
