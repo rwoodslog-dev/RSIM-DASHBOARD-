@@ -22,12 +22,12 @@ import threading
 import time
 import traceback
 
-VERSION = "1.7"
+VERSION = "1.8"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
 LOG_FILE = os.path.join(DIR, "rsim_depart_log.txt")
-DEF = {"on": True, "lead": 5.2, "first": 0.18, "hb": None, "seuil": 0.95, "cfgv": 3}   # seuil : AC Rally lance le départ frein à main tiré à fond
+DEF = {"une": True, "on": True, "lead": 5.2, "first": 0.18, "hb": None, "seuil": 0.95, "cfgv": 3}   # seuil : AC Rally lance le départ frein à main tiré à fond
 CD_FILES = ["Countdown5", "Countdown4", "Countdown3", "Countdown2", "Countdown1", "CountdownGo"]
 
 
@@ -334,7 +334,7 @@ class Depart:
         from tkinter import ttk
         w = tk.Toplevel(root)
         w.title("Départ (frein à main)")
-        w.geometry("400x370")
+        w.geometry("400x420")
         try:
             w.attributes("-topmost", True)
         except Exception:
@@ -344,6 +344,9 @@ class Depart:
         on = tk.BooleanVar(value=bool(self.cfg.get("on", True)))
         ttk.Checkbutton(f, text="Dire « 5, 4, 3, 2, 1, partez » quand je tire\nle frein à main sur la ligne de départ",
                         variable=on, command=lambda: self.save(on=bool(on.get()))).pack(anchor="w")
+        une = tk.BooleanVar(value=bool(self.cfg.get("une", True)))
+        ttk.Checkbutton(f, text="Notes une par une, dites juste avant chaque virage\n(avance = « call distance » de Pacenote Pal, en secondes)",
+                        variable=une, command=lambda: self.save(une=bool(une.get()))).pack(anchor="w", pady=(8, 0))
         ttk.Button(f, text="Apprendre mon frein à main", command=self.start_learn).pack(anchor="w", pady=(10, 2))
         lbl = ttk.Label(f, text="")
         lbl.pack(anchor="w")
@@ -424,6 +427,51 @@ def _distance_spe(cls):
         cls.distance = property(_get, _set)
 
 
+def _une_par_une(acrally):
+    """Remplace la lecture des notes de Pacenote Pal (meme fonctionnement, autre regle de declenchement) :
+    chaque note est dite seule, quand le virage est a « call distance » secondes (au moins le temps de la dire + 1 s),
+    jamais plusieurs d'avance, et une note deja depassee n'est plus dite (pas de rafale de rattrapage)."""
+    cls = acrally.ACRally
+    orig = cls.speak_thread
+
+    def speak_thread(self):
+        if not D.cfg.get("une", True):
+            return orig(self)
+        util = acrally.util
+        token_sounds = self.build_token_sounds()
+        self.load_notes_list()
+        self.add_note_durations(self.notes_list, token_sounds)
+        self.restarted = False
+        while not self.exit_all and not self.started:
+            time.sleep(0.1)
+        util.play_beep()
+        stream = util.open_stream(next(iter(token_sounds.values()))[0])
+        try:
+            while self.notes_list and not self.exit_all and not self.restarted:
+                n = self.notes_list[0]
+                v = max(0.0, float(self.speed_kmh or 0)) / 3.6
+                ahead = float(n["distance"]) - float(self.distance or 0)
+                if ahead < -15:                                    # virage deja passe : on ne le dit plus
+                    self.notes_list.pop(0)
+                    continue
+                avance = max(float(self.call_earliness or 3.0), min(float(n.get("duration") or 0), 3.0) + 0.5)
+                if ahead <= avance * max(v, 4.0):
+                    self.notes_list.pop(0)
+                    self.play_tokens(stream, self.combine_tokens(n["notes"], token_sounds), token_sounds)
+                else:
+                    time.sleep(0.05)
+        finally:
+            try:
+                stream.close()
+            except Exception:
+                pass
+        while not self.exit_all:
+            if self.restarted:
+                self.speak_thread()
+            time.sleep(0.5)
+    cls.speak_thread = speak_thread
+
+
 def install():
     """Appelé au lancement de PacenotePal.exe (version RSIM), avant la fenêtre."""
     global D
@@ -438,6 +486,7 @@ def install():
             D.pull, D.armed, D.base = None, False, None
         acrally.ACRally.__init__ = init
         _distance_spe(acrally.ACRally)
+        _une_par_une(acrally)
     except Exception:
         log("acrally :", traceback.format_exc())
     try:                                                  # bouton « Départ » dans la fenêtre principale
