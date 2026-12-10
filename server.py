@@ -1803,6 +1803,20 @@ def make_handler(st):
             if p == "/api/live":
                 st.set_live(data.get("main"), data.get("pages"))
                 return self.send(200, st.live_dash())
+            if p == "/api/live/games":                     # pages par jeu reglees sur le telephone hors-ligne : {games: {jeu: {main, pages}}}
+                for g, e in (data.get("games") or {}).items():
+                    if not g or not isinstance(e, dict):
+                        continue
+                    main = e.get("main") or "auto"
+                    pages = [x for x in (e.get("pages") or []) if x and x != "custom:__live"][:20]
+                    if g == st.live.get("cur"):
+                        st.live["main"] = main
+                        st.set_live(pages=pages)
+                    else:
+                        st.live.setdefault("games", {})[g] = {"main": main, "pages": pages}
+                save_json(LIVE_PATH, st.live)
+                st.dash_rev += 1
+                return self.send(200, st.live_games())
             if p == "/api/carphoto":                       # {game, car, data: "data:image/jpeg;base64,..."} | {game, car, delete: true} | {game, car, grab: true}
                 return self.send(200, car_photo_set(st, data))
             if p == "/api/dashboard/delete":

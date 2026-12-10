@@ -48,6 +48,12 @@
     else OFF.source = "synchro PC";
     P = pk || {}; OFF.info = P._info || null;
     if (!S.live) S.live = (P["api/live"] && { main: P["api/live"].main || "auto", pages: P["api/live"].extra || [] }) || { main: "auto", pages: [] };
+    if (!S.live.games) {                                      /* pages par jeu (synchro du PC) : reglables hors-ligne */
+      const G = P["api/live/games"]; S.live.games = {};
+      ((G && G.games) || []).forEach(g => { const r = (g.pages || []).map(x => x.ref || "auto"); S.live.games[g.game] = { main: r[0] || "auto", pages: r.slice(1) }; });
+      S.live.cur = (G && G.cur) || "";
+      if (S.live.cur && S.live.games[S.live.cur]) Object.assign(S.live, { main: S.live.games[S.live.cur].main, pages: S.live.games[S.live.cur].pages.slice() });
+    }
     if (!Object.keys(S.assign).length && P["api/assign"]) S.assign = P["api/assign"];
     if (!Object.keys(S.ctr).length && P["api/ctr"]) S.ctr = P["api/ctr"];
   })();
@@ -95,12 +101,30 @@
   function liveDash() {
     let pages = []; const main = fits(S.live.main) ? S.live.main || "auto" : "auto";
     [main, ...(S.live.pages || []).filter(fits)].forEach(r => pages = pages.concat(expand(r)));
-    return { id: "__live", name: "Dash en direct", type: "multi", w: 1600, h: 900, pages, main, extra: (S.live.pages || []).slice() };
+    return { id: "__live", name: "Dash en direct", type: "multi", w: 1600, h: 900, pages, main, extra: (S.live.pages || []).slice(), game: S.live.cur || "" };
+  }
+  function liveGames() {
+    const G = S.live.games || {}, out = [];
+    Object.keys(G).forEach(g => { const e = g === S.live.cur ? S.live : G[g], r = [e.main || "auto"].concat(e.pages || []);
+      out.push({ game: g, pages: r.map(ref => ({ ref, name: ref === "auto" ? "Page auto" : nameOf(ref) })) }); });
+    if (S.live.cur) out.sort((a, b) => (b.game === S.live.cur) - (a.game === S.live.cur));
+    return { cur: S.live.cur || "", connected: false, offline: true, games: out };
+  }
+  function useGame(g) {
+    if (!g || g === S.live.cur) return;
+    const G = S.live.games || (S.live.games = {});
+    if (S.live.cur) G[S.live.cur] = { main: S.live.main || "auto", pages: (S.live.pages || []).slice() };
+    const e = G[g] || { main: "auto", pages: [] };
+    Object.assign(S.live, { cur: g, main: e.main || "auto", pages: (e.pages || []).slice() }); G[g] = { main: S.live.main, pages: S.live.pages.slice() };
+    S.page = 0; rev++; save();
   }
   const nPages = () => Math.max(1, liveDash().pages.length);
   function setLive(main, pages) {
     if (main != null) S.live.main = main || "auto";
     if (pages != null) S.live.pages = pages.filter(p => p && p !== "custom:__live").slice(0, 20);
+    const e = { main: S.live.main || "auto", pages: (S.live.pages || []).slice() };
+    if (S.live.cur) { (S.live.games || (S.live.games = {}))[S.live.cur] = e; queue("api/live/games", { games: { [S.live.cur]: e } }); }    /* renvoye au PC a la reconnexion */
+    else queue("api/live", e);
     rev++; save();
   }
   function action(a) {
@@ -113,6 +137,7 @@
     else if (a === "dash_auto") { setLive("auto"); S.page = 0; }
     else if (a.startsWith("dash:")) { setLive(a.slice(5)); S.page = 0; }
     else if (a.startsWith("live_add:")) { setLive(null, (S.live.pages || []).concat([a.slice(9)])); S.page = nPages() - 1; }
+    else if (a.startsWith("live_game:")) useGame(a.slice(10));
     else if (a === "live_del") { const r = [S.live.main || "auto"].concat(S.live.pages || []); if (r.length > 1) { r.splice(Math.min(S.page, r.length - 1), 1); setLive(r[0], r.slice(1)); S.page = Math.max(0, Math.min(S.page, nPages() - 1)); } }
     else if (a.startsWith("page:")) { const w = Math.max(0, (parseInt(a.slice(5)) || 1) - 1) % nPages(); S.page = S.page === w && w ? 0 : w; }
     else if (a.startsWith("ctr:")) {
@@ -276,13 +301,16 @@
   const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } });
   const NEED_PC = { ok: false, offline: true, error: "Hors-ligne : cette action a besoin du PC." };
   /* ---------- file d'envoi : modifications faites sans le PC, envoyees des qu'il revient (api.js) ---------- */
-  const NOQ = /^api\/(action|winfs|screencap|app\/quit|demo|input|ping|optimize|pcscan|sub|device|macros\/run|ing\/ask|voices\/test|voices\/clip|pacenotes\/(learn|clip|build|game\/scan|game\/import)|capture\/(probe|install|diag|audio)|photo\/upload|video\/upload|tele\/import|carphoto|training\/photo|trackshape)/;
+  const NOQ = /^api\/(live$|live\/games$|action|winfs|screencap|app\/quit|demo|input|ping|optimize|pcscan|sub|device|macros\/run|ing\/ask|voices\/test|voices\/clip|pacenotes\/(learn|clip|build|game\/scan|game\/import)|capture\/(probe|install|diag|audio)|photo\/upload|video\/upload|tele\/import|carphoto|training\/photo|trackshape)/;
   const LIVE_DO = /^(start|stop|play|next|prev|test|snap|place|firewall|launch|run|rec|fire|clip|buffer|ask|speak|volume)$/i;
   let OUT = null, pendingN = 0;
   async function queue(url, body) {
     if (!OUT) OUT = (await IDB.get("outbox")) || [];
     const raw = typeof body === "string" ? body : JSON.stringify(body || {}); let b = {}; try { b = JSON.parse(raw); } catch (e) {}
     /* un dash enregistre plusieurs fois : seule la derniere version part */
+    if (url === "api/live/games") { const k = Object.keys(b.games || {})[0];          /* pages d'un jeu : seule la derniere version part */
+      OUT = OUT.filter(o => !(o.url === url && (() => { try { return Object.keys(JSON.parse(o.body).games || {})[0] === k; } catch (e) { return false; } })())); }
+    if (url === "api/live") OUT = OUT.filter(o => o.url !== url);
     if (url === "api/dashboard" && b.id) OUT = OUT.filter(o => !(o.url === url && (() => { try { return JSON.parse(o.body).id === b.id; } catch (e) { return false; } })()));
     OUT.push({ url, body: raw, t: Date.now() }); pendingN = OUT.length; await IDB.set("outbox", OUT); badge();
   }
@@ -352,6 +380,7 @@
       return J({ error: "hors-ligne" }, 404);
     }
     if (path === "cars.json") return J(Object.assign({}, carsJson(), { profiles: profiles() }));
+    if (path === "api/live/games") return J(liveGames());
     if (path === "api/live" || (path === "api/dashboard" && q.get("id") === "__live")) return J(liveDash());
     if (path === "api/dashboard") { const d = dashById(q.get("id") || ""); return d ? J(d) : J({ error: "introuvable" }, 404); }
     if (path === "api/dashboards") return J(dashList());

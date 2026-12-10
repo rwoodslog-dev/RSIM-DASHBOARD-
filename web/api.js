@@ -87,7 +87,7 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
   window.RSIMAPI.KV = KV;
   const rawFetch = window.fetch.bind(window);
   /* reglages lus en plus du paquet du PC (pages ajoutees depuis : overlays, radio, ingenieur, serveur AC, capture...) */
-  const EXTRA = ["api/ac", "api/ac/cars", "api/ac/keys", "api/acserver", "api/capture/config", "api/cars/list", "api/course", "api/ffbpresets", "api/ing", "api/macros", "api/macros/cfg",
+  const EXTRA = ["api/live/games", "api/ac", "api/ac/cars", "api/ac/keys", "api/acserver", "api/capture/config", "api/cars/list", "api/course", "api/ffbpresets", "api/ing", "api/macros", "api/macros/cfg",
     "api/overlay", "api/overlays", "api/radio", "api/rigs", "api/voices", "api/voices/cfg", "api/photos", "api/videos", "api/launchers", "api/idle/all", "api/stages", "api/pacenotes",
     "api/pacenotes/wx", "api/training", "api/coach", "api/trackshapes", "api/joy", "api/devices"];
   window.RSIMAPI.pending = async () => ((await KV.get("outbox")) || []).length;
@@ -109,6 +109,8 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
     if (extra) await Promise.all(EXTRA.map(k => rawFetch(pc + k, { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => { if (j != null && !(k in pk)) pk[k] = j; }).catch(() => {})));
     pk._syncAt = Date.now();
     await KV.set("pack", pk);
+    try { if (!((await KV.get("outbox")) || []).length) { const st = JSON.parse(localStorage.getItem("rsimOffState") || "{}"); delete st.live;   /* pages par jeu : on repart de celles du PC */
+      localStorage.setItem("rsimOffState", JSON.stringify(st)); } } catch (e) {}
     localStorage.setItem("rsimSyncAt", String(Date.now()));
     pk._sent = sent;
     return pk;
