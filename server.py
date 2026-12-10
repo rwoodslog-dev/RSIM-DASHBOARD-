@@ -897,6 +897,7 @@ def make_handler(st):
             if p == "/ws" and self.headers.get("Upgrade", "").lower() == "websocket":
                 return ws_serve(self, st)
             if re.match(r"^/d/\w{1,12}/?$", p):         # adresse propre a chaque appareil
+                print("  > appareil %s ouvert depuis %s (%s)" % (p, self.client_address[0], (self.headers.get("User-Agent") or "")[:80]), flush=True)
                 self.send_response(302)
                 self.send_header("Location", "/device.html?dev=" + p.strip("/").split("/")[1])
                 self.end_headers()
@@ -913,6 +914,8 @@ def make_handler(st):
                 dv = st.devs.get(code)
                 if not dv:
                     return self.send(404, {"error": "appareil inconnu"})
+                if code not in st.devs.seen:
+                    print("  > appareil %s connecte : %s" % (code, self.client_address[0]), flush=True)
                 st.devs.hello(code, self.client_address[0], self.headers.get("User-Agent"))
                 with st.lock:
                     fr = dict(st.frame)

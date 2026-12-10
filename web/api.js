@@ -9,6 +9,13 @@
   const m = {}; try { Object.defineProperty(window, n, { configurable: true, value: { getItem: k => k in m ? m[k] : null,
     setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; }, clear: () => { for (const k in m) delete m[k]; }, key: i => Object.keys(m)[i] || null,
     get length() { return Object.keys(m).length; } } }); } catch (e2) {} } });
+/* vieux Safari iPhone (< iOS 16) : pas de roundRect sur le canvas -> on le fournit (sinon le dash plante) */
+if (typeof CanvasRenderingContext2D !== "undefined" && !CanvasRenderingContext2D.prototype.roundRect)
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+    r = Array.isArray(r) ? (r[0] || 0) : (+r || 0); r = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
+    this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); return this;
+  };
 /* orientation libre partout sauf dans le dash et la telecommande (qui verrouillent eux-memes) :
    un verrou laisse par le dash (APK / appli installee) ne doit pas bloquer le reste de l'appli en paysage */
 if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () => {
