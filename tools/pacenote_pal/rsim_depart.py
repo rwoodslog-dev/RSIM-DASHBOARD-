@@ -24,7 +24,7 @@ import threading
 import time
 import traceback
 
-VERSION = "2.3"
+VERSION = "2.4"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
@@ -646,6 +646,179 @@ def phrase_wav(voice, toks):
     return None
 
 
+# ------------------------------------------------------------------ « Ma voix » : enregistrer une note directement ici
+MOTS = {"After": "après", "AfterCrossroad": "après le croisement", "AfterEnd": "après la fin", "AfterFinish": "après l'arrivée", "AfterJunction": "après le carrefour", "AfterTheSign": "après le panneau", "AfterTheSigns": "après les panneaux", "And": "et", "AroundBale": "autour de la botte", "AroundBarrel": "autour du tonneau", "AroundPoles": "autour des poteaux", "AroundSign": "autour du panneau", "AroundSigns": "autour des panneaux", "AroundTyres": "autour des pneus", "Asphalt": "asphalte", "AtJunction": "au carrefour", "AtTheBale": "à la botte", "AtTheBarrel": "au tonneau", "AtTheCrossroad": "au croisement", "AtTheGate": "à la barrière", "AtTheHouse": "à la maison", "AtTheJunction": "au carrefour", "AtThePoles": "aux poteaux", "AtTheRail": "au rail", "AtTheRoundabout": "au rond-point", "AtTheSign": "au panneau", "AtTheSigns": "aux panneaux", "AtTheTyres": "aux pneus", "BadCamber": "mauvais dévers", "Bale": "botte de paille", "Barrel": "tonneau", "BigCrest": "grosse crête", "BigCut": "coupe franchement", "BigDip": "gros creux", "Blind": "aveugle", "Brake": "freine", "Bridge": "pont", "Bump": "bosse", "Bumps": "bosses", "Caution": "attention", "CautionInside": "attention intérieur", "CautionOutside": "attention extérieur", "Chicane": "chicane", "Cobbles": "pavés", "Concrete": "béton", "Crest": "crête", "Crossroad": "croisement", "Cut": "coupe", "CutIn": "coupe dedans", "Dip": "creux", "Ditch": "fossé", "DitchInside": "fossé intérieur", "DitchOutside": "fossé extérieur", "Dont": "non", "DontCut": "ne coupe pas", "Down": "descend", "Downhill": "descente", "Early": "tôt", "Finish": "arrivée", "FlatCrest": "crête à fond", "FlatOut": "à fond", "Ford": "gué", "Gate": "barrière", "GoLeft": "à gauche", "GoRight": "à droite", "GoStraight": "tout droit", "Gravel": "terre", "Handbrake": "frein à main", "HeavyBrake": "gros freinage", "Hidden": "caché", "Hole": "trou", "Holes": "trous", "Ice": "glace", "Immediate": "tout de suite", "Inside": "intérieur", "Into": "dans", "IntoDip": "dans le creux", "Jump": "saut", "JumpBig": "gros saut", "JumpMaybe": "saut peut-être", "JumpSmall": "petit saut", "Junction": "carrefour", "KeepIn": "reste intérieur", "KeepLeft": "garde la gauche", "KeepMiddle": "reste au milieu", "KeepOut": "reste extérieur", "KeepRight": "garde la droite", "Kinks": "légers gauche-droite", "KinksStartingLeft": "légers, gauche d'abord", "KinksStartingRight": "légers, droite d'abord", "Late": "tard", "Left1": "gauche 1", "Left2": "gauche 2", "Left3": "gauche 3", "Left4": "gauche 4", "Left5": "gauche 5", "Left6": "gauche 6", "LeftAcuteHP": "épingle gauche serrée", "LeftChicane": "chicane gauche", "LeftChicaneEntry": "entrée de chicane gauche", "LeftFlat": "gauche plat", "LeftHP": "épingle gauche", "LeftKink": "gauche légère", "LeftOpenHP": "épingle gauche ouverte", "LeftRight": "gauche droite", "LeftSquare": "équerre gauche", "Logs": "rondins", "LogsInside": "rondins intérieur", "LogsOutside": "rondins extérieur", "Long": "long", "LongStraight": "longue ligne droite", "Loose": "meuble", "LoseGravel": "graviers", "Minus": "moins", "Mud": "boue", "Narrows": "rétrécit", "NarrowsInside": "rétrécit intérieur", "NarrowsLeft": "rétrécit à gauche", "NarrowsOutside": "rétrécit extérieur", "NarrowsRight": "rétrécit à droite", "OnAsphalt": "sur asphalte", "OnCobbles": "sur pavés", "OnConcrete": "sur béton", "OnGravel": "sur terre", "OnIce": "sur glace", "OnLooseGravel": "sur graviers", "OnPavement": "sur goudron", "OnSnow": "sur neige", "OnSnowAndIce": "sur neige et glace", "Opens": "s'ouvre", "OpensLate": "s'ouvre tard", "Outside": "extérieur", "Over": "sur", "OverBigJump": "sur gros saut", "OverBridge": "sur le pont", "OverBump": "sur bosse", "OverBumps": "sur bosses", "OverCrest": "sur crête", "OverJump": "sur saut", "OverJumpSmall": "sur petit saut", "Pavement": "goudron", "Plus": "plus", "Poles": "poteaux", "Pothole1": "nid de poule", "Pothole2": "gros nid de poule", "Potholes1": "nids de poule", "Potholes2": "gros nids de poule", "Right1": "droite 1", "Right2": "droite 2", "Right3": "droite 3", "Right4": "droite 4", "Right5": "droite 5", "Right6": "droite 6", "RightAcuteHP": "épingle droite serrée", "RightChicane": "chicane droite", "RightChicaneEntry": "entrée de chicane droite", "RightFlat": "droite plat", "RightHP": "épingle droite", "RightKink": "droite légère", "RightLeft": "droite gauche", "RightOpenHP": "épingle droite ouverte", "RightSquare": "équerre droite", "Rock": "rocher", "Rocks": "rochers", "RocksInside": "rochers intérieur", "RocksOutside": "rochers extérieur", "Rough": "cassant", "Roundabout": "rond-point", "Ruts": "ornières", "Short": "court", "Sign": "panneau", "Signs": "panneaux", "Slippery": "glissant", "SlowDown": "ralentis", "SmallCrest": "petite crête", "SmallCut": "coupe un peu", "Snow": "neige", "SnowAndIce": "neige et glace", "StopAtMarshals": "arrêt aux commissaires", "Sudden": "soudain", "SuddenLeft": "gauche soudain", "SuddenRight": "droite soudain", "Threes": "arbres", "ThreesInside": "arbres intérieur", "ThreesOutside": "arbres extérieur", "ThroughGate": "passe la barrière", "ThroughTunnel": "dans le tunnel", "ThroughWater": "dans l'eau", "Tighten1": "se referme en 1", "Tighten2": "se referme en 2", "Tighten3": "se referme en 3", "Tighten4": "se referme en 4", "Tighten5": "se referme en 5", "Tightens": "se referme", "TightensLate": "se referme tard", "Tree": "arbre", "TreeInside": "arbre intérieur", "TreeOutside": "arbre extérieur", "Tunnel": "tunnel", "Tyres": "pneus", "UnderBridge": "sous le pont", "Up": "monte", "UpHill": "montée", "VeryLong": "très long", "VeryLongStraight": "très longue ligne droite", "Water": "eau", "WaterSplash": "flaque", "Wet": "mouillé", "Widens": "s'élargit", "WidensInside": "s'élargit intérieur", "WidensLeft": "s'élargit à gauche", "WidensOutside": "s'élargit extérieur", "WidensRight": "s'élargit à droite", "Yes": "oui"}
+
+
+def mot(t):
+    t = str(t)
+    if t.startswith("Dist"):
+        return t[4:]
+    return MOTS.get(t) or re.sub(r"(?<=[a-z])(?=[A-Z0-9])", " ", t).lower()
+
+
+def voix_window(root):
+    """Liste des notes d'une speciale ; ● Enregistrer = ta voix pour la note entiere (voices/<voix>/<Mots-De-La-Note>.wav).
+    Pacenote Pal la joue telle quelle (meme avec une pause dans la note). Prise en compte au prochain Start."""
+    import tkinter as tk
+    from tkinter import ttk
+    import glob
+    import io
+    import wave
+    w = tk.Toplevel(root)
+    w.title("Ma voix : enregistrer une note")
+    w.geometry("560x520")
+    try:
+        w.attributes("-topmost", True)
+    except Exception:
+        pass
+    f = ttk.Frame(w, padding=10)
+    f.pack(fill="both", expand=True)
+    vd, vname = D.voice_dir()
+    ttk.Label(f, text="Voix : %s  (dossier voices\\%s)" % (vname, vname)).pack(anchor="w")
+    stages = sorted(os.path.basename(x)[:-4] for x in glob.glob(os.path.join(DIR, "pacenotes", "*.yml")) if not x.endswith("_blank.yml"))
+    top = ttk.Frame(f)
+    top.pack(fill="x", pady=(6, 4))
+    sv = tk.StringVar(value=D.cfg.get("voixStage") or (stages[0] if stages else ""))
+    cb = ttk.Combobox(top, values=stages, textvariable=sv, state="readonly", width=44)
+    cb.pack(side="left")
+    manq = tk.BooleanVar(value=True)
+    ttk.Checkbutton(top, text="sans ma voix seulement", variable=manq, command=lambda: charge()).pack(side="left", padx=8)
+    lb = tk.Listbox(f, height=14, font=("Segoe UI", 11), activestyle="none")
+    lb.pack(fill="both", expand=True)
+    dire = ttk.Label(f, text="", font=("Segoe UI", 14, "bold"), wraplength=520)
+    dire.pack(anchor="w", pady=6)
+    bt = ttk.Frame(f)
+    bt.pack(fill="x")
+    etat = ttk.Label(f, text="Choisis une note, clique ● Enregistrer, dis ta phrase, puis ■ Stop.")
+    etat.pack(anchor="w", pady=(6, 0))
+    rows = []
+    R = {"rec": None, "buf": [], "sr": 44100}
+
+    def cle(n):
+        return "-".join(str(t) for t in n.get("notes", []) if not str(t).startswith("Pause"))
+
+    def fichier(k):
+        return os.path.join(vd, k + ".wav") if vd and k else ""
+
+    def charge(*_):
+        D.save(voixStage=sv.get())
+        rows.clear()
+        lb.delete(0, "end")
+        try:
+            import yaml
+            notes = yaml.safe_load(open(os.path.join(DIR, "pacenotes", sv.get() + ".yml"), encoding="utf-8")) or []
+        except Exception as e:
+            etat.config(text="Lecture impossible : %s" % e)
+            return
+        for n in notes:
+            k = cle(n)
+            if not k:
+                continue
+            mine = os.path.isfile(fichier(k)) and ("-" in k)
+            if manq.get() and mine:
+                continue
+            rows.append((n, k))
+            lb.insert("end", "%6d m   %s%s" % (int(n.get("distance", 0)), " ".join(mot(t) for t in k.split("-")), "   ✔" if mine else ""))
+        etat.config(text="%d note(s)" % len(rows))
+    cb.bind("<<ComboboxSelected>>", charge)
+
+    def choisie():
+        i = lb.curselection()
+        return rows[i[0]] if i else None
+
+    def maj_dire(*_):
+        r = choisie()
+        dire.config(text=("Dis : « %s »" % " ".join(mot(t) for t in r[1].split("-"))) if r else "")
+    lb.bind("<<ListboxSelect>>", maj_dire)
+
+    def start():
+        r = choisie()
+        if not r or R["rec"]:
+            return
+        try:
+            import sounddevice as sd
+            R["buf"] = []
+            st = sd.InputStream(samplerate=R["sr"], channels=1, dtype="int16", callback=lambda d, fr, t, s_: R["buf"].append(bytes(d)))
+            st.start()
+            R["rec"], R["note"] = st, r
+            etat.config(text="● Enregistrement… parle puis clique ■ Stop")
+        except Exception as e:
+            etat.config(text="Micro indisponible : %s" % e)
+
+    def stop():
+        st = R["rec"]
+        if not st:
+            return
+        R["rec"] = None
+        try:
+            st.stop()
+            st.close()
+        except Exception:
+            pass
+        import numpy as np
+        a = np.frombuffer(b"".join(R["buf"]), np.int16).astype(np.float32)
+        if len(a) < R["sr"] * 0.3:
+            etat.config(text="Trop court : recommence")
+            return
+        x = np.abs(a) / 32768.0
+        i = np.where(x > max(0.02, float(x.max()) * 0.08))[0]
+        if len(i):
+            a = a[max(0, i[0] - int(0.05 * R["sr"])):min(len(a), i[-1] + int(0.12 * R["sr"]))]
+        pk = float(np.abs(a).max()) or 1.0
+        a = (a / pk * 32767 * 0.89).astype(np.int16)
+        k = R["note"][1]
+        try:
+            with wave.open(fichier(k), "wb") as o:
+                o.setnchannels(1)
+                o.setsampwidth(2)
+                o.setframerate(R["sr"])
+                o.writeframes(a.tobytes())
+            etat.config(text="✔ Enregistré : %s.wav (%.1f s) — servira au prochain Start" % (k, len(a) / R["sr"]))
+            log("ma voix :", k)
+        except Exception as e:
+            etat.config(text="Écriture impossible : %s" % e)
+        sel = lb.curselection()
+        charge()
+        if sel and not manq.get():
+            lb.selection_set(sel[0])
+
+    def ecoute():
+        r = choisie()
+        fn = fichier(r[1]) if r else ""
+        if not fn or not os.path.isfile(fn):
+            etat.config(text="Pas encore de ta voix pour cette note")
+            return
+        try:
+            import util
+            data = open(fn, "rb").read()
+            if D.cfg.get("radio"):
+                data = radio_wav(data)
+            s2 = util.open_stream(data)
+            util.play_audio(s2, data)
+            with wave.open(io.BytesIO(data)) as q:
+                dd = q.getnframes() / float(q.getframerate())
+            threading.Timer(dd + 0.4, s2.close).start()
+        except Exception as e:
+            etat.config(text="Lecture : %s" % e)
+
+    def efface():
+        r = choisie()
+        fn = fichier(r[1]) if r else ""
+        if fn and os.path.isfile(fn) and "-" in r[1]:
+            os.remove(fn)
+            etat.config(text="Effacé : " + r[1])
+            charge()
+    ttk.Button(bt, text="● Enregistrer", command=start).pack(side="left")
+    ttk.Button(bt, text="■ Stop", command=stop).pack(side="left", padx=6)
+    ttk.Button(bt, text="▶ Écouter", command=ecoute).pack(side="left")
+    ttk.Button(bt, text="🗑 Effacer ma prise", command=efface).pack(side="left", padx=6)
+    ttk.Button(bt, text="↻", width=3, command=charge).pack(side="right")
+    if vname in (None, "French", "Copilote Tom", "Tom"):
+        etat.config(text="⚠ Choisis ta voix RSIM dans Pacenote Pal (ici : %s) pour enregistrer la tienne" % vname)
+    charge()
+
+
 def _phrases_enregistrees(acrally):
     """Ta phrase enregistree en entier (« And-Left3-Long-Tighten2-Late.wav ») passe avant le mot par mot,
     meme si la note contient une pause (Pacenote Pal coupait la note a la pause et ne la trouvait jamais)."""
@@ -750,8 +923,9 @@ def install():
                     g = [int(x) for x in self.geometry().split("+")[0].split("x")]
                     if g[0] < 300 or g[1] < 150:
                         g = [440, 230]
-                    self.geometry("%dx%d" % (g[0], g[1] + 70))
+                    self.geometry("%dx%d" % (g[0], g[1] + 104))
                     ttk.Button(self, text="🏁 Départ au frein à main", command=lambda: D.window(self)).pack(pady=(2, 2))
+                    ttk.Button(self, text="🎙 Ma voix : enregistrer une note", command=lambda: voix_window(self)).pack(pady=(0, 2))
                     rb = ttk.Button(self, text="")
 
                     def maj_radio(bascule=False):
