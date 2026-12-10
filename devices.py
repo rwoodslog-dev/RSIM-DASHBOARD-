@@ -80,6 +80,8 @@ class Devices:
             dv = self.get(code)
             if not dv:
                 return None
+            if "sync" in fields:                        # pages : suivent le volant / la box (communes) ou propres a cet appareil
+                dv["sync"] = bool(fields["sync"])
             for k in ("name", "role", "mode", "profile"):
                 if k in fields:
                     v = fields[k]
@@ -103,7 +105,8 @@ class Devices:
     def resolve(self, dv, frame, last_game):
         """Ce que l'appareil doit afficher maintenant."""
         role = dv.get("role")
-        out = {"code": dv["code"], "name": dv.get("name"), "role": role, "mode": dv.get("mode", "auto"), "rev": dv.get("rev", 0)}
+        out = {"code": dv["code"], "name": dv.get("name"), "role": role, "mode": dv.get("mode", "auto"), "rev": dv.get("rev", 0),
+               "sync": bool(dv.get("sync", dv.get("code") == "1"))}   # par defaut seul le 1er appareil suit les pages du volant
         game = frame.get("game") if frame.get("connected") else last_game
         if role == "box":
             if dv.get("mode") == "manual" and dv.get("profile"):
@@ -121,7 +124,8 @@ class Devices:
         out = []
         for dv in self.d["devices"]:
             s = self.seen.get(dv["code"], {})
-            out.append(dict(dv, online=now - s.get("at", 0) < 8, ip=s.get("ip", ""), ua=s.get("ua", "")))
+            out.append(dict(dv, online=now - s.get("at", 0) < 8, ip=s.get("ip", ""), ua=s.get("ua", ""),
+                            sync=bool(dv.get("sync", dv.get("code") == "1"))))
         return out
 
 

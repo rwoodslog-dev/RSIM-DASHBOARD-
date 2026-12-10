@@ -263,6 +263,10 @@ function loop(ts) {
       if (d.profile !== savedProf) { savedProf = d.profile; localStorage.setItem("lastProf", d.profile); if (d.autoProfile) localStorage.setItem("lastAuto", d.autoProfile); }
     }
     if (devLock) d = Object.assign({}, d, { profile: devLock, page: devPage });   // appareil reserve a un dash / une box
+    else if (DEVC && !devSync) {                                                   // meme dash que le volant, mais ses propres pages
+      if (d.profile !== devProfSeen) { devProfSeen = d.profile; devPage = 0; }
+      d = Object.assign({}, d, { page: devPage });
+    }
     const v = curView = RSIMM.resolve(d, getCustom, cars.profiles);
     if (v.kind === "custom" && SUBPG[v.dsh.id]) { const n = (v.dsh.pages || []).length || 1; v.page = ((v.page || 0) + SUBPG[v.dsh.id]) % n; }
     if (v.kind === "custom" && fitPref === "fill") v.dsh = adaptDash(v.dsh);     // box / dash perso : mise en page refaite au format de l'ecran
@@ -344,7 +348,8 @@ if (devLock === "remote") { if (qShow === null) location.replace("remote.html");
 /* appareil gere depuis le PC (adresse /d/<code>) : le PC decide du role et de ce qui s'affiche */
 const DEVC = EMBED ? "" : (new URLSearchParams(location.search).get("dev") || "").replace(/\W/g, "");
 if (DEVC) { localStorage.setItem("rsimDev", DEVC); devLock = ""; }
-let devRev = -1;
+let devRev = -1, devSync = DEVC === "1", devProfSeen = null;
+const ownPages = () => !!devLock || (!!DEVC && !devSync);   // cet appareil tourne ses pages tout seul (pas celles du volant)
 async function devPoll() {
   try {
     const r = await fetch("api/device?id=" + DEVC, { cache: "no-store" });
@@ -355,6 +360,7 @@ async function devPoll() {
     const want = j.show || "";
     if (want !== devLock) { devLock = want; devPage = 0; }
     devRev = j.rev;
+    if (typeof j.sync === "boolean" && j.sync !== devSync) { devSync = j.sync; devPage = 0; }
   } catch (e) { }
 }
 if (DEVC) { devPoll(); setInterval(devPoll, 2000); }
@@ -566,12 +572,12 @@ cv.addEventListener("pointermove", e => {   // glisser = changer de page (ecrans
   if (Math.abs(dx) > LW * 0.09 && Math.abs(dx) > Math.abs(dy) * 1.3) {
     swipe = null;
     if (curView && curView.multi) { if (navigator.vibrate) navigator.vibrate(15);
-      if (devLock) devPage += dx < 0 ? 1 : -1; else sendAct(dx < 0 ? "page_next" : "page_prev"); }
+      if (ownPages()) devPage += dx < 0 ? 1 : -1; else sendAct(dx < 0 ? "page_next" : "page_prev"); }
   }
 });
 /* boutons volume du telephone (appli Android) : + = page suivante, - = page precedente */
 window.rsimVol = d => { if (EMBED || !curView || !curView.multi) return; if (navigator.vibrate) navigator.vibrate(15);
-  if (devLock) devPage += d > 0 ? 1 : -1; else sendAct(d > 0 ? "page_next" : "page_prev"); };
+  if (ownPages()) devPage += d > 0 ? 1 : -1; else sendAct(d > 0 ? "page_next" : "page_prev"); };
 try { if (!EMBED && window.RSIMNative && RSIMNative.volNav) { RSIMNative.volNav(true); addEventListener("pagehide", () => RSIMNative.volNav(false)); } } catch (e) {}
 let gpsTap = null;
 function release(e) {
@@ -675,7 +681,7 @@ if (!EMBED) {
   const gameOf = () => (frame.connected && frame.game) || frame.liveGame || (LV && LV.game) || "";
   function barSub() {
     if (frame.dashRev !== undefined && frame.dashRev !== lvRev) { lvRev = frame.dashRev; loadLV(); }
-    const n = devLock ? null : LV && LV.pages ? LV.pages.length : null, pg = devLock ? devPage : frame.page || 0;
+    const n = devLock ? null : LV && LV.pages ? LV.pages.length : null, pg = ownPages() ? devPage : frame.page || 0;
     const g = gameOf();
     $m("bSub").textContent = (devLock ? "Dash réservé à cet appareil" : (g || "Aucun jeu")) + (frame.connected ? "" : " (en attente)")
       + (n ? " · page " + (Math.min(pg, n - 1) + 1) + "/" + n : "");

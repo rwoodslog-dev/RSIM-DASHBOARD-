@@ -623,6 +623,8 @@ function devRender() {
       <select class="dr">${ROLE_OPT.map(([v, t]) => `<option value="${v}" ${v === role ? "selected" : ""}>${t}${!role && v === d.suggest ? " (suggéré)" : ""}</option>`).join("")}</select>
       ${role === "dash" || role === "box" ? `<select class="dm"><option value="auto" ${d.mode !== "manual" ? "selected" : ""}>${role === "box" ? "Auto : box du jeu détecté" : "Auto : dash de la voiture"}</option>
         <option value="manual" ${d.mode === "manual" ? "selected" : ""}>Manuel : je choisis</option></select>` : ""}
+      ${role === "dash" ? `<select class="ds"><option value="1" ${d.sync ? "selected" : ""}>Pages : suivent le volant / la box (communes)</option>
+        <option value="0" ${!d.sync ? "selected" : ""}>Pages : propres à cet appareil</option></select>` : ""}
       ${(role === "dash" || role === "box") && d.mode === "manual" ? `<select class="dp"><option value="">— choisir —</option>${list.map(p => `<option value="${p.id}" ${p.id === d.profile ? "selected" : ""}>${p.name.replace(/^[★🎛▤] /, "")}</option>`).join("")}</select>` : ""}
       ${role === "remote" ? `<div style="color:var(--m);font-size:13px;margin-bottom:7px">S'ouvre directement sur la télécommande.</div>` : ""}
       <div style="display:flex;gap:6px"><button class="dc" style="flex:1">📋 Copier l'adresse</button><button class="dan dx">Supprimer</button></div></div>`;
@@ -632,6 +634,7 @@ function devRender() {
     el.querySelector(".dr").onchange = e => up({ role: e.target.value || null });
     const dm = el.querySelector(".dm"); if (dm) dm.onchange = e => up({ mode: e.target.value });
     const dp = el.querySelector(".dp"); if (dp) dp.onchange = e => up({ profile: e.target.value });
+    const ds = el.querySelector(".ds"); if (ds) ds.onchange = e => up({ sync: e.target.value === "1" });
     el.querySelector(".dc").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(url); toast("Adresse copiée"); };
     el.querySelector(".dx").onclick = async () => { if (!confirm("Supprimer « " + (d.name || d.code) + " » ?")) return; await devPost({ action: "delete", code: d.code }); devSig = ""; devLoad(); };
     L.appendChild(el);
