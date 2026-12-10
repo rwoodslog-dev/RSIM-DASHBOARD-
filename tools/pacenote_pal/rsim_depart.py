@@ -22,12 +22,12 @@ import threading
 import time
 import traceback
 
-VERSION = "1.1"
+VERSION = "1.2"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
 LOG_FILE = os.path.join(DIR, "rsim_depart_log.txt")
-DEF = {"on": True, "lead": 5.2, "first": 0.18, "hb": None, "seuil": 0.6}
+DEF = {"on": True, "lead": 5.2, "first": 0.18, "hb": None, "seuil": 0.97, "cfgv": 2}   # seuil : AC Rally lance le départ frein à main tiré à fond
 CD_FILES = ["Countdown5", "Countdown4", "Countdown3", "Countdown2", "Countdown1", "CountdownGo"]
 
 
@@ -113,7 +113,10 @@ class Depart:
     def __init__(self):
         self.cfg = dict(DEF)
         try:
-            self.cfg.update(json.load(open(CFG_FILE, encoding="utf-8")))
+            j = json.load(open(CFG_FILE, encoding="utf-8"))
+            if int(j.get("cfgv", 1)) < 2:                 # v1 déclenchait à 60 % : le jeu demande le frein à main à 100 %
+                j.update(seuil=0.97, cfgv=2)
+            self.cfg.update(j)
         except Exception:
             pass
         self.inst = None                 # ACRally de Pacenote Pal (quand on a appuyé sur Start)
@@ -204,7 +207,7 @@ class Depart:
 
     # ---------- apprentissage du frein à main
     def start_learn(self):
-        self.msg = "Tire le frein à main maintenant (6 s)…"
+        self.msg = "Tire le frein à main À FOND maintenant (6 s)…"
         self.learn = {"until": time.time() + 6}
 
     def _learn_step(self):
@@ -269,7 +272,7 @@ class Depart:
                     dist = getattr(a, "distance", 0) or 0
                     if spd < 1 and dist < 5 and t_ms <= 0 and not self.pull:
                         self.armed = True
-                    seuil = float(self.cfg.get("seuil", 0.6))
+                    seuil = float(self.cfg.get("seuil", 0.97))
                     if self.armed and not self.pull and v > seuil >= self.prev:
                         self.pull, self.armed = now, False
                         log("frein à main tiré")
@@ -303,7 +306,7 @@ class Depart:
         from tkinter import ttk
         w = tk.Toplevel(root)
         w.title("Départ (frein à main)")
-        w.geometry("400x300")
+        w.geometry("400x370")
         try:
             w.attributes("-topmost", True)
         except Exception:
@@ -326,6 +329,14 @@ class Depart:
         sc.pack(anchor="w")
         sc.bind("<ButtonRelease>", lambda e: self.save(lead=round(lead.get(), 2)))
         ll.config(text="« Partez » %.1f s après le frein à main (appris tout seul)" % lead.get())
+        sv = tk.DoubleVar(value=round(float(self.cfg.get("seuil", 0.97)) * 100))
+        sl = ttk.Label(f, text="")
+        sl.pack(anchor="w", pady=(8, 0))
+        txt = lambda: sl.config(text="Départ quand le frein à main est tiré à %d %% (le jeu : 100 %%)" % round(sv.get()))
+        ss = ttk.Scale(f, from_=50, to=100, variable=sv, length=360, command=lambda e: txt())
+        ss.pack(anchor="w")
+        ss.bind("<ButtonRelease>", lambda e: self.save(seuil=round(min(0.99, sv.get() / 100.0), 2)))
+        txt()
         vl = ttk.Label(f, text="")
         vl.pack(anchor="w", pady=(8, 0))
         ttk.Button(f, text="▶ Écouter", command=lambda: self.play(time.time())).pack(anchor="w", pady=(6, 0))

@@ -128,7 +128,7 @@ class Countdown:
         cur, dist, spd = d.get("cur") or 0, d.get("distTrav") or 0, d.get("speed") or 0
         if spd < 1 and dist < 5 and cur <= 0 and not self.pull:
             self.armed = True
-        if self.armed and not self.pull and self.hb_val > 0.6:
+        if self.armed and not self.pull and self.hb_val > 0.97:          # AC Rally : frein a main tire a fond
             self.pull, self.armed = now, False
             if self.cfg.get("on", True) and not self._pnp():
                 self.play(now)
