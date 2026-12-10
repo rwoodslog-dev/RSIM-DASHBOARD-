@@ -205,7 +205,8 @@ const KEEP_SHAPE = w => ["knob", "lamp", "stick", "leds", "gear7", "image", "arc
   || (w.type === "button" && ["start", "push", "shift", "round"].includes(w.style)) || w.type === "switch" || Math.abs(w.w / (w.h || 1) - 1) < 0.18;
 function toScreen(dsh) {
   if (dsh.type === "multi") return false;
-  const sw = Math.max(innerWidth, innerHeight), sh = Math.min(innerWidth, innerHeight);
+  let sw = Math.max(innerWidth, innerHeight), sh = Math.min(innerWidth, innerHeight);
+  try { const a = JSON.parse(localStorage.getItem("dashArea") || "null"); if (a && a[0] > 0 && a[1] > 0) { sw = Math.max(a[0], a[1]); sh = Math.min(a[0], a[1]); } } catch (e) {}   // zone reelle du dash en direct (iPhone : barres de Safari)
   const W = dsh.w || 1600, H = dsh.h || 900; if (H > W) return false;
   const TH = Math.round(W * sh / sw), k = TH / H; if (Math.abs(k - 1) < 0.06) return false;
   (dsh.pages || []).forEach(p => (p.widgets || []).forEach(w => {
@@ -360,10 +361,23 @@ function catalog() {
 /* reglages de l'element choisi : formulaire genere depuis ses proprietes */
 const LAB = { transparent: "Fond transparent", page: "Page du dash", name: "Nom", x: "X", y: "Y", w: "Largeur", h: "Hauteur", rot: "Rotation (°)", shape: "Forme", bg2: "2e couleur (dégradé)", gradDir: "Sens du dégradé", fill: "Remplie", skew: "Inclinaison (%)", glow: "Lueur", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
   font: "Police", size: "Taille du texte", color: "Couleur", bg: "Fond", radius: "Arrondi", decimals: "Décimales", format: "Format", align: "Alignement",
-  bold: "Gras", border: "Bordure", borderW: "Épaisseur bordure", count: "Nombre", key: "Touche", act: "Action", when: "Façon d'appuyer", holdSec: "Durée du maintien", style: "Style", min: "Min", max: "Max",
+  bold: "Gras", border: "Bordure", borderW: "Épaisseur bordure", count: "Nombre", key: "Touche du jeu", mod1: "+ touche (Ctrl/Maj/Alt)", mod2: "+ 2e touche", act: "Action", when: "Façon d'appuyer", holdSec: "Durée du maintien", style: "Style", min: "Min", max: "Max",
   opacity: "Opacité (0-1)", suffix: "Suffixe", prefix: "Préfixe", onColor: "Couleur allumé", v: "Seuil", op: "Condition", shape: "Forme", mode: "Sens", icon: "Icône",
   view: "Vue de la carte", zoom: "Zoom", range: "Distance affichée (m)", tilt: "Hauteur caméra 3D", roadW: "Largeur de route (m)", acc: "Couleur trajectoire", doneColor: "Couleur déjà roulé", showName: "Nom de la spéciale", layout: "Disposition", warn: "Alerte (m)", carbon: "Carbone (0-1)", cut: "Coupe des coins" };
 Object.assign(LAB, (window.RSIMC && RSIMC.PLUS_LAB) || {});
+/* touches du PC (meme liste que l'envoi de touches de RSIM) : choisies dans une liste, ou en appuyant dessus au clavier */
+let KEYS = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","0","1","2","3","4","5","6","7","8","9",
+  "F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12","SPACE","ENTER","ESC","TAB","BACKSPACE","UP","DOWN","LEFT","RIGHT","HOME","END","PGUP","PGDN","INSERT","DELETE",
+  "NUM0","NUM1","NUM2","NUM3","NUM4","NUM5","NUM6","NUM7","NUM8","NUM9","NUMPLUS","NUMMINUS","NUMSTAR","NUMSLASH","NUMDOT","NUMENTER"];
+fetch("api/bindings").then(r => r.json()).then(j => { if (j && j.keys && j.keys.length) KEYS = j.keys; }).catch(() => {});
+const MODS = [["", "—"], ["LCTRL", "Ctrl"], ["LSHIFT", "Maj"], ["LALT", "Alt"], ["RCTRL", "Ctrl droit"], ["RSHIFT", "Maj droite"], ["RALT", "Alt Gr"]];
+const CTRL_T = ["button", "switch", "knob"];          // elements qu'on touche : toujours une touche a assigner
+const codeToKey = e => { const c = e.code || ""; let m;
+  if ((m = /^Key([A-Z])$/.exec(c))) return m[1]; if ((m = /^Digit(\d)$/.exec(c))) return m[1]; if ((m = /^Numpad(\d)$/.exec(c))) return "NUM" + m[1]; if (/^F\d{1,2}$/.test(c)) return c;
+  return ({ Space: "SPACE", Enter: "ENTER", Escape: "ESC", Tab: "TAB", Backspace: "BACKSPACE", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT",
+    Home: "HOME", End: "END", PageUp: "PGUP", PageDown: "PGDN", Insert: "INSERT", Delete: "DELETE", NumpadAdd: "NUMPLUS", NumpadSubtract: "NUMMINUS",
+    NumpadMultiply: "NUMSTAR", NumpadDivide: "NUMSLASH", NumpadDecimal: "NUMDOT", NumpadEnter: "NUMENTER", Minus: "MINUS", Equal: "EQUALS", Comma: "COMMA",
+    Period: "PERIOD", Slash: "SLASH", Semicolon: "SEMICOLON", Quote: "APOS", BracketLeft: "LBRACKET", BracketRight: "RBRACKET", Backslash: "BACKSLASH", Backquote: "GRAVE" })[c] || ""; };
 const SKIP = ["id", "type", "rules", "showIf", "zones", "zone1", "zone2", "zoneColor1", "zoneColor2", "dyf", "dash", "family"];
 /* ---------- courbe de regime : degrade a plusieurs couleurs (facon SIM Dashboard) ---------- */
 let GSEL = 0;
@@ -455,12 +469,17 @@ function style() {
   const keys = ["x", "y", "w", "h", "rot"].concat(Object.keys(w).filter(k => !["x", "y", "w", "h", "rot", "src"].includes(k) && !SKIP.includes(k) && !(GRADT.includes(w.type) && /^(c[1-5]|p[2-5]|pLast|color|useGrad|cursorSrc)$/.test(k)) && (typeof w[k] !== "object" || w[k] === null)));
   const hasImg = w.type === "image" || (w.type === "panel" && w.style === "image") || (w.type === "button" && w.style === "image");
   if (["value", "bar", "gauge", "lamp"].includes(w.type) && !keys.includes("field")) keys.splice(4, 0, "field");
+  if (CTRL_T.includes(w.type)) {                          /* touche du jeu : toujours proposee (Ctrl / Maj / Alt + touche) */
+    ["mod1", "mod2", "key"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });
+    keys.splice(5, 0, "key", "mod1", "mod2"); }
   if (w.type === "button") { ["when", "holdSec"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });       /* facon d'appuyer : en tete des reglages */
     keys.splice(5, 0, "when"); if (w.when === "timed") keys.splice(6, 0, "holdSec"); }
   const inp = k => { const v = w[k];
     const PO = (RSIMC.PLUS_OPTS || {})[k + "_" + w.type] || (RSIMC.PLUS_OPTS || {})[k]; if (PO && GRADT.includes(w.type)) return `<select data-k="${k}">${PO.map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "when") return `<select data-k="when">${[["press", "Appui simple"], ["repeat", "Répété tant que j'appuie (rafale)"], ["hold", "Maintenu tant que j'appuie"],
       ["timed", "1 appui = maintien de X secondes"], ["release", "Au relâchement"]].map(([a, b]) => `<option value="${a}" ${a === (v || "press") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "key" && CTRL_T.includes(w.type)) return `<span style="display:flex;gap:6px"><select data-k="key" style="flex:1"><option value="">— aucune —</option>${(v && !KEYS.includes(v) ? [v] : []).concat(KEYS).map(a => `<option ${a === v ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>${TOUCH ? "" : `<button type="button" id="kLearn" style="padding:4px 10px" title="Appuie ensuite sur la touche du clavier">⌨ Appuyer</button>`}</span>`;
+    if ((k === "mod1" || k === "mod2") && CTRL_T.includes(w.type)) return `<select data-k="${k}">${MODS.map(([a, b]) => `<option value="${a}" ${a === (v || "") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "holdSec") return `<select data-k="holdSec">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(a => `<option value="${a}" ${a === (+v || 2) ? "selected" : ""}>${a} s</option>`).join("")}</select>`;
     if (k === "field") return `<select data-k="field">${(RSIMC.FIELDS || []).map(([f, n]) => `<option value="${f}" ${f === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
     if (k === "font") return `<select data-k="font">${(RSIMC.FONT_LIST || []).map(f => `<option ${f === v ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>`;
@@ -486,6 +505,11 @@ function style() {
     if (k === "when" && i.type !== "checkbox" && (w.when === "timed") !== !!$("props").querySelector('[data-k="holdSec"]')) style(); });
   if ($("pImg")) $("pImg").onclick = () => pickFile(src => { snap(); w.src = src; if (w.type === "panel") w.style = "image"; style(); });
   if (w.type === "stageprog") curWire(w);
+  if ($("kLearn")) $("kLearn").onclick = () => { const b = $("kLearn"); b.textContent = "… appuie"; 
+    const h = e => { e.preventDefault(); e.stopPropagation(); removeEventListener("keydown", h, true); const k = codeToKey(e);
+      if (k) { snap(); w.key = k; w.mod1 = e.ctrlKey ? "LCTRL" : e.shiftKey ? "LSHIFT" : e.altKey ? "LALT" : (w.mod1 || "");
+        if (e.ctrlKey && e.shiftKey) w.mod2 = "LSHIFT"; } style(); };
+    addEventListener("keydown", h, true); };
   if (GRADT.includes(w.type)) gradWire(w);
   if (w.type === "rpmflex") { const sh = $("props").querySelector('[data-k="shape"]'); if (sh) sh.addEventListener("change", () => { if (w.shape === "custom" && RSIMC.rpmToCustom) { w.shape = "hook"; RSIMC.rpmToCustom(w); } }); }
   sheet("shSty");

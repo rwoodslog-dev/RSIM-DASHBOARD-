@@ -2322,7 +2322,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       if (phase !== "down") return [];
       const n = (w.positions || ["0", "1", "2", "3"]).length, k = w.var || w.id;
       RSIMC.ctr.set(k, (RSIMC.ctr.get(k, 0) + 1) % n); w._pressed = performance.now() / 1000;
-      return (w.key ? ["key:" + w.key] : []).concat(["ctr:" + k + ":cycle:" + n]);
+      return (combo(w) ? ["key:" + combo(w)] : []).concat(["ctr:" + k + ":cycle:" + n]);   // Ctrl/Maj/Alt + touche comme les boutons
     }
     const act = w.act || (w.action ? (w.action.startsWith("key:") ? "key" : w.action) : "key");
     if (!w.act && w.action && w.action.startsWith("key:") && !w.key) w.key = w.action.slice(4);

@@ -216,6 +216,7 @@ function resize() {
   const dpr = window.devicePixelRatio || 1;
   let sw = innerWidth, sh = innerHeight;
   if (comp === 90 || comp === 270) [sw, sh] = [sh, sw];
+  try { if (!EMBED) localStorage.setItem("dashArea", JSON.stringify([sw, sh])); } catch (e) {}   // l'editeur reprend ce format (meme rendu)
   // "fill" = tout l'ecran (le dash est etire), "fit" = proportions d'origine (bandes noires)
   const BAR = 0;          /* barre par-dessus le dash (facon SIM Dashboard) : memes proportions que dans l'editeur */
   sh -= BAR; cv.style.top = "calc(50% + " + BAR / 2 + "px)";
@@ -300,7 +301,10 @@ function loop(ts) {
     if (!waiting && frame.car && ((frame.rpm || 0) > 50 || (frame.speed || 0) > 1)) IDL.liveAt = t;
     const inGame = !waiting && !!frame.car && t - (IDL.liveAt || -99) < 4;
     const asked = !pcLost && !frame.connected && frame.dashShow;      // dash demande a l'ingenieur : visible meme sans jeu
-    if (!inGame && !isBox && !PLACE && !asked) idleShow(ctx, vw, vh, t, pcLost ? "" : (frame.connected && frame.car ? frame.game : ""));
+    const ctrls = v.kind === "custom" && v.dsh && hasCtrls(v.dsh, v.page);   // boutons / molettes : le dash reste visible (assigner les touches dans les menus du jeu)
+    const inMenu = !pcLost && ((frame.connected && !!frame.game) || !!frame.noData || !!frame.memBlocked);   // jeu lance (menus, pause, pas encore de telemetrie) : on montre le dash
+    IDL.showing = !inGame && !isBox && !PLACE && !asked && !ctrls && !inMenu && t > (IDL.wakeUntil || 0);
+    if (IDL.showing) idleShow(ctx, vw, vh, t, pcLost ? "" : (frame.connected && frame.car ? frame.game : ""));
     if (waiting && !asked) spinner(ctx, vw, vh, t, pcLost);
     keysBanner(pcLost ? "" : frame.keysBlocked ? "⚠ Touches bloquées : " + frame.keysBlocked + " tourne en administrateur."
     : frame.memBlocked ? "⚠ " + frame.memBlocked + " tourne en administrateur : RSIM ne peut pas lire sa télémétrie."
@@ -430,6 +434,12 @@ function idleFetch(g) {
       if (j.logo) { const im = new Image(); im.src = j.logo; IDL.logo = im; } }
   }).catch(() => {}).finally(() => { IDL.busy = false; });
 }
+function hasCtrls(dsh, pg) {
+  const n = (dsh.pages || []).length || 1, p = (dsh.pages || [])[(((pg || 0) % n) + n) % n];
+  return !!(p && (p.widgets || []).some(w => ["button", "switch", "knob"].includes(w.type)));
+}
+/* ecran d'attente : un appui le cache 60 s (le dash revient, ses boutons marchent) ; cet appui ne declenche rien */
+addEventListener("pointerdown", e => { if (IDL.showing) { IDL.wakeUntil = performance.now() / 1000 + 60; IDL.showing = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 function idleShow(c, W, H, t, g) {
   if (g !== IDL.key || t - IDL.at > 30) { IDL.key = g; IDL.at = t; idleFetch(g); }
   const ok = IDL.imgs.filter(im => im.complete && im.naturalWidth);
