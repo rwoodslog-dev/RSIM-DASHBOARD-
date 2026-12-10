@@ -138,6 +138,8 @@
     else if (a.startsWith("dash:")) { setLive(a.slice(5)); S.page = 0; }
     else if (a.startsWith("live_add:")) { setLive(null, (S.live.pages || []).concat([a.slice(9)])); S.page = nPages() - 1; }
     else if (a.startsWith("live_game:")) useGame(a.slice(10));
+    else if (a.startsWith("live_rep:")) { const [o, n] = a.slice(9).split("=>"), r = [S.live.main || "auto"].concat(S.live.pages || []), i = r.indexOf(o);
+      if (i >= 0 && n) { r[i] = n; setLive(r[0], r.slice(1)); } }
     else if (a === "live_del") { const r = [S.live.main || "auto"].concat(S.live.pages || []); if (r.length > 1) { r.splice(Math.min(S.page, r.length - 1), 1); setLive(r[0], r.slice(1)); S.page = Math.max(0, Math.min(S.page, nPages() - 1)); } }
     else if (a.startsWith("page:")) { const w = Math.max(0, (parseInt(a.slice(5)) || 1) - 1) % nPages(); S.page = S.page === w && w ? 0 : w; }
     else if (a.startsWith("ctr:")) {

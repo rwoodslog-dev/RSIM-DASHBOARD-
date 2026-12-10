@@ -46,6 +46,11 @@
   #drawer .dh { background: linear-gradient(100deg, #e10600, #7a0300); color: #fff; padding: 18px 20px; font-size: 19px; } #drawer .dh small { display: block; opacity: .8; font-size: 13px; margin-top: 3px; }
   #drawer .g { display: block; } #drawer .g small { display: block; color: #999; font-size: 13px; margin-top: 2px; }
   #drawer .g.on { background: #e1060030; box-shadow: inset 4px 0 #e10600; font-weight: 600; }
+  #pgDlg { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, 94vw); padding: 16px; }
+  #pgDlg .pr { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid #2a2a2a; border-radius: 8px; margin-bottom: 6px; background: #0e0e0e; }
+  #pgDlg .pr span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #pgDlg .pr span b { color: #e10600; margin-right: 6px; }
+  #pgDlg .pr button { width: 40px; height: 36px; padding: 0; justify-content: center; border: 1px solid #333; border-radius: 6px; } #pgDlg .pr button:disabled { opacity: .25; }
+  #pgDlg .row { display: flex; gap: 8px; justify-content: flex-end; } #pgDlg .row button { width: auto; padding: 10px 14px; color: #e10600; font-weight: 700; }
   #editPop { top: 44px; right: 6px; min-width: 270px; }
   #addDlg { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); padding: 18px; }
   #addDlg .addc { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 8px; }
@@ -67,6 +72,7 @@
 <div id="shade"></div>
 <div id="more" class="pop">
   <button id="mAdd"><i>＋</i>Ajouter une page</button>
+  <button id="mPages"><i>☰</i>Gérer les pages</button>
   <button id="mDel"><i>🗑</i><span>Supprimer la page</span></button>
   <button id="mDisp"><i>🖥</i>Affichage (orientation, écran)</button>
   <button id="mSet"><i>⚙</i>Paramètres</button>
@@ -77,6 +83,9 @@
   <button id="eMod"><i>✏</i><div>Modifier ce dash<small id="eModS" style="display:block;color:#999;font-size:13px;margin-top:2px"></small></div></button>
   <button id="eNew"><i>＋</i><div>Nouvelle page vide<small style="display:block;color:#999;font-size:13px;margin-top:2px">crée un nouveau dash, ajouté à la suite des pages</small></div></button>
 </div>
+<div id="pgDlg" class="pop"><b style="font-size:18px">Gérer les pages</b><div style="color:#999;font-size:13px;margin-top:3px" id="pgFor"></div>
+  <div id="pgList" style="margin:10px 0;max-height:52vh;overflow:auto"></div>
+  <div class="row"><button id="pgNo">Annuler</button><button id="pgOk">Enregistrer</button></div></div>
 <div id="drawer" class="pop"><div class="dh">Pages par jeu<small>chaque jeu garde ses pages</small></div><div id="glist"></div></div>
 <div id="addDlg" class="pop"><b style="font-size:18px">Ajouter une page</b>
   <div style="color:#aaa;font-size:14px;margin-top:4px" id="addFor"></div>
@@ -533,7 +542,9 @@ cv.addEventListener("pointerdown", e => {
       if (w.type === "pad") { padG[e.pointerId] = { w, x, y, x0: x, y0: y, t0: performance.now(), moved: false }; return; }
       if (w.type === "stick") { stickG[e.pointerId] = w; stickMove(w, x, y); return; }
       w._down = true; held[e.pointerId] = w;
-      RSIMC.pressActions(w, "down", frame).forEach(a => localOr(a, v));
+      const acts = RSIMC.pressActions(w, "down", frame); acts.forEach(a => localOr(a, v));
+      if (w.when === "repeat" && acts.length) { clearInterval(w._rep); const t0 = performance.now();      /* appui « repete » : la touche part en rafale tant qu'on reste appuye */
+        w._rep = setInterval(() => { if (!w._down || performance.now() - t0 > 30000) return clearInterval(w._rep); acts.forEach(sendAct); }, +w.repMs || 90); }
     }
   }
 });
@@ -578,7 +589,7 @@ function release(e) {
     if (!pg.moved && performance.now() - pg.t0 < 450) { sendAct("key:" + (pg.w.tapKey || "ENTER")); pg.w._flash = { dir: "TAP", t: performance.now() / 1000 }; if (navigator.vibrate) navigator.vibrate(20); }
     return; }
   const w = held[e.pointerId]; if (!w) return;
-  delete held[e.pointerId]; w._down = false;
+  delete held[e.pointerId]; w._down = false; clearInterval(w._rep);
   RSIMC.pressActions(w, "up", frame).forEach(sendAct);
 }
 cv.addEventListener("pointerup", release);
@@ -656,7 +667,7 @@ $m("place").onclick = () => { PLACE = true; $m("menu").style.display = "none"; }
 /* ---- barre facon SIM Dashboard : pages par jeu, ✏ modifier, ⋮ ajouter / supprimer une page, plein ecran ---- */
 if (!EMBED) {
   let LV = null, lvRev = -1, delArm = 0;
-  const pops = ["more", "drawer", "addDlg", "editPop"], hidePops = () => { pops.forEach(i => $m(i).style.display = "none"); $m("shade").style.display = "none"; };
+  const pops = ["more", "drawer", "addDlg", "editPop", "pgDlg"], hidePops = () => { pops.forEach(i => $m(i).style.display = "none"); $m("shade").style.display = "none"; };
   const showPop = i => { hidePops(); $m(i).style.display = "block"; $m("shade").style.display = "block"; };
   $m("shade").onclick = hidePops;
   const loadLV = async () => { try { LV = await (await fetch("api/live", { cache: "no-store" })).json(); } catch (e) {} };
@@ -670,14 +681,44 @@ if (!EMBED) {
   }
   setInterval(barSub, 500); loadLV();
   /* ✏ : modifier le dash affiche, ou nouvelle page vide (= nouveau dash, ajoute aux pages du jeu une fois enregistre) */
-  const edId = () => curView && curView.kind === "custom" && curView.dsh && curView.dsh.id && curView.dsh.id !== "__live" ? curView.dsh.id : null;
+  const refOf = () => { const v = curView; return v && v.multi ? (((v.multi.dsh.pages || [])[v.multi.index] || {}).ref || "auto") : null; };
+  const edId = () => { const v = curView, r = refOf();
+    return v && v.kind === "custom" && v.dsh && v.dsh.id && v.dsh.id !== "__live" && !(r && r.startsWith("auto:")) ? v.dsh.id : null; };
+  async function editNow() {                                   /* ✏ : direct en modification (facon SIM Dashboard) */
+    const ed = edId(); if (ed) { location.href = "editor.html?back=live&id=" + encodeURIComponent(ed); return true; }
+    const v = curView, r = refOf();
+    if (v && v.kind === "custom" && v.dsh && r && r.startsWith("auto:")) {     // page auto (Delta, Voiture, Circuit…) : on en fait une copie modifiable a sa place
+      const pg = (v.dsh.pages || [])[v.page] || (v.dsh.pages || [])[0] || { widgets: [] };
+      const copy = JSON.parse(JSON.stringify({ name: (v.dsh.name || "Page") + " (perso)", w: v.dsh.w || 1600, h: v.dsh.h || 900, pages: [pg] }, (k, x) => k[0] === "_" ? undefined : x));
+      try { const j = await (await fetch("api/dashboard", { method: "POST", body: JSON.stringify(copy) })).json();
+        if (j && j.id) { await sendAct("live_rep:" + r + "=>custom:" + j.id); location.href = "editor.html?back=live&id=" + encodeURIComponent(j.id); return true; } } catch (e) {}
+    }
+    return false;
+  }
   try { sessionStorage.removeItem("rsimAddPage"); } catch (e) {}
   const newPage = () => { try { sessionStorage.setItem("rsimAddPage", "1"); } catch (e) {} location.href = "editor.html?back=live"; };
-  $m("bEdit").onclick = () => { const ed = edId(); $m("eMod").style.opacity = ed ? "1" : ".45";
-    $m("eModS").textContent = ed ? "ouvre l'éditeur sur la page affichée" : "page auto / dash intégré : pas modifiable ici";
+  $m("bEdit").onclick = async () => { if (await editNow()) return;     /* dash auto de la voiture / SimHub : pas modifiable -> page vide */
+    $m("eMod").style.opacity = ".45"; $m("eModS").textContent = "dash de la voiture / SimHub : pas modifiable ici";
     showPop("editPop"); };
   $m("eMod").onclick = () => { const ed = edId(); if (ed) location.href = "editor.html?back=live&id=" + encodeURIComponent(ed); };
   $m("eNew").onclick = newPage;
+  /* ⋮ › Gerer les pages : ordre des pages du jeu (fleches), supprimer */
+  let PGS = [];
+  const pgDraw = () => { $m("pgList").innerHTML = PGS.map((p, i) => `<div class="pr"><span><b>${i + 1}</b>${p.name}</span>
+      <button data-u="${i}" ${i ? "" : "disabled"}>▲</button><button data-d="${i}" ${i < PGS.length - 1 ? "" : "disabled"}>▼</button><button data-x="${i}" ${PGS.length > 1 ? "" : "disabled"}>🗑</button></div>`).join("");
+    $m("pgList").querySelectorAll("[data-u]").forEach(b => b.onclick = () => { const i = +b.dataset.u; [PGS[i - 1], PGS[i]] = [PGS[i], PGS[i - 1]]; pgDraw(); });
+    $m("pgList").querySelectorAll("[data-d]").forEach(b => b.onclick = () => { const i = +b.dataset.d; [PGS[i + 1], PGS[i]] = [PGS[i], PGS[i + 1]]; pgDraw(); });
+    $m("pgList").querySelectorAll("[data-x]").forEach(b => b.onclick = () => { PGS.splice(+b.dataset.x, 1); pgDraw(); }); };
+  $m("mPages").onclick = async () => {
+    let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
+    const e = G && (G.games || []).find(g => g.game === G.cur);
+    PGS = e ? e.pages.slice() : [{ ref: (LV && LV.main) || "auto", name: "Page 1" }].concat(((LV && LV.extra) || []).map((r, i) => ({ ref: r, name: "Page " + (i + 2) })));
+    $m("pgFor").textContent = "Jeu : " + ((G && G.cur) || gameOf() || "—") + " · ▲▼ pour changer l'ordre";
+    pgDraw(); showPop("pgDlg"); };
+  $m("pgNo").onclick = hidePops;
+  $m("pgOk").onclick = async () => { hidePops(); if (!PGS.length) return;
+    await fetch("api/live", { method: "POST", body: JSON.stringify({ main: PGS[0].ref, pages: PGS.slice(1).map(p => p.ref) }) });
+    await sendAct("page:1"); loadLV(); };
   $m("bMore").onclick = () => { delArm = 0; $m("mDel").querySelector("span").textContent = "Supprimer la page";
     $m("mDel").style.display = devLock || !LV || (LV.pages || []).length < 2 ? "none" : ""; showPop("more"); };
   $m("mAdd").onclick = () => { $m("addFor").textContent = "Page ajoutée à la suite pour : " + (gameOf() || "ce jeu");

@@ -2337,6 +2337,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     const k = combo(w); if (!k) return [];
     const when = w.when || "press";
     if (when === "hold") return [(phase === "down" ? "keydown:" : "keyup:") + k];
+    if (when === "timed") return phase === "down" ? ["keyhold:" + k + ":" + Math.max(1, Math.min(10, +w.holdSec || 2))] : [];   // 1 appui = touche maintenue X s (tenu par le PC)
     if (when === "release") return phase === "up" ? ["key:" + k] : [];
     return phase === "down" ? ["key:" + k] : [];
   };

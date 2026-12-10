@@ -384,6 +384,13 @@ class State:
         elif act.startswith("live_add:"):                     # ajoute une page a la suite (et l'affiche)
             self.set_live(pages=self.live.get("pages", []) + [act[9:]])
             self.ui["page"] = len(self.live_dash()["pages"]) - 1
+        elif act.startswith("live_rep:"):                     # live_rep:<page>=><nouvelle page> (page auto remplacee par sa copie modifiable)
+            old, _, new = act[9:].partition("=>")
+            refs = [self.live.get("main") or "auto"] + list(self.live.get("pages", []))
+            if old in refs and new:
+                refs[refs.index(old)] = new
+                self.live["main"] = refs[0]
+                self.set_live(pages=refs[1:])
         elif act == "live_del":                               # supprime la page affichee (jeu en cours)
             self.live_del()
         elif act.startswith("live_game:"):                    # voir / regler les pages d'un autre jeu (menu ☰)
@@ -447,6 +454,14 @@ class State:
             inputs.key_state(act[8:], False)
         elif act.startswith("keyup:"):
             inputs.key_state(act[6:], True)
+        elif act.startswith("keyhold:"):                # keyhold:<touche>:<s> -> touche maintenue X secondes (bouton « appui = maintien »)
+            k, _, sec = act[8:].rpartition(":")
+            try:
+                sec = max(0.1, min(10.0, float(sec)))
+            except ValueError:
+                k, sec = act[8:], 2.0
+            inputs.key_state(k, False)
+            threading.Timer(sec, lambda: inputs.key_state(k, True)).start()
         else:
             return False
         print("  > action :", act)
