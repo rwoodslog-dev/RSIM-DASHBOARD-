@@ -24,7 +24,7 @@ import threading
 import time
 import traceback
 
-VERSION = "2.2"
+VERSION = "2.3"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
@@ -646,6 +646,24 @@ def phrase_wav(voice, toks):
     return None
 
 
+def _phrases_enregistrees(acrally):
+    """Ta phrase enregistree en entier (« And-Left3-Long-Tighten2-Late.wav ») passe avant le mot par mot,
+    meme si la note contient une pause (Pacenote Pal coupait la note a la pause et ne la trouvait jamais)."""
+    cls = acrally.ACRally
+    orig = cls.combine_tokens
+
+    def combine_tokens(self, notes, token_sounds):
+        try:
+            toks = [str(t) for t in notes if not str(t).startswith("Pause")]
+            key = "-".join(toks)
+            if len(toks) > 1 and key in token_sounds:
+                return [key]
+        except Exception:
+            pass
+        return orig(self, notes, token_sounds)
+    cls.combine_tokens = combine_tokens
+
+
 def _une_par_une(acrally):
     """Remplace la lecture des notes de Pacenote Pal (meme fonctionnement, autre regle de declenchement) :
     chaque note est dite seule, quand le virage est a « call distance » secondes (au moins le temps de la dire + 1 s),
@@ -678,7 +696,7 @@ def _une_par_une(acrally):
                 if ahead <= avance * max(v, 4.0):
                     self.notes_list.pop(0)
                     toks = [str(x) for x in n["notes"] if not str(x).startswith("Pause")]
-                    ph = phrase_wav(getattr(self, "voice", ""), toks) if toks else None
+                    ph = None if (not toks or "-".join(toks) in token_sounds) else phrase_wav(getattr(self, "voice", ""), toks)
                     if ph:                                         # la note d'une traite, naturelle (comme l'ingenieur)
                         key = "§" + "-".join(toks)
                         token_sounds[key] = [ph]
@@ -715,6 +733,7 @@ def install():
         _distance_spe(acrally.ACRally)
         _une_par_une(acrally)
         _radio_notes(acrally)
+        _phrases_enregistrees(acrally)
     except Exception:
         log("acrally :", traceback.format_exc())
     try:                                                  # bouton « Départ » dans la fenêtre principale
