@@ -22,7 +22,7 @@ import threading
 import time
 import traceback
 
-VERSION = "1.5"
+VERSION = "1.6"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
@@ -391,6 +391,38 @@ D = None
 _BTN = False
 
 
+def _distance_spe(cls):
+    """AC Rally donne une distance cumulee sur toute la session (elle ne repart pas de 0 au restart).
+    Pacenote Pal compare cette distance aux notes (comptees depuis le depart) -> toutes les notes deja « passees »
+    partaient a la suite. Ici la distance devient celle parcourue depuis la ligne de depart :
+    tant que la voiture n'est pas partie, la ligne = la ou elle est arretee ; restart (chrono qui redescend) -> on recommence."""
+    def _get(self):
+        return max(0.0, self.__dict__.get("_rs_raw", 0.0) - (self.__dict__.get("_rs_base") or 0.0))
+
+    def _set(self, v):
+        d = self.__dict__
+        try:
+            v = float(v or 0)
+        except Exception:
+            v = 0.0
+        spd = d.get("speed_kmh", 0) or 0
+        t = d.get("time", 0) or 0
+        b, lock = d.get("_rs_base"), d.get("_rs_lock", False)
+        if t + 300 < d.get("_rs_t", 0) or (t <= 0 and spd < 3):   # restart / chrono a zero a l'arret : nouveau depart
+            lock = False
+        if b is None or v + 5 < b:                    # 1er passage, ou le jeu a remis sa distance a 0
+            b = v
+        elif not lock:
+            if spd < 3:
+                b = v                                 # arrete sur la ligne : le depart est ici
+            elif spd > 8:
+                lock = True
+                log("distance de la spéciale : départ à %.0f m du compteur du jeu" % b)
+        d["_rs_raw"], d["_rs_base"], d["_rs_lock"], d["_rs_t"] = v, b, lock, t
+    if DEF.get("dist0", True):
+        cls.distance = property(_get, _set)
+
+
 def install():
     """Appelé au lancement de PacenotePal.exe (version RSIM), avant la fenêtre."""
     global D
@@ -404,6 +436,7 @@ def install():
             D.inst = self
             D.pull, D.armed, D.base = None, False, None
         acrally.ACRally.__init__ = init
+        _distance_spe(acrally.ACRally)
     except Exception:
         log("acrally :", traceback.format_exc())
     try:                                                  # bouton « Départ » dans la fenêtre principale
