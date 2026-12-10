@@ -26,7 +26,7 @@
      "h": 378,
      "color": "#1c1d20",
      "label": "RSIM",
-     "screens": "cur,delta,speed,car,tyres,inputs,clock",
+     "screens": "cur,delta,speed,car,tyres,inputs,track,clock",
      "oled": "#ffffff",
      "ink": "#f4f7fb",
      "range": 2,

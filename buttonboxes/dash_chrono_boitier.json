@@ -26,7 +26,7 @@
      "h": 378,
      "color": "#1e8fd6",
      "label": "RSIM",
-     "screens": "race,board,gaps,fuel,laps,delta,cur,speed,tyres,track",
+     "screens": "race,board,gaps,delta,laps,fuel,car,track,tyres,inputs",
      "oled": "#ffffff",
      "ink": "#f4f7fb",
      "range": 2,

@@ -1018,7 +1018,7 @@
      fenetres automatiques quand ABS / TC / FFB / position / stand / essence changent (ou demande a la voix), 2 LED au-dessus de l'ecran.
      Le boitier ne bouge pas : seul l'ecran change. Une seule couleur (w.color) pour tout le boitier. */
   const LT_LAB = { speed: "VITESSE", cur: "TOUR EN COURS", delta: "DELTA", laps: "TEMPS AU TOUR", race: "COURSE", fuel: "ESSENCE", gaps: "ÉCARTS",
-    board: "CLASSEMENT", track: "CIRCUIT", car: "VOITURE", tyres: "PNEUS", gmeter: "G-MÈTRE", inputs: "PÉDALES", best: "MEILLEUR", last: "DERNIER", clock: "HEURE" };
+    board: "CLASSEMENT", track: "DONNÉES CIRCUIT", car: "DONNÉES VOITURE", tyres: "PNEUS", gmeter: "G-MÈTRE", inputs: "PÉDALES", best: "MEILLEUR", last: "DERNIER", clock: "HEURE" };
   C.LT_SCREENS = Object.keys(LT_LAB).map(k => [k, LT_LAB[k]]);
   const ltRally = d => /rally|wrc|dirt|rbr|richard/i.test((d && d.game) || "");
   const ltScreens = w => String(w.screens || "speed,cur,delta,laps,race,fuel,gaps,board,track,tyres").split(/[\s,;]+/).filter(k => k in LT_LAB).slice(0, 10);
@@ -1092,8 +1092,13 @@
       const al = pop.tone === "alert", pit = pop.tone === "pit";
       if (al || pit) { rr(c, sx + sw * 0.03, sy + sh * 0.1, sw * 0.94, sh * 0.8, sh * 0.06); c.fillStyle = al ? "#e3141a" : "#8bd400"; c.fill(); }
       const cl = al ? "#fff" : pit ? "#0b1a00" : pop.tone === "up" ? "#2bff6a" : pop.tone === "down" ? "#ff3b30" : oled;
-      if (pop.k === "pos") T(pop.tone === "up" ? "︽" : "︾", sx + sw / 2, sy + sh * 0.3, sh * 0.25, "center", 800, cl);
-      fit(pop.txt, sx + sw / 2, sy + sh * (pop.k === "pos" ? 0.66 : 0.52), sh * 0.36, sw * 0.86, "center", cl);
+      if (pop.k === "pos") {                                  // place perdue : fleche rouge vers le bas · place gagnee : fleche verte vers le haut
+        const ax = sx + sw * 0.3, ay = sy + sh * 0.5, a = sh * 0.3, up = pop.tone === "up";
+        c.fillStyle = cl; c.beginPath(); c.moveTo(ax - a * 0.75, ay + (up ? a * 0.35 : -a * 0.35)); c.lineTo(ax + a * 0.75, ay + (up ? a * 0.35 : -a * 0.35)); c.lineTo(ax, ay + (up ? -a * 0.7 : a * 0.7)); c.fill();
+        c.fillRect(ax - a * 0.28, up ? ay + a * 0.3 : ay - a * 0.85, a * 0.56, a * 0.55);
+        fit(pop.txt, sx + sw * 0.66, ay, sh * 0.62, sw * 0.5, "center", cl);
+        T(up ? "PLACE GAGNÉE" : "PLACE PERDUE", sx + sw / 2, sy + sh * 0.9, sh * 0.09, "center", 700, cl);
+      } else fit(pop.txt, sx + sw / 2, sy + sh * 0.52, sh * 0.36, sw * 0.86, "center", cl);
       if (pit && !nil(d.speed)) T("VITESSE " + Math.round(d.speed), sx + sw / 2, sy + sh * 0.8, sh * 0.11, "center", 800, cl);
     } else if (kind === "speed") {
       T("RAPPORT", X0, top + bh * 0.12, bh * 0.13, "left", 600); fit(d.gear === -1 ? "R" : d.gear === 0 ? "N" : String(nil(d.gear) ? "-" : d.gear), X0 + IW * 0.1, mid + bh * 0.08, bh * 0.75, IW * 0.18, "center");
@@ -1166,7 +1171,11 @@
       if (!nil(gx)) { const L = vh / 2 * Math.min(1, Math.abs(gx) / 2.5); c.fillStyle = oled; c.fillRect(vx - IW * 0.02, gx > 0 ? vy + vh / 2 - L : vy + vh / 2, IW * 0.04, L); }
       T(nil(gx) ? "" : (gx >= 0 ? "+" : "") + gx.toFixed(1), vx - IW * 0.04, vy + vh * 0.1, bh * 0.14, "right", 700);
     } else if (kind === "inputs") {
-      const hs = w._hist || [], gx0 = X0 + IW * 0.04, gw = IW * 0.68, gy = top + bh * 0.05, gh = bh * 0.9;
+      const hs = w._hist || [], gx0 = X0 + IW * 0.2, gw = IW * 0.52, gy = top + bh * 0.05, gh = bh * 0.9;
+      [["E", d.clutch, "#2f8bff"], ["F", d.brake, "#ff3b30"], ["A", d.throttle, "#5be04a"], ["FFB", nil(d.ffbPct) ? null : d.ffbPct / 100, "#ffd400"]].forEach(([l, v, cl], i) => {
+        const bx = X0 + i * IW * 0.045, bw2 = IW * 0.032; c.strokeStyle = shade(oled, -0.5); c.lineWidth = 1; c.strokeRect(bx, gy, bw2, gh * 0.82);
+        if (!nil(v)) { const f = Math.max(0, Math.min(1, v)); c.fillStyle = l === "FFB" && f > 0.98 ? "#ff3b30" : cl; c.fillRect(bx + 1, gy + gh * 0.82 * (1 - f), bw2 - 2, gh * 0.82 * f); }
+        T(l, bx + bw2 / 2, gy + gh * 0.93, bh * (l === "FFB" ? 0.08 : 0.11), "center", 700, nil(v) ? shade(oled, -0.6) : oled); });
       c.strokeStyle = shade(oled, -0.5); c.strokeRect(gx0, gy, gw, gh);
       [[1, "#ff3b30"], [0, "#5be04a"], [2, "#2f8bff"]].forEach(([ix, cl]) => { c.strokeStyle = cl; c.lineWidth = Math.max(1.5, bh * 0.02); c.beginPath();
         hs.forEach((h, j) => { const px = gx0 + gw * j / 139, py = gy + gh * (1 - Math.min(1, h[ix])); j ? c.lineTo(px, py) : c.moveTo(px, py); }); c.stroke(); });
@@ -1213,7 +1222,7 @@
   const LT = [["#1e8fd6", "Bleu"], ["#1f4fb8", "Bleu foncé"], ["#d81e1e", "Rouge"], ["#1c1d20", "Noir"], ["#9aa1a8", "Alu"], ["#f2c200", "Jaune"], ["#18a558", "Vert"], ["#ff6a00", "Orange"], ["#7a2ff0", "Violet"]]
     .map(([cl, nm]) => ["Chrono boîtier " + nm.toLowerCase(), "laptimer", { color: cl, ink: cl === "#f2c200" ? "#111" : "#f4f7fb" }]);
   LT.push(["Chrono boîtier : rallye (spéciale, delta, vitesse, heure)", "laptimer", { screens: "cur,delta,speed,car,tyres,inputs,clock" }],
-          ["Chrono boîtier : course (classement, écarts, essence)", "laptimer", { screens: "race,board,gaps,fuel,laps,delta,cur,speed,tyres,track" }]);
+          ["Chrono boîtier : course (classement, écarts, essence)", "laptimer", { screens: "race,board,gaps,delta,laps,fuel,car,track,tyres,inputs" }]);
   if (C.CATALOG && !C.CATALOG.some(x => x[0] === "Chrono boîtier")) C.CATALOG.splice(1, 0, ["Chrono boîtier", "⏱", LT]);
   C.PLUS.TIMER = LT;
 })();
