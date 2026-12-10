@@ -23,7 +23,7 @@ import threading
 import time
 import traceback
 
-VERSION = "1.9"
+VERSION = "2.0"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
@@ -235,9 +235,36 @@ class Depart:
         pl.append((t0 + L, go, 0))
         return pl
 
+    def phrases(self):
+        """Phrases de depart toutes faites : voices/<voix>/departs/pNN.wav (sinon celles de Tom)."""
+        vd, _ = self.voice_dir()
+        out = {}
+        for d in (os.path.join(DIR, "voices", "Tom", "departs"), os.path.join(vd, "departs") if vd else ""):
+            if d and os.path.isdir(d):
+                for f in sorted(os.listdir(d)):
+                    if f.endswith(".wav"):
+                        k = f[:-4]
+                        txt = k
+                        try:
+                            txt = json.load(open(os.path.join(d, k + ".json"), encoding="utf-8")).get("txt", k)
+                        except Exception:
+                            pass
+                        out[k] = (os.path.join(d, f), txt)
+        return out
+
     def plan(self, t0):
         """[(heure, fichier.wav)] du compte à rebours"""
-        if self.cfg.get("depart", "virage") == "virage":
+        dep = self.cfg.get("depart", "virage")
+        ph = self.phrases().get(dep) if dep.startswith("p") else None
+        if ph:
+            go = 5.2
+            try:
+                go = float(json.load(open(ph[0][:-4] + ".json", encoding="utf-8")).get("go", 5.2))
+            except Exception:
+                pass
+            d = float(self.cfg.get("lead", 5.2)) - go
+            return [(t0 + max(0.0, d), ph[0], max(0.0, -d))]
+        if dep == "virage":
             try:
                 pl = self.plan_virage(t0)
                 if pl:
@@ -432,11 +459,16 @@ class Depart:
         on = tk.BooleanVar(value=bool(self.cfg.get("on", True)))
         ttk.Checkbutton(f, text="Dire « 5, 4, 3, 2, 1, partez » quand je tire\nle frein à main sur la ligne de départ",
                         variable=on, command=lambda: self.save(on=bool(on.get()))).pack(anchor="w")
-        dep = tk.StringVar(value=self.cfg.get("depart", "virage"))
-        ttk.Radiobutton(f, text="Départ : « Premier virage droite 3… 3, 2, 1, go ! »", value="virage", variable=dep,
-                        command=lambda: self.save(depart=dep.get())).pack(anchor="w", pady=(6, 0))
-        ttk.Radiobutton(f, text="Départ : ma phrase enregistrée / « 5, 4, 3, 2, 1, partez »", value="proc", variable=dep,
-                        command=lambda: self.save(depart=dep.get())).pack(anchor="w")
+        choix = [("virage", "Premier virage droite 3… 3, 2, 1, go !")]
+        choix += [(k, "%s. %s" % (int(k[1:]) if k[1:].isdigit() else k, t)) for k, (_, t) in self.phrases().items()]
+        choix += [("proc", "Ma phrase enregistrée (RSIM)")]
+        labels = [c[1] for c in choix]
+        cur = self.cfg.get("depart", "virage")
+        dep = tk.StringVar(value=next((c[1] for c in choix if c[0] == cur), labels[0]))
+        ttk.Label(f, text="Phrase de départ :").pack(anchor="w", pady=(6, 0))
+        cb = ttk.Combobox(f, values=labels, textvariable=dep, state="readonly", width=52)
+        cb.pack(anchor="w")
+        cb.bind("<<ComboboxSelected>>", lambda e: self.save(depart=choix[labels.index(dep.get())][0]))
         une = tk.BooleanVar(value=bool(self.cfg.get("une", True)))
         ttk.Checkbutton(f, text="Notes une par une, dites juste avant chaque virage\n(avance = « call distance » de Pacenote Pal, en secondes)",
                         variable=une, command=lambda: self.save(une=bool(une.get()))).pack(anchor="w", pady=(8, 0))
