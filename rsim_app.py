@@ -128,12 +128,16 @@ def main():
     if not deja:
         sys.argv = [sys.argv[0], "--no-browser", "--port", str(PORT)]
         threading.Thread(target=server.main, daemon=True).start()
-        for _ in range(100):
-            if running():
-                break
-            time.sleep(0.1)
 
-    win = webview.create_window("RSIM Dash" if LITE else "RSIM", URL, width=1360, height=820, min_size=(900, 560), background_color="#000000")
+    # la fenetre s'ouvre tout de suite (ecran de chargement) ; elle passe sur RSIM des que le serveur repond
+    SPLASH = ("<html><body style='margin:0;background:#000;color:#fff;font:600 22px Segoe UI,sans-serif;display:flex;align-items:center;"
+              "justify-content:center;height:100vh;flex-direction:column;gap:14px'><div style='font-size:46px;font-weight:800;color:#e10600'>RSIM</div>"
+              "<div id=m>Démarrage…</div><script>let n=0;function t(){fetch('http://127.0.0.1:%d/api/state',{mode:'no-cors',cache:'no-store'})"
+              ".then(()=>location.replace('%s')).catch(()=>{n++;document.getElementById('m').textContent='Démarrage'+'.'.repeat(1+n%%3);setTimeout(t,250)})}t()</script>"
+              "</body></html>") % (PORT, URL)
+    kw0 = dict(width=1360, height=820, min_size=(900, 560), background_color="#000000")
+    win = (webview.create_window("RSIM Dash" if LITE else "RSIM", URL, **kw0) if deja
+           else webview.create_window("RSIM Dash" if LITE else "RSIM", html=SPLASH, **kw0))
     win.events.loaded += lambda: micro_ok(win)
 
     def ouvrir(url):                       # galerie / telemetrie demandees depuis le telephone -> nouvelle fenetre RSIM
@@ -507,6 +511,53 @@ def main():
             sub_vis()
     server.APP["course"] = course
 
+    BG = {"on": False}
+
+    def demande_fermeture():
+        """Fermeture de la fenetre : Oui = RSIM Dash continue en arriere-plan (le dash du telephone marche, presque pas de CPU),
+        Non = tout arreter, Annuler = rester."""
+        if BG["on"]:
+            return True
+        try:
+            import ctypes
+            r = ctypes.windll.user32.MessageBoxW(0, "Garder RSIM Dash en arrière-plan ?\n\n"
+                                                 "OUI : la fenêtre se ferme mais le dash du téléphone, les boutons et les macros continuent "
+                                                 "(très peu de processeur). Pour la rouvrir : relance RSIM Dash.\n\n"
+                                                 "NON : tout s'arrête (le dash du téléphone aussi).",
+                                                 "RSIM Dash", 0x23 | 0x40000)       # Oui/Non/Annuler + question, au premier plan
+        except Exception:
+            return True
+        if r == 2:                                         # Annuler
+            return False
+        if r == 6:                                         # Oui : arriere-plan
+            if deja:                                       # fenetre en plus : elle se ferme, le RSIM principal continue
+                return True
+            BG["on"] = True
+
+            def cache():
+                try:
+                    win.load_url("about:blank")            # plus de page = plus de rendu ni de JS
+                except Exception:
+                    pass
+                try:
+                    win.hide()
+                except Exception:
+                    win.minimize()
+            threading.Thread(target=cache, daemon=True).start()
+            return False
+        if deja:                                           # Non depuis une fenetre en plus : on arrete aussi le RSIM principal
+            try:
+                import json as _j
+                urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d/api/app/quit" % PORT, data=_j.dumps({"force": True}).encode(),
+                                                              headers={"Content-Type": "application/json"}), timeout=2).read()
+            except Exception:
+                pass
+        return True
+    try:
+        win.events.closing += demande_fermeture
+    except Exception:
+        pass
+
     def fin():                             # fenetre principale fermee -> on arrete proprement (video sauvee, ffmpeg ferme)
         if not deja:
             try:
@@ -782,7 +833,7 @@ def main():
     server.APP["dov"] = True
 
     def ov_start():                            # overlay deja active la derniere fois -> on le rouvre
-        for _ in range(100):
+        for _ in range(900):                   # la fenetre s'ouvre avant le serveur : on l'attend (jusqu'a 90 s)
             st = server.APP.get("st")
             if st:
                 if st.ov.get("on") and not LITE:

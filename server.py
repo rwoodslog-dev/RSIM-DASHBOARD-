@@ -1689,7 +1689,7 @@ def make_handler(st):
                     return self.send(200, st.voice.import_zip(base64.b64decode((data.get("zip") or "").split(",", 1)[-1]), data.get("name")))
                 except Exception as e:
                     return self.send(400, {"error": "Import impossible : %s" % e})
-            if p == "/api/app/quit" and LITE:              # RSIM Dash leger : on reste (l'editeur s'ouvre dessus)
+            if p == "/api/app/quit" and LITE and not data.get("force"):   # RSIM Dash leger : on reste (l'editeur s'ouvre dessus)
                 return self.send(200, {"ok": False, "lite": True})
             if p == "/api/app/quit" and self.client_address[0] in ("127.0.0.1", "::1"):   # la fenetre RSIM reprend la main
                 threading.Timer(0.3, lambda: os._exit(0)).start()
@@ -2719,7 +2719,16 @@ def build_pack(st, laps=True, max_laps=400):
     return pk
 
 
+T0 = [time.time()]
+
+
+def _t(lbl):
+    """Temps de demarrage (rsim.log) : pour voir ce qui ralentit l'ouverture."""
+    print("  ⏱ %-22s %5.1f s" % (lbl, time.time() - T0[0]), flush=True)
+
+
 def main():
+    T0[0] = time.time()
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8888)
     ap.add_argument("--demo", action="store_true", help="donnees simulees (sans jeu)")
@@ -2728,6 +2737,7 @@ def main():
     a = ap.parse_args()
     PORT[0] = a.port
     st = State(demo=a.demo)
+    _t("etat (jeux, voitures)")
     if a.pack:                                   # APK / apercu sans PC : donnees embarquees
         save_json(a.pack, build_pack(st, laps=False))
         print("Pack hors-ligne ecrit :", a.pack)
@@ -2736,11 +2746,13 @@ def main():
     threading.Thread(target=source_loop, args=(st,), daemon=True).start()
     st.joy = inputs.JoyWatcher(st.on_button)
     st.joy.start()
+    _t("volant (boutons)")
     st.cap = capture.Capture(BASE, st.ring, lambda: st.frame)          # capture video / photo en jeu (gardee aussi en mode leger)
     st.mic = capture.Loopback(20, mic=True)                    # micro par defaut de Windows : reco des speciales + ingenieur
     st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None), st.mic)   # jeu ou micro (reco)
     st.voice.clip_of = st.pn.clip_path
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)
+    _t("capture + micro + voix")
     st.pn.route_of = lambda g, t: st.routes.get(g, t)                # pacenotes RSIM depuis le trace exact de la speciale
     try:                                                              # vraies notes AC Rally (pack sur le PC) + ta voix phrase par phrase
         import realnotes
@@ -2776,6 +2788,7 @@ def main():
         st.ing.radio = st.radio
     st.ing.capture = lambda: bool(screen_capture(st))                # « ingénieur, capture d'écran »
     st.macros = macros.Macros(BASE, lambda: st.frame, inputs)   # commandes vocales -> macros clavier (macros.json)
+    _t("notes + macros")
 
     def _rsim_act(do):                                                # macros « capture » : video / photo / replay
         c = st.cap
@@ -2797,6 +2810,7 @@ def main():
     st.capture_act = _rsim_act
     st.ac = acsuite.ACSuite(BASE, steam_games, lambda: st.frame, st.ing.say, find_content_manager)   # espace Assetto Corsa
     st.dov = overlays.Overlays(BASE)                                  # overlays perso (dashs par-dessus le jeu)
+    _t("espace AC")
     st.acsrv = None if LITE else acserver.ACServer(BASE, st.ac.ac_dir)                 # serveur AC entre amis (Radmin VPN)
     st.train = training.Training(BASE, st.ac.ac_dir)    # entrainement : planning, objectifs, temps, progres
     st.coach = None if LITE else coaching.Coaching(BASE, st.train, rigs_fn=lambda: getattr(st, "rigs", None))        # coaching : analyse virage par virage, boucle du jour, bilans
@@ -2809,6 +2823,7 @@ def main():
     st.ing.macros = st.macros
     st.ing.on_act = st.action                       # « Tom… dash delta / page trois / dash dirt rally »
     st.hk = inputs.Hotkeys(st.action)
+    _t("entrainement + course")
     st.apply_hotkeys()
     if st.cap and not st.cap.ffmpeg:
         print(" Video     : ffmpeg.exe absent (capture video desactivee, voir README)")
@@ -2821,6 +2836,7 @@ def main():
         print("  > Port 8888 deja pris (RSIM Dash ?) : RSIM sur le port", a.port)
     srv.daemon_threads = True
     APP["st"], APP["srv"] = st, srv
+    _t("serveur pret")
     threading.Thread(target=fix_shortcuts, daemon=True).start()
     ip = lan_ip()
     st.phone_url = "http://%s:%d" % (ip, a.port)
