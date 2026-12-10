@@ -22,7 +22,7 @@ import threading
 import time
 import traceback
 
-VERSION = "1.6"
+VERSION = "1.7"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
@@ -392,7 +392,8 @@ _BTN = False
 
 
 def _distance_spe(cls):
-    """AC Rally donne une distance cumulee sur toute la session (elle ne repart pas de 0 au restart).
+    """(Option « dist0 », coupee par defaut.) Distance comptee depuis la ligne de depart.
+    ATTENTION : AC Rally donne la position sur la route, pas une distance cumulee, et les notes sont dans ce repere.
     Pacenote Pal compare cette distance aux notes (comptees depuis le depart) -> toutes les notes deja « passees »
     partaient a la suite. Ici la distance devient celle parcourue depuis la ligne de depart :
     tant que la voiture n'est pas partie, la ligne = la ou elle est arretee ; restart (chrono qui redescend) -> on recommence."""
@@ -419,7 +420,7 @@ def _distance_spe(cls):
                 lock = True
                 log("distance de la spéciale : départ à %.0f m du compteur du jeu" % b)
         d["_rs_raw"], d["_rs_base"], d["_rs_lock"], d["_rs_t"] = v, b, lock, t
-    if DEF.get("dist0", True):
+    if D.cfg.get("dist0", False):                     # desactive : les notes AC Rally sont en position sur la route (ex. Turini - Peira Cava commence a 12 km)
         cls.distance = property(_get, _set)
 
 
