@@ -2717,6 +2717,17 @@ def main():
         import countdown
         st.cd = countdown.Countdown(BASE, lambda k: st.pn.real.clip(k) if getattr(st.pn, "real", None) else None,
                                     lambda: dict(st.pn.real.voices()).get("French") if getattr(st.pn, "real", None) else None)
+        _pc = {"t": 0, "v": False}
+
+        def _pnp_says():                                              # (garde 2 s : la page le demande souvent)
+            if time.time() - _pc["t"] < 2:
+                return _pc["v"]
+            import realnotes as _rn
+            cfg0 = load_json(os.path.join(BASE, "pacenote_pal.json"), {}) or {}
+            dd = cfg0.get("dir") if cfg0.get("dir") and os.path.isdir(cfg0["dir"]) else next(iter(_rn.pnp_dirs(BASE)), "")
+            _pc.update(t=time.time(), v=bool(dd) and _rn.pnp_depart(dd))
+            return _pc["v"]
+        st.cd.pnp_says = _pnp_says
     except Exception as e:
         print("  ! Depart :", e)
     st.voice.tom_say = lambda txt: bool(getattr(st.ing, "tts", None) and st.ing.tts.say(txt))   # Tom lit les notes

@@ -2,6 +2,7 @@
 Pacenote Pal ne sait pas quand tu tires le frein a main : c'est RSIM Dash qui dit le depart, cale sur le vrai
 depart du jeu (le chrono de la speciale) et re-appris a chaque speciale.
 Voix : ta voix (enregistree dans « Ma voix pour Pacenote Pal ») sinon la voix du pack (EventCountdown / EventCountdownGo).
+Si Pacenote Pal (version RSIM, module rsim_depart.py) tourne et dit le depart, RSIM Dash se tait (pas de double voix).
 Fichier : countdown.json"""
 import json
 import os
@@ -25,6 +26,7 @@ class Countdown:
         self.hb_val, self.learn, self.msg = 0.0, None, ""
         self.pull, self.armed = None, False
         self.q = queue.Queue(maxsize=8)
+        self.pnp_says = lambda: False                  # Pacenote Pal (version RSIM) dit le depart lui-meme -> RSIM Dash se tait
         threading.Thread(target=self._hb_loop, daemon=True).start()
         threading.Thread(target=self._player, daemon=True).start()
 
@@ -39,7 +41,11 @@ class Countdown:
         return self.out()
 
     def out(self):
-        return {"cfg": self.cfg, "hbVal": round(self.hb_val, 2), "msg": self.msg, "learning": self.learn is not None,
+        try:
+            pnp = bool(self.pnp_says())
+        except Exception:
+            pnp = False
+        return {"cfg": self.cfg, "hbVal": round(self.hb_val, 2), "msg": self.msg, "learning": self.learn is not None, "pnp": pnp,
                 "cd": [{"id": k, "text": t, "rec": bool(self.clip_of(k))} for k, t in zip(CD_IDS, CD_TXT)]}
 
     # ---------- frein a main (volant / frein a main USB), lu directement
@@ -124,7 +130,7 @@ class Countdown:
             self.armed = True
         if self.armed and not self.pull and self.hb_val > 0.6:
             self.pull, self.armed = now, False
-            if self.cfg.get("on", True):
+            if self.cfg.get("on", True) and not self._pnp():
                 self.play(now)
         if self.pull and cur > 0:                          # le chrono du jeu demarre = « partez » : on apprend le vrai delai
             meas = (now - cur) - self.pull
@@ -133,6 +139,12 @@ class Countdown:
             self.pull = None
         if self.pull and now - self.pull > 20:
             self.pull = None
+
+    def _pnp(self):
+        try:
+            return bool(self.pnp_says())
+        except Exception:
+            return False
 
     def play(self, t0):
         L = float(self.cfg.get("lead", 5.5))

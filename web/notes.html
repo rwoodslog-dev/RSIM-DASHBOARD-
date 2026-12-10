@@ -59,17 +59,17 @@ async function home() {
       <div class="row" style="margin-top:10px"><button class="on" id="bPnp" ${S.pnp ? "" : "disabled"}>📤 Envoyer ma voix à Pacenote Pal</button><span class="mut" id="pnpMsg">${S.last ? "dernier envoi : " + S.last.mine + " phrases" : ""}</span></div>
       <div class="mut" style="margin-top:6px">Ensuite : ferme puis relance Pacenote Pal.</div></div>
     <div class="card"><h3>🏁 Départ : 5, 4, 3, 2, 1, partez</h3>
-      <div class="mut">Pacenote Pal ne sait pas quand tu tires le frein à main : c'est RSIM Dash qui dit le départ, comme le jeu, et cale le « partez » sur le vrai départ (il s'ajuste tout seul à chaque spéciale).</div>
+      <div class="mut">Avec <b>Pacenote Pal version RSIM</b>, c'est Pacenote Pal qui dit le départ (bouton « 🏁 Départ au frein à main » dans sa fenêtre). Sinon c'est RSIM Dash. Dans les deux cas, le « partez » est calé sur le vrai départ du jeu (il s'ajuste tout seul à chaque spéciale). Ta voix « 5, 4, 3, 2, 1, partez » s'enregistre ici et part avec « Envoyer ma voix à Pacenote Pal ».</div>
       <div id="cdBox" class="mut" style="margin-top:8px">…</div></div>
     ${S.pack.ok ? packCard() : '<div class="card">⚠ Pack de notes introuvable : mets le dossier <b>pacenote_pack</b> dans C:\\rsim-dash.</div>'}`;
   $("bPnp").onclick = async () => { $("pnpMsg").textContent = "Envoi…"; const r = await post("api/notes/pnp");
-    $("pnpMsg").textContent = r && r.ok ? "✔ " + r.mine + " phrases de ta voix envoyées → relance Pacenote Pal" : "⚠ " + ((r && r.error) || "échec"); };
+    $("pnpMsg").textContent = r && r.ok ? "✔ " + r.mine + " phrases" + (r.cd ? " + départ (" + r.cd + "/6)" : "") + " de ta voix envoyées → relance Pacenote Pal" : "⚠ " + ((r && r.error) || "échec"); };
   packBind();
   cdCard();
 }
 async function cdCard() {
   const C = await get("api/countdown"); if (!C || C.error || !$("cdBox")) return; const c = C.cfg;
-  $("cdBox").innerHTML = `<div class="row"><button class="sw ${c.on ? "on" : ""}" id="bCd"></button><b style="color:#fff">${c.on ? "Activé" : "Coupé"}</b><button id="bCdT">▶ Écouter</button></div>
+  $("cdBox").innerHTML = (C.pnp ? `<div class="row" style="color:#7dffa8;margin-bottom:8px">✔ Pacenote Pal (RSIM) est lancé et dit le départ : RSIM Dash se tait.</div>` : "") + `<div class="row"><button class="sw ${c.on ? "on" : ""}" id="bCd"></button><b style="color:#fff">${c.on ? "Activé" : "Coupé"}</b><button id="bCdT">▶ Écouter</button></div>
     <div class="row" style="margin-top:10px"><button id="bHb" class="${c.hb ? "" : "on"}">✋ ${c.hb ? "Réapprendre mon frein à main" : "Apprendre mon frein à main"}</button>
       <span id="hbMsg">${esc(C.msg || (c.hb ? "Frein à main : " + c.hb.dev : "pas encore appris"))}</span></div>
     <div class="row" style="margin-top:8px"><span style="width:110px">Frein à main</span><div class="gauge" style="flex:1"><i id="hbBar" style="width:0%"></i></div></div>

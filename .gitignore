@@ -60,3 +60,6 @@ web/img/sd/
 web/img/logos/
 pacenote_pack/
 pacenote/
+
+# Pacenote Pal (appli tierce, exe + voix) : reste sur le PC
+PacenotePal/

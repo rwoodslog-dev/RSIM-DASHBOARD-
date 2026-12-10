@@ -1,0 +1,366 @@
+"""RSIM - module « Départ » pour Pacenote Pal (AC Rally).
+
+Pacenote Pal dit les notes, mais pas le départ : quand le copilote du jeu est coupé, on n'entend plus
+« 5, 4, 3, 2, 1, partez ». Ce module, chargé par PacenotePal.exe (version RSIM), le fait :
+  - il lit le frein à main (volant, frein à main USB...) directement par Windows (winmm), même jeu au premier plan ;
+  - quand tu tires le frein à main sur la ligne de départ (voiture arrêtée, chrono à 0), il dit le compte à rebours ;
+  - le « partez » est calé sur le vrai départ du jeu (le chrono démarre) et réappris à chaque spéciale.
+Timing de base relevé sur une vidéo du jeu : « 5 » 0,18 s après le frein à main, puis 1 s par chiffre,
+« GO » 5,18 s après le frein à main.
+
+Voix : dans le dossier de la voix choisie (voices/<voix>) :
+  Countdown5.wav ... Countdown1.wav + CountdownGo.wav  (ta voix, envoyée par RSIM Dash)
+  sinon EventCountdown.wav + EventCountdownGo.wav       (la voix du pack, comme le jeu)
+Réglages : rsim_depart.json (à côté de PacenotePal.exe). Bouton « Départ » dans la fenêtre de Pacenote Pal.
+Si ce fichier est absent, Pacenote Pal marche exactement comme avant.
+"""
+import json
+import os
+import sys
+import threading
+import time
+import traceback
+
+VERSION = "1.0"
+DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+CFG_FILE = os.path.join(DIR, "rsim_depart.json")
+ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
+LOG_FILE = os.path.join(DIR, "rsim_depart_log.txt")
+DEF = {"on": True, "lead": 5.2, "first": 0.18, "hb": None, "seuil": 0.6}
+CD_FILES = ["Countdown5", "Countdown4", "Countdown3", "Countdown2", "Countdown1", "CountdownGo"]
+
+
+def log(*a):
+    try:
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%H:%M:%S ") + " ".join(str(x) for x in a) + "\n")
+    except Exception:
+        pass
+
+
+# ------------------------------------------------------------------ manettes (Windows winmm, sans pilote en plus)
+class Joys:
+    def __init__(self):
+        self.ok, self.devs, self.scan_at = False, {}, 0
+        try:
+            import ctypes
+            from ctypes import wintypes as W
+            self.ct = ctypes
+
+            class JOYINFOEX(ctypes.Structure):
+                _fields_ = [(n, W.DWORD) for n in ("dwSize", "dwFlags", "x", "y", "z", "r", "u", "v",
+                                                   "buttons", "buttonNumber", "pov", "res1", "res2")]
+
+            class JOYCAPSW(ctypes.Structure):
+                _fields_ = [("wMid", W.WORD), ("wPid", W.WORD), ("szPname", W.WCHAR * 32)] + \
+                           [(n, W.UINT) for n in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax", "nbtn", "pmin", "pmax",
+                                                  "rmin", "rmax", "umin", "umax", "vmin", "vmax", "caps", "maxax", "nax", "maxbtn")] + \
+                           [("szRegKey", W.WCHAR * 32), ("szOEMVxD", W.WCHAR * 260)]
+            self.JI, self.JC = JOYINFOEX, JOYCAPSW
+            self.mm = ctypes.WinDLL("winmm")
+            self.ok = True
+        except Exception as e:
+            log("winmm indisponible :", e)
+
+    def scan(self):
+        if not self.ok or time.time() - self.scan_at < 3:
+            return
+        self.scan_at = time.time()
+        devs = {}
+        for i in range(16):
+            ji = self.JI()
+            ji.dwSize, ji.dwFlags = self.ct.sizeof(ji), 0xFF
+            if self.mm.joyGetPosEx(i, self.ct.byref(ji)) != 0:
+                continue
+            jc = self.JC()
+            if self.mm.joyGetDevCapsW(i, self.ct.byref(jc), self.ct.sizeof(jc)) != 0:
+                continue
+            rng = [(jc.xmin, jc.xmax), (jc.ymin, jc.ymax), (jc.zmin, jc.zmax), (jc.rmin, jc.rmax), (jc.umin, jc.umax), (jc.vmin, jc.vmax)]
+            devs[i] = {"id": i, "mid": jc.wMid, "pid": jc.wPid, "name": jc.szPname, "rng": rng,
+                       "nax": max(0, min(6, jc.nax or 6)), "nbtn": max(0, min(32, jc.nbtn or 32))}
+        self.devs = devs
+
+    def state(self, i):
+        """-> ([axes 0..1], [boutons 0/1]) ou None"""
+        d = self.devs.get(i)
+        if not d:
+            return None
+        ji = self.JI()
+        ji.dwSize, ji.dwFlags = self.ct.sizeof(ji), 0xFF
+        if self.mm.joyGetPosEx(i, self.ct.byref(ji)) != 0:
+            return None
+        raw = [ji.x, ji.y, ji.z, ji.r, ji.u, ji.v]
+        ax = []
+        for n in range(d["nax"]):
+            lo, hi = d["rng"][n]
+            if hi <= lo:
+                lo, hi = 0, 65535
+            ax.append(max(0.0, min(1.0, (raw[n] - lo) / float(hi - lo))))
+        bt = [(ji.buttons >> n) & 1 for n in range(d["nbtn"])]
+        return ax, bt
+
+    def find(self, hb):
+        """Retrouve le frein à main appris (même modèle de manette, sinon même numéro)."""
+        for i, d in self.devs.items():
+            if d["mid"] == hb.get("mid") and d["pid"] == hb.get("pid") and d["name"] == hb.get("name"):
+                return i
+        return hb.get("id") if hb.get("id") in self.devs else None
+
+
+# ------------------------------------------------------------------ le module
+class Depart:
+    def __init__(self):
+        self.cfg = dict(DEF)
+        try:
+            self.cfg.update(json.load(open(CFG_FILE, encoding="utf-8")))
+        except Exception:
+            pass
+        self.inst = None                 # ACRally de Pacenote Pal (quand on a appuyé sur Start)
+        self.joys = Joys()
+        self.hb_val, self.msg, self.learn = 0.0, "", None
+        self.pull, self.armed, self.prev = None, False, 0.0
+        self.etat_at = 0
+        self.lock = threading.Lock()
+
+    def save(self, **kw):
+        self.cfg.update(kw)
+        try:
+            json.dump(self.cfg, open(CFG_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        except Exception as e:
+            log("save :", e)
+
+    # ---------- voix
+    def voice_dir(self):
+        v = getattr(self.inst, "voice", None)
+        if not v:
+            try:
+                import yaml
+                v = (yaml.safe_load(open(os.path.join(DIR, "config.yml"), encoding="utf-8")) or {}).get("voice")
+            except Exception:
+                v = None
+        for name in (v, "RSIM", "French"):
+            if name and os.path.isdir(os.path.join(DIR, "voices", name)):
+                return os.path.join(DIR, "voices", name), name
+        return None, None
+
+    def plan(self, t0):
+        """[(heure, fichier.wav)] du compte à rebours"""
+        L, first = float(self.cfg.get("lead", 5.2)), float(self.cfg.get("first", 0.18))
+        vd, _ = self.voice_dir()
+        if not vd:
+            return []
+        mine = [os.path.join(vd, f + ".wav") for f in CD_FILES]
+        if all(os.path.isfile(f) for f in mine):
+            step = (L - first) / 5.0                     # 5 -> GO : réparti sur le délai appris
+            return [(t0 + first + i * step, mine[i]) for i in range(6)]
+        a, b = os.path.join(vd, "EventCountdown.wav"), os.path.join(vd, "EventCountdownGo.wav")
+        if not os.path.isfile(a):
+            a, b = os.path.join(DIR, "voices", "French", "EventCountdown.wav"), os.path.join(DIR, "voices", "French", "EventCountdownGo.wav")
+        return ([(t0 + first, a)] if os.path.isfile(a) else []) + ([(t0 + L, b)] if os.path.isfile(b) else [])
+
+    def play(self, t0):
+        pl = self.plan(t0)
+        if not pl:
+            self.msg = "Pas de voix de départ trouvée"
+            return
+
+        def run():
+            import util                                  # module audio de Pacenote Pal (sounddevice)
+            for t, f in pl:
+                time.sleep(max(0.0, t - time.time()))
+                try:
+                    data = open(f, "rb").read()
+                    st = util.open_stream(data)
+                    util.play_audio(st, data)
+                    import io
+                    import wave
+                    with wave.open(io.BytesIO(data)) as w:
+                        dur = w.getnframes() / float(w.getframerate())
+                    threading.Timer(dur + 0.4, st.close).start()
+                except Exception as e:
+                    log("son", f, e)
+        threading.Thread(target=run, daemon=True).start()
+
+    # ---------- apprentissage du frein à main
+    def start_learn(self):
+        self.msg = "Tire le frein à main maintenant (6 s)…"
+        self.learn = {"until": time.time() + 6}
+
+    def _learn_step(self):
+        L = self.learn
+        if "base" not in L:
+            self.joys.scan_at = 0
+            self.joys.scan()
+            L["base"] = {i: self.joys.state(i) for i in self.joys.devs}
+            L["best"] = None
+        for i, b0 in L["base"].items():
+            s = self.joys.state(i)
+            if not s or not b0:
+                continue
+            d = self.joys.devs[i]
+            for n, v in enumerate(s[0]):
+                dl = abs(v - b0[0][n]) if n < len(b0[0]) else 0
+                if dl > 0.3 and (not L["best"] or dl > L["best"]["dl"]):
+                    L["best"] = {"id": i, "mid": d["mid"], "pid": d["pid"], "name": d["name"], "kind": "axis", "n": n,
+                                 "rest": round(b0[0][n], 3), "pull": round(v, 3), "dl": dl}
+            for n, v in enumerate(s[1]):
+                if v and n < len(b0[1]) and not b0[1][n] and not L["best"]:
+                    L["best"] = {"id": i, "mid": d["mid"], "pid": d["pid"], "name": d["name"], "kind": "button", "n": n,
+                                 "rest": 0, "pull": 1, "dl": 1.0}
+        if time.time() > L["until"]:
+            b, self.learn = L["best"], None
+            if b:
+                b.pop("dl", None)
+                self.save(hb=b)
+                self.msg = "Frein à main appris : %s (%s %d)" % (b["name"], "axe" if b["kind"] == "axis" else "bouton", b["n"] + 1)
+            else:
+                self.msg = "Rien détecté : recommence en tirant bien le frein à main"
+            log(self.msg)
+
+    def _read_hb(self):
+        hb = self.cfg.get("hb")
+        if not hb:
+            return 0.0
+        i = self.joys.find(hb)
+        s = self.joys.state(i) if i is not None else None
+        if not s:
+            return 0.0
+        if hb["kind"] == "button":
+            return 1.0 if hb["n"] < len(s[1]) and s[1][hb["n"]] else 0.0
+        if hb["n"] >= len(s[0]):
+            return 0.0
+        return max(0.0, min(1.0, (s[0][hb["n"]] - hb["rest"]) / ((hb["pull"] - hb["rest"]) or 1)))
+
+    # ---------- boucle
+    def loop(self):
+        log("RSIM Départ", VERSION, "démarré")
+        while True:
+            try:
+                self.joys.scan()
+                if self.learn is not None:
+                    self._learn_step()
+                self.hb_val = v = self._read_hb()
+                now = time.time()
+                a = self.inst
+                if a is not None and not getattr(a, "exit_all", False):
+                    t_ms = getattr(a, "time", 0) or 0
+                    spd = getattr(a, "speed_kmh", 0) or 0
+                    dist = getattr(a, "distance", 0) or 0
+                    if spd < 1 and dist < 5 and t_ms <= 0 and not self.pull:
+                        self.armed = True
+                    seuil = float(self.cfg.get("seuil", 0.6))
+                    if self.armed and not self.pull and v > seuil >= self.prev:
+                        self.pull, self.armed = now, False
+                        log("frein à main tiré")
+                        if self.cfg.get("on", True):
+                            self.play(now)
+                    if self.pull and t_ms > 0:           # le chrono du jeu démarre = « GO » : on apprend le vrai délai
+                        meas = (now - t_ms / 1000.0) - self.pull
+                        if 2.0 < meas < 15.0:
+                            self.save(lead=round(0.5 * float(self.cfg.get("lead", 5.2)) + 0.5 * meas, 2))
+                            log("délai mesuré %.2f s -> %.2f s" % (meas, self.cfg["lead"]))
+                        self.pull = None
+                    if self.pull and now - self.pull > 20:
+                        self.pull = None
+                self.prev = v
+                if now - self.etat_at > 2:
+                    self.etat_at = now
+                    try:
+                        json.dump({"t": now, "on": bool(self.cfg.get("on", True)), "hb": bool(self.cfg.get("hb")),
+                                   "lead": self.cfg.get("lead"), "v": VERSION}, open(ETAT_FILE, "w", encoding="utf-8"))
+                    except Exception:
+                        pass
+            except Exception as e:
+                self.msg = "erreur : %s" % e
+                log("boucle :", traceback.format_exc())
+                time.sleep(1)
+            time.sleep(0.02)
+
+    # ---------- fenêtre « Départ »
+    def window(self, root):
+        import tkinter as tk
+        from tkinter import ttk
+        w = tk.Toplevel(root)
+        w.title("Départ (frein à main)")
+        w.geometry("400x300")
+        try:
+            w.attributes("-topmost", True)
+        except Exception:
+            pass
+        f = ttk.Frame(w, padding=10)
+        f.pack(fill="both", expand=True)
+        on = tk.BooleanVar(value=bool(self.cfg.get("on", True)))
+        ttk.Checkbutton(f, text="Dire « 5, 4, 3, 2, 1, partez » quand je tire\nle frein à main sur la ligne de départ",
+                        variable=on, command=lambda: self.save(on=bool(on.get()))).pack(anchor="w")
+        ttk.Button(f, text="Apprendre mon frein à main", command=self.start_learn).pack(anchor="w", pady=(10, 2))
+        lbl = ttk.Label(f, text="")
+        lbl.pack(anchor="w")
+        bar = ttk.Progressbar(f, maximum=100, length=360)
+        bar.pack(anchor="w", pady=4)
+        lead = tk.DoubleVar(value=float(self.cfg.get("lead", 5.2)))
+        ll = ttk.Label(f, text="")
+        ll.pack(anchor="w", pady=(8, 0))
+        sc = ttk.Scale(f, from_=3.0, to=10.0, variable=lead, length=360,
+                       command=lambda e: ll.config(text="« Partez » %.1f s après le frein à main (appris tout seul)" % lead.get()))
+        sc.pack(anchor="w")
+        sc.bind("<ButtonRelease>", lambda e: self.save(lead=round(lead.get(), 2)))
+        ll.config(text="« Partez » %.1f s après le frein à main (appris tout seul)" % lead.get())
+        vl = ttk.Label(f, text="")
+        vl.pack(anchor="w", pady=(8, 0))
+        ttk.Button(f, text="▶ Écouter", command=lambda: self.play(time.time())).pack(anchor="w", pady=(6, 0))
+
+        def tick():
+            if not w.winfo_exists():
+                return
+            hb = self.cfg.get("hb")
+            lbl.config(text=self.msg or ("Frein à main : %s" % hb["name"] if hb else "Frein à main pas encore appris"))
+            bar["value"] = int(self.hb_val * 100)
+            vd, vn = self.voice_dir()
+            mine = vd and all(os.path.isfile(os.path.join(vd, x + ".wav")) for x in CD_FILES)
+            vl.config(text="Voix du départ : %s" % (("ta voix (%s)" % vn) if mine else "voix du jeu (enregistre la tienne dans RSIM Dash)"))
+            w.after(150, tick)
+        tick()
+
+
+D = None
+_BTN = False
+
+
+def install():
+    """Appelé au lancement de PacenotePal.exe (version RSIM), avant la fenêtre."""
+    global D
+    D = Depart()
+    try:                                                  # on garde la main sur ACRally (temps, vitesse, distance)
+        import acrally
+        orig_init = acrally.ACRally.__init__
+
+        def init(self, *a, **k):
+            orig_init(self, *a, **k)
+            D.inst = self
+            D.pull, D.armed = None, False
+        acrally.ACRally.__init__ = init
+    except Exception:
+        log("acrally :", traceback.format_exc())
+    try:                                                  # bouton « Départ » dans la fenêtre principale
+        import tkinter as tk
+        from tkinter import ttk
+        orig_loop = tk.Tk.mainloop
+
+        def mainloop(self, *a, **k):
+            global _BTN
+            if not _BTN:                                  # seulement la fenêtre principale (pas l'éditeur)
+                _BTN = True
+                try:
+                    self.update_idletasks()
+                    g = [int(x) for x in self.geometry().split("+")[0].split("x")]
+                    if g[0] < 300 or g[1] < 150:
+                        g = [440, 230]
+                    self.geometry("%dx%d" % (g[0], g[1] + 34))
+                    ttk.Button(self, text="🏁 Départ au frein à main", command=lambda: D.window(self)).pack(pady=(2, 4))
+                except Exception:
+                    log("bouton :", traceback.format_exc())
+            return orig_loop(self, *a, **k)
+        tk.Tk.mainloop = mainloop
+    except Exception:
+        log("tk :", traceback.format_exc())
+    threading.Thread(target=D.loop, daemon=True).start()

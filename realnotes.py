@@ -4,6 +4,7 @@ Le pack reste sur le PC (dossier pacenote_pack a cote de RSIM, jamais dans le de
 - phrases : une note = une phrase (ses mots, sans les pauses) ; une phrase identique dans plusieurs speciales n'est enregistree qu'une fois
 - ta voix : telemetry/pacenotes/_phrases/<id>.wav (enregistree note par note dans Pacenotes) ; sinon la voix du pack, mot par mot."""
 import hashlib
+import json
 import os
 import re
 import time
@@ -342,6 +343,17 @@ def pnp_export(rn, dd, base_voice="French", name="RSIM"):
             n += 1
         except Exception as e:
             print("  ! export", pid, e)
+    n_cd = 0                                               # depart : ta voix -> Countdown5..1 / CountdownGo (dit par Pacenote Pal RSIM)
+    for k, f in zip(CD_IDS, PNP_CD):
+        c = rn.clip(k)
+        if not c:
+            continue
+        try:
+            write44(os.path.join(vd, f + ".wav"), wav44(c))
+            n_cd += 1
+        except Exception as e:
+            print("  ! export depart", k, e)
+    addon = pnp_addon(dd)
     cf = os.path.join(dd, "config.yml")
     try:
         txt = open(cf, encoding="utf-8").read() if os.path.isfile(cf) else ""
@@ -349,4 +361,31 @@ def pnp_export(rn, dd, base_voice="French", name="RSIM"):
         open(cf, "w", encoding="utf-8").write("\n".join(lines) + "\n")
     except OSError as e:
         print("  ! config Pacenote Pal :", e)
-    return {"ok": True, "dir": vd, "mine": n, "base": n_base, "at": time.time()}
+    return {"ok": True, "dir": vd, "mine": n, "base": n_base, "cd": n_cd, "addon": addon, "at": time.time()}
+
+
+PNP_CD = ["Countdown5", "Countdown4", "Countdown3", "Countdown2", "Countdown1", "CountdownGo"]
+
+
+def pnp_addon(dd):
+    """Met (ou met a jour) le module « Depart » rsim_depart.py a cote de PacenotePal.exe.
+    Il n'est utilise que par PacenotePal.exe version RSIM (sinon il est ignore)."""
+    import shutil
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "pacenote_pal", "rsim_depart.py")
+    dst = os.path.join(dd or "", "rsim_depart.py")
+    try:
+        if os.path.isfile(src) and (not os.path.isfile(dst) or open(src, "rb").read() != open(dst, "rb").read()):
+            shutil.copyfile(src, dst)
+        return os.path.isfile(dst)
+    except OSError as e:
+        print("  ! module depart Pacenote Pal :", e)
+        return False
+
+
+def pnp_depart(dd):
+    """Pacenote Pal (RSIM) tourne et dit le depart lui-meme ? (il ecrit rsim_depart_etat.json toutes les 2 s)"""
+    try:
+        j = json.load(open(os.path.join(dd, "rsim_depart_etat.json"), encoding="utf-8"))
+        return bool(j.get("on")) and time.time() - float(j.get("t", 0)) < 6
+    except Exception:
+        return False
