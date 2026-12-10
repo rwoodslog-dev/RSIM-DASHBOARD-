@@ -36,7 +36,8 @@ NUM = {"40": "quarante", "50": "cinquante", "60": "soixante", "70": "soixante-di
        "300": "trois cents", "350": "trois cent cinquante", "400": "quatre cents"}
 CHIF = {"1": "un", "2": "deux", "3": "trois", "4": "quatre", "5": "cinq", "6": "six"}
 CD = {"Countdown5": "Cinq !", "Countdown4": "Quatre !", "Countdown3": "Trois !", "Countdown2": "Deux !", "Countdown1": "Un !", "CountdownGo": "Partez !",
-      "EventCountdownGo": "Partez !"}
+      "EventCountdownGo": "Partez !",
+      "StartFirst": "Premier virage,", "StartGo": "Go !"}
 
 
 def tok(t):

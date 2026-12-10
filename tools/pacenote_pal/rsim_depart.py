@@ -16,18 +16,19 @@ Réglages : rsim_depart.json (à côté de PacenotePal.exe). Bouton « Départ �
 Si ce fichier est absent, Pacenote Pal marche exactement comme avant.
 """
 import json
+import re
 import os
 import sys
 import threading
 import time
 import traceback
 
-VERSION = "1.8"
+VERSION = "1.9"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
 LOG_FILE = os.path.join(DIR, "rsim_depart_log.txt")
-DEF = {"une": True, "on": True, "lead": 5.2, "first": 0.18, "hb": None, "seuil": 0.95, "cfgv": 3}   # seuil : AC Rally lance le départ frein à main tiré à fond
+DEF = {"depart": "virage", "une": True, "on": True, "lead": 5.2, "first": 0.18, "hb": None, "seuil": 0.95, "cfgv": 3}   # seuil : AC Rally lance le départ frein à main tiré à fond
 CD_FILES = ["Countdown5", "Countdown4", "Countdown3", "Countdown2", "Countdown1", "CountdownGo"]
 
 
@@ -154,8 +155,95 @@ class Depart:
                 return os.path.join(DIR, "voices", name), name
         return None, None
 
+    # ---------- depart « premier virage » : « Premier virage, droite 3, attention… 3, 2, 1, go ! » (tient dans le delai appris)
+    @staticmethod
+    def _dur(f):
+        try:
+            import wave
+            with wave.open(f) as w:
+                return w.getnframes() / float(w.getframerate())
+        except Exception:
+            return 0.0
+
+    def _vfile(self, vd, name):
+        for d in (vd, os.path.join(DIR, "voices", "Tom"), os.path.join(DIR, "voices", "French")):
+            f = os.path.join(d, name + ".wav") if d else ""
+            if f and os.path.isfile(f):
+                return f
+        return None
+
+    def _first_note(self):
+        a = self.inst
+        if a is None:
+            return None
+        notes = getattr(a, "_rs_all", None) or list(getattr(a, "notes_list", None) or [])
+        pos = float(getattr(a, "distance", 0) or 0)
+        for n in notes:
+            try:
+                if float(n["distance"]) >= pos - 5 and [t for t in n.get("notes", []) if not re.match(r"^(Pause|Dist)", str(t))]:
+                    return n
+            except Exception:
+                pass
+        return None
+
+    def _note_files(self, vd, toks):
+        out, i = [], 0
+        while i < len(toks):
+            f = None
+            for k in (3, 2, 1):                          # « Left3-Tightens » d'un bloc si la voix l'a
+                if i + k <= len(toks):
+                    f = self._vfile(vd, "-".join(toks[i:i + k]))
+                    if f:
+                        i += k
+                        break
+            if not f:
+                i += 1
+                continue
+            out.append(f)
+        return out
+
+    def plan_virage(self, t0):
+        L, first = float(self.cfg.get("lead", 5.2)), float(self.cfg.get("first", 0.18))
+        vd, _ = self.voice_dir()
+        n = self._first_note()
+        go = self._vfile(vd, "StartGo") or self._vfile(vd, "CountdownGo")
+        if not n or not go:
+            return None
+        toks = [str(t) for t in n["notes"] if not str(t).startswith("Pause")]
+        while toks and toks[0].startswith("Dist"):        # « 90 » tout seul ne dit rien au depart
+            toks.pop(0)
+        nf = self._note_files(vd, toks)
+        if not nf:
+            return None
+        intro = self._vfile(vd, "StartFirst")
+        att = self._vfile(vd, "Caution")
+        cd = [self._vfile(vd, "Countdown%d" % k) for k in (3, 2, 1)]
+        gap = 0.12
+        for seq in ([intro] + nf, nf, nf[:1]):           # on raccourcit si ca ne tient pas avant le GO
+            seq = [f for f in seq if f]
+            dur = sum(self._dur(f) + gap for f in seq)
+            if first + dur <= L - 0.5:
+                break
+        t, pl = t0 + first, []
+        for f in seq:
+            pl.append((t, f, 0))
+            t += self._dur(f) + gap
+        if all(cd) and t <= t0 + L - 2.9:                # assez de temps : 3, 2, 1
+            pl += [(t0 + L - 3 + k, cd[k], 0) for k in range(3)]
+        elif att and "Caution" not in toks and t + self._dur(att) <= t0 + L - 0.25:
+            pl.append((max(t, t0 + L - 0.35 - self._dur(att)), att, 0))   # « attention » juste avant le go
+        pl.append((t0 + L, go, 0))
+        return pl
+
     def plan(self, t0):
         """[(heure, fichier.wav)] du compte à rebours"""
+        if self.cfg.get("depart", "virage") == "virage":
+            try:
+                pl = self.plan_virage(t0)
+                if pl:
+                    return pl
+            except Exception:
+                log("depart virage :", traceback.format_exc())
         L, first = float(self.cfg.get("lead", 5.2)), float(self.cfg.get("first", 0.18))
         vd, _ = self.voice_dir()
         if not vd:
@@ -334,7 +422,7 @@ class Depart:
         from tkinter import ttk
         w = tk.Toplevel(root)
         w.title("Départ (frein à main)")
-        w.geometry("400x420")
+        w.geometry("420x480")
         try:
             w.attributes("-topmost", True)
         except Exception:
@@ -344,6 +432,11 @@ class Depart:
         on = tk.BooleanVar(value=bool(self.cfg.get("on", True)))
         ttk.Checkbutton(f, text="Dire « 5, 4, 3, 2, 1, partez » quand je tire\nle frein à main sur la ligne de départ",
                         variable=on, command=lambda: self.save(on=bool(on.get()))).pack(anchor="w")
+        dep = tk.StringVar(value=self.cfg.get("depart", "virage"))
+        ttk.Radiobutton(f, text="Départ : « Premier virage droite 3… 3, 2, 1, go ! »", value="virage", variable=dep,
+                        command=lambda: self.save(depart=dep.get())).pack(anchor="w", pady=(6, 0))
+        ttk.Radiobutton(f, text="Départ : ma phrase enregistrée / « 5, 4, 3, 2, 1, partez »", value="proc", variable=dep,
+                        command=lambda: self.save(depart=dep.get())).pack(anchor="w")
         une = tk.BooleanVar(value=bool(self.cfg.get("une", True)))
         ttk.Checkbutton(f, text="Notes une par une, dites juste avant chaque virage\n(avance = « call distance » de Pacenote Pal, en secondes)",
                         variable=une, command=lambda: self.save(une=bool(une.get()))).pack(anchor="w", pady=(8, 0))
@@ -441,6 +534,7 @@ def _une_par_une(acrally):
         token_sounds = self.build_token_sounds()
         self.load_notes_list()
         self.add_note_durations(self.notes_list, token_sounds)
+        self._rs_all = list(self.notes_list)
         self.restarted = False
         while not self.exit_all and not self.started:
             time.sleep(0.1)
