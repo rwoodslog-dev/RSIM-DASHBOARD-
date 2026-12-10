@@ -22,7 +22,7 @@ import threading
 import time
 import traceback
 
-VERSION = "1.4"
+VERSION = "1.5"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
@@ -102,9 +102,14 @@ class Joys:
 
     def find(self, hb):
         """Retrouve le frein à main appris (même modèle de manette, sinon même numéro)."""
-        for i, d in self.devs.items():
-            if d["mid"] == hb.get("mid") and d["pid"] == hb.get("pid") and d["name"] == hb.get("name"):
+        same = [i for i, d in self.devs.items() if d["mid"] == hb.get("mid") and d["pid"] == hb.get("pid")]
+        if hb.get("id") in same:                         # plusieurs vJoy ont le meme modele : on garde d'abord le meme numero
+            return hb.get("id")
+        for i in same:
+            if self.devs[i]["name"] == hb.get("name") and self.devs[i].get("axes", 0) == hb.get("axes", self.devs[i].get("axes", 0)):
                 return i
+        if same:
+            return same[0]
         return hb.get("id") if hb.get("id") in self.devs else None
 
 
@@ -124,7 +129,7 @@ class Depart:
         self.hb_val, self.msg, self.learn = 0.0, "", None
         self.pull, self.armed, self.prev = None, False, 0.0
         self.released, self.top, self.t_pull, self.t_prev = True, None, 0, 0
-        self.base, self.last_t = 0.0, 0
+        self.base, self.last_t = None, 0
         self.etat_at = 0
         self.lock = threading.Lock()
 
@@ -273,8 +278,8 @@ class Depart:
                     spd = getattr(a, "speed_kmh", 0) or 0
                     dist = getattr(a, "distance", 0) or 0
                     seuil = min(0.97, float(self.cfg.get("seuil", 0.95)))
-                    if t_ms + 300 < self.last_t or dist + 5 < self.base:   # restart (chrono ou distance qui repartent) : nouvelle ligne de départ
-                        self.base = dist
+                    if self.base is None or t_ms + 300 < self.last_t or dist + 5 < self.base or (t_ms <= 0 and spd < 3):
+                        self.base = dist                         # restart, chrono a 0 a l'arret ou premier passage : ligne de depart ici
                     self.last_t = t_ms
                     dist = max(0.0, dist - self.base)
                     if v < 0.5:                                  # frein à main relâché : prêt pour le prochain coup
@@ -296,7 +301,7 @@ class Depart:
                         else:
                             log("frein à main tiré mais pas sur la ligne (%.0f m parcourus, %d km/h)" % (dist, spd))
                     if self.pull:                                # le chrono du jeu repart de 0 au « GO » : on apprend le vrai délai
-                        if t_ms + 300 < (self.t_prev or 0):
+                        if (self.t_prev or 0) <= 0 < t_ms or t_ms + 300 < (self.t_prev or 0):   # GO : le chrono demarre (ou repart de 0)
                             meas = (now - t_ms / 1000.0) - self.pull
                             if 4.0 < meas < 7.5:
                                 self.save(lead=round(0.7 * float(self.cfg.get("lead", 5.2)) + 0.3 * meas, 2))
@@ -397,7 +402,7 @@ def install():
         def init(self, *a, **k):
             orig_init(self, *a, **k)
             D.inst = self
-            D.pull, D.armed = None, False
+            D.pull, D.armed, D.base = None, False, None
         acrally.ACRally.__init__ = init
     except Exception:
         log("acrally :", traceback.format_exc())

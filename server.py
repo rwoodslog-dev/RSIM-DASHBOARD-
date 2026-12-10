@@ -1192,7 +1192,7 @@ def make_handler(st):
             if p == "/api/course":                         # briefing de depart + barre de progression de speciale
                 return self.send(200, st.course.out(st.frame or {}))
             if p == "/api/rigs":                           # profils volant 1 clic (base MOZA + reglages du jeu)
-                return self.send(200, st.rigs.out())
+                return self.send(200, st.rigs.out() if st.rigs else {"lite": True, "games": {}})   # mode LITE : pas de reglages volant
             if p == "/api/sub":                            # overlay radio : reglages + phrase en cours + donnees
                 return self.send(200, sub_out(st))
             if p == "/api/ffbstate":

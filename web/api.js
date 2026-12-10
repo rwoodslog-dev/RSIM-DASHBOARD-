@@ -244,7 +244,7 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
   { const n = +sessionStorage.getItem("rsimSent") || +((location.search.match(/[?&]synced=(\d+)/) || [])[1] || 0); if (n) { sessionStorage.removeItem("rsimSent"); note("✓ PC relié : " + n + " modification(s) du téléphone envoyée(s) et tout est synchronisé"); } }
   if (offline) { document.write('<script src="offline.js"><\/script>'); return; }
   if (!base) return;
-  const rewrite = u => (typeof u === "string" && /^(api\/|cars\.json)/.test(u)) ? base + u : u;
+  const rewrite = u => (typeof u === "string" && /^(api\/|cars\.json|simhub\/)/.test(u)) ? base + u : u;
   const of = window.fetch.bind(window);
   window.fetch = (u, o) => of(rewrite(u), o);
   const OE = window.EventSource;

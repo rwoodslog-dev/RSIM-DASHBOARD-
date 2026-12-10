@@ -3474,7 +3474,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     if (CACHE[id]) return CACHE[id];
     const C = CACHE[id] = { ready: false, imgs: {}, fontMap: {}, err: "", vars: {} };
     try { C.vars = JSON.parse(localStorage.getItem("shv:" + id) || "{}"); } catch (e) { }
-    const base = "simhub/" + encodeURIComponent(id) + "/";
+    const pc = (window.RSIMAPI && RSIMAPI.url && !RSIMAPI.servedByAgent && !RSIMAPI.offline) ? RSIMAPI.url("") : "";   // appli (pages embarquees) : les dashs SimHub sont sur le PC
+    const base = pc + "simhub/" + encodeURIComponent(id) + "/";
     let U = f => base + f;                                    // hors-ligne (apercu) : dash embarque en un seul fichier -> data: URI
     (window.RSIMOFF && RSIMOFF.simhub ? RSIMOFF.simhub(id) : Promise.resolve(null)).then(F => {
       if (F) U = f => F[f] || base + f;
@@ -3505,7 +3506,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       ds.screens.forEach(s => prep(s.items));
       ds.screens.forEach(sc => sc._box = contentBox(ds, sc));
       C.ds = ds; C.info = info || {}; C.ready = true;
-    }).catch(e => { C.err = "Dash SimHub introuvable"; });
+    }).catch(e => { C.err = (window.RSIMAPI && RSIMAPI.offline) ? "Dash SimHub pas encore copié sur le téléphone — ouvre l'appli une fois avec le PC allumé" : "Dash SimHub introuvable"; });
     return C;
   }
 
