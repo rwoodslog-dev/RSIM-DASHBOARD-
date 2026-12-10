@@ -67,11 +67,19 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
         const pend = await window.RSIMAPI.pending(), old = Date.now() - (+localStorage.getItem("rsimSyncAt") || 0) > 600000;
         if (pend || old) { const pk = await window.RSIMAPI.sync(base, true); sent = pk._sent || 0; if (sent) sessionStorage.setItem("rsimSent", String(sent)); }
       } catch (e) {}
+      try {                                                    /* dashs SimHub pour le hors-ligne (seulement les nouveaux / modifies) */
+        let bar = null;
+        await window.RSIMAPI.shCache(base, (i, n) => { if (!n || i >= n) { bar && bar.remove(); return; }
+          if (!bar && document.body) { bar = document.createElement("div"); document.body.appendChild(bar);
+            bar.style.cssText = "position:fixed;left:50%;top:40%;transform:translateX(-50%);z-index:99999;font:700 15px system-ui,sans-serif;padding:14px 20px;border-radius:12px;background:#111;color:#fff;border:1px solid #E10600"; }
+          if (bar) bar.textContent = "Copie des dashs pour le hors-ligne… " + (i + 1) + " / " + n; });
+      } catch (e) {}
       const qs = location.search + (sent ? (location.search ? "&" : "?") + "synced=" + sent : "");
       if (isApp && !/[?&]local\b/.test(location.search)) location.replace(base + location.pathname.replace(/^\//, "") + qs);
       else if (offline) { sessionStorage.removeItem("rsimOff"); location.reload(); } };
-    if (!offline) window.RSIMAPI.ping(base, 1500).then(j => { if (j) goPC(); else if (!/live\.html/.test(location.pathname)) {
-      sessionStorage.setItem("rsimOff", "1"); location.reload(); } });          /* PC eteint -> hors-ligne pour la session */
+    if (!offline) window.RSIMAPI.ping(base, 1500).then(async j => {          /* PC eteint -> hors-ligne pour la session (le dash aussi) */
+      if (!j && /live\.html/.test(location.pathname)) j = await window.RSIMAPI.ping(base, 3000);   /* dash : 2e essai avant de basculer */
+      if (j) goPC(); else { sessionStorage.setItem("rsimOff", "1"); location.reload(); } });
     else setInterval(() => window.RSIMAPI.ping(base, 1500).then(j => { if (j) goPC(); }), 15000);   /* PC revenu -> on rebascule */
   }
   /* ---------- synchro telephone <-> PC ----------
@@ -90,6 +98,31 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
   const EXTRA = ["api/live/games", "api/ac", "api/ac/cars", "api/ac/keys", "api/acserver", "api/capture/config", "api/cars/list", "api/course", "api/ffbpresets", "api/ing", "api/macros", "api/macros/cfg",
     "api/overlay", "api/overlays", "api/radio", "api/rigs", "api/voices", "api/voices/cfg", "api/photos", "api/videos", "api/launchers", "api/idle/all", "api/stages", "api/pacenotes",
     "api/pacenotes/wx", "api/training", "api/coach", "api/trackshapes", "api/joy", "api/devices"];
+  /* dashs SimHub copies sur le telephone (IndexedDB "shb:<id>" = { "dash.json", "rsim.json", fichiers en data: }) pour le hors-ligne.
+     Le PC donne une empreinte par dash (api/simhub/sigs) : seuls les dashs nouveaux ou modifies sont recopies. */
+  window.RSIMAPI.shCache = async (pc, onProg) => {
+    pc = pc != null ? pc : base;
+    let sigs = null; try { const r = await rawFetch(pc + "api/simhub/sigs", { cache: "no-store" }); if (r.ok) sigs = await r.json(); } catch (e) {}
+    if (!sigs) return 0;
+    const have = (await KV.get("shb:sigs")) || {}, ids = Object.keys(sigs), todo = ids.filter(id => have[id] !== sigs[id]);
+    const data = u => rawFetch(u, { cache: "no-store" }).then(r => r.ok ? r.blob() : null).then(b => !b ? null : new Promise(ok => {
+      const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(null); fr.readAsDataURL(b); })).catch(() => null);
+    let n = 0;
+    for (const id of todo) {
+      onProg && onProg(n, todo.length);
+      try {
+        const b0 = pc + "simhub/" + encodeURIComponent(id) + "/", ds = await (await rawFetch(b0 + "dash.json", { cache: "no-store" })).json(), F = { "dash.json": ds };
+        try { const r = await rawFetch(b0 + "rsim.json", { cache: "no-store" }); if (r.ok) F["rsim.json"] = await r.json(); } catch (e) {}
+        const files = [...new Set(Object.values(ds.images || {}).concat(Object.values(ds.fonts || {})))];
+        for (let i = 0; i < files.length; i += 6) await Promise.all(files.slice(i, i + 6).map(async f => { const d = await data(b0 + f); if (d) F[f] = d; }));
+        if (await KV.set("shb:" + id, F)) { have[id] = sigs[id]; n++; }
+      } catch (e) {}
+    }
+    Object.keys(have).forEach(id => { if (!(id in sigs)) { delete have[id]; KV.set("shb:" + id, null); } });   /* dash supprime sur le PC */
+    await KV.set("shb:sigs", have);
+    onProg && onProg(todo.length, todo.length);
+    return n;
+  };
   window.RSIMAPI.pending = async () => ((await KV.get("outbox")) || []).length;
   window.RSIMAPI.flush = async pc => {                    /* envoie au PC les modifications faites hors-ligne */
     const ob = (await KV.get("outbox")) || []; let n = 0;

@@ -122,7 +122,9 @@ function offInfo() {
   $("bSync").disabled = RSIMAPI.offline; $("bOff").style.display = RSIMAPI.offline ? "none" : ""; $("bOn").style.display = RSIMAPI.offline && RSIMAPI.base ? "" : "none";
 }
 $("bSync").onclick = async () => { $("bSync").disabled = true; $("offInfo").textContent = "Synchro…";
-  try { const pk = await RSIMAPI.sync(); offInfo(); $("offInfo").innerHTML += " · " + Object.keys(pk).length + " éléments copiés ✔"; }
+  try { const pk = await RSIMAPI.sync(); offInfo(); $("offInfo").innerHTML += " · " + Object.keys(pk).length + " éléments copiés ✔";
+    if (RSIMAPI.shCache) { const n = await RSIMAPI.shCache(null, (i, t) => { if (t && i < t) $("offInfo").innerHTML = "Dashs SimHub : " + (i + 1) + " / " + t + "…"; });
+      offInfo(); if (n) $("offInfo").innerHTML += " · " + n + " dash(s) SimHub copié(s) ✔"; } }
   catch (e) { offInfo(); $("offInfo").innerHTML += ' · <span class="ko">échec : ' + e.message + "</span>"; } };
 $("bOff").onclick = () => location.href = "index.html?offline";
 $("bOn").onclick = () => location.href = "index.html?online";

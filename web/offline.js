@@ -103,11 +103,14 @@
     [main, ...(S.live.pages || []).filter(fits)].forEach(r => pages = pages.concat(expand(r)));
     return { id: "__live", name: "Dash en direct", type: "multi", w: 1600, h: 900, pages, main, extra: (S.live.pages || []).slice(), game: S.live.cur || "" };
   }
+  /* jeux toujours proposes (meme liste que LIVE_GAMES de server.py) : [nom telemetrie, nom affiche] */
+  const GAMES = [["AMS3", "AMS3"], ["RaceRoom", "RaceRoom"], ["Assetto Corsa", "AC"], ["ACC", "ACC"], ["AC Rally", "ACR"],
+    ["DiRT Rally 2.0", "DiRT Rally 2.0"], ["EA WRC", "EA WRC"], ["WRC Generations", "WRC Generations"], ["Richard Burns Rally", "RBR"]];
   function liveGames() {
-    const G = S.live.games || {}, out = [];
-    Object.keys(G).forEach(g => { const e = g === S.live.cur ? S.live : G[g], r = [e.main || "auto"].concat(e.pages || []);
-      out.push({ game: g, pages: r.map(ref => ({ ref, name: ref === "auto" ? "Page auto" : nameOf(ref) })) }); });
-    if (S.live.cur) out.sort((a, b) => (b.game === S.live.cur) - (a.game === S.live.cur));
+    const G = S.live.games || {}, out = [], lab = Object.fromEntries(GAMES);
+    GAMES.map(g => g[0]).concat(Object.keys(G)).forEach(g => { if (!g || g.includes("/") || out.some(o => o.game === g)) return;
+      const e = g === S.live.cur ? S.live : G[g] || { main: "auto", pages: [] }, r = [e.main || "auto"].concat(e.pages || []);
+      out.push({ game: g, label: lab[g] || g, pages: r.map(ref => ({ ref, name: ref === "auto" ? "Page auto" : nameOf(ref) })) }); });
     return { cur: S.live.cur || "", connected: false, offline: true, games: out };
   }
   function useGame(g) {
@@ -160,7 +163,11 @@
   const CLS = ["Hypercar", "Hypercar", "Hypercar", "LMGT3", "LMGT3", "LMP2", "LMP2", "LMGT3", "LMGT3", "LMGT3", "LMP2", "LMGT3", "LMGT3", "LMGT3", "LMGT3", "LMGT3"];
   const xy = f => { const a = f * 2 * Math.PI; return [900 * Math.cos(a) + 220 * Math.cos(3 * a), 520 * Math.sin(a) + 160 * Math.sin(2 * a)]; };
   function frame() {
-    const [game, car, maxRpm] = demoCar(), rally = /rally|dirt|wrc|rbr/i.test(game);
+    let [game, car, maxRpm] = demoCar();
+    if (S.live.cur) {                                         /* hors-ligne : la demo roule dans le jeu choisi (menu ☰) */
+      const rl = /rally|dirt|wrc|rbr|burns/i.test(S.live.cur), c = (CARS[rl ? "rally" : "gt3"] || [])[Math.max(0, LS.get("rsimDemoCar:" + (rl ? "rally" : "gt3"), 0) | 0)] || [];
+      game = S.live.cur; car = c[1] || car; maxRpm = c[2] || maxRpm; }
+    const rally = /rally|dirt|wrc|rbr|burns/i.test(game);
     const t = performance.now() / 1000 - t0, lapT = t % 90, m24 = t % 24, cyc = (t % 6) / 6, gear = 1 + Math.floor(m24 / 4), frac = Math.min(1, cyc * 1.15);
     const lap = Math.floor(t / 90) + 1, ctr = S.ctr;
     const d = { game, car, carClass: rally ? "Rally2" : "LMGT3", track: rally ? "Spéciale démo" : "Circuit démo", lapPct: lapT / 90,
@@ -411,7 +418,9 @@
   OFF.route = route;
   /* dashs SimHub en un fichier par dash (apercu web : pack._shb) -> { "dash.json": {...}, "img_0.png": "data:..." } */
   const SHB = {};
-  OFF.simhub = id => OFF.ready.then(() => !P._shb ? null : SHB[id] || (SHB[id] = of("shb/" + encodeURIComponent(id) + ".json").then(r => r.ok ? r.json() : null).catch(() => null)));
+  /* + dashs SimHub recopies du PC sur le telephone (IndexedDB "shb:<id>", voir RSIMAPI.shCache) : prioritaires */
+  OFF.simhub = id => OFF.ready.then(() => SHB[id] || (SHB[id] = IDB.get("shb:" + id).then(F => F || (!P._shb ? null :
+    of("shb/" + encodeURIComponent(id) + ".json").then(r => r.ok ? r.json() : null).catch(() => null)))));
 
   /* ---------- branchement : fetch + EventSource ---------- */
   const isApi = u => typeof u === "string" && /^\/?(api\/|cars\.json)/.test(u);

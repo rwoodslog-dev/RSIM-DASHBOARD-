@@ -713,7 +713,7 @@ if (!EMBED) {
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
     const e = G && (G.games || []).find(g => g.game === G.cur);
     PGS = e ? e.pages.slice() : [{ ref: (LV && LV.main) || "auto", name: "Page 1" }].concat(((LV && LV.extra) || []).map((r, i) => ({ ref: r, name: "Page " + (i + 2) })));
-    $m("pgFor").textContent = "Jeu : " + ((G && G.cur) || gameOf() || "—") + " · ▲▼ pour changer l'ordre";
+    $m("pgFor").textContent = "Jeu : " + ((e && (e.label || e.game)) || (G && G.cur) || gameOf() || "—") + " · ▲▼ pour changer l'ordre";
     pgDraw(); showPop("pgDlg"); };
   $m("pgNo").onclick = hidePops;
   $m("pgOk").onclick = async () => { hidePops(); if (!PGS.length) return;
@@ -748,10 +748,11 @@ if (!EMBED) {
     showPop("drawer"); const box = $m("glist"); box.innerHTML = '<div style="padding:16px;color:#666">…</div>';
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
     if (!G || !G.games) { box.innerHTML = '<div style="padding:16px;color:#666">PC non connecté.</div>'; return; }
-    box.innerHTML = (G.connected ? '<div style="padding:10px 20px;color:#ff5a4f;font-size:13px">Jeu lancé : ses pages s\'affichent toutes seules.</div>' : "")
+    box.innerHTML = (G.offline ? '<div style="padding:10px 20px;color:#ffb020;font-size:13px">Hors ligne : tes dashs et tes pages par jeu marchent, valeurs de démo. Les changements partiront au PC à la reconnexion.</div>' : "")
+      + (G.connected ? '<div style="padding:10px 20px;color:#ff5a4f;font-size:13px">Jeu lancé : ses pages s\'affichent toutes seules.</div>' : "")
       + (G.games.length ? "" : '<div style="padding:16px;color:#666">Lance un jeu une fois : il apparaîtra ici avec ses pages.</div>');
     G.games.forEach(g => { const b = document.createElement("button"); b.className = "g" + (g.game === G.cur ? " on" : "");
-      b.innerHTML = `${g.game}<small>${g.pages.length} page${g.pages.length > 1 ? "s" : ""} : ${g.pages.map(p => p.name).join(" · ")}</small>`;
+      b.innerHTML = `${g.label || g.game}<small>${g.pages.length} page${g.pages.length > 1 ? "s" : ""} : ${g.pages.map(p => p.name).join(" · ")}</small>`;
       b.onclick = async () => { if (G.connected && g.game !== G.cur) { b.querySelector("small").textContent = "Ferme le jeu en cours pour voir les pages de celui-ci."; return; }
         hidePops(); await sendAct("live_game:" + g.game); loadLV(); };
       box.appendChild(b); });

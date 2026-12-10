@@ -297,14 +297,15 @@ class State:
         G = dict(self.live.get("games", {}))
         if self.live.get("cur"):
             G[self.live["cur"]] = {"main": self.live.get("main") or "auto", "pages": list(self.live.get("pages", []))}
-        known = list(G) + [v["game"] for v in sorted(self.seen.values(), key=lambda x: -x["last"]) if v.get("game")]
+        known = [k for k, _ in LIVE_GAMES] + list(G) + [v["game"] for v in sorted(self.seen.values(), key=lambda x: -x["last"]) if v.get("game")]
+        lab = dict(LIVE_GAMES)
         out = []
         for g in known:
             if g in [o["game"] for o in out] or "/" in g:
                 continue
             e = G.get(g) or {"main": "auto", "pages": []}
             refs = [e.get("main") or "auto"] + list(e.get("pages", []))
-            out.append({"game": g, "pages": [{"ref": r, "name": "Page auto" if r == "auto" else self.name_of(r)} for r in refs]})
+            out.append({"game": g, "label": lab.get(g, g), "pages": [{"ref": r, "name": "Page auto" if r == "auto" else self.name_of(r)} for r in refs]})
         return {"cur": self.live.get("cur") or "", "connected": bool(self.frame.get("connected")), "games": out}
 
     def live_del(self, idx=None):
@@ -670,6 +671,9 @@ class State:
 
 
 IDLE_DIR = os.path.join(BASE, "ecran_attente")
+# jeux toujours proposes dans le menu ☰ du telephone (nom donne par la telemetrie, nom affiche) ; meme liste dans web/offline.js
+LIVE_GAMES = [("AMS3", "AMS3"), ("RaceRoom", "RaceRoom"), ("Assetto Corsa", "AC"), ("ACC", "ACC"), ("AC Rally", "ACR"),
+              ("DiRT Rally 2.0", "DiRT Rally 2.0"), ("EA WRC", "EA WRC"), ("WRC Generations", "WRC Generations"), ("Richard Burns Rally", "RBR")]
 IDLE_GAMES = ["AC Rally", "ACC", "Assetto Corsa", "AC EVO", "Le Mans Ultimate", "AMS2", "RaceRoom", "_tous"]
 IDLE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 _IDLE_PROC = {"t": 0, "game": None}
@@ -1135,6 +1139,22 @@ def make_handler(st):
                 return self.send(200, st.live_dash())
             if p == "/api/live/games":
                 return self.send(200, st.live_games())
+            if p == "/api/simhub/sigs":                    # empreinte de chaque dash SimHub (le telephone ne recopie que ceux qui ont change)
+                out = {}
+                if os.path.isdir(SIMHUB):
+                    for n in os.listdir(SIMHUB):
+                        dd = os.path.join(SIMHUB, n)
+                        if not os.path.isfile(os.path.join(dd, "dash.json")):
+                            continue
+                        sz, mt = 0, 0
+                        for f in os.listdir(dd):
+                            try:
+                                stt = os.stat(os.path.join(dd, f))
+                                sz, mt = sz + stt.st_size, max(mt, int(stt.st_mtime))
+                            except OSError:
+                                pass
+                        out[n] = "%d-%d" % (sz, mt)
+                return self.send(200, out)
             if p == "/api/dashboard":
                 if (q.get("id") or [""])[0] == "__live":
                     return self.send(200, st.live_dash())
