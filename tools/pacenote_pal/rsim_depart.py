@@ -23,12 +23,12 @@ import threading
 import time
 import traceback
 
-VERSION = "2.0"
+VERSION = "2.1"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
 LOG_FILE = os.path.join(DIR, "rsim_depart_log.txt")
-DEF = {"depart": "virage", "une": True, "on": True, "lead": 5.2, "first": 0.18, "hb": None, "seuil": 0.95, "cfgv": 3}   # seuil : AC Rally lance le départ frein à main tiré à fond
+DEF = {"radio": False, "depart": "virage", "une": True, "on": True, "lead": 5.2, "first": 0.18, "hb": None, "seuil": 0.95, "cfgv": 3}   # seuil : AC Rally lance le départ frein à main tiré à fond
 CD_FILES = ["Countdown5", "Countdown4", "Countdown3", "Countdown2", "Countdown1", "CountdownGo"]
 
 
@@ -166,7 +166,7 @@ class Depart:
             return 0.0
 
     def _vfile(self, vd, name):
-        for d in (vd, os.path.join(DIR, "voices", "Tom"), os.path.join(DIR, "voices", "French")):
+        for d in (vd, os.path.join(DIR, "voices", "Copilote Tom"), os.path.join(DIR, "voices", "Tom"), os.path.join(DIR, "voices", "French")):
             f = os.path.join(d, name + ".wav") if d else ""
             if f and os.path.isfile(f):
                 return f
@@ -239,7 +239,8 @@ class Depart:
         """Phrases de depart toutes faites : voices/<voix>/departs/pNN.wav (sinon celles de Tom)."""
         vd, _ = self.voice_dir()
         out = {}
-        for d in (os.path.join(DIR, "voices", "Tom", "departs"), os.path.join(vd, "departs") if vd else ""):
+        for d in (os.path.join(DIR, "voices", "Tom", "departs"), os.path.join(DIR, "voices", "Copilote Tom", "departs"),
+                  os.path.join(vd, "departs") if vd else ""):
             if d and os.path.isdir(d):
                 for f in sorted(os.listdir(d)):
                     if f.endswith(".wav"):
@@ -307,6 +308,8 @@ class Depart:
                 time.sleep(max(0.0, t - time.time()))
                 try:
                     data = open(f, "rb").read()
+                    if self.cfg.get("radio"):
+                        data = radio_wav(data, clicks=(f == pl[0][1]))
                     with wave.open(io.BytesIO(data)) as w:
                         fr, ch, sw, nf = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
                         if skip > 0:                     # départ plus court que ta phrase : on coupe le début
@@ -552,6 +555,68 @@ def _distance_spe(cls):
         cls.distance = property(_get, _set)
 
 
+# ------------------------------------------------------------------ voix « radio copilote »
+_RFX = {}
+
+
+def radio_wav(data, clicks=False):
+    """wav (octets) -> meme wav passe a la radio : bande 320-3200 Hz, saturation douce, souffle (+ clic d'ouverture/fermeture)."""
+    try:
+        import io
+        import wave
+        import numpy as np
+        with wave.open(io.BytesIO(data)) as w:
+            sr, ch, sw, n = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
+            raw = w.readframes(n)
+        if sw != 2:
+            return data
+        a = np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0
+        if ch == 2:
+            a = a.reshape(-1, 2).mean(1)
+        if len(a) < 16:
+            return data
+        F = np.fft.rfft(a)
+        f = np.fft.rfftfreq(len(a), 1.0 / sr)
+        g = 1.0 / np.sqrt(1 + (320.0 / np.maximum(f, 1)) ** 4) / np.sqrt(1 + (f / 3200.0) ** 4)
+        x = np.fft.irfft(F * g, len(a))
+        pk = max(1e-4, float(np.abs(x).max()))
+        rng = np.random.default_rng(7)
+        x = np.tanh(x / pk * 1.8) * 0.75 + (rng.random(len(x)) - 0.5) * 0.018
+        if clicks:
+            c = (rng.random(int(sr * 0.03)) - 0.5) * 0.5 * np.exp(-np.arange(int(sr * 0.03)) / (sr * 0.004))
+            t = (rng.random(int(sr * 0.12)) - 0.5) * 0.05 * (1 - np.arange(int(sr * 0.12)) / (sr * 0.12))
+            x = np.concatenate([c, np.zeros(int(sr * 0.05)), x, t, c[:len(c) // 2]])
+        y = (np.clip(x, -1, 1) * 32767).astype(np.int16)
+        if ch == 2:
+            y = np.repeat(y, 2)
+        b = io.BytesIO()
+        with wave.open(b, "wb") as o:
+            o.setnchannels(ch)
+            o.setsampwidth(2)
+            o.setframerate(sr)
+            o.writeframes(y.tobytes())
+        return b.getvalue()
+    except Exception:
+        log("radio :", traceback.format_exc())
+        return data
+
+
+def _radio_notes(acrally):
+    """Les notes passent par la radio quand l'option est cochee (sans relancer)."""
+    cls = acrally.ACRally
+    orig = cls.play_tokens
+
+    def play_tokens(self, stream, tokens, token_sounds):
+        if D.cfg.get("radio"):
+            k = id(token_sounds)
+            if k not in _RFX:
+                _RFX.clear()
+                _RFX[k] = {t: [radio_wav(b) for b in v] for t, v in token_sounds.items()}
+            token_sounds = _RFX[k]
+        return orig(self, stream, tokens, token_sounds)
+    cls.play_tokens = play_tokens
+
+
 def _une_par_une(acrally):
     """Remplace la lecture des notes de Pacenote Pal (meme fonctionnement, autre regle de declenchement) :
     chaque note est dite seule, quand le virage est a « call distance » secondes (au moins le temps de la dire + 1 s),
@@ -613,6 +678,7 @@ def install():
         acrally.ACRally.__init__ = init
         _distance_spe(acrally.ACRally)
         _une_par_une(acrally)
+        _radio_notes(acrally)
     except Exception:
         log("acrally :", traceback.format_exc())
     try:                                                  # bouton « Départ » dans la fenêtre principale
@@ -629,8 +695,17 @@ def install():
                     g = [int(x) for x in self.geometry().split("+")[0].split("x")]
                     if g[0] < 300 or g[1] < 150:
                         g = [440, 230]
-                    self.geometry("%dx%d" % (g[0], g[1] + 34))
-                    ttk.Button(self, text="🏁 Départ au frein à main", command=lambda: D.window(self)).pack(pady=(2, 4))
+                    self.geometry("%dx%d" % (g[0], g[1] + 70))
+                    ttk.Button(self, text="🏁 Départ au frein à main", command=lambda: D.window(self)).pack(pady=(2, 2))
+                    rb = ttk.Button(self, text="")
+
+                    def maj_radio(bascule=False):
+                        if bascule:
+                            D.save(radio=not D.cfg.get("radio"))
+                        rb.config(text="📻 Voix radio copilote : " + ("ACTIVÉE" if D.cfg.get("radio") else "désactivée"))
+                    rb.config(command=lambda: maj_radio(True))
+                    maj_radio()
+                    rb.pack(pady=(0, 4))
                 except Exception:
                     log("bouton :", traceback.format_exc())
             return orig_loop(self, *a, **k)

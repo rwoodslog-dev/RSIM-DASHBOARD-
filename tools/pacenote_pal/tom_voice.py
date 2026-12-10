@@ -65,7 +65,7 @@ def trim(a, sr, thr=0.012):
     return a[i0:i1]
 
 
-def main(names_file, out, model, speed=0.8):
+def main(names_file, out, model, speed=1.0):
     v = PiperVoice.load(model)
     names = [n.strip() for n in open(names_file, encoding="utf-8") if n.strip()]
     os.makedirs(out, exist_ok=True)

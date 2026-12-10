@@ -335,5 +335,6 @@ RightAcuteHP
 RightChicane
 RightChicaneEntry
 RightOpenHP
-RightSquareStartFirst
+RightSquare
+StartFirst
 StartGo

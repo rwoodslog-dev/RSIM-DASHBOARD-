@@ -17,7 +17,7 @@ TXT = {1: "5, 4, 3, 2, 1, partez !", 2: "5, 4, 3, 2, 1, go !", 3: "5, 4, 3, 2, 1
        13: "Trois, deux, un, go !", 14: "Partez ! (pile au départ)"}
 
 
-def main(model, out, speed=0.8):
+def main(model, out, speed=1.0):
     v = PiperVoice.load(model)
     sr = v.config.sample_rate
 
