@@ -157,6 +157,12 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
         hd.style.setProperty("min-height", "96px"); hd.style.setProperty("align-items", "flex-end"); }
     });
   }
+  /* appli telephone : le « retour / menu » des pages ramene au dash (la page d'accueil du telephone = le dash, facon SIM Dashboard) */
+  if (window.RSIMNative && !/^(index|dash_home|live|remote|editor)$/.test(PG)) addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll('a[href^="index.html"], a[href^="mode.html"]').forEach(a => {
+      if (/[?&](offline|online)\b/.test(a.getAttribute("href"))) return;
+      a.setAttribute("href", "live.html"); if (/menu|retour|⌂/i.test(a.textContent)) a.textContent = "‹ Dash"; });
+  });
   { const n = +sessionStorage.getItem("rsimSent") || +((location.search.match(/[?&]synced=(\d+)/) || [])[1] || 0); if (n) { sessionStorage.removeItem("rsimSent"); note("✓ PC relié : " + n + " modification(s) du téléphone envoyée(s) et tout est synchronisé"); } }
   if (offline) { document.write('<script src="offline.js"><\/script>'); return; }
   if (!base) return;

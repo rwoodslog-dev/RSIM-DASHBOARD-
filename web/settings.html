@@ -109,7 +109,7 @@ async function test() {
     RSIMAPI.setPC(u);
     $("res").innerHTML = '<span class="ok">✔ PC trouvé' + (j.game ? " — jeu : " + j.game : "") + '. Enregistré.</span>';
     if (Q.get("from") === "live") setTimeout(() => location.href = "live.html", 800);
-    else if (Q.get("first")) setTimeout(() => location.href = "index.html?home", 800);
+    else if (Q.get("first")) setTimeout(() => location.href = window.RSIMNative ? "live.html" : "index.html?home", 800);
   } else $("res").innerHTML = '<span class="ko">✖ Pas de réponse. Vérifie que RSIM Dash tourne sur le PC, le même Wi-Fi, et le pare-feu Windows (port 8888).</span>';
 }
 if (Q.get("first") && !RSIMAPI.servedByAgent && !localStorage.getItem("rsimPC")) scan();   // 1er lancement : on cherche tout seul
