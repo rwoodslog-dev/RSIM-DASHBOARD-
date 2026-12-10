@@ -133,6 +133,7 @@
   localStorage.setItem("rsimDev", dev);
   const poll = () => fetch("api/device?id=" + dev, { cache: "no-store" }).then(r => r.status === 404 ? null : r.json()).then(j => {
     if (!j) return location.replace("device.html?dev=" + dev);
+    if (!j.offline) try { localStorage.setItem("rsimDevInfo:" + dev, JSON.stringify(j)); } catch (e) { }
     if (!j.role) return location.replace("device.html?dev=" + dev + "&setup");
     if (j.role !== "remote") location.replace("live.html?dev=" + dev);
   }).catch(() => { });

@@ -384,6 +384,7 @@ async function devPoll() {
     const r = await fetch("api/device?id=" + DEVC, { cache: "no-store" });
     if (r.status === 404) { location.replace("device.html?dev=" + DEVC); return; }
     const j = await r.json();
+    if (!j.offline) try { localStorage.setItem("rsimDevInfo:" + DEVC, JSON.stringify(j)); } catch (e) { }   // reouvrable hors-ligne
     if (!j.role) { location.replace("device.html?dev=" + DEVC + "&setup"); return; }
     if (j.role === "remote") { location.replace("remote.html?dev=" + DEVC); return; }
     const want = j.show || "";

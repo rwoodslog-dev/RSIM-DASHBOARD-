@@ -80,6 +80,7 @@ async function start() {
       : "PC injoignable. Vérifie que RSIM est lancé et que tu es sur le même Wi-Fi.";
     setTimeout(start, 3000); return;
   }
+  if (!j.offline) try { localStorage.setItem("rsimDevInfo:" + DEV, JSON.stringify(j)); } catch (e) { }   // pour l'ouvrir sans le PC
   $("ttl").textContent = "RSIM · " + (j.name || "Appareil " + DEV);
   if (j.role && !qs.has("setup")) {                    // deja configure : on ouvre directement
     if (!localStorage.getItem("rsimHomeAsked:" + DEV) && !window.matchMedia("(display-mode: standalone)").matches && !window.matchMedia("(display-mode: fullscreen)").matches)

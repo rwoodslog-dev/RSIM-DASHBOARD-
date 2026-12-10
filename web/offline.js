@@ -397,7 +397,9 @@
       assign: S.assign, demo: true, offline: true, phoneUrl: "", mode: RSIMAPI.modeOfGame(f.game) }); }
     if (path === "api/trackmap") { const k = ((q.get("game") || "") + "_" + (q.get("track") || "")).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
       const c = (P.circuits || {})[k]; return J(c && c.pts ? { pts: c.pts, done: c.pts.filter(Boolean).length / c.pts.length } : /d.mo/.test(q.get("track") || "") ? DEMO_TRACK : { pts: [], done: 0 }); }
-    if (path === "api/device") return J({ error: "hors-ligne" }, 404);
+    if (path === "api/device") {               /* hors-ligne : l'appareil garde son role / ses pages (derniere fois vu avec le PC), jamais « n'existe plus » */
+      const id = (q.get("id") || "").replace(/\W/g, ""); let j = null; try { j = JSON.parse(localStorage.getItem("rsimDevInfo:" + id) || "null"); } catch (e) {}
+      return J(Object.assign({ id, name: "Appareil " + id, role: "dash", sync: true }, j || {}, { offline: true })); }
     if (path === "api/overlay") return J(Object.assign({}, DEFAULTS["api/overlay"], S.ov || {}, S.ov ? { saved: true } : {}));
     if (path === "api/pacenotes/wx") return J({ sel: wxSel(), wx: wxNow(), game: null });
     if (path === "api/pacenotes/status") return J({ offline: true, learn: false, ok: false, why: "PC nécessaire pour écouter le copilote" });
