@@ -80,6 +80,9 @@
   body.sd #ed { position:fixed; inset:0; height:auto; z-index:1; }
   body.sd .stage { padding:0; background:#000; }
   body.sd #cv { width:100vw; height:100vh; max-width:none; max-height:none; border-radius:0; box-shadow:none; }
+  /* iPhone (pas de vrai verrou) : telephone en portrait -> tout l'editeur tourne de 90° et reste en paysage */
+  html.rot90 body { position:fixed; top:0; left:0; width:var(--rw); height:var(--rh); transform-origin:0 0; transform:translateX(100vw) rotate(90deg); overflow:hidden; }
+  html.rot90 body.sd #cv { width:var(--rw); height:var(--rh); }
   body.sd .pbar { position:fixed; left:50%; bottom:6px; transform:translateX(-50%); background:#000b; border:1px solid #2a2a2a; border-radius:22px; padding:3px 6px; z-index:12; }
   body.sd .pbar button { background:none; border:0; padding:4px 10px; }
   body.sd .fab { position:fixed; right:max(14px, env(safe-area-inset-right)); bottom:14px; z-index:12; }
@@ -215,6 +218,14 @@ function toScreen(dsh) {
     const cy = (w.y + w.h / 2) * k; if (!KEEP_SHAPE(w)) w.h = Math.round(w.h * k); w.y = Math.round(cy - w.h / 2); }));
   dsh.h = TH; cv.width = W; cv.height = TH; return true;
 }
+let ROT = false;
+function edRot() {                                   /* verrou paysage de l'editeur quand le telephone ne sait pas se verrouiller (iPhone) */
+  const want = SDM() && !window.RSIMNative && (localStorage.getItem("orient") || "landscape-primary") !== "off" && innerHeight > innerWidth;
+  ROT = want; const de = document.documentElement;
+  de.classList.toggle("rot90", want);
+  de.style.setProperty("--rw", innerHeight + "px"); de.style.setProperty("--rh", innerWidth + "px");
+}
+addEventListener("resize", edRot); addEventListener("orientationchange", () => setTimeout(edRot, 60)); addEventListener("load", edRot); edRot();
 function lockLand() { try { const o = localStorage.getItem("orient") || "landscape-primary"; if (o !== "off" && window.RSIMNative && RSIMNative.orient) RSIMNative.orient(o); } catch (e) {} }
 if (SDM()) { addEventListener("load", () => setTimeout(lockLand, 50)); }
 function open(d) {
@@ -260,7 +271,13 @@ function frame(ts) {
 requestAnimationFrame(frame);
 /* toucher : choisir / deplacer ; poignee de coin = redimensionner */
 const hR = () => Math.max(16, cv.width / 48);         /* taille des poignees de la courbe libre */
-const toC = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+const toC = e => {
+  if (ROT) {                                         /* editeur tourne : on repasse le point ecran dans le repere de la toile */
+    const bx = e.clientY, by = innerWidth - e.clientX; let el = cv, ox = 0, oy = 0;
+    while (el && el !== document.body) { ox += el.offsetLeft; oy += el.offsetTop; el = el.offsetParent; }
+    return [(bx - ox) * cv.width / cv.clientWidth, (by - oy) * cv.height / cv.clientHeight];
+  }
+  const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
 let drag = null, TAP0 = null, PICK0 = null;
 cv.onpointerdown = e => {
   if (!D) return; const [x, y] = toC(e), ws = page().widgets, g = Math.max(14, cv.width / 60);
@@ -361,7 +378,8 @@ function catalog() {
 /* reglages de l'element choisi : formulaire genere depuis ses proprietes */
 const LAB = { transparent: "Fond transparent", page: "Page du dash", name: "Nom", x: "X", y: "Y", w: "Largeur", h: "Hauteur", rot: "Rotation (°)", shape: "Forme", bg2: "2e couleur (dégradé)", gradDir: "Sens du dégradé", fill: "Remplie", skew: "Inclinaison (%)", glow: "Lueur", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
   font: "Police", size: "Taille du texte", color: "Couleur", bg: "Fond", radius: "Arrondi", decimals: "Décimales", format: "Format", align: "Alignement",
-  bold: "Gras", border: "Bordure", borderW: "Épaisseur bordure", count: "Nombre", key: "Touche du jeu", mod1: "+ touche (Ctrl/Maj/Alt)", mod2: "+ 2e touche", act: "Action", when: "Façon d'appuyer", holdSec: "Durée du maintien", style: "Style", min: "Min", max: "Max",
+  bold: "Gras", border: "Bordure", borderW: "Épaisseur bordure", count: "Nombre", key: "Touche du jeu", mod1: "+ touche (Ctrl/Maj/Alt)", mod2: "+ 2e touche",
+  keyPlus: "Touche + (toucher à droite)", mod1Plus: "avec (Ctrl/Maj/Alt)", keyMinus: "Touche − (toucher à gauche)", mod1Minus: "avec (Ctrl/Maj/Alt) ", act: "Action", when: "Façon d'appuyer", holdSec: "Durée du maintien", style: "Style", min: "Min", max: "Max",
   opacity: "Opacité (0-1)", suffix: "Suffixe", prefix: "Préfixe", onColor: "Couleur allumé", v: "Seuil", op: "Condition", shape: "Forme", mode: "Sens", icon: "Icône",
   view: "Vue de la carte", zoom: "Zoom", range: "Distance affichée (m)", tilt: "Hauteur caméra 3D", roadW: "Largeur de route (m)", acc: "Couleur trajectoire", doneColor: "Couleur déjà roulé", showName: "Nom de la spéciale", layout: "Disposition", warn: "Alerte (m)", carbon: "Carbone (0-1)", cut: "Coupe des coins" };
 Object.assign(LAB, (window.RSIMC && RSIMC.PLUS_LAB) || {});
@@ -371,7 +389,7 @@ let KEYS = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q",
   "NUM0","NUM1","NUM2","NUM3","NUM4","NUM5","NUM6","NUM7","NUM8","NUM9","NUMPLUS","NUMMINUS","NUMSTAR","NUMSLASH","NUMDOT","NUMENTER"];
 fetch("api/bindings").then(r => r.json()).then(j => { if (j && j.keys && j.keys.length) KEYS = j.keys; }).catch(() => {});
 const MODS = [["", "—"], ["LCTRL", "Ctrl"], ["LSHIFT", "Maj"], ["LALT", "Alt"], ["RCTRL", "Ctrl droit"], ["RSHIFT", "Maj droite"], ["RALT", "Alt Gr"]];
-const CTRL_T = ["button", "switch", "knob"];          // elements qu'on touche : toujours une touche a assigner
+const CTRL_T = ["button", "switch", "knob", "dial"];  // elements qu'on touche : toujours une touche a assigner
 const codeToKey = e => { const c = e.code || ""; let m;
   if ((m = /^Key([A-Z])$/.exec(c))) return m[1]; if ((m = /^Digit(\d)$/.exec(c))) return m[1]; if ((m = /^Numpad(\d)$/.exec(c))) return "NUM" + m[1]; if (/^F\d{1,2}$/.test(c)) return c;
   return ({ Space: "SPACE", Enter: "ENTER", Escape: "ESC", Tab: "TAB", Backspace: "BACKSPACE", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT",
@@ -470,16 +488,17 @@ function style() {
   const hasImg = w.type === "image" || (w.type === "panel" && w.style === "image") || (w.type === "button" && w.style === "image");
   if (["value", "bar", "gauge", "lamp"].includes(w.type) && !keys.includes("field")) keys.splice(4, 0, "field");
   if (CTRL_T.includes(w.type)) {                          /* touche du jeu : toujours proposee (Ctrl / Maj / Alt + touche) */
-    ["mod1", "mod2", "key"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });
-    keys.splice(5, 0, "key", "mod1", "mod2"); }
+    const KK = w.type === "dial" ? ["keyPlus", "mod1Plus", "keyMinus", "mod1Minus"] : ["key", "mod1", "mod2"];   // molette : touche + et touche -
+    ["mod1", "mod2", "key", "keyPlus", "mod1Plus", "mod2Plus", "keyMinus", "mod1Minus", "mod2Minus"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });
+    keys.splice(5, 0, ...KK); }
   if (w.type === "button") { ["when", "holdSec"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });       /* facon d'appuyer : en tete des reglages */
     keys.splice(5, 0, "when"); if (w.when === "timed") keys.splice(6, 0, "holdSec"); }
   const inp = k => { const v = w[k];
     const PO = (RSIMC.PLUS_OPTS || {})[k + "_" + w.type] || (RSIMC.PLUS_OPTS || {})[k]; if (PO && GRADT.includes(w.type)) return `<select data-k="${k}">${PO.map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "when") return `<select data-k="when">${[["press", "Appui simple"], ["repeat", "Répété tant que j'appuie (rafale)"], ["hold", "Maintenu tant que j'appuie"],
       ["timed", "1 appui = maintien de X secondes"], ["release", "Au relâchement"]].map(([a, b]) => `<option value="${a}" ${a === (v || "press") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
-    if (k === "key" && CTRL_T.includes(w.type)) return `<span style="display:flex;gap:6px"><select data-k="key" style="flex:1"><option value="">— aucune —</option>${(v && !KEYS.includes(v) ? [v] : []).concat(KEYS).map(a => `<option ${a === v ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>${TOUCH ? "" : `<button type="button" id="kLearn" style="padding:4px 10px" title="Appuie ensuite sur la touche du clavier">⌨ Appuyer</button>`}</span>`;
-    if ((k === "mod1" || k === "mod2") && CTRL_T.includes(w.type)) return `<select data-k="${k}">${MODS.map(([a, b]) => `<option value="${a}" ${a === (v || "") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (/^key(Plus|Minus)?$/.test(k) && CTRL_T.includes(w.type)) return `<span style="display:flex;gap:6px"><select data-k="${k}" style="flex:1"><option value="">— aucune —</option>${(v && !KEYS.includes(v) ? [v] : []).concat(KEYS).map(a => `<option ${a === v ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>${TOUCH ? "" : `<button type="button" data-learn="${k}" style="padding:4px 10px" title="Appuie ensuite sur la touche du clavier">⌨ Appuyer</button>`}</span>`;
+    if (/^mod[12](Plus|Minus)?$/.test(k) && CTRL_T.includes(w.type)) return `<select data-k="${k}">${MODS.map(([a, b]) => `<option value="${a}" ${a === (v || "") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "holdSec") return `<select data-k="holdSec">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(a => `<option value="${a}" ${a === (+v || 2) ? "selected" : ""}>${a} s</option>`).join("")}</select>`;
     if (k === "field") return `<select data-k="field">${(RSIMC.FIELDS || []).map(([f, n]) => `<option value="${f}" ${f === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
     if (k === "font") return `<select data-k="font">${(RSIMC.FONT_LIST || []).map(f => `<option ${f === v ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>`;
@@ -505,11 +524,11 @@ function style() {
     if (k === "when" && i.type !== "checkbox" && (w.when === "timed") !== !!$("props").querySelector('[data-k="holdSec"]')) style(); });
   if ($("pImg")) $("pImg").onclick = () => pickFile(src => { snap(); w.src = src; if (w.type === "panel") w.style = "image"; style(); });
   if (w.type === "stageprog") curWire(w);
-  if ($("kLearn")) $("kLearn").onclick = () => { const b = $("kLearn"); b.textContent = "… appuie"; 
+  $("props").querySelectorAll("[data-learn]").forEach(b => b.onclick = () => { const kf = b.dataset.learn, sfx = kf.slice(3); b.textContent = "… appuie";
     const h = e => { e.preventDefault(); e.stopPropagation(); removeEventListener("keydown", h, true); const k = codeToKey(e);
-      if (k) { snap(); w.key = k; w.mod1 = e.ctrlKey ? "LCTRL" : e.shiftKey ? "LSHIFT" : e.altKey ? "LALT" : (w.mod1 || "");
-        if (e.ctrlKey && e.shiftKey) w.mod2 = "LSHIFT"; } style(); };
-    addEventListener("keydown", h, true); };
+      if (k) { snap(); w[kf] = k; w["mod1" + sfx] = e.ctrlKey ? "LCTRL" : e.shiftKey ? "LSHIFT" : e.altKey ? "LALT" : "";
+        if (e.ctrlKey && e.shiftKey) w["mod2" + sfx] = "LSHIFT"; } style(); };
+    addEventListener("keydown", h, true); });
   if (GRADT.includes(w.type)) gradWire(w);
   if (w.type === "rpmflex") { const sh = $("props").querySelector('[data-k="shape"]'); if (sh) sh.addEventListener("change", () => { if (w.shape === "custom" && RSIMC.rpmToCustom) { w.shape = "hook"; RSIMC.rpmToCustom(w); } }); }
   sheet("shSty");
@@ -581,7 +600,7 @@ function fsClose() { if (!FS.on) return; FS.on = false; $("fs").classList.remove
 function fsIdle() { $("fs").classList.remove("idle"); clearTimeout(FS.t); FS.t = setTimeout(() => $("fs").classList.add("idle"), 2500); }
 function fsLoop(ts) {
   if (!FS.on || !D) return;
-  const cv = $("fsC"), dpr = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+  const cv = $("fsC"), dpr = window.devicePixelRatio || 1, W = ROT ? innerHeight : innerWidth, H = ROT ? innerWidth : innerHeight;
   const k = FS.fit ? Math.min(W / D.w, H / D.h) : Math.min(1, W / D.w, H / D.h);
   const cw = D.w * k, ch = D.h * k;
   if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); cv.style.width = cw + "px"; cv.style.height = ch + "px"; }

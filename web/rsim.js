@@ -1144,7 +1144,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     const page = (dash.pages || [])[pageIdx] || { widgets: [] };
     for (let i = page.widgets.length - 1; i >= 0; i--) {
       const w = page.widgets[i];
-      if ((w.type === "button" || w.type === "switch" || w.type === "knob" || w.type === "pad" || w.type === "stick") && inside(w, x, y)) return w;
+      if ((w.type === "button" || w.type === "switch" || w.type === "knob" || w.type === "dial" || w.type === "pad" || w.type === "stick") && inside(w, x, y)) return w;
     }
     return null;
   }
@@ -1898,7 +1898,9 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   /* ---- selecteur rotatif (molette TC / ABS / MAP) : affiche la position de la donnee ---- */
   R.dial = (c, w, d, t) => {
     const cx = w.x + w.w / 2, bh = w.plate ? w.h - (w.size || 18) * 1.9 : w.h, cy = w.y + bh / 2, R0 = Math.min(w.w, bh) / 2 - 4;
-    const n = Math.max(2, (+w.max || 12) - (+w.min || 0) + 1), v = val(d, w.field || "tc"), a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+    const gv = val(d, w.field || "tc"), loc = RSIMC.ctr ? RSIMC.ctr.get(w.var || w.id, null) : null;
+    const v = (isNil(gv) || (w._setAt && performance.now() - w._setAt < 1500)) && loc !== null ? loc : gv;   // touche : la molette tourne tout de suite (puis suit le jeu)
+    const n = Math.max(2, (+w.max || 12) - (+w.min || 0) + 1), a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
     const p = isNil(v) ? 0 : Math.max(0, Math.min(1, (v - (+w.min || 0)) / (n - 1)));
     c.lineWidth = 2; c.strokeStyle = "#cfd2d6";
     for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / (n - 1), on = Math.round(p * (n - 1)) === i;
@@ -2323,6 +2325,14 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       const n = (w.positions || ["0", "1", "2", "3"]).length, k = w.var || w.id;
       RSIMC.ctr.set(k, (RSIMC.ctr.get(k, 0) + 1) % n); w._pressed = performance.now() / 1000;
       return (combo(w) ? ["key:" + combo(w)] : []).concat(["ctr:" + k + ":cycle:" + n]);   // Ctrl/Maj/Alt + touche comme les boutons
+    }
+    if (w.type === "dial") {                                    // molette cran par cran : toucher a droite = +1, a gauche = -1
+      if (phase !== "down") return [];
+      const lo = +w.min || 0, hi = w.max === undefined || w.max === "" ? 12 : +w.max, k = w.var || w.id, up = (w._tapSide || 1) > 0;
+      const gv = val(d || {}, w.field || "tc"), cur = !isNil(gv) && !(w._setAt && performance.now() - w._setAt < 1500) ? +gv : RSIMC.ctr.get(k, lo);
+      RSIMC.ctr.set(k, Math.max(lo, Math.min(hi, cur + (up ? 1 : -1)))); w._setAt = performance.now();
+      const ky = up ? (combo(w, "Plus") || combo(w)) : combo(w, "Minus");
+      return ky ? ["key:" + ky] : [];
     }
     const act = w.act || (w.action ? (w.action.startsWith("key:") ? "key" : w.action) : "key");
     if (!w.act && w.action && w.action.startsWith("key:") && !w.key) w.key = w.action.slice(4);

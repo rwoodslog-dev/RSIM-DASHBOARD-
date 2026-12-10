@@ -446,7 +446,7 @@ function idleFetch(g) {
 }
 function hasCtrls(dsh, pg) {
   const n = (dsh.pages || []).length || 1, p = (dsh.pages || [])[(((pg || 0) % n) + n) % n];
-  return !!(p && (p.widgets || []).some(w => ["button", "switch", "knob"].includes(w.type)));
+  return !!(p && (p.widgets || []).some(w => ["button", "switch", "knob", "dial"].includes(w.type)));
 }
 /* ecran d'attente : un appui le cache 60 s (le dash revient, ses boutons marchent) ; cet appui ne declenche rien */
 addEventListener("pointerdown", e => { if (IDL.showing) { IDL.wakeUntil = performance.now() / 1000 + 60; IDL.showing = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
@@ -580,6 +580,7 @@ cv.addEventListener("pointerdown", e => {
       if (w.vibrate !== false && navigator.vibrate) navigator.vibrate(25);
       if (w.type === "pad") { padG[e.pointerId] = { w, x, y, x0: x, y0: y, t0: performance.now(), moved: false }; return; }
       if (w.type === "stick") { stickG[e.pointerId] = w; stickMove(w, x, y); return; }
+      if (w.type === "dial") { const [lx] = RSIMC.local ? RSIMC.local(w, x, y) : [x]; w._tapSide = lx >= w.x + w.w / 2 ? 1 : -1; }   // molette : cote touche
       w._down = true; held[e.pointerId] = w;
       const acts = RSIMC.pressActions(w, "down", frame); acts.forEach(a => localOr(a, v));
       if (w.when === "repeat" && acts.length) { clearInterval(w._rep); const t0 = performance.now();      /* appui « repete » : la touche part en rafale tant qu'on reste appuye */
