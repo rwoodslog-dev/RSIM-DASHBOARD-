@@ -176,10 +176,18 @@ async function lockOrient() {
   } catch (e) {}
   updateComp();
 }
+/* angle reel de l'ecran : screen.orientation, sinon window.orientation (vieux iPhone), sinon largeur / hauteur */
+function screenAngle() {
+  const t = screen.orientation && screen.orientation.type;
+  if (t && t in ANG) return ANG[t];
+  if (typeof window.orientation === "number") return ({ 0: 0, 90: 90, "-90": 270, 180: 180 })[window.orientation] ?? 90;
+  return innerHeight > innerWidth ? 0 : 90;
+}
 function updateComp() {
   comp = 0; const orientPref = effOrient();
-  if (orientPref !== "off" && !nativeLock && screen.orientation) {
-    comp = (((ANG[screen.orientation.type] ?? 90) - ANG[orientPref]) % 360 + 360) % 360;
+  if (orientPref !== "off") {       // iPhone : pas de vrai verrou -> on tourne le dessin a l'inverse de l'ecran (meme si le verrou « a dit oui »)
+    comp = ((screenAngle() - ANG[orientPref]) % 360 + 360) % 360;
+    if (nativeLock && comp && innerHeight <= innerWidth === (ANG[orientPref] % 180 !== 0)) comp = 0;   // Android verrouille : rien a compenser
   }
   cv.style.transform = `translate(-50%, -50%) rotate(${comp}deg)`;
   const li = document.getElementById("lockinfo");
@@ -187,6 +195,8 @@ function updateComp() {
   resize();
 }
 if (screen.orientation) screen.orientation.addEventListener("change", updateComp);
+addEventListener("orientationchange", () => setTimeout(updateComp, 60));          // iPhone
+addEventListener("resize", () => { const c0 = comp; updateComp(); if (c0 !== comp) resize(); });
 
 /* Ecran d'un autre format que la box (iPad 4:3 pour une box 16:9) : au lieu d'etirer (boutons ronds ovales, textes deformes),
    on garde l'echelle et on repartit les elements sur la hauteur ; les elements carres/ronds gardent leur forme. */
