@@ -7,6 +7,7 @@ Ne cree JAMAIS de mapping : OpenFileMappingW uniquement (sinon on peut casser le
 """
 import ctypes
 import math
+import re
 import struct
 import subprocess
 import sys
@@ -203,6 +204,16 @@ class AcFamily:
         d["paused"] = (status == 3 and f32(p, 28) < 1) or (status == 0 and not moving_pk)
         d["lap"], d["pos"] = i32(g, 132), i32(g, 136)
         d["cur"], d["last"], d["best"] = (ms(i32(g, 140)), ms(i32(g, 144)), ms(i32(g, 148)))
+        if "Rally" in (self.label or "") or d["cur"] is None:   # AC Rally : le vrai chrono de la speciale est le texte « MM:SS:mmm » (currentTime)
+            try:
+                m_ = re.match(r"^(\d+):(\d\d)[:.](\d{3})$", bytes(g[12:42]).decode("utf-16-le", "ignore").split("\x00")[0].strip())
+                if m_:
+                    v_ = int(m_.group(1)) * 60 + int(m_.group(2)) + int(m_.group(3)) / 1000.0
+                    d["cur"] = v_ if v_ > 0 else None
+                elif "Rally" in (self.label or ""):
+                    d["cur"] = None if not (d["cur"] and d["cur"] < 7200) else d["cur"]
+            except Exception:
+                pass
         stl = f32(g, 152)
         d["sessionLeft"] = stl / 1000.0 if stl > 0 else None
         d["inPit"] = i32(g, 160) > 0

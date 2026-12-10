@@ -81,6 +81,8 @@ class Devices:
             dv = self.get(code)
             if not dv:
                 return None
+            if "sets" in fields and isinstance(fields["sets"], dict):   # pages perso par jeu : {jeu ou "*": [dash, dash...]}
+                dv["sets"] = {str(g)[:60]: [str(x)[:80] for x in (v or [])][:20] for g, v in fields["sets"].items() if isinstance(v, list)}
             if "sync" in fields:                        # pages : suivent le volant / la box (communes) ou propres a cet appareil
                 dv["sync"] = bool(fields["sync"])
             for k in ("name", "role", "mode", "profile"):
@@ -88,7 +90,7 @@ class Devices:
                     v = fields[k]
                     if k == "role" and v not in ROLES and v is not None:
                         continue
-                    if k == "mode" and v not in ("auto", "manual"):
+                    if k == "mode" and v not in ("auto", "manual", "pages"):
                         continue
                     dv[k] = (str(v)[:40] if isinstance(v, str) else v)
             dv["rev"] = dv.get("rev", 0) + 1
@@ -106,7 +108,12 @@ class Devices:
     def resolve(self, dv, frame, last_game):
         """Ce que l'appareil doit afficher maintenant."""
         role = dv.get("role")
+        if role == "dash" and dv.get("mode") == "pages":           # pages perso de cet appareil pour le jeu en cours (sinon « tous les jeux »)
+            sets, g = dv.get("sets") or {}, ((frame.get("game") if frame.get("connected") else last_game) or "").lower()
+            k = next((k for k in sets if k != "*" and g and (k.lower() == g or k.lower() in g or g in k.lower())), "*")
+            dv = dict(dv, _set=[x for x in sets.get(k, []) if x])
         out = {"code": dv["code"], "name": dv.get("name"), "role": role, "mode": dv.get("mode", "auto"), "rev": dv.get("rev", 0),
+               "set": dv.get("_set"),
                "sync": bool(dv.get("sync", dv.get("code") == "1")),   # par defaut seul le 1er appareil suit les pages du volant
                "page": self.pages.get(dv["code"], [0, 0])[0], "pageAt": self.pages.get(dv["code"], [0, 0])[1]}
         game = frame.get("game") if frame.get("connected") else last_game

@@ -201,7 +201,7 @@ addEventListener("resize", () => { const c0 = comp; updateComp(); if (c0 !== com
 /* Ecran d'un autre format que la box (iPad 4:3 pour une box 16:9) : au lieu d'etirer (boutons ronds ovales, textes deformes),
    on garde l'echelle et on repartit les elements sur la hauteur ; les elements carres/ronds gardent leur forme. */
 const ADAPT = new WeakMap();
-const KEEP_SHAPE = w => ["knob", "lamp", "stick", "leds", "gear7", "image", "arcbar"].includes(w.type)
+const KEEP_SHAPE = w => ["knob", "lamp", "stick", "leds", "gear7", "image", "arcbar", "laptimer", "dial"].includes(w.type)
   || (w.type === "button" && ["start", "push", "shift", "round"].includes(w.style)) || w.type === "switch" || Math.abs(w.w / (w.h || 1) - 1) < 0.18;
 function adaptDash(dsh) {
   let sw = innerWidth, sh = innerHeight;
@@ -280,7 +280,10 @@ function loop(ts) {
       d = smooth(frame);
       if (d.profile !== savedProf) { savedProf = d.profile; localStorage.setItem("lastProf", d.profile); if (d.autoProfile) localStorage.setItem("lastAuto", d.autoProfile); }
     }
-    if (devLock) d = Object.assign({}, d, { profile: devLock, page: devPage });   // appareil reserve a un dash / une box
+    if (DEVC && ownPages() && frame.devPages && typeof frame.devPages[DEVC] === "number" && frame.devPages[DEVC] !== devPage
+        && performance.now() - devLocalAt > 1500) devPage = frame.devPages[DEVC];       // bouton du volant pour cet appareil
+    if (devSet) { const n = devSet.length; d = Object.assign({}, d, { profile: devSet[((devPage % n) + n) % n], page: 0 }); }   // pages perso par jeu
+    else if (devLock) d = Object.assign({}, d, { profile: devLock, page: devPage });   // appareil reserve a un dash / une box
     else if (DEVC && !devSync) {                                                   // meme dash que le volant, mais ses propres pages
       if (d.profile !== devProfSeen) { devProfSeen = d.profile; devPage = 0; }
       d = Object.assign({}, d, { page: devPage });
@@ -374,7 +377,8 @@ function devTurn(dl) {                                    // page suivante / pre
   devPage += dl; devLocalAt = performance.now();
   if (DEVC) fetch("api/devices", { method: "POST", body: JSON.stringify({ action: "page", code: DEVC, page: devPage }) }).catch(() => {});
 }
-const ownPages = () => !!devLock || (!!DEVC && !devSync);   // cet appareil tourne ses pages tout seul (pas celles du volant)
+let devSet = null;                                          // pages perso de cet appareil pour ce jeu (liste de dashs, reglee sur le PC)
+const ownPages = () => !!devLock || !!devSet || (!!DEVC && !devSync);   // cet appareil tourne ses pages tout seul (pas celles du volant)
 async function devPoll() {
   try {
     const r = await fetch("api/device?id=" + DEVC, { cache: "no-store" });
@@ -386,6 +390,8 @@ async function devPoll() {
     if (want !== devLock) { devLock = want; devPage = 0; }
     devRev = j.rev;
     if (typeof j.sync === "boolean" && j.sync !== devSync) { devSync = j.sync; devPage = 0; }
+    const ns = Array.isArray(j.set) && j.set.length ? j.set : null;
+    if (JSON.stringify(ns) !== JSON.stringify(devSet)) { devSet = ns; }
     if (ownPages() && typeof j.page === "number" && j.page !== devPage && performance.now() - devLocalAt > 2500) devPage = j.page;   // un autre ecran a tourne la page
   } catch (e) { }
 }
@@ -446,7 +452,7 @@ function idleFetch(g) {
 }
 function hasCtrls(dsh, pg) {
   const n = (dsh.pages || []).length || 1, p = (dsh.pages || [])[(((pg || 0) % n) + n) % n];
-  return !!(p && (p.widgets || []).some(w => ["button", "switch", "knob", "dial"].includes(w.type)));
+  return !!(p && (p.widgets || []).some(w => ["button", "switch", "knob", "dial", "laptimer"].includes(w.type)));
 }
 /* ecran d'attente : un appui le cache 60 s (le dash revient, ses boutons marchent) ; cet appui ne declenche rien */
 addEventListener("pointerdown", e => { if (IDL.showing) { IDL.wakeUntil = performance.now() / 1000 + 60; IDL.showing = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
@@ -580,7 +586,8 @@ cv.addEventListener("pointerdown", e => {
       if (w.vibrate !== false && navigator.vibrate) navigator.vibrate(25);
       if (w.type === "pad") { padG[e.pointerId] = { w, x, y, x0: x, y0: y, t0: performance.now(), moved: false }; return; }
       if (w.type === "stick") { stickG[e.pointerId] = w; stickMove(w, x, y); return; }
-      if (w.type === "dial") { const [lx] = RSIMC.local ? RSIMC.local(w, x, y) : [x]; w._tapSide = lx >= w.x + w.w / 2 ? 1 : -1; }   // molette : cote touche
+      w._tapL = RSIMC.local ? RSIMC.local(w, x, y) : [x, y];                            // point touche dans le repere de l'element (boitier chrono)
+      if (w.type === "dial") { const [lx] = w._tapL; w._tapSide = lx >= w.x + w.w / 2 ? 1 : -1; }   // molette : cote touche
       w._down = true; held[e.pointerId] = w;
       const acts = RSIMC.pressActions(w, "down", frame); acts.forEach(a => localOr(a, v));
       if (w.when === "repeat" && acts.length) { clearInterval(w._rep); const t0 = performance.now();      /* appui « repete » : la touche part en rafale tant qu'on reste appuye */
@@ -604,12 +611,12 @@ cv.addEventListener("pointermove", e => {   // glisser = changer de page (ecrans
   if (Math.abs(dx) > 25 || Math.abs(dy) > 25) shTap = null;                        // c'est un glisser, pas un appui
   if (Math.abs(dx) > LW * 0.09 && Math.abs(dx) > Math.abs(dy) * 1.3) {
     swipe = null;
-    if (curView && curView.multi) { if (navigator.vibrate) navigator.vibrate(15);
+    if ((curView && curView.multi) || (devSet && devSet.length > 1)) { if (navigator.vibrate) navigator.vibrate(15);
       if (ownPages()) devTurn(dx < 0 ? 1 : -1); else sendAct(dx < 0 ? "page_next" : "page_prev"); }
   }
 });
 /* boutons volume du telephone (appli Android) : + = page suivante, - = page precedente */
-window.rsimVol = d => { if (EMBED || !curView || !curView.multi) return; if (navigator.vibrate) navigator.vibrate(15);
+window.rsimVol = d => { if (EMBED || !curView || (!curView.multi && !(devSet && devSet.length > 1))) return; if (navigator.vibrate) navigator.vibrate(15);
   if (ownPages()) devTurn(d > 0 ? 1 : -1); else sendAct(d > 0 ? "page_next" : "page_prev"); };
 try { if (!EMBED && window.RSIMNative && RSIMNative.volNav) { RSIMNative.volNav(true); addEventListener("pagehide", () => RSIMNative.volNav(false)); } } catch (e) {}
 let gpsTap = null;

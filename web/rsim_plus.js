@@ -1013,4 +1013,87 @@
   ];
   if (C.CATALOG && !C.CATALOG.some(x => x[0] === "Progression spéciale")) { const i = C.CATALOG.findIndex(x => x[0] === "Rallye"); C.CATALOG.splice(i >= 0 ? i + 1 : 4, 0, ["Progression spéciale", "🏁", STAGE]); }
   C.PLUS.STAGE = STAGE;
+
+  /* ---------------- chrono en boitier (facon chrono embarque) : ecrans delta / tour / meilleur / dernier / heure, boutons ▲ ■ ▼ ----------------
+     Le boitier ne bouge pas : seul l'ecran change. Une seule couleur (w.color) pour tout le boitier. */
+  const LT_LAB = { delta: "DELTA", cur: "TOUR", best: "MEILLEUR", last: "DERNIER", clock: "HEURE" };
+  const ltRally = d => /rally|wrc|dirt|rbr|richard/i.test((d && d.game) || "");
+  const ltScreens = w => String(w.screens || "delta,cur,best,last,clock").split(/[\s,;]+/).filter(k => k in LT_LAB);
+  const shade = (hex, k) => { const h = String(hex || "#1f6fd6").replace("#", ""), n = parseInt(h.length === 3 ? h.split("").map(x => x + x).join("") : h.slice(0, 6), 16) || 0;
+    const f = v => Math.max(0, Math.min(255, Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k)))); return "rgb(" + f(n >> 16 & 255) + "," + f(n >> 8 & 255) + "," + f(n & 255) + ")"; };
+  const rr = (c, x, y, w, h, r) => { r = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  const tfmt = (v, dec) => { if (v === null || v === undefined || isNaN(v)) return "--:--." + "-".repeat(dec); const m = Math.floor(v / 60), s = v - m * 60;
+    return m + ":" + (s < 10 ? "0" : "") + s.toFixed(dec); };
+  R.laptimer = (c, w, d, t) => {
+    const x = w.x, y = w.y, W = w.w, H = w.h, col = w.color || "#1f6fd6", ink = w.ink || "#f4f7fb";
+    const scr = ltScreens(w), n = Math.max(1, scr.length), k = w.var || w.id || "lt", idx = ((Math.round(C.ctr ? C.ctr.get(k, 0) : 0) % n) + n) % n;
+    let kind = scr[idx] || "delta";
+    // boitier
+    c.save(); c.shadowColor = "rgba(0,0,0,.55)"; c.shadowBlur = H * 0.08; c.shadowOffsetY = H * 0.04;
+    const g = c.createLinearGradient(0, y, 0, y + H); g.addColorStop(0, shade(col, 0.28)); g.addColorStop(0.45, col); g.addColorStop(1, shade(col, -0.38));
+    rr(c, x, y, W, H, H * 0.14); c.fillStyle = g; c.fill(); c.restore();
+    c.save(); rr(c, x, y, W, H, H * 0.14); c.clip(); c.globalAlpha = 0.06; c.strokeStyle = "#fff"; c.lineWidth = 1;     // alu brosse
+    for (let i = 0; i < H; i += 3) { c.beginPath(); c.moveTo(x, y + i); c.lineTo(x + W, y + i + (i % 7)); c.stroke(); } c.restore();
+    c.lineWidth = Math.max(1.5, H * 0.012); rr(c, x + 1, y + 1, W - 2, H - 2, H * 0.13); c.strokeStyle = shade(col, 0.45); c.stroke();
+    // marque (ton texte)
+    const lab = w.label === undefined ? "RSIM" : String(w.label);
+    if (lab) { c.save(); c.fillStyle = ink; c.font = "italic 800 " + Math.round(H * 0.15) + "px " + (w.font || "Rajdhani") + ", sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.shadowColor = "rgba(0,0,0,.35)"; c.shadowBlur = 3; c.fillText(lab, x + W * 0.40, y + H * 0.165); c.restore(); }
+    // ecran
+    const sx = x + W * 0.045, sy = y + H * 0.30, sw = W * 0.71, sh = H * 0.58;
+    rr(c, sx - H * 0.02, sy - H * 0.02, sw + H * 0.04, sh + H * 0.04, H * 0.06); c.fillStyle = shade(col, -0.6); c.fill();
+    rr(c, sx, sy, sw, sh, H * 0.045); c.fillStyle = "#020304"; c.fill();
+    const oled = w.oled || "#ffffff";
+    c.save(); rr(c, sx, sy, sw, sh, H * 0.045); c.clip();
+    const rally = ltRally(d), title = kind === "cur" && rally ? "SPÉCIALE" : LT_LAB[kind];
+    c.fillStyle = oled; c.globalAlpha = 0.55; c.font = "700 " + Math.round(sh * 0.13) + "px Rajdhani, sans-serif"; c.textBaseline = "top"; c.textAlign = "left";
+    c.fillText(title, sx + sw * 0.03, sy + sh * 0.05); c.globalAlpha = 1;
+    let big = "", bar = null;
+    if (kind === "delta") { const v = d && d.delta; if (v === null || v === undefined || isNaN(v)) big = "--.--";
+      else { const a = Math.abs(v); big = (v < 0 ? "-" : "+") + (a >= 60 ? tfmt(a, 1) : (a < 10 ? "0" : "") + a.toFixed(2)); bar = Math.max(-1, Math.min(1, v / (+w.range || 2))); } }
+    else if (kind === "clock") { const D0 = new Date(), p2 = v => (v < 10 ? "0" : "") + v; big = p2(D0.getHours()) + ":" + p2(D0.getMinutes()) + ":" + p2(D0.getSeconds()); }
+    else big = tfmt(d && d[kind], kind === "cur" ? 1 : 3);
+    c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = oled;
+    let fs = sh * (kind === "delta" ? 0.5 : 0.46); c.font = "700 " + Math.round(fs) + "px 'Roboto Condensed', Rajdhani, sans-serif";
+    while (c.measureText(big).width > sw * 0.9 && fs > 8) { fs *= 0.92; c.font = "700 " + Math.round(fs) + "px 'Roboto Condensed', Rajdhani, sans-serif"; }
+    c.fillText(big, sx + sw / 2, sy + sh * (kind === "delta" ? 0.42 : 0.52));
+    if (kind === "delta") {                                    // barre : centre = egal, a gauche en avance, a droite en retard
+      const by = sy + sh * 0.78, bx0 = sx + sw * 0.08, bw = sw * 0.84, bh = sh * 0.1, cx = bx0 + bw / 2;
+      c.strokeStyle = oled; c.lineWidth = Math.max(1, sh * 0.012); c.beginPath(); c.moveTo(bx0, by); c.lineTo(bx0 + bw, by); c.stroke();
+      [0, 0.25, 0.5, 0.75, 1].forEach(f => { c.beginPath(); c.moveTo(bx0 + bw * f, by - bh * (f === 0.5 ? 0.9 : 0.5)); c.lineTo(bx0 + bw * f, by + bh * (f === 0.5 ? 0.9 : 0.5)); c.stroke(); });
+      if (bar !== null) { c.fillStyle = w.colorDelta ? (bar < 0 ? "#2bff6a" : "#ff3b30") : oled; const L = bw / 2 * Math.abs(bar);
+        c.fillRect(bar < 0 ? cx - L : cx, by + bh * 0.25, L, bh * 1.1); }
+    }
+    for (let i = 0; i < n; i++) { c.globalAlpha = i === idx ? 1 : 0.3; c.beginPath(); c.arc(sx + sw - sw * 0.03 - (n - 1 - i) * sh * 0.07, sy + sh * 0.1, sh * 0.022, 0, Math.PI * 2); c.fill(); }
+    c.globalAlpha = 1;
+    const gl = c.createLinearGradient(0, sy, 0, sy + sh * 0.5); gl.addColorStop(0, "rgba(255,255,255,.07)"); gl.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = gl; c.fillRect(sx, sy, sw, sh * 0.5); c.restore();
+    // boutons ▲ ■ ▼ (cliquables)
+    const px = x + W * 0.795, py = y + H * 0.1, pw = W * 0.165, ph = H * 0.8;
+    rr(c, px, py, pw, ph, pw * 0.22); c.fillStyle = shade(col, -0.25); c.fill(); c.lineWidth = Math.max(1.5, H * 0.012); c.strokeStyle = shade(col, 0.55); c.stroke();
+    const br = Math.min(pw * 0.36, ph * 0.13), now = performance.now() / 1000;
+    w._zones = [];
+    ["up", "ok", "down"].forEach((b, i) => {
+      const cx = px + pw / 2, cy = py + ph * (0.18 + i * 0.32), down = w._hit === b && now - (w._hitAt || 0) < 0.15;
+      c.save(); c.shadowColor = "rgba(0,0,0,.5)"; c.shadowBlur = down ? 2 : 8; c.shadowOffsetY = down ? 1 : 3;
+      const gb = c.createRadialGradient(cx - br * 0.3, cy - br * 0.4, br * 0.1, cx, cy, br); gb.addColorStop(0, shade(col, down ? 0.05 : 0.35)); gb.addColorStop(1, shade(col, -0.3));
+      c.beginPath(); c.arc(cx, cy + (down ? 1 : 0), br, 0, Math.PI * 2); c.fillStyle = gb; c.fill(); c.restore();
+      c.lineWidth = Math.max(1.5, br * 0.12); c.strokeStyle = ink; c.beginPath(); c.arc(cx, cy, br * 0.9, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = ink; c.beginPath(); const s0 = br * 0.42;
+      if (b === "up") { c.moveTo(cx, cy - s0); c.lineTo(cx + s0, cy + s0 * 0.6); c.lineTo(cx - s0, cy + s0 * 0.6); }
+      else if (b === "down") { c.moveTo(cx, cy + s0); c.lineTo(cx + s0, cy - s0 * 0.6); c.lineTo(cx - s0, cy - s0 * 0.6); }
+      else c.rect(cx - s0 * 0.75, cy - s0 * 0.75, s0 * 1.5, s0 * 1.5);
+      c.fill();
+      w._zones.push({ b, x: cx - pw / 2, y: cy - ph * 0.16, w: pw, h: ph * 0.32 });
+    });
+  };
+  Object.assign(C.DEFAULTS, { laptimer: { w: 900, h: 300, color: "#1f6fd6", label: "RSIM", screens: "delta,cur,best,last,clock", oled: "#ffffff", ink: "#f4f7fb", range: 2, colorDelta: false, font: "Rajdhani" } });
+  Object.assign(C.PLUS_LAB, { screens: "Écrans (ordre, séparés par des virgules) : delta, cur, best, last, clock", oled: "Couleur de l'écran", ink: "Couleur des boutons / du texte",
+    range: "Barre delta : ± secondes", colorDelta: "Delta en vert / rouge", label: "Texte du boîtier" });
+  const LT = [["#1f6fd6", "Bleu"], ["#d81e1e", "Rouge"], ["#1c1d20", "Noir"], ["#9aa1a8", "Alu"], ["#f2c200", "Jaune"], ["#18a558", "Vert"], ["#ff6a00", "Orange"], ["#7a2ff0", "Violet"]]
+    .map(([cl, n]) => ["Chrono boîtier " + n.toLowerCase(), "laptimer", { color: cl, ink: cl === "#f2c200" ? "#111" : "#f4f7fb" }]);
+  LT.push(["Chrono boîtier : rallye (spéciale, delta, heure)", "laptimer", { screens: "cur,delta,best,clock" }],
+          ["Chrono boîtier : delta coloré", "laptimer", { colorDelta: true }]);
+  if (C.CATALOG && !C.CATALOG.some(x => x[0] === "Chrono boîtier")) C.CATALOG.splice(1, 0, ["Chrono boîtier", "⏱", LT]);
+  C.PLUS.TIMER = LT;
 })();

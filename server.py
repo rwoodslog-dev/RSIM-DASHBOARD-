@@ -183,6 +183,12 @@ class State:
         self.ctr_at = {}
         self.laps = recorder.LapRecorder(os.path.join(BASE, "telemetry"))
         self.runs = recorder.RunRecorder(os.path.join(BASE, "telemetry"))  # speciales completes (montage sur les replays)
+        try:                                          # chrono / delta en speciale (meilleur passage garde par speciale)
+            import rallydelta
+            self.sdelta = rallydelta.StageDelta(BASE)
+        except Exception as e:
+            print("  ! Delta speciale :", e)
+            self.sdelta = None
         self.fps = optimize.FpsMon(BASE)              # fps du jeu (videos enregistrees aux fps du jeu)
         self.devs = devices.Devices(os.path.join(BASE, "devices.json"))
         self.last_game = ""
@@ -351,6 +357,15 @@ class State:
         act = (act or "").strip()
         cur = "custom:__live"
         ids = [x["id"] for x in self.all_profiles()]
+        if act.startswith(("devpage_next:", "devpage_prev:")):   # bouton du volant -> page d'UN appareil (telephone / tablette)
+            code, up = act.split(":", 1)[1], act.startswith("devpage_next")
+            dv = self.devs.get(code)
+            if dv and dv.get("mode") != "pages" and dv.get("sync", code == "1"):
+                act = "page_next" if up else "page_prev"          # appareil qui suit les pages communes
+            elif dv:
+                p0 = self.devs.pages.get(code, [0, 0])[0]
+                self.devs.pages[code] = [p0 + (1 if up else -1), time.time()]
+                return
         if act == "page_next":
             self.ui["page"] = (self.ui["page"] + 1) % self.pages_of(cur)
         elif act == "page_prev":
@@ -536,7 +551,7 @@ class State:
     def publish(self, d):
         if d is None:   # pas de jeu : on garde le dernier dash affiche (le telephone le montre en attente)
             with self.lock:
-                self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "liveMain": self.live.get("main"), "liveGame": self.live.get("cur") or "",
+                self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "devPages": {k: v[0] for k, v in self.devs.pages.items()}, "liveMain": self.live.get("main"), "liveGame": self.live.get("cur") or "",
                               "dashRev": self.dash_rev, "autoProfile": self.ui.get("lastAuto"),
                               "dashShow": time.time() - self.ui.get("shownAt", 0) < 900,
                               "ingOpen": bool(getattr(self, "ing", None) and getattr(self.ing, "open", False) and self.ing.on),     # dash demande a la voix : visible sans jeu (15 min)
@@ -572,6 +587,11 @@ class State:
             telemetry.SPOT.update(d)                     # spotter : voiture a gauche / a droite / trois de front
         except Exception:
             pass
+        if getattr(self, "sdelta", None):
+            try:
+                self.sdelta.feed(d)                      # speciale : delta sur ton meilleur passage + meilleur temps
+            except Exception as e:
+                print("  ! Delta speciale :", e)
         auto, how_auto = self.resolve(d["game"], d["car"], d["carClass"], no_multi=True)
         d["autoProfile"] = self.ui["lastAuto"] = auto
         main = self.live.get("main") or "auto"
@@ -584,7 +604,8 @@ class State:
         d["fps"], d["fpsLow"] = self.fps.read()
         d["fpsStatus"] = None if d["fps"] else (self.fps.status if self.fps.target or self.fps.status in ("PresentMon absent",) else ("jeu non reconnu" if self.fps.available() else "PresentMon absent"))
         d["keysBlocked"] = (inputs.BLOCKED["exe"] or "le jeu") if now_ts() - inputs.BLOCKED["at"] < 15 else None
-        d.update(connected=True, profile=prof, how=how, ts=now, page=self.ui["page"], dashRev=self.dash_rev, ctr=self.ctr)
+        d.update(connected=True, profile=prof, how=how, ts=now, page=self.ui["page"], dashRev=self.dash_rev, ctr=self.ctr,
+                 devPages={k: v[0] for k, v in self.devs.pages.items()})          # page de chaque appareil (boutons du volant)
         # niveaux reels si le jeu les donne, sinon ceux tenus par les boutons +/- de la box
         if d.get("game") == "RaceRoom":
             self.r3e_car(d)
@@ -927,6 +948,7 @@ def make_handler(st):
                     except Exception:
                         st.sims = []
                 return self.send(200, {"devices": st.devs.listing(), "phoneUrl": st.phone_url, "sims": st.sims, "game": st.last_game,
+                                       "games": [g["game"] for g in st.live_games()],
                                        "roles": devices.ROLE_NAMES})
             if p == "/api/optimize":                       # reglages auto d'un jeu : apercu (?game=&mode=perf|bal|qual|eco)
                 if not hasattr(st, "sims"):

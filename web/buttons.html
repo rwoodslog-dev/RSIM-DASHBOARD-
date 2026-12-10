@@ -45,6 +45,9 @@ const ACTIONS = [["page_next", "Page suivante"], ["page_prev", "Page précédent
   ["buffer_toggle", "🎥 Replay : activer / couper"], ["ffb_ov", "🎛 FFB · overlay afficher / masquer"], ["ffb_next", "🎛 FFB · sensation suivante"], ["ffb_prev", "🎛 FFB · sensation précédente"], ["ffb_plus", "🎛 FFB · plus"], ["ffb_minus", "🎛 FFB · moins"], ["snap", "📷 Photo de l'écran"], ["key", "Touche clavier → jeu"],
   ...["Dash principal", "Delta", "Voiture", "Circuit", "Classement", "Radar", "", ""].map((n, i) => ["page:" + (i + 1), "📟 Page " + (i + 1) + (n ? " (" + n + " en GT3)" : "") + (i ? " · ré-appui = page 1" : "")])];
 let BINDS = [], DEVICES = [];
+/* une page suivante / precedente par appareil (telephone, tablette...) : chaque ecran tourne ses pages a part */
+fetch("api/devices").then(r => r.json()).then(j => { (j.devices || []).filter(d => d.role === "dash").forEach(d => { const n = (d.name || "").trim() || "Appareil " + d.code;
+  ACTIONS.splice(2, 0, ["devpage_next:" + d.code, "📱 " + n + " · page suivante"], ["devpage_prev:" + d.code, "📱 " + n + " · page précédente"]); }); render(); }).catch(() => {});
 async function joy() { const j = await (await fetch("api/joy")).json(); DEVICES = j.devices || [];
   $("devs").textContent = DEVICES.length ? "Détectés : " + DEVICES.map(d => `#${d[0]} ${d[1]} (${d[2]} boutons)`).join(" · ") : "Aucun volant détecté (le PC doit être sous Windows avec le volant branché)."; return j; }
 function render() {

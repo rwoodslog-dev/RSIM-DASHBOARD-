@@ -499,7 +499,7 @@ async function binds() {
   const j = await (await fetch("api/bindings")).json();
   const names = { page_next: "Page suivante", page_prev: "Page précédente", dash_next: "Dashboard suivant", dash_prev: "Dashboard précédent", dash_auto: "Dashboard auto" };
   $("bindList").innerHTML = j.binds.length ? "<table><tr><th>Périphérique</th><th>Bouton</th><th>Action</th></tr>" + j.binds.map(b =>
-    `<tr><td>#${b.dev} ${b.devName || ""}</td><td>${b.btn}</td><td>${(b.action || "").startsWith("key:") ? "Touche " + b.action.slice(4) : names[b.action] || b.action}</td></tr>`).join("") + "</table>"
+    `<tr><td>#${b.dev} ${b.devName || ""}</td><td>${b.btn}</td><td>${(b.action || "").startsWith("key:") ? "Touche " + b.action.slice(4) : /^devpage_(next|prev):/.test(b.action || "") ? "📱 Appareil " + b.action.split(":")[1] + (b.action.startsWith("devpage_next") ? " · page suivante" : " · page précédente") : names[b.action] || b.action}</td></tr>`).join("") + "</table>"
     : '<p style="color:var(--m)">Aucun bouton configuré.</p>';
 }
 let lastA = 0;
@@ -587,6 +587,30 @@ idleLoad();
 </script>
 <script src="qrcode.js"></script>
 <script>
+/* ---------- pages perso d'un appareil, par jeu : liste de dashs (glisser / boutons du volant pour passer de l'une a l'autre) ---------- */
+const DEVG = {};                                     // jeu affiche dans l'editeur de chaque appareil
+const pname = id => { const p = profiles.find(q => q.id === id); return p ? p.name.replace(/^[★🎛▤] /, "") : id; };
+function devSetUI(d) {
+  const g = DEVG[d.code] || "*", sets = d.sets || {}, L = sets[g] || [];
+  const games = ["*"].concat((DEV.games || []).filter(x => x !== "*"));
+  return `<div class="dset" style="border:1px solid var(--b,#2a2a2a);border-radius:8px;padding:8px;margin:6px 0">
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="font-size:13px;color:var(--m)">Jeu</span>
+      <select class="dsg" style="flex:1">${games.map(x => `<option value="${x.replace(/"/g, "&quot;")}" ${x === g ? "selected" : ""}>${x === "*" ? "Tous les jeux (par défaut)" : x}${(sets[x] || []).length ? " · " + sets[x].length + " page(s)" : ""}</option>`).join("")}</select></div>
+    ${L.length ? L.map((id, i) => `<div style="display:flex;gap:4px;align-items:center;margin-bottom:4px"><b style="color:#e10600;width:22px">${i + 1}</b>
+      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${pname(id)}</span>
+      <button data-su="${i}" ${i ? "" : "disabled"}>▲</button><button data-sd="${i}" ${i < L.length - 1 ? "" : "disabled"}>▼</button><button data-sx="${i}">✕</button></div>`).join("")
+      : `<div style="color:var(--m);font-size:13px;margin-bottom:4px">Aucune page${g === "*" ? "" : " pour ce jeu (« Tous les jeux » sert alors)"}.</div>`}
+    <select class="dsa"><option value="">＋ Ajouter une page…</option>${profiles.filter(p => p.cat !== "Button box").map(p => `<option value="${p.id}">${p.name.replace(/^[★🎛▤] /, "")}</option>`).join("")}</select></div>`;
+}
+function devSetWire(el, d, up) {
+  const g = () => DEVG[d.code] || "*", sets = JSON.parse(JSON.stringify(d.sets || {}));
+  const save = () => up({ sets });
+  el.querySelector(".dsg").onchange = e => { DEVG[d.code] = e.target.value; devSig = ""; devRender(); };
+  el.querySelector(".dsa").onchange = e => { if (!e.target.value) return; (sets[g()] = sets[g()] || []).push(e.target.value); save(); };
+  el.querySelectorAll("[data-sx]").forEach(b => b.onclick = () => { sets[g()].splice(+b.dataset.sx, 1); save(); });
+  el.querySelectorAll("[data-su]").forEach(b => b.onclick = () => { const L = sets[g()], i = +b.dataset.su; [L[i - 1], L[i]] = [L[i], L[i - 1]]; save(); });
+  el.querySelectorAll("[data-sd]").forEach(b => b.onclick = () => { const L = sets[g()], i = +b.dataset.sd; [L[i + 1], L[i]] = [L[i], L[i + 1]]; save(); });
+}
 /* ---------- appareils : roles, adresses, QR codes ---------- */
 let DEV = { devices: [] }, devSig = "";
 const ROLE_OPT = [["", "— à choisir sur l'appareil —"], ["dash", "🏁 Dashboard"], ["box", "🎛 Button box"], ["remote", "🖱 Télécommande"]];
@@ -622,8 +646,10 @@ function devRender() {
       <div class="addr">${url}</div><div class="st" id="dst${d.code}"></div>
       <select class="dr">${ROLE_OPT.map(([v, t]) => `<option value="${v}" ${v === role ? "selected" : ""}>${t}${!role && v === d.suggest ? " (suggéré)" : ""}</option>`).join("")}</select>
       ${role === "dash" || role === "box" ? `<select class="dm"><option value="auto" ${d.mode !== "manual" ? "selected" : ""}>${role === "box" ? "Auto : box du jeu détecté" : "Auto : dash de la voiture"}</option>
-        <option value="manual" ${d.mode === "manual" ? "selected" : ""}>Manuel : je choisis</option></select>` : ""}
-      ${role === "dash" ? `<select class="ds"><option value="1" ${d.sync ? "selected" : ""}>Pages : suivent le volant / la box (communes)</option>
+        <option value="manual" ${d.mode === "manual" ? "selected" : ""}>Manuel : je choisis</option>
+        ${role === "dash" ? `<option value="pages" ${d.mode === "pages" ? "selected" : ""}>Pages perso par jeu (cet appareil)</option>` : ""}</select>` : ""}
+      ${role === "dash" && d.mode === "pages" ? devSetUI(d) : ""}
+      ${role === "dash" && d.mode !== "pages" ? `<select class="ds"><option value="1" ${d.sync ? "selected" : ""}>Pages : suivent le volant / la box (communes)</option>
         <option value="0" ${!d.sync ? "selected" : ""}>Pages : propres à cet appareil</option></select>` : ""}
       ${(role === "dash" || role === "box") && d.mode === "manual" ? `<select class="dp"><option value="">— choisir —</option>${list.map(p => `<option value="${p.id}" ${p.id === d.profile ? "selected" : ""}>${p.name.replace(/^[★🎛▤] /, "")}</option>`).join("")}</select>` : ""}
       ${role === "remote" ? `<div style="color:var(--m);font-size:13px;margin-bottom:7px">S'ouvre directement sur la télécommande.</div>` : ""}
@@ -634,6 +660,7 @@ function devRender() {
     el.querySelector(".dr").onchange = e => up({ role: e.target.value || null });
     const dm = el.querySelector(".dm"); if (dm) dm.onchange = e => up({ mode: e.target.value });
     const dp = el.querySelector(".dp"); if (dp) dp.onchange = e => up({ profile: e.target.value });
+    if (d.mode === "pages") devSetWire(el, d, up);
     const ds = el.querySelector(".ds"); if (ds) ds.onchange = e => up({ sync: e.target.value === "1" });
     el.querySelector(".dc").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(url); toast("Adresse copiée"); };
     el.querySelector(".dx").onclick = async () => { if (!confirm("Supprimer « " + (d.name || d.code) + " » ?")) return; await devPost({ action: "delete", code: d.code }); devSig = ""; devLoad(); };

@@ -1144,7 +1144,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     const page = (dash.pages || [])[pageIdx] || { widgets: [] };
     for (let i = page.widgets.length - 1; i >= 0; i--) {
       const w = page.widgets[i];
-      if ((w.type === "button" || w.type === "switch" || w.type === "knob" || w.type === "dial" || w.type === "pad" || w.type === "stick") && inside(w, x, y)) return w;
+      if ((w.type === "button" || w.type === "switch" || w.type === "knob" || w.type === "dial" || w.type === "laptimer" || w.type === "pad" || w.type === "stick") && inside(w, x, y)) return w;
     }
     return null;
   }
@@ -2325,6 +2325,16 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       const n = (w.positions || ["0", "1", "2", "3"]).length, k = w.var || w.id;
       RSIMC.ctr.set(k, (RSIMC.ctr.get(k, 0) + 1) % n); w._pressed = performance.now() / 1000;
       return (combo(w) ? ["key:" + combo(w)] : []).concat(["ctr:" + k + ":cycle:" + n]);   // Ctrl/Maj/Alt + touche comme les boutons
+    }
+    if (w.type === "laptimer") {                                // chrono boitier : ▲ ▼ = ecran precedent / suivant, ■ = retour au 1er ecran (+ sa touche)
+      if (phase !== "down" || !w._tapL) return [];
+      const [lx, ly] = w._tapL, z = (w._zones || []).find(q => lx >= q.x && lx <= q.x + q.w && ly >= q.y && ly <= q.y + q.h);
+      if (!z) return [];
+      const k = w.var || w.id || "lt", n = Math.max(1, String(w.screens || "delta,cur,best,last,clock").split(/[\s,;]+/).filter(Boolean).length), cur = RSIMC.ctr.get(k, 0);
+      RSIMC.ctr.set(k, z.b === "ok" ? 0 : (((cur + (z.b === "down" ? 1 : -1)) % n) + n) % n);
+      w._hit = z.b; w._hitAt = performance.now() / 1000;
+      const ky = combo(w, z.b === "up" ? "Up" : z.b === "down" ? "Down" : "");
+      return ky ? ["key:" + ky] : [];
     }
     if (w.type === "dial") {                                    // molette cran par cran : toucher a droite = +1, a gauche = -1
       if (phase !== "down") return [];

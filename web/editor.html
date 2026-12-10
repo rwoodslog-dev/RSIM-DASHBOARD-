@@ -204,7 +204,7 @@ const cv = $("cv"), cx = cv.getContext("2d");
 const page = () => D.pages[PG] || (D.pages[PG] = { widgets: [] });
 /* telephone : edition facon SIM Dashboard, au format exact de l'ecran du dash (meme calcul que le dash en direct) */
 const SDM = () => new URLSearchParams(location.search).get("back") === "live" || matchMedia("(pointer:coarse)").matches;
-const KEEP_SHAPE = w => ["knob", "lamp", "stick", "leds", "gear7", "image", "arcbar"].includes(w.type)
+const KEEP_SHAPE = w => ["knob", "lamp", "stick", "leds", "gear7", "image", "arcbar", "laptimer", "dial"].includes(w.type)
   || (w.type === "button" && ["start", "push", "shift", "round"].includes(w.style)) || w.type === "switch" || Math.abs(w.w / (w.h || 1) - 1) < 0.18;
 function toScreen(dsh) {
   if (dsh.type === "multi") return false;
@@ -379,6 +379,7 @@ function catalog() {
 const LAB = { transparent: "Fond transparent", page: "Page du dash", name: "Nom", x: "X", y: "Y", w: "Largeur", h: "Hauteur", rot: "Rotation (°)", shape: "Forme", bg2: "2e couleur (dégradé)", gradDir: "Sens du dégradé", fill: "Remplie", skew: "Inclinaison (%)", glow: "Lueur", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
   font: "Police", size: "Taille du texte", color: "Couleur", bg: "Fond", radius: "Arrondi", decimals: "Décimales", format: "Format", align: "Alignement",
   bold: "Gras", border: "Bordure", borderW: "Épaisseur bordure", count: "Nombre", key: "Touche du jeu", mod1: "+ touche (Ctrl/Maj/Alt)", mod2: "+ 2e touche",
+  keyUp: "Touche du bouton ▲ (en plus)", keyDown: "Touche du bouton ▼ (en plus)",
   keyPlus: "Touche + (toucher à droite)", mod1Plus: "avec (Ctrl/Maj/Alt)", keyMinus: "Touche − (toucher à gauche)", mod1Minus: "avec (Ctrl/Maj/Alt) ", act: "Action", when: "Façon d'appuyer", holdSec: "Durée du maintien", style: "Style", min: "Min", max: "Max",
   opacity: "Opacité (0-1)", suffix: "Suffixe", prefix: "Préfixe", onColor: "Couleur allumé", v: "Seuil", op: "Condition", shape: "Forme", mode: "Sens", icon: "Icône",
   view: "Vue de la carte", zoom: "Zoom", range: "Distance affichée (m)", tilt: "Hauteur caméra 3D", roadW: "Largeur de route (m)", acc: "Couleur trajectoire", doneColor: "Couleur déjà roulé", showName: "Nom de la spéciale", layout: "Disposition", warn: "Alerte (m)", carbon: "Carbone (0-1)", cut: "Coupe des coins" };
@@ -389,7 +390,7 @@ let KEYS = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q",
   "NUM0","NUM1","NUM2","NUM3","NUM4","NUM5","NUM6","NUM7","NUM8","NUM9","NUMPLUS","NUMMINUS","NUMSTAR","NUMSLASH","NUMDOT","NUMENTER"];
 fetch("api/bindings").then(r => r.json()).then(j => { if (j && j.keys && j.keys.length) KEYS = j.keys; }).catch(() => {});
 const MODS = [["", "—"], ["LCTRL", "Ctrl"], ["LSHIFT", "Maj"], ["LALT", "Alt"], ["RCTRL", "Ctrl droit"], ["RSHIFT", "Maj droite"], ["RALT", "Alt Gr"]];
-const CTRL_T = ["button", "switch", "knob", "dial"];  // elements qu'on touche : toujours une touche a assigner
+const CTRL_T = ["button", "switch", "knob", "dial", "laptimer"];  // elements qu'on touche : toujours une touche a assigner
 const codeToKey = e => { const c = e.code || ""; let m;
   if ((m = /^Key([A-Z])$/.exec(c))) return m[1]; if ((m = /^Digit(\d)$/.exec(c))) return m[1]; if ((m = /^Numpad(\d)$/.exec(c))) return "NUM" + m[1]; if (/^F\d{1,2}$/.test(c)) return c;
   return ({ Space: "SPACE", Enter: "ENTER", Escape: "ESC", Tab: "TAB", Backspace: "BACKSPACE", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT",
@@ -488,8 +489,8 @@ function style() {
   const hasImg = w.type === "image" || (w.type === "panel" && w.style === "image") || (w.type === "button" && w.style === "image");
   if (["value", "bar", "gauge", "lamp"].includes(w.type) && !keys.includes("field")) keys.splice(4, 0, "field");
   if (CTRL_T.includes(w.type)) {                          /* touche du jeu : toujours proposee (Ctrl / Maj / Alt + touche) */
-    const KK = w.type === "dial" ? ["keyPlus", "mod1Plus", "keyMinus", "mod1Minus"] : ["key", "mod1", "mod2"];   // molette : touche + et touche -
-    ["mod1", "mod2", "key", "keyPlus", "mod1Plus", "mod2Plus", "keyMinus", "mod1Minus", "mod2Minus"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });
+    const KK = w.type === "dial" ? ["keyPlus", "mod1Plus", "keyMinus", "mod1Minus"] : w.type === "laptimer" ? ["keyUp", "keyDown", "key"] : ["key", "mod1", "mod2"];   // molette : touche + et touche -
+    ["mod1", "mod2", "key", "keyPlus", "mod1Plus", "mod2Plus", "keyMinus", "mod1Minus", "mod2Minus", "keyUp", "keyDown"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });
     keys.splice(5, 0, ...KK); }
   if (w.type === "button") { ["when", "holdSec"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });       /* facon d'appuyer : en tete des reglages */
     keys.splice(5, 0, "when"); if (w.when === "timed") keys.splice(6, 0, "holdSec"); }
@@ -497,7 +498,7 @@ function style() {
     const PO = (RSIMC.PLUS_OPTS || {})[k + "_" + w.type] || (RSIMC.PLUS_OPTS || {})[k]; if (PO && GRADT.includes(w.type)) return `<select data-k="${k}">${PO.map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "when") return `<select data-k="when">${[["press", "Appui simple"], ["repeat", "Répété tant que j'appuie (rafale)"], ["hold", "Maintenu tant que j'appuie"],
       ["timed", "1 appui = maintien de X secondes"], ["release", "Au relâchement"]].map(([a, b]) => `<option value="${a}" ${a === (v || "press") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
-    if (/^key(Plus|Minus)?$/.test(k) && CTRL_T.includes(w.type)) return `<span style="display:flex;gap:6px"><select data-k="${k}" style="flex:1"><option value="">— aucune —</option>${(v && !KEYS.includes(v) ? [v] : []).concat(KEYS).map(a => `<option ${a === v ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>${TOUCH ? "" : `<button type="button" data-learn="${k}" style="padding:4px 10px" title="Appuie ensuite sur la touche du clavier">⌨ Appuyer</button>`}</span>`;
+    if (/^key(Plus|Minus|Up|Down)?$/.test(k) && CTRL_T.includes(w.type)) return `<span style="display:flex;gap:6px"><select data-k="${k}" style="flex:1"><option value="">— aucune —</option>${(v && !KEYS.includes(v) ? [v] : []).concat(KEYS).map(a => `<option ${a === v ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>${TOUCH ? "" : `<button type="button" data-learn="${k}" style="padding:4px 10px" title="Appuie ensuite sur la touche du clavier">⌨ Appuyer</button>`}</span>`;
     if (/^mod[12](Plus|Minus)?$/.test(k) && CTRL_T.includes(w.type)) return `<select data-k="${k}">${MODS.map(([a, b]) => `<option value="${a}" ${a === (v || "") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "holdSec") return `<select data-k="holdSec">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(a => `<option value="${a}" ${a === (+v || 2) ? "selected" : ""}>${a} s</option>`).join("")}</select>`;
     if (k === "field") return `<select data-k="field">${(RSIMC.FIELDS || []).map(([f, n]) => `<option value="${f}" ${f === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
