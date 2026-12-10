@@ -46,6 +46,7 @@ for _i in range(1, 6):
 
 CD_IDS = ["cd5", "cd4", "cd3", "cd2", "cd1", "cd0"]          # depart : 5, 4, 3, 2, 1, partez (ta voix, mot par mot)
 CD_TXT = ["Cinq", "Quatre", "Trois", "Deux", "Un", "Partez !"]
+PROC_ID, PROC_GO = "cdf", 5.2                                  # phrase de depart en UNE prise (prompteur) : 0 = frein a main, « partez » a 5,2 s
 
 
 def word(t):
@@ -176,7 +177,7 @@ class RealNotes:
 
     def set_clip(self, pid, wav):
         pid = re.sub(r"[^0-9a-f]", "", pid or "")
-        if pid not in self.ph:
+        if pid not in self.ph and pid != PROC_ID:
             return False
         os.makedirs(self.ph_dir, exist_ok=True)
         p = os.path.join(self.ph_dir, pid + ".wav")
@@ -353,6 +354,14 @@ def pnp_export(rn, dd, base_voice="French", name="RSIM"):
             n_cd += 1
         except Exception as e:
             print("  ! export depart", k, e)
+    proc = rn.clip(PROC_ID)                                # phrase de depart en une prise -> Procedure.wav (+ Procedure.json : quand tombe le « partez »)
+    if proc:
+        try:
+            write44(os.path.join(vd, "Procedure.wav"), wav44(proc))
+            json.dump({"go": PROC_GO}, open(os.path.join(vd, "Procedure.json"), "w", encoding="utf-8"))
+        except Exception as e:
+            print("  ! export phrase de depart", e)
+            proc = None
     addon = pnp_addon(dd)
     cf = os.path.join(dd, "config.yml")
     try:
@@ -361,7 +370,7 @@ def pnp_export(rn, dd, base_voice="French", name="RSIM"):
         open(cf, "w", encoding="utf-8").write("\n".join(lines) + "\n")
     except OSError as e:
         print("  ! config Pacenote Pal :", e)
-    return {"ok": True, "dir": vd, "mine": n, "base": n_base, "cd": n_cd, "addon": addon, "at": time.time()}
+    return {"ok": True, "dir": vd, "mine": n, "base": n_base, "cd": n_cd, "proc": bool(proc), "addon": addon, "at": time.time()}
 
 
 PNP_CD = ["Countdown5", "Countdown4", "Countdown3", "Countdown2", "Countdown1", "CountdownGo"]

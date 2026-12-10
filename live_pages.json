@@ -6,5 +6,18 @@
     "auto:map",
     "auto:board",
     "auto:radar"
-  ]
+  ],
+  "games": {
+    "Le Mans Ultimate": {
+      "main": "auto",
+      "pages": [
+        "auto:delta",
+        "auto:stats",
+        "auto:map",
+        "auto:board",
+        "auto:radar"
+      ]
+    }
+  },
+  "cur": "Le Mans Ultimate"
 }

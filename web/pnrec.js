@@ -29,6 +29,28 @@ window.PNREC = (() => {
     };
     src.connect(A.proc); A.proc.connect(A.ctx.destination);
   }
+  /* une seule prise continue de `sec` secondes (phrase de depart au prompteur) ; onFrame(t, dB) cale l'affichage sur l'horloge du micro */
+  async function take(sec, onFrame) {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+      throw new Error("Micro indisponible ici : ouvre Notes dans RSIM sur le PC ou dans l'appli Android.");
+    stop();
+    const mid = localStorage.getItem("rsimMic") || "";
+    try { A.stream = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: false, noiseSuppression: false, autoGainControl: false }, mid ? { deviceId: { exact: mid } } : {}) }); }
+    catch (e) { if (mid) { localStorage.removeItem("rsimMic"); return take(sec, onFrame); } throw new Error(e.name === "NotAllowedError" ? "Accès au micro refusé." : e.message); }
+    A.ctx = new (window.AudioContext || window.webkitAudioContext)(); A.sr = A.ctx.sampleRate;
+    const src = A.ctx.createMediaStreamSource(A.stream); A.proc = A.ctx.createScriptProcessor(1024, 1, 1);
+    const need = Math.round(sec * A.sr), out = new Float32Array(need); let n = 0;
+    return new Promise(res => {
+      A.proc.onaudioprocess = e => {
+        if (n >= need) return;
+        const x = e.inputBuffer.getChannelData(0), k = Math.min(x.length, need - n);
+        out.set(x.subarray(0, k), n); n += k;
+        onFrame && onFrame(n / A.sr, db(x));
+        if (n >= need) { const sr = A.sr; stop(); res({ x: out, sr }); }
+      };
+      src.connect(A.proc); A.proc.connect(A.ctx.destination);
+    });
+  }
   function stop() {
     try { A.proc && A.proc.disconnect(); } catch (e) {}
     try { A.stream && A.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
@@ -50,5 +72,5 @@ window.PNREC = (() => {
     let bin = ""; const u8 = new Uint8Array(b); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
     return "data:audio/wav;base64," + btoa(bin);
   }
-  return { start, stop, wav, get on() { return !!A.stream; } };
+  return { start, take, stop, wav, get on() { return !!A.stream; } };
 })();

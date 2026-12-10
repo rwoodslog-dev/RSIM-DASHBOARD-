@@ -9,6 +9,7 @@ Timing de base relevé sur une vidéo du jeu : « 5 » 0,18 s après le frein à
 « GO » 5,18 s après le frein à main.
 
 Voix : dans le dossier de la voix choisie (voices/<voix>) :
+  Procedure.wav (+ Procedure.json {"go": 5.2})          ta phrase de départ en une prise, 0 = frein à main
   Countdown5.wav ... Countdown1.wav + CountdownGo.wav  (ta voix, envoyée par RSIM Dash)
   sinon EventCountdown.wav + EventCountdownGo.wav       (la voix du pack, comme le jeu)
 Réglages : rsim_depart.json (à côté de PacenotePal.exe). Bouton « Départ » dans la fenêtre de Pacenote Pal.
@@ -21,7 +22,7 @@ import threading
 import time
 import traceback
 
-VERSION = "1.0"
+VERSION = "1.1"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
@@ -149,14 +150,23 @@ class Depart:
         vd, _ = self.voice_dir()
         if not vd:
             return []
+        pr = os.path.join(vd, "Procedure.wav")           # ta phrase de départ en une prise (ce que tu veux, « partez » à `go` s)
+        if os.path.isfile(pr):
+            go = 5.2
+            try:
+                go = float(json.load(open(os.path.join(vd, "Procedure.json"), encoding="utf-8")).get("go", 5.2))
+            except Exception:
+                pass
+            d = L - go                                   # le « partez » tombe sur le vrai départ appris
+            return [(t0 + max(0.0, d), pr, max(0.0, -d))]
         mine = [os.path.join(vd, f + ".wav") for f in CD_FILES]
         if all(os.path.isfile(f) for f in mine):
             step = (L - first) / 5.0                     # 5 -> GO : réparti sur le délai appris
-            return [(t0 + first + i * step, mine[i]) for i in range(6)]
+            return [(t0 + first + i * step, mine[i], 0) for i in range(6)]
         a, b = os.path.join(vd, "EventCountdown.wav"), os.path.join(vd, "EventCountdownGo.wav")
         if not os.path.isfile(a):
             a, b = os.path.join(DIR, "voices", "French", "EventCountdown.wav"), os.path.join(DIR, "voices", "French", "EventCountdownGo.wav")
-        return ([(t0 + first, a)] if os.path.isfile(a) else []) + ([(t0 + L, b)] if os.path.isfile(b) else [])
+        return ([(t0 + first, a, 0)] if os.path.isfile(a) else []) + ([(t0 + L, b, 0)] if os.path.isfile(b) else [])
 
     def play(self, t0):
         pl = self.plan(t0)
@@ -166,16 +176,27 @@ class Depart:
 
         def run():
             import util                                  # module audio de Pacenote Pal (sounddevice)
-            for t, f in pl:
+            import io
+            import wave
+            for t, f, skip in pl:
                 time.sleep(max(0.0, t - time.time()))
                 try:
                     data = open(f, "rb").read()
+                    with wave.open(io.BytesIO(data)) as w:
+                        fr, ch, sw, nf = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
+                        if skip > 0:                     # départ plus court que ta phrase : on coupe le début
+                            w.setpos(min(nf, int(skip * fr)))
+                            pcm = w.readframes(nf)
+                            b = io.BytesIO()
+                            with wave.open(b, "wb") as o:
+                                o.setnchannels(ch)
+                                o.setsampwidth(sw)
+                                o.setframerate(fr)
+                                o.writeframes(pcm)
+                            data = b.getvalue()
+                        dur = max(0.0, nf / float(fr) - skip)
                     st = util.open_stream(data)
                     util.play_audio(st, data)
-                    import io
-                    import wave
-                    with wave.open(io.BytesIO(data)) as w:
-                        dur = w.getnframes() / float(w.getframerate())
                     threading.Timer(dur + 0.4, st.close).start()
                 except Exception as e:
                     log("son", f, e)
@@ -316,8 +337,13 @@ class Depart:
             lbl.config(text=self.msg or ("Frein à main : %s" % hb["name"] if hb else "Frein à main pas encore appris"))
             bar["value"] = int(self.hb_val * 100)
             vd, vn = self.voice_dir()
-            mine = vd and all(os.path.isfile(os.path.join(vd, x + ".wav")) for x in CD_FILES)
-            vl.config(text="Voix du départ : %s" % (("ta voix (%s)" % vn) if mine else "voix du jeu (enregistre la tienne dans RSIM Dash)"))
+            if vd and os.path.isfile(os.path.join(vd, "Procedure.wav")):
+                vt = "ta phrase de départ (%s)" % vn
+            elif vd and all(os.path.isfile(os.path.join(vd, x + ".wav")) for x in CD_FILES):
+                vt = "ta voix (%s)" % vn
+            else:
+                vt = "voix du jeu (ta phrase : Procedure.wav dans le dossier de la voix)"
+            vl.config(text="Voix du départ : " + vt)
             w.after(150, tick)
         tick()
 

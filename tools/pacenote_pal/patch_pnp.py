@@ -1,8 +1,8 @@
 """RSIM - ajoute le module « Départ » (rsim_depart.py) à PacenotePal.exe.
 
 Usage : python3.13 patch_pnp.py <PacenotePal.exe d'origine> <PacenotePal.exe RSIM à écrire>
-Le code de Pacenote Pal n'est pas modifié : seul le script de lancement est enveloppé. Au lancement, l'exe charge
-rsim_depart.py s'il est à côté de lui (sinon il démarre comme avant), puis lance Pacenote Pal tel quel.
+Le code de Pacenote Pal n'est pas modifié : seul le script de lancement est enveloppé. rsim_depart.py est INTÉGRÉ
+dans l'exe (pas besoin de RSIM Dash) ; un rsim_depart.py posé à côté de l'exe le remplace (mise à jour sans repatcher).
 Doit tourner avec le même Python que l'exe (3.13 pour Pacenote Pal 2025-2026).
 """
 import marshal
@@ -12,27 +12,31 @@ import zlib
 
 MAGIC = b"MEI\014\013\012\013\016"
 CK = "!8sIIii64s"
-MARK = "RSIM_PATCH_DEPART_1"
+MARK = "RSIM_PATCH_DEPART_2"
 
 WRAP = r'''
 import sys as _rs, os as _ro, marshal as _rm
 def _rsim_depart_charge():
     d = _ro.path.dirname(_ro.path.abspath(_rs.executable))
-    f = _ro.path.join(d, "rsim_depart.py")
+    f = _ro.path.join(d, "rsim_depart.py")              # un rsim_depart.py a cote de l'exe remplace celui integre (mise a jour)
     try:
+        import types
         if _ro.path.isfile(f):
-            import types
-            m = types.ModuleType("rsim_depart")
-            m.__file__ = f
-            exec(compile(open(f, encoding="utf-8").read(), f, "exec"), m.__dict__)
-            _rs.modules["rsim_depart"] = m
-            m.install()
+            src, fn = open(f, encoding="utf-8").read(), f
+        else:
+            src, fn = _RSIM_SRC, "rsim_depart.py"
+        m = types.ModuleType("rsim_depart")
+        m.__file__ = _ro.path.join(d, "rsim_depart.py")
+        exec(compile(src, fn, "exec"), m.__dict__)
+        _rs.modules["rsim_depart"] = m
+        m.install()
     except Exception:
         try:
             import traceback
             open(_ro.path.join(d, "rsim_depart_erreur.txt"), "w", encoding="utf-8").write(traceback.format_exc())
         except Exception:
             pass
+_RSIM_SRC = %r
 _rsim_depart_charge()
 del _rsim_depart_charge
 _RSIM_MARK = %r
@@ -76,9 +80,11 @@ def main(src, dst):
     ent = next(e for e in toc if e[0] == "main" and e[1] == b"s")
     raw = zlib.decompress(ent[4]) if ent[2] else ent[4]
     co = marshal.loads(raw)
-    if MARK in co.co_consts:
-        raise SystemExit("déjà patché")
-    new = compile(WRAP % (MARK, raw), co.co_filename, "exec")
+    if any(isinstance(c, str) and c.startswith("RSIM_PATCH_DEPART") for c in co.co_consts):
+        raise SystemExit("déjà patché : pars du PacenotePal.exe d'origine")
+    import os
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rsim_depart.py"), encoding="utf-8").read()
+    new = compile(WRAP % (src, MARK, raw), co.co_filename, "exec")
     nraw = marshal.dumps(new)
     ent[3], ent[4], ent[2] = len(nraw), zlib.compress(nraw, 9), 1
     write(dst, head, toc, pyver, pylib, tail)

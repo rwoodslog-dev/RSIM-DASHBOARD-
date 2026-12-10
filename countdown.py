@@ -45,7 +45,7 @@ class Countdown:
             pnp = bool(self.pnp_says())
         except Exception:
             pnp = False
-        return {"cfg": self.cfg, "hbVal": round(self.hb_val, 2), "msg": self.msg, "learning": self.learn is not None, "pnp": pnp,
+        return {"cfg": self.cfg, "hbVal": round(self.hb_val, 2), "msg": self.msg, "learning": self.learn is not None, "pnp": pnp, "proc": bool(self.clip_of("cdf")),
                 "cd": [{"id": k, "text": t, "rec": bool(self.clip_of(k))} for k, t in zip(CD_IDS, CD_TXT)]}
 
     # ---------- frein a main (volant / frein a main USB), lu directement
@@ -149,7 +149,10 @@ class Countdown:
     def play(self, t0):
         L = float(self.cfg.get("lead", 5.5))
         mine = [self.clip_of(k) for k in CD_IDS] if self.cfg.get("mine", True) else [None] * 6
-        if all(mine):
+        proc = self.clip_of("cdf") if self.cfg.get("mine", True) else None
+        if proc:                                           # ta phrase de depart en une prise : « partez » enregistre a 5,2 s
+            plan = [(max(t0, t0 + L - 5.2), proc)]
+        elif all(mine):
             plan = [(t0 + L - (5 - i), mine[i]) for i in range(6)]
         else:
             fd = self.voice_dir() or ""

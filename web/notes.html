@@ -74,13 +74,15 @@ async function cdCard() {
       <span id="hbMsg">${esc(C.msg || (c.hb ? "Frein à main : " + c.hb.dev : "pas encore appris"))}</span></div>
     <div class="row" style="margin-top:8px"><span style="width:110px">Frein à main</span><div class="gauge" style="flex:1"><i id="hbBar" style="width:0%"></i></div></div>
     <div class="row" style="margin-top:8px"><span style="width:110px">« Partez » à</span><input type="range" id="rCd" min="3" max="10" step="0.1" value="${c.lead}"><b id="vCd" style="color:#fff">${(+c.lead).toFixed(1)} s</b><span>après le frein à main (appris tout seul)</span></div>
-    <div class="row" style="margin-top:8px"><button id="bCdRec">🎙 Enregistrer « 5, 4, 3, 2, 1, partez »</button><span>${C.cd.filter(x => x.rec).length}/6 · sinon voix du pack</span></div>`;
+    <div class="row" style="margin-top:8px"><button id="bCdRec" class="${C.proc ? "" : "on"}">🎙 ${C.proc ? "Réenregistrer" : "Enregistrer"} ma phrase de départ (prompteur)</button>
+      ${C.proc ? '<button id="bCdPl">▶ Réécouter</button>' : ""}<span>${C.proc ? "✔ ta phrase" : "sinon voix du pack"}</span></div>`;
   const P = (u, b) => post("api/countdown/" + u, b);
   $("bCd").onclick = async () => { await P("cfg", { on: !c.on }); cdCard(); };
   $("bCdT").onclick = () => P("test");
   $("bHb").onclick = async () => { await P("learn"); $("hbMsg").textContent = "Tire le frein à main maintenant (6 s)…"; };
   $("rCd").oninput = e => $("vCd").textContent = (+e.target.value).toFixed(1) + " s"; $("rCd").onchange = e => P("cfg", { lead: +e.target.value });
-  $("bCdRec").onclick = () => prompter(null, true, C.cd.map(x => Object.assign({}, x)));
+  $("bCdRec").onclick = () => procRec();
+  if ($("bCdPl")) $("bCdPl").onclick = () => playUrl("api/pacenotes/phrase?id=cdf");
 }
 setInterval(async () => { if (VIEW !== "home" || !$("hbBar")) return; const C = await get("api/countdown"); if (!C || C.error) return;
   $("hbBar").style.width = Math.round((C.hbVal || 0) * 100) + "%"; if (C.msg) $("hbMsg").textContent = C.msg; }, 400);
@@ -158,6 +160,57 @@ async function prompter(name, all, only) {
     } catch (e) { $("tSt").textContent = "⚠ " + e.message; }
   };
   show();
+}
+/* ---------- phrase de depart : UNE prise, calee au prompteur (0 = frein a main ; « 5 » a 0,18 s ; « partez » a 5,2 s, comme le jeu) ---------- */
+const PROC = { count: 3, first: 0.18, go: 5.2, end: 6.8 };
+function procRec() {
+  VIEW = "rec";
+  const txt0 = localStorage.getItem("rsimProcTxt") || "5, 4, 3, 2, 1, partez !";
+  const beats = [["5", PROC.first], ["4", PROC.first + 1 * (PROC.go - PROC.first) / 5], ["3", PROC.first + 2 * (PROC.go - PROC.first) / 5],
+    ["2", PROC.first + 3 * (PROC.go - PROC.first) / 5], ["1", PROC.first + 4 * (PROC.go - PROC.first) / 5], ["PARTEZ", PROC.go]];
+  const span = PROC.count + PROC.end, X = t => ((t + PROC.count) / span * 100).toFixed(2) + "%";
+  $("main").innerHTML = `<div class="row"><button id="bBack">← Retour</button></div>
+    <div class="card tele"><div class="mut">Une seule prise : dis ta phrase en suivant le prompteur. 0 = le moment où tu tires le frein à main.
+      Les chiffres sont des repères de temps (ceux du jeu) : tu peux dire ce que tu veux, mais finis sur le « PARTEZ ».</div>
+      <div class="row" style="margin-top:10px"><span>Ta phrase</span><input id="pTxt" style="flex:1;background:#111;color:#fff;border:1px solid #333;border-radius:6px;padding:6px" value="${esc(txt0)}"></div>
+      <div class="bg" id="pBig" style="min-height:1.4em">Prêt</div><div class="nx" id="pTxtShow">${esc(txt0)}</div>
+      <div style="position:relative;height:46px;margin:14px 0;background:#1a1a1a;border-radius:8px;overflow:hidden">
+        <i style="position:absolute;left:0;top:0;bottom:0;width:${X(0)};background:#2a2a2a"></i>
+        ${beats.map(([l, t]) => `<b style="position:absolute;left:${X(t)};top:4px;transform:translateX(-50%);color:${l === "PARTEZ" ? "#2fd06b" : "#fff"}">${l}</b><i style="position:absolute;left:${X(t)};bottom:0;height:14px;width:2px;background:#888"></i>`).join("")}
+        <b style="position:absolute;left:${X(0)};bottom:2px;transform:translateX(-50%);font-size:12px">✋</b>
+        <i id="pCur" style="position:absolute;left:0;top:0;bottom:0;width:3px;background:#ff3b3b"></i></div>
+      <div class="lvl"><i id="pLv"></i></div><div class="mut" id="pSt">Touche Enregistrer : décompte de 3 s, puis ✋ = tu tires le frein à main.</div>
+      <div class="row" style="justify-content:center;margin-top:14px"><button class="on" id="pGo">● Enregistrer</button><button id="pPl" disabled>▶ Réécouter</button><button id="pOk" disabled>✔ Garder</button></div></div>`;
+  let take = null, url = null, t = -PROC.count, tAt = 0, run = false;
+  $("pTxt").oninput = e => { localStorage.setItem("rsimProcTxt", e.target.value); $("pTxtShow").textContent = e.target.value; };
+  $("bBack").onclick = () => { run = false; PNREC.stop(); home(); };
+  const draw = () => { if (!run) return;
+    const tt = Math.min(PROC.end, t + (performance.now() - tAt) / 1000);
+    $("pCur").style.left = X(tt);
+    let big;
+    if (tt < 0) big = String(Math.ceil(-tt)); else if (tt < 0.15) big = "✋ TIRE !"; else { big = ""; beats.forEach(([l, b]) => { if (tt >= b - 0.05) big = l; }); }
+    $("pSt").textContent = tt < 0 ? "Décompte… prépare-toi" : "● Enregistrement…";
+    $("pBig").textContent = big; $("pBig").style.color = tt < 0 ? "#888" : big === "PARTEZ" ? "#2fd06b" : "#fff";
+    requestAnimationFrame(draw); };
+  $("pGo").onclick = async () => {
+    if (run) return;
+    $("pGo").disabled = true; $("pPl").disabled = $("pOk").disabled = true; $("pSt").textContent = "Décompte…";
+    run = true; t = -PROC.count; tAt = performance.now(); requestAnimationFrame(draw);
+    try {
+      const r = await PNREC.take(PROC.count + PROC.end, (tm, d) => { t = tm - PROC.count; tAt = performance.now();
+        const l = $("pLv"); if (l) { l.style.width = Math.max(0, Math.min(100, (d + 70) * 1.6)) + "%"; l.style.background = d > -45 ? "#2fd06b" : "#555"; } });
+      run = false; $("pBig").textContent = "✔"; $("pBig").style.color = "#2fd06b";
+      const a = Math.round(PROC.count * r.sr);
+      take = await PNREC.wav(r.x.subarray(a), r.sr); url = take;
+      $("pSt").textContent = "Réécoute, puis Garder (ou recommence)."; $("pPl").disabled = $("pOk").disabled = false;
+    } catch (e) { run = false; $("pSt").textContent = "⚠ " + e.message; }
+    $("pGo").disabled = false; $("pGo").textContent = "↺ Recommencer";
+  };
+  $("pPl").onclick = () => url && new Audio(url).play();
+  $("pOk").onclick = async () => {
+    const r = await post("api/pacenotes/phrase", { id: "cdf", wav: take });
+    $("pSt").textContent = r && r.ok ? "✔ Gardée. Pense à « Envoyer ma voix à Pacenote Pal »." : "⚠ pas enregistrée (pack de notes absent ?)";
+  };
 }
 home();
 }
