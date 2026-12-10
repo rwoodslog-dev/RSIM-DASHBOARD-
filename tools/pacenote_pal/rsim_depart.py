@@ -15,6 +15,7 @@ Voix : dans le dossier de la voix choisie (voices/<voix>) :
 Réglages : rsim_depart.json (à côté de PacenotePal.exe). Bouton « Départ » dans la fenêtre de Pacenote Pal.
 Si ce fichier est absent, Pacenote Pal marche exactement comme avant.
 """
+import hashlib
 import json
 import re
 import os
@@ -23,7 +24,7 @@ import threading
 import time
 import traceback
 
-VERSION = "2.1"
+VERSION = "2.2"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
@@ -609,12 +610,40 @@ def _radio_notes(acrally):
     def play_tokens(self, stream, tokens, token_sounds):
         if D.cfg.get("radio"):
             k = id(token_sounds)
-            if k not in _RFX:
+            if _RFX.get("_k") != k:
                 _RFX.clear()
-                _RFX[k] = {t: [radio_wav(b) for b in v] for t, v in token_sounds.items()}
-            token_sounds = _RFX[k]
+                _RFX["_k"] = k
+            for t in tokens:                                # passe a la radio au fur et a mesure (phrases ajoutees en route)
+                if t not in _RFX and t in token_sounds:
+                    _RFX[t] = [radio_wav(b) for b in token_sounds[t]]
+            token_sounds = dict(token_sounds, **{t: _RFX[t] for t in tokens if t in _RFX})
         return orig(self, stream, tokens, token_sounds)
     cls.play_tokens = play_tokens
+
+
+_PZ = {}
+
+
+def phrase_wav(voice, toks):
+    """Note entiere dite d'une traite (voix de synthese) : voices/<voix>/phrases.zip ou phrases/<id>.wav ; sinon None (mot par mot)."""
+    try:
+        pid = hashlib.sha1("-".join(toks).encode("utf-8")).hexdigest()[:12]
+        vd = os.path.join(DIR, "voices", voice or "")
+        f = os.path.join(vd, "phrases", pid + ".wav")
+        if os.path.isfile(f):
+            return open(f, "rb").read()
+        z = os.path.join(vd, "phrases.zip")
+        if os.path.isfile(z):
+            if z not in _PZ:
+                import zipfile
+                zf = zipfile.ZipFile(z)
+                _PZ[z] = (zf, set(zf.namelist()))
+            zf, names = _PZ[z]
+            if pid + ".wav" in names:
+                return zf.read(pid + ".wav")
+    except Exception:
+        log("phrase :", traceback.format_exc())
+    return None
 
 
 def _une_par_une(acrally):
@@ -648,7 +677,14 @@ def _une_par_une(acrally):
                 avance = max(float(self.call_earliness or 3.0), min(float(n.get("duration") or 0), 3.0) + 0.5)
                 if ahead <= avance * max(v, 4.0):
                     self.notes_list.pop(0)
-                    self.play_tokens(stream, self.combine_tokens(n["notes"], token_sounds), token_sounds)
+                    toks = [str(x) for x in n["notes"] if not str(x).startswith("Pause")]
+                    ph = phrase_wav(getattr(self, "voice", ""), toks) if toks else None
+                    if ph:                                         # la note d'une traite, naturelle (comme l'ingenieur)
+                        key = "§" + "-".join(toks)
+                        token_sounds[key] = [ph]
+                        self.play_tokens(stream, [key], token_sounds)
+                    else:
+                        self.play_tokens(stream, self.combine_tokens(n["notes"], token_sounds), token_sounds)
                 else:
                     time.sleep(0.05)
         finally:
