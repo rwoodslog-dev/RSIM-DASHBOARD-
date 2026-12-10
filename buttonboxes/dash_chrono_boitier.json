@@ -1,0 +1,43 @@
+{
+ "id": "dash_chrono_boitier",
+ "name": "Chrono boîtier · course (▲▼ écrans, ■ classement)",
+ "w": 1000,
+ "h": 450,
+ "bg": "#0b0d10",
+ "match": [],
+ "pages": [
+  {
+   "widgets": [
+    {
+     "id": "pnl",
+     "type": "panel",
+     "x": 0,
+     "y": 0,
+     "w": 1000,
+     "h": 450,
+     "style": "carbon2"
+    },
+    {
+     "id": "lt1",
+     "type": "laptimer",
+     "x": 40,
+     "y": 40,
+     "w": 920,
+     "h": 378,
+     "color": "#1e8fd6",
+     "label": "RSIM",
+     "screens": "race,board,gaps,fuel,laps,delta,cur,speed,tyres,track",
+     "oled": "#ffffff",
+     "ink": "#f4f7fb",
+     "range": 2,
+     "popups": true,
+     "popSec": 2.5,
+     "fuelWarn": 1.5,
+     "font": "",
+     "var": "chronoBox",
+     "rot": 0
+    }
+   ]
+  }
+ ]
+}
