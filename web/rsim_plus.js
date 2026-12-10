@@ -1014,86 +1014,206 @@
   if (C.CATALOG && !C.CATALOG.some(x => x[0] === "Progression spéciale")) { const i = C.CATALOG.findIndex(x => x[0] === "Rallye"); C.CATALOG.splice(i >= 0 ? i + 1 : 4, 0, ["Progression spéciale", "🏁", STAGE]); }
   C.PLUS.STAGE = STAGE;
 
-  /* ---------------- chrono en boitier (facon chrono embarque) : ecrans delta / tour / meilleur / dernier / heure, boutons ▲ ■ ▼ ----------------
+  /* ---------------- chrono en boitier : jusqu'a 10 ecrans au choix (▲ ▼), ■ = naviguer dans le classement,
+     fenetres automatiques quand ABS / TC / FFB / position / stand / essence changent (ou demande a la voix), 2 LED au-dessus de l'ecran.
      Le boitier ne bouge pas : seul l'ecran change. Une seule couleur (w.color) pour tout le boitier. */
-  const LT_LAB = { delta: "DELTA", cur: "TOUR", best: "MEILLEUR", last: "DERNIER", clock: "HEURE" };
+  const LT_LAB = { speed: "VITESSE", cur: "TOUR EN COURS", delta: "DELTA", laps: "TEMPS AU TOUR", race: "COURSE", fuel: "ESSENCE", gaps: "ÉCARTS",
+    board: "CLASSEMENT", track: "CIRCUIT", car: "VOITURE", tyres: "PNEUS", gmeter: "G-MÈTRE", inputs: "PÉDALES", best: "MEILLEUR", last: "DERNIER", clock: "HEURE" };
+  C.LT_SCREENS = Object.keys(LT_LAB).map(k => [k, LT_LAB[k]]);
   const ltRally = d => /rally|wrc|dirt|rbr|richard/i.test((d && d.game) || "");
-  const ltScreens = w => String(w.screens || "delta,cur,best,last,clock").split(/[\s,;]+/).filter(k => k in LT_LAB);
+  const ltScreens = w => String(w.screens || "speed,cur,delta,laps,race,fuel,gaps,board,track,tyres").split(/[\s,;]+/).filter(k => k in LT_LAB).slice(0, 10);
   const shade = (hex, k) => { const h = String(hex || "#1f6fd6").replace("#", ""), n = parseInt(h.length === 3 ? h.split("").map(x => x + x).join("") : h.slice(0, 6), 16) || 0;
     const f = v => Math.max(0, Math.min(255, Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k)))); return "rgb(" + f(n >> 16 & 255) + "," + f(n >> 8 & 255) + "," + f(n & 255) + ")"; };
-  const rr = (c, x, y, w, h, r) => { r = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
-  const tfmt = (v, dec) => { if (v === null || v === undefined || isNaN(v)) return "--:--." + "-".repeat(dec); const m = Math.floor(v / 60), s = v - m * 60;
-    return m + ":" + (s < 10 ? "0" : "") + s.toFixed(dec); };
-  R.laptimer = (c, w, d, t) => {
-    const x = w.x, y = w.y, W = w.w, H = w.h, col = w.color || "#1f6fd6", ink = w.ink || "#f4f7fb";
-    const scr = ltScreens(w), n = Math.max(1, scr.length), k = w.var || w.id || "lt", idx = ((Math.round(C.ctr ? C.ctr.get(k, 0) : 0) % n) + n) % n;
-    let kind = scr[idx] || "delta";
-    // boitier
-    c.save(); c.shadowColor = "rgba(0,0,0,.55)"; c.shadowBlur = H * 0.08; c.shadowOffsetY = H * 0.04;
-    const g = c.createLinearGradient(0, y, 0, y + H); g.addColorStop(0, shade(col, 0.28)); g.addColorStop(0.45, col); g.addColorStop(1, shade(col, -0.38));
-    rr(c, x, y, W, H, H * 0.14); c.fillStyle = g; c.fill(); c.restore();
-    c.save(); rr(c, x, y, W, H, H * 0.14); c.clip(); c.globalAlpha = 0.06; c.strokeStyle = "#fff"; c.lineWidth = 1;     // alu brosse
-    for (let i = 0; i < H; i += 3) { c.beginPath(); c.moveTo(x, y + i); c.lineTo(x + W, y + i + (i % 7)); c.stroke(); } c.restore();
-    c.lineWidth = Math.max(1.5, H * 0.012); rr(c, x + 1, y + 1, W - 2, H - 2, H * 0.13); c.strokeStyle = shade(col, 0.45); c.stroke();
-    // marque (ton texte)
-    const lab = w.label === undefined ? "RSIM" : String(w.label);
-    if (lab) { c.save(); c.fillStyle = ink; c.font = "italic 800 " + Math.round(H * 0.15) + "px " + (w.font || "Rajdhani") + ", sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
-      c.shadowColor = "rgba(0,0,0,.35)"; c.shadowBlur = 3; c.fillText(lab, x + W * 0.40, y + H * 0.165); c.restore(); }
-    // ecran
-    const sx = x + W * 0.045, sy = y + H * 0.30, sw = W * 0.71, sh = H * 0.58;
-    rr(c, sx - H * 0.02, sy - H * 0.02, sw + H * 0.04, sh + H * 0.04, H * 0.06); c.fillStyle = shade(col, -0.6); c.fill();
-    rr(c, sx, sy, sw, sh, H * 0.045); c.fillStyle = "#020304"; c.fill();
-    const oled = w.oled || "#ffffff";
-    c.save(); rr(c, sx, sy, sw, sh, H * 0.045); c.clip();
-    const rally = ltRally(d), title = kind === "cur" && rally ? "SPÉCIALE" : LT_LAB[kind];
-    c.fillStyle = oled; c.globalAlpha = 0.55; c.font = "700 " + Math.round(sh * 0.13) + "px Rajdhani, sans-serif"; c.textBaseline = "top"; c.textAlign = "left";
-    c.fillText(title, sx + sw * 0.03, sy + sh * 0.05); c.globalAlpha = 1;
-    let big = "", bar = null;
-    if (kind === "delta") { const v = d && d.delta; if (v === null || v === undefined || isNaN(v)) big = "--.--";
-      else { const a = Math.abs(v); big = (v < 0 ? "-" : "+") + (a >= 60 ? tfmt(a, 1) : (a < 10 ? "0" : "") + a.toFixed(2)); bar = Math.max(-1, Math.min(1, v / (+w.range || 2))); } }
-    else if (kind === "clock") { const D0 = new Date(), p2 = v => (v < 10 ? "0" : "") + v; big = p2(D0.getHours()) + ":" + p2(D0.getMinutes()) + ":" + p2(D0.getSeconds()); }
-    else big = tfmt(d && d[kind], kind === "cur" ? 1 : 3);
-    c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = oled;
-    let fs = sh * (kind === "delta" ? 0.5 : 0.46); c.font = "700 " + Math.round(fs) + "px 'Roboto Condensed', Rajdhani, sans-serif";
-    while (c.measureText(big).width > sw * 0.9 && fs > 8) { fs *= 0.92; c.font = "700 " + Math.round(fs) + "px 'Roboto Condensed', Rajdhani, sans-serif"; }
-    c.fillText(big, sx + sw / 2, sy + sh * (kind === "delta" ? 0.42 : 0.52));
-    if (kind === "delta") {                                    // barre : centre = egal, a gauche en avance, a droite en retard
-      const by = sy + sh * 0.78, bx0 = sx + sw * 0.08, bw = sw * 0.84, bh = sh * 0.1, cx = bx0 + bw / 2;
-      c.strokeStyle = oled; c.lineWidth = Math.max(1, sh * 0.012); c.beginPath(); c.moveTo(bx0, by); c.lineTo(bx0 + bw, by); c.stroke();
-      [0, 0.25, 0.5, 0.75, 1].forEach(f => { c.beginPath(); c.moveTo(bx0 + bw * f, by - bh * (f === 0.5 ? 0.9 : 0.5)); c.lineTo(bx0 + bw * f, by + bh * (f === 0.5 ? 0.9 : 0.5)); c.stroke(); });
-      if (bar !== null) { c.fillStyle = w.colorDelta ? (bar < 0 ? "#2bff6a" : "#ff3b30") : oled; const L = bw / 2 * Math.abs(bar);
-        c.fillRect(bar < 0 ? cx - L : cx, by + bh * 0.25, L, bh * 1.1); }
+  const rr = (c, x, y, w, h, r) => { r = Math.max(0, Math.min(r, w / 2, h / 2)); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  // nil : deja defini plus haut (valeur absente)
+  const tfmt = (v, dec) => { if (nil(v)) return "-:--." + "-".repeat(dec); const m = Math.floor(v / 60), s = v - m * 60; return m + ":" + (s < 10 ? "0" : "") + s.toFixed(dec); };
+  const sgn = (v, dec) => nil(v) ? "--.-" : (v < 0 ? "-" : "+") + Math.abs(v).toFixed(dec);
+  const LTF = "'Segoe UI', 'Roboto Condensed', 'Barlow Condensed', sans-serif";
+  function ltPop(w, d) {                                     // fenetre automatique : une valeur a change (ou demande a la voix)
+    const now = performance.now() / 1000, L = w._lv || (w._lv = {}), add = (k, v, txt, tone) => { w._pop = { k, v, txt, tone, t: now }; };
+    const watch = [["abs", d.absLvl ?? d.abs, "ABS"], ["tc", d.tcLvl ?? d.tc, "TC"], ["map", d.map, "MOTEUR"], ["bb", d.bb, "FREINS"], ["ffb", d.ffbPct, "FFB"]];
+    if (w.popups !== false) {
+      watch.forEach(([k, v, lab]) => { if (!nil(v) && L[k] !== undefined && L[k] !== v) add(k, v, lab + " : " + (k === "bb" ? (+v).toFixed(1) : k === "ffb" ? Math.round(v) + " %" : v)); if (!nil(v)) L[k] = v; });
+      if (!nil(d.pos) && d.pos > 0) { if (L.pos && L.pos !== d.pos) add("pos", d.pos, "P" + d.pos, d.pos < L.pos ? "up" : "down"); L.pos = d.pos; }
+      const pit = !!(d.inPit || d.limiter && (d.speed || 0) < 90 && d.inPit !== false && d.pitLimiter); if (pit && !L.pit) add("pit", 1, "STAND", "pit"); L.pit = pit;
+      const lf = !nil(d.fuelLaps) && d.fuelLaps < (+w.fuelWarn || 1.5) && !ltRally(d); if (lf && !L.lf) add("fuel", 1, "ESSENCE BASSE", "alert"); L.lf = lf;
     }
-    for (let i = 0; i < n; i++) { c.globalAlpha = i === idx ? 1 : 0.3; c.beginPath(); c.arc(sx + sw - sw * 0.03 - (n - 1 - i) * sh * 0.07, sy + sh * 0.1, sh * 0.022, 0, Math.PI * 2); c.fill(); }
-    c.globalAlpha = 1;
-    const gl = c.createLinearGradient(0, sy, 0, sy + sh * 0.5); gl.addColorStop(0, "rgba(255,255,255,.07)"); gl.addColorStop(1, "rgba(255,255,255,0)");
-    c.fillStyle = gl; c.fillRect(sx, sy, sw, sh * 0.5); c.restore();
-    // boutons ▲ ■ ▼ (cliquables)
-    const px = x + W * 0.795, py = y + H * 0.1, pw = W * 0.165, ph = H * 0.8;
-    rr(c, px, py, pw, ph, pw * 0.22); c.fillStyle = shade(col, -0.25); c.fill(); c.lineWidth = Math.max(1.5, H * 0.012); c.strokeStyle = shade(col, 0.55); c.stroke();
-    const br = Math.min(pw * 0.36, ph * 0.13), now = performance.now() / 1000;
+    const sh = d.ltShow; if (sh && sh.t && sh.t !== L.shT) { L.shT = sh.t; const v = { abs: d.absLvl ?? d.abs, tc: d.tcLvl ?? d.tc, ffb: d.ffbPct, fps: d.fps, map: d.map, bb: d.bb }[sh.k];
+      add(sh.k, v, (sh.k === "fps" ? "FPS" : sh.k.toUpperCase()) + " : " + (nil(v) ? "--" : sh.k === "ffb" ? Math.round(v) + " %" : sh.k === "bb" ? (+v).toFixed(1) : v)); }
+    return w._pop && now - w._pop.t < (+w.popSec || 2.5) ? w._pop : null;
+  }
+  R.laptimer = (c, w, d, t) => {
+    d = d || {};
+    const x = w.x, y = w.y, W = w.w, H = w.h, col = w.color || "#1e8fd6", ink = w.ink || "#f4f7fb", oled = w.oled || "#ffffff";
+    const scr = ltScreens(w), n = Math.max(1, scr.length), k = w.var || w.id || "lt", idx = ((Math.round(C.ctr ? C.ctr.get(k, 0) : 0) % n) + n) % n;
+    const kind = scr[idx] || "cur", rally = ltRally(d), now = performance.now() / 1000;
+    if (kind === "inputs" || scr.includes("inputs")) { const hs = w._hist || (w._hist = []); if (!hs.length || now - hs[hs.length - 1][3] > 0.05) { hs.push([d.throttle || 0, d.brake || 0, d.clutch || 0, now]); if (hs.length > 140) hs.shift(); } }
+    const pop = ltPop(w, d);
+    // ---- boitier
+    c.save(); c.shadowColor = "rgba(0,0,0,.55)"; c.shadowBlur = H * 0.07; c.shadowOffsetY = H * 0.035;
+    const g = c.createLinearGradient(0, y, 0, y + H); g.addColorStop(0, shade(col, 0.22)); g.addColorStop(0.5, col); g.addColorStop(1, shade(col, -0.4));
+    rr(c, x, y, W, H, H * 0.07); c.fillStyle = g; c.fill(); c.restore();
+    c.save(); rr(c, x, y, W, H, H * 0.07); c.clip(); c.globalAlpha = 0.07; c.strokeStyle = "#fff"; c.lineWidth = 1;
+    for (let i = 0; i < H; i += 3) { c.beginPath(); c.moveTo(x, y + i); c.lineTo(x + W, y + i + (i % 5)); c.stroke(); } c.restore();
+    c.lineWidth = Math.max(1.5, H * 0.01); rr(c, x + 1, y + 1, W - 2, H - 2, H * 0.065); c.strokeStyle = shade(col, 0.4); c.stroke();
+    const sx = x + W * 0.125, sy = y + H * 0.235, sw = W * 0.695, sh = H * 0.47;
+    // ---- 2 LED au-dessus de l'ecran
+    let led = [w.ledIdle || "#2b6bff", w.ledIdle || "#2b6bff"];
+    if (pop) led = pop.tone === "alert" ? ["#ff2a2a", "#ff2a2a"] : pop.tone === "pit" ? ["#ffb000", "#ffb000"] : pop.tone === "up" ? ["#2bff6a", "#2bff6a"] : pop.tone === "down" ? ["#ff2a2a", "#ff2a2a"] : ["#ffb000", "#2bff6a"];
+    else if (!nil(d.delta)) led = d.delta < 0 ? ["#2bff6a", "#2bff6a"] : ["#ff2a2a", "#ff2a2a"];
+    if (pop && pop.tone === "alert" && Math.floor(now * 3) % 2) led = ["#300", "#300"];
+    [0.36, 0.53].forEach((f, i) => { const lx = x + W * f, ly = y + H * 0.15, lr = H * 0.024;
+      c.beginPath(); c.arc(lx, ly, lr * 1.35, 0, Math.PI * 2); c.fillStyle = shade(col, -0.55); c.fill();
+      c.save(); c.shadowColor = led[i]; c.shadowBlur = lr * 3; c.beginPath(); c.arc(lx, ly, lr, 0, Math.PI * 2); c.fillStyle = led[i]; c.fill(); c.restore();
+      c.beginPath(); c.arc(lx - lr * 0.3, ly - lr * 0.35, lr * 0.35, 0, Math.PI * 2); c.fillStyle = "rgba(255,255,255,.55)"; c.fill(); });
+    // ---- ecran
+    rr(c, sx - H * 0.018, sy - H * 0.018, sw + H * 0.036, sh + H * 0.036, H * 0.04); c.fillStyle = shade(col, -0.62); c.fill();
+    rr(c, sx, sy, sw, sh, H * 0.03); c.fillStyle = "#010203"; c.fill();
+    c.save(); rr(c, sx, sy, sw, sh, H * 0.03); c.clip();
+    const T = (s, px, py, size, al, wt, cl) => { c.fillStyle = cl || oled; c.font = (wt || 700) + " " + Math.max(6, Math.round(size)) + "px " + LTF; c.textAlign = al || "left"; c.textBaseline = "middle"; c.fillText(s, px, py); };
+    const fit = (s, px, py, size, maxW, al, cl) => { let f = size; c.font = "700 " + Math.round(f) + "px " + LTF; while (c.measureText(s).width > maxW && f > 6) { f *= 0.92; c.font = "700 " + Math.round(f) + "px " + LTF; } T(s, px, py, f, al, 700, cl); };
+    const box = (lab, bx, by, bw, bh) => { c.fillStyle = oled; c.fillRect(bx, by, bw, bh); T(lab, bx + bw / 2, by + bh / 2 + 1, bh * 0.78, "center", 800, "#000"); };
+    const p = sw * 0.03, hh = sh * 0.15;                       // en-tete : titre · heure / position · tours d'essence
+    if (!pop) {
+      T((kind === "cur" && rally ? "SPÉCIALE" : LT_LAB[kind]) + (kind === "board" && w._nav ? "  ▲▼" : ""), sx + p, sy + hh * 0.62, hh * 0.62, "left", 600);
+      const D0 = new Date(), hm = (D0.getHours() < 10 ? "0" : "") + D0.getHours() + ":" + (D0.getMinutes() < 10 ? "0" : "") + D0.getMinutes();
+      T(!nil(d.pos) && d.pos > 0 && !rally ? "POS " + d.pos : "HEURE " + hm, sx + sw * 0.5, sy + hh * 0.62, hh * 0.62, "center", 700);
+      if (!nil(d.fuelLaps)) { const bw = sw * 0.17; c.fillStyle = oled; c.fillRect(sx + sw - p - bw, sy + hh * 0.18, bw, hh * 0.84); T("⛽ " + d.fuelLaps.toFixed(1) + " T", sx + sw - p - bw / 2, sy + hh * 0.62, hh * 0.6, "center", 800, "#000"); }
+      c.fillStyle = oled; c.globalAlpha = 0.5; c.fillRect(sx + p, sy + hh * 1.12, sw - 2 * p, Math.max(1, sh * 0.006)); c.globalAlpha = 1;
+      for (let i = 0; i < n; i++) { c.globalAlpha = i === idx ? 1 : 0.28; c.beginPath(); c.arc(sx + sw / 2 - (n - 1) * sh * 0.035 + i * sh * 0.07, sy + sh * 0.95, sh * 0.017, 0, Math.PI * 2); c.fillStyle = oled; c.fill(); }
+      c.globalAlpha = 1;
+    }
+    const top = sy + hh * 1.3, bh = sh * 0.8 - hh * 1.3, mid = top + bh / 2, X0 = sx + p, IW = sw - 2 * p;
+    const bar = (v, rng, by, bh2, colr) => { const bx = X0 + IW * 0.03, bw = IW * 0.94, cx = bx + bw / 2;
+      c.strokeStyle = oled; c.lineWidth = Math.max(1, sh * 0.01); c.strokeRect(bx, by, bw, bh2);
+      for (let i = 1; i < 8; i++) { c.beginPath(); c.moveTo(bx + bw * i / 8, by + bh2 * (i === 4 ? 0 : 0.55)); c.lineTo(bx + bw * i / 8, by + bh2); c.stroke(); }
+      if (!nil(v)) { const L = bw / 2 * Math.min(1, Math.abs(v) / rng); c.fillStyle = colr || (v < 0 ? "#2bff6a" : "#ff3b30"); c.fillRect(v < 0 ? cx - L : cx, by + 2, L, bh2 - 4); } };
+    if (pop) {                                                 // ---- fenetre automatique (plein ecran)
+      const al = pop.tone === "alert", pit = pop.tone === "pit";
+      if (al || pit) { rr(c, sx + sw * 0.03, sy + sh * 0.1, sw * 0.94, sh * 0.8, sh * 0.06); c.fillStyle = al ? "#e3141a" : "#8bd400"; c.fill(); }
+      const cl = al ? "#fff" : pit ? "#0b1a00" : pop.tone === "up" ? "#2bff6a" : pop.tone === "down" ? "#ff3b30" : oled;
+      if (pop.k === "pos") T(pop.tone === "up" ? "︽" : "︾", sx + sw / 2, sy + sh * 0.3, sh * 0.25, "center", 800, cl);
+      fit(pop.txt, sx + sw / 2, sy + sh * (pop.k === "pos" ? 0.66 : 0.52), sh * 0.36, sw * 0.86, "center", cl);
+      if (pit && !nil(d.speed)) T("VITESSE " + Math.round(d.speed), sx + sw / 2, sy + sh * 0.8, sh * 0.11, "center", 800, cl);
+    } else if (kind === "speed") {
+      T("RAPPORT", X0, top + bh * 0.12, bh * 0.13, "left", 600); fit(d.gear === -1 ? "R" : d.gear === 0 ? "N" : String(nil(d.gear) ? "-" : d.gear), X0 + IW * 0.1, mid + bh * 0.08, bh * 0.75, IW * 0.18, "center");
+      fit(nil(d.speed) ? "--" : String(Math.round(d.speed)), X0 + IW * 0.5, mid + bh * 0.05, bh * 0.85, IW * 0.42, "center");
+      T("KM/H", X0 + IW * 0.5, top + bh * 0.97, bh * 0.12, "center", 600);
+      w._vmax = Math.max(w._vmax || 0, d.speed || 0); box("VMAX", X0 + IW * 0.8, top + bh * 0.05, IW * 0.2, bh * 0.16); fit(String(Math.round(w._vmax)), X0 + IW * 0.9, mid + bh * 0.1, bh * 0.45, IW * 0.2, "center");
+      T("RPM " + (nil(d.rpm) ? "--" : Math.round(d.rpm)), X0, top + bh * 0.97, bh * 0.12, "left", 600);
+    } else if (kind === "cur" || kind === "best" || kind === "last") {
+      fit(tfmt(d[kind], kind === "cur" ? 1 : 3), X0 + IW * 0.38, mid, bh * 0.82, IW * 0.72, "center");
+      if (!rally && !nil(d.lap)) { box("TOUR", X0 + IW * 0.8, top + bh * 0.05, IW * 0.2, bh * 0.18); fit(String(d.lap).padStart(2, "0"), X0 + IW * 0.9, mid + bh * 0.12, bh * 0.5, IW * 0.2, "center"); }
+      else if (rally && !nil(d.delta)) { box("DELTA", X0 + IW * 0.8, top + bh * 0.05, IW * 0.2, bh * 0.18); fit(sgn(d.delta, 2), X0 + IW * 0.9, mid + bh * 0.12, bh * 0.42, IW * 0.2, "center", d.delta < 0 ? "#2bff6a" : "#ff3b30"); }
+    } else if (kind === "delta") {
+      fit(nil(d.delta) ? "--.--" : sgn(d.delta, 2), X0 + IW / 2, top + bh * 0.4, bh * 0.66, IW * 0.8, "center");
+      bar(d.delta, +w.range || 2, top + bh * 0.8, bh * 0.2);
+    } else if (kind === "laps") {
+      box("DERNIER", X0, top, IW * 0.47, bh * 0.16); box("MEILLEUR", X0 + IW * 0.53, top, IW * 0.47, bh * 0.16);
+      fit(tfmt(d.last, 2), X0 + IW * 0.235, top + bh * 0.48, bh * 0.4, IW * 0.46, "center"); fit(tfmt(d.best, 2), X0 + IW * 0.765, top + bh * 0.48, bh * 0.4, IW * 0.46, "center");
+      if (!nil(d.last) && !nil(d.best)) T("ÉCART " + sgn(d.last - d.best, 2), X0, top + bh * 0.9, bh * 0.15, "left", 700, d.last - d.best <= 0 ? "#2bff6a" : "#ff3b30");
+    } else if (kind === "race") {
+      const v = !nil(d.sessionLeft) ? tfmt(d.sessionLeft, 0).replace(/\.$/, "") : !nil(d.lapsTotal) && !nil(d.lap) ? d.lap + " / " + d.lapsTotal : "--:--";
+      fit(v, X0 + IW * 0.38, mid, bh * 0.8, IW * 0.72, "center");
+      box("POSITION", X0 + IW * 0.78, top + bh * 0.05, IW * 0.22, bh * 0.18); fit(nil(d.pos) ? "--" : String(d.pos).padStart(2, "0"), X0 + IW * 0.89, mid + bh * 0.12, bh * 0.5, IW * 0.22, "center");
+    } else if (kind === "fuel") {
+      const cap = d.fuelCap || 0, f = d.fuel; T("⛽", X0, top + bh * 0.28, bh * 0.32, "left", 400);
+      const bx = X0 + IW * 0.1, bw = IW * 0.6, by0 = top + bh * 0.12, bh0 = bh * 0.32; c.strokeStyle = oled; c.lineWidth = 2; c.strokeRect(bx, by0, bw, bh0);
+      if (cap > 0 && !nil(f)) { c.fillStyle = f / cap < 0.15 ? "#ff3b30" : "#5be04a"; c.fillRect(bx + 2, by0 + 2, (bw - 4) * Math.min(1, f / cap), bh0 - 4); }
+      fit(nil(f) ? "--" : f.toFixed(1) + " L", X0 + IW * 0.86, top + bh * 0.28, bh * 0.36, IW * 0.28, "center");
+      T("RESTE " + (nil(d.fuelLaps) ? "--" : d.fuelLaps.toFixed(1) + " TOURS"), X0, top + bh * 0.8, bh * 0.16, "left", 700);
+      T("MOY./TOUR " + (d.fuelPerLap > 0 ? d.fuelPerLap.toFixed(2) + " L" : "--"), X0 + IW, top + bh * 0.8, bh * 0.16, "right", 700);
+    } else if (kind === "gaps") {
+      const ga = C.val(d, "gapAhead"), gb = C.val(d, "gapBehind");
+      box("DEVANT", X0, top, IW * 0.47, bh * 0.16); box("DERRIÈRE", X0 + IW * 0.53, top, IW * 0.47, bh * 0.16);
+      fit(nil(ga) ? "--.--" : "-" + (+ga).toFixed(2), X0 + IW * 0.235, top + bh * 0.52, bh * 0.5, IW * 0.46, "center", "#2bff6a");
+      fit(nil(gb) ? "--.--" : "+" + (+gb).toFixed(2), X0 + IW * 0.765, top + bh * 0.52, bh * 0.5, IW * 0.46, "center", "#ff3b30");
+      const b = d.board || [], i = b.findIndex(r => r.me);
+      if (i > 0) T(String(b[i - 1].n || "").slice(0, 18), X0, top + bh * 0.92, bh * 0.13, "left", 600);
+      if (i >= 0 && b[i + 1]) T(String(b[i + 1].n || "").slice(0, 18), X0 + IW * 0.53, top + bh * 0.92, bh * 0.13, "left", 600);
+    } else if (kind === "board") {
+      const b = d.board || [], me = Math.max(0, b.findIndex(r => r.me)), rows = Math.max(3, Math.min(6, Math.floor(sh / H * 9))), rh = bh / (rows + 0.6);
+      if (!w._nav) w._off = Math.max(0, Math.min(b.length - rows, me - 2));
+      const off = Math.max(0, Math.min(Math.max(0, b.length - rows), w._off || 0)); w._off = off;
+      T("POS  PILOTE", X0, top + rh * 0.3, rh * 0.5, "left", 600); T("MEILLEUR", X0 + IW * 0.66, top + rh * 0.3, rh * 0.5, "center", 600); T("ÉCART", X0 + IW, top + rh * 0.3, rh * 0.5, "right", 600);
+      for (let r = 0; r < rows && b[off + r]; r++) { const q = b[off + r], yy = top + rh * (r + 1.1);
+        if (q.me) { c.fillStyle = "#5be04a"; c.fillRect(X0 - 2, yy - rh * 0.45, IW + 4, rh * 0.92); }
+        const cl = q.me ? "#000" : oled;
+        T(String(q.p || off + r + 1).padStart(2, " ") + "  " + String(q.n || "").slice(0, 20), X0, yy, rh * 0.66, "left", 700, cl);
+        T(nil(q.b) ? "" : tfmt(q.b, 3), X0 + IW * 0.66, yy, rh * 0.66, "center", 700, cl);
+        T(q.me ? "" : q.gl ? "+" + q.gl + " T" : nil(q.g) ? "" : "+" + (+q.g).toFixed(1), X0 + IW, yy, rh * 0.66, "right", 700, cl); }
+    } else if (kind === "track") {
+      fit(String(d.track || "—").toUpperCase(), X0, top + bh * 0.15, bh * 0.2, IW, "left");
+      box("MÉTÉO", X0, top + bh * 0.38, IW * 0.45, bh * 0.16);
+      T("AIR " + (nil(d.airT) ? "--" : Math.round(d.airT) + "°C"), X0, top + bh * 0.72, bh * 0.22, "left", 700);
+      T("PISTE " + (nil(d.roadT) ? "--" : Math.round(d.roadT) + "°C"), X0 + IW * 0.5, top + bh * 0.72, bh * 0.22, "left", 700);
+    } else if (kind === "car") {
+      fit(String(d.car || "—").toUpperCase(), X0, top + bh * 0.12, bh * 0.22, IW, "left");
+      const it = [["ABS", d.absLvl ?? d.abs], ["TC", d.tcLvl ?? d.tc], ["MOTEUR", d.map], ["FREINS", nil(d.bb) ? null : (+d.bb).toFixed(1) + " %"], ["EAU", nil(d.water) ? null : Math.round(d.water) + "°"], ["HUILE", nil(d.oil) ? null : Math.round(d.oil) + "°"]];
+      it.forEach(([l, v], i) => T(l + " " + (nil(v) ? "--" : v), X0 + (i % 3) * IW / 3, top + bh * (0.5 + Math.floor(i / 3) * 0.32), bh * 0.18, "left", 700));
+    } else if (kind === "tyres") {
+      const tt = d.tyreT || [], tp = d.tyreP || [], cx = X0 + IW / 2, cy = mid;
+      c.fillStyle = shade(oled, -0.3); rr(c, cx - IW * 0.05, cy - bh * 0.38, IW * 0.1, bh * 0.76, IW * 0.03); c.fill();
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([dx, dy], i) => { const tx = cx + dx * IW * 0.14, ty = cy + dy * bh * 0.24, v = tt[i];
+        const cl = nil(v) ? "#555" : v < 70 ? "#2f8bff" : v < 100 ? "#5be04a" : v < 110 ? "#ffd400" : "#ff3b30";
+        c.fillStyle = cl; rr(c, tx - IW * 0.03, ty - bh * 0.17, IW * 0.06, bh * 0.34, IW * 0.012); c.fill();
+        T((nil(v) ? "--" : Math.round(v) + "°") + (nil(tp[i]) ? "" : "  " + (+tp[i]).toFixed(1)), cx + dx * IW * 0.2, ty, bh * 0.17, dx < 0 ? "right" : "left", 700); });
+    } else if (kind === "gmeter") {
+      const gl = nil(d.gLat) ? null : d.gLat, gx = nil(d.gLon) ? null : d.gLon;
+      fit(nil(gl) ? "--" : (gl >= 0 ? "+" : "") + gl.toFixed(1) + " G", X0 + IW * 0.42, top + bh * 0.38, bh * 0.5, IW * 0.6, "center");
+      bar(gl, +w.gRange || 2.5, top + bh * 0.8, bh * 0.18, oled);
+      const vx = X0 + IW * 0.93, vh = bh * 0.7, vy = top + bh * 0.05; c.strokeStyle = oled; c.strokeRect(vx - IW * 0.025, vy, IW * 0.05, vh);
+      if (!nil(gx)) { const L = vh / 2 * Math.min(1, Math.abs(gx) / 2.5); c.fillStyle = oled; c.fillRect(vx - IW * 0.02, gx > 0 ? vy + vh / 2 - L : vy + vh / 2, IW * 0.04, L); }
+      T(nil(gx) ? "" : (gx >= 0 ? "+" : "") + gx.toFixed(1), vx - IW * 0.04, vy + vh * 0.1, bh * 0.14, "right", 700);
+    } else if (kind === "inputs") {
+      const hs = w._hist || [], gx0 = X0 + IW * 0.04, gw = IW * 0.68, gy = top + bh * 0.05, gh = bh * 0.9;
+      c.strokeStyle = shade(oled, -0.5); c.strokeRect(gx0, gy, gw, gh);
+      [[1, "#ff3b30"], [0, "#5be04a"], [2, "#2f8bff"]].forEach(([ix, cl]) => { c.strokeStyle = cl; c.lineWidth = Math.max(1.5, bh * 0.02); c.beginPath();
+        hs.forEach((h, j) => { const px = gx0 + gw * j / 139, py = gy + gh * (1 - Math.min(1, h[ix])); j ? c.lineTo(px, py) : c.moveTo(px, py); }); c.stroke(); });
+      const wx = X0 + IW * 0.86, wy = top + bh * 0.42, wr = bh * 0.3, a = (d.steer || 0) * Math.PI * (+w.steerLock || 2.5) / 2;
+      c.strokeStyle = oled; c.lineWidth = Math.max(2, wr * 0.16); c.beginPath(); c.arc(wx, wy, wr, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.moveTo(wx + Math.cos(a + Math.PI) * wr, wy + Math.sin(a + Math.PI) * wr); c.lineTo(wx + Math.cos(a) * wr, wy + Math.sin(a) * wr); c.stroke();
+      c.beginPath(); c.moveTo(wx, wy); c.lineTo(wx + Math.cos(a + Math.PI / 2) * wr, wy + Math.sin(a + Math.PI / 2) * wr); c.stroke();
+      T(Math.round((d.steer || 0) * (+w.steerLock || 2.5) * 90) + "°", wx, top + bh * 0.92, bh * 0.15, "center", 700);
+    } else if (kind === "clock") {
+      const D0 = new Date(), p2 = v => (v < 10 ? "0" : "") + v; fit(p2(D0.getHours()) + ":" + p2(D0.getMinutes()) + ":" + p2(D0.getSeconds()), X0 + IW / 2, mid, bh * 0.8, IW * 0.9, "center");
+    }
+    const gl2 = c.createLinearGradient(0, sy, 0, sy + sh * 0.45); gl2.addColorStop(0, "rgba(255,255,255,.07)"); gl2.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = gl2; c.fillRect(sx, sy, sw, sh * 0.45);
+    c.restore();
+    // ---- nom sous l'ecran (ton mot)
+    const lab = w.label === undefined ? "RSIM" : String(w.label);
+    if (lab) { c.save(); c.fillStyle = ink; c.font = "800 " + Math.round(H * 0.17) + "px " + (w.font ? "'" + w.font + "', " : "") + "'Saira', 'Exo 2', 'Segoe UI', sans-serif";
+      if ("letterSpacing" in c) c.letterSpacing = Math.round(H * 0.012) + "px"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.shadowColor = "rgba(0,0,0,.35)"; c.shadowBlur = 3; c.fillStyle = shade(ink, -0.12); c.fillText(lab.toUpperCase(), sx + sw / 2, y + H * 0.855, sw); c.restore(); }
+    // ---- boutons ▲ ■ ▼ (cliquables)
+    const px = x + W * 0.845, py = y + H * 0.105, pw = W * 0.135, ph = H * 0.8;
+    rr(c, px, py, pw, ph, pw * 0.16); c.fillStyle = shade(col, -0.5); c.fill(); c.lineWidth = Math.max(1.5, H * 0.012); c.strokeStyle = shade(col, 0.15); c.stroke();
+    const br = Math.min(pw * 0.34, ph * 0.13);
     w._zones = [];
     ["up", "ok", "down"].forEach((b, i) => {
       const cx = px + pw / 2, cy = py + ph * (0.18 + i * 0.32), down = w._hit === b && now - (w._hitAt || 0) < 0.15;
       c.save(); c.shadowColor = "rgba(0,0,0,.5)"; c.shadowBlur = down ? 2 : 8; c.shadowOffsetY = down ? 1 : 3;
-      const gb = c.createRadialGradient(cx - br * 0.3, cy - br * 0.4, br * 0.1, cx, cy, br); gb.addColorStop(0, shade(col, down ? 0.05 : 0.35)); gb.addColorStop(1, shade(col, -0.3));
+      const gb = c.createRadialGradient(cx - br * 0.3, cy - br * 0.4, br * 0.1, cx, cy, br); gb.addColorStop(0, down ? "#c9d2dc" : "#ffffff"); gb.addColorStop(1, down ? "#8f9aa6" : "#c4ccd6");
       c.beginPath(); c.arc(cx, cy + (down ? 1 : 0), br, 0, Math.PI * 2); c.fillStyle = gb; c.fill(); c.restore();
-      c.lineWidth = Math.max(1.5, br * 0.12); c.strokeStyle = ink; c.beginPath(); c.arc(cx, cy, br * 0.9, 0, Math.PI * 2); c.stroke();
-      c.fillStyle = ink; c.beginPath(); const s0 = br * 0.42;
+      c.lineWidth = Math.max(1.5, br * 0.1); c.strokeStyle = shade(col, -0.35); c.beginPath(); c.arc(cx, cy, br * 0.92, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = w.btnInk || shade(col, -0.45); c.beginPath(); const s0 = br * 0.42;
       if (b === "up") { c.moveTo(cx, cy - s0); c.lineTo(cx + s0, cy + s0 * 0.6); c.lineTo(cx - s0, cy + s0 * 0.6); }
       else if (b === "down") { c.moveTo(cx, cy + s0); c.lineTo(cx + s0, cy - s0 * 0.6); c.lineTo(cx - s0, cy - s0 * 0.6); }
       else c.rect(cx - s0 * 0.75, cy - s0 * 0.75, s0 * 1.5, s0 * 1.5);
       c.fill();
       w._zones.push({ b, x: cx - pw / 2, y: cy - ph * 0.16, w: pw, h: ph * 0.32 });
     });
+    w._kind = kind;
   };
-  Object.assign(C.DEFAULTS, { laptimer: { w: 900, h: 300, color: "#1f6fd6", label: "RSIM", screens: "delta,cur,best,last,clock", oled: "#ffffff", ink: "#f4f7fb", range: 2, colorDelta: false, font: "Rajdhani" } });
-  Object.assign(C.PLUS_LAB, { screens: "Écrans (ordre, séparés par des virgules) : delta, cur, best, last, clock", oled: "Couleur de l'écran", ink: "Couleur des boutons / du texte",
-    range: "Barre delta : ± secondes", colorDelta: "Delta en vert / rouge", label: "Texte du boîtier" });
-  const LT = [["#1f6fd6", "Bleu"], ["#d81e1e", "Rouge"], ["#1c1d20", "Noir"], ["#9aa1a8", "Alu"], ["#f2c200", "Jaune"], ["#18a558", "Vert"], ["#ff6a00", "Orange"], ["#7a2ff0", "Violet"]]
-    .map(([cl, n]) => ["Chrono boîtier " + n.toLowerCase(), "laptimer", { color: cl, ink: cl === "#f2c200" ? "#111" : "#f4f7fb" }]);
-  LT.push(["Chrono boîtier : rallye (spéciale, delta, heure)", "laptimer", { screens: "cur,delta,best,clock" }],
-          ["Chrono boîtier : delta coloré", "laptimer", { colorDelta: true }]);
+  Object.assign(C.DEFAULTS, { laptimer: { w: 730, h: 300, color: "#1e8fd6", label: "RSIM", screens: "speed,cur,delta,laps,race,fuel,gaps,board,track,tyres", oled: "#ffffff", ink: "#f4f7fb",
+    range: 2, popups: true, popSec: 2.5, fuelWarn: 1.5, font: "" } });
+  Object.assign(C.PLUS_LAB, { screens: "Écrans (10 max, dans l'ordre) : speed, cur, delta, laps, race, fuel, gaps, board, track, car, tyres, gmeter, inputs, best, last, clock",
+    oled: "Couleur de l'écran", ink: "Couleur des boutons / du nom", range: "Barre delta : ± secondes", label: "Nom sous l'écran (ton mot)",
+    popups: "Fenêtres auto (ABS, TC, FFB, position, stand, essence)", popSec: "Durée des fenêtres (s)", fuelWarn: "Alerte essence sous (tours)", ledIdle: "Couleur des LED au repos" });
+  const LT = [["#1e8fd6", "Bleu"], ["#1f4fb8", "Bleu foncé"], ["#d81e1e", "Rouge"], ["#1c1d20", "Noir"], ["#9aa1a8", "Alu"], ["#f2c200", "Jaune"], ["#18a558", "Vert"], ["#ff6a00", "Orange"], ["#7a2ff0", "Violet"]]
+    .map(([cl, nm]) => ["Chrono boîtier " + nm.toLowerCase(), "laptimer", { color: cl, ink: cl === "#f2c200" ? "#111" : "#f4f7fb" }]);
+  LT.push(["Chrono boîtier : rallye (spéciale, delta, vitesse, heure)", "laptimer", { screens: "cur,delta,speed,car,tyres,inputs,clock" }],
+          ["Chrono boîtier : course (classement, écarts, essence)", "laptimer", { screens: "race,board,gaps,fuel,laps,delta,cur,speed,tyres,track" }]);
   if (C.CATALOG && !C.CATALOG.some(x => x[0] === "Chrono boîtier")) C.CATALOG.splice(1, 0, ["Chrono boîtier", "⏱", LT]);
   C.PLUS.TIMER = LT;
 })();

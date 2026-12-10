@@ -366,6 +366,9 @@ class State:
                 p0 = self.devs.pages.get(code, [0, 0])[0]
                 self.devs.pages[code] = [p0 + (1 if up else -1), time.time()]
                 return
+        if act.startswith("ltshow:"):                          # chrono boitier : afficher ABS / TC / FFB / FPS (voix, bouton)
+            self.ui["ltShow"] = {"k": act[7:][:10], "t": time.time()}
+            return
         if act == "page_next":
             self.ui["page"] = (self.ui["page"] + 1) % self.pages_of(cur)
         elif act == "page_prev":
@@ -605,7 +608,8 @@ class State:
         d["fpsStatus"] = None if d["fps"] else (self.fps.status if self.fps.target or self.fps.status in ("PresentMon absent",) else ("jeu non reconnu" if self.fps.available() else "PresentMon absent"))
         d["keysBlocked"] = (inputs.BLOCKED["exe"] or "le jeu") if now_ts() - inputs.BLOCKED["at"] < 15 else None
         d.update(connected=True, profile=prof, how=how, ts=now, page=self.ui["page"], dashRev=self.dash_rev, ctr=self.ctr,
-                 devPages={k: v[0] for k, v in self.devs.pages.items()})          # page de chaque appareil (boutons du volant)
+                 devPages={k: v[0] for k, v in self.devs.pages.items()},          # page de chaque appareil (boutons du volant)
+                 ltShow=self.ui.get("ltShow"))                                     # chrono boitier : valeur demandee (voix)
         # niveaux reels si le jeu les donne, sinon ceux tenus par les boutons +/- de la box
         if d.get("game") == "RaceRoom":
             self.r3e_car(d)
@@ -2816,6 +2820,9 @@ def main():
         c = st.cap
         if not c:
             return False, "capture indisponible"
+        if do.startswith("ltshow:"):                                  # « montre l'ABS » : fenetre sur le chrono boitier
+            st.action(do)
+            return True, "affiché"
         if do == "rec_toggle":
             c.rec_toggle()
             return True, "vidéo " + ("lancée" if c.small().get("on") else "arrêtée")

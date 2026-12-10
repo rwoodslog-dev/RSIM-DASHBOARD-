@@ -109,6 +109,15 @@ DEFAULTS = {
                    "says": ["photo", "prends une photo", "capture ecran"]},
     "cap_replay": {"label": "Garder les dernières secondes (replay)", "group": "capture", "kind": "rsim", "do": "clip",
                    "says": ["replay", "garde ca", "sauvegarde le replay"]},
+    # ---- chrono boitier : afficher une valeur sur l'ecran du boitier
+    "show_abs":   {"label": "Afficher l'ABS (chrono boîtier)", "group": "capture", "kind": "rsim", "do": "ltshow:abs",
+                   "says": ["montre l'abs", "montre abs", "affiche l'abs", "niveau abs"]},
+    "show_tc":    {"label": "Afficher le TC (chrono boîtier)", "group": "capture", "kind": "rsim", "do": "ltshow:tc",
+                   "says": ["montre le tc", "affiche le tc", "niveau tc", "niveau antipatinage"]},
+    "show_ffb":   {"label": "Afficher le FFB (chrono boîtier)", "group": "capture", "kind": "rsim", "do": "ltshow:ffb",
+                   "says": ["montre le ffb", "affiche le ffb", "niveau ffb", "force du volant"]},
+    "show_fps":   {"label": "Afficher les FPS (chrono boîtier)", "group": "capture", "kind": "rsim", "do": "ltshow:fps",
+                   "says": ["montre les fps", "affiche les fps", "combien de fps", "fps"]},
 }
 LEVEL_KINDS = ("level", "calib")
 FFB_KINDS = ("ffb_calib", "ffb_level")

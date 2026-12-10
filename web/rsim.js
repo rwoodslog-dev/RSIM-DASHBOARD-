@@ -2326,13 +2326,15 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       RSIMC.ctr.set(k, (RSIMC.ctr.get(k, 0) + 1) % n); w._pressed = performance.now() / 1000;
       return (combo(w) ? ["key:" + combo(w)] : []).concat(["ctr:" + k + ":cycle:" + n]);   // Ctrl/Maj/Alt + touche comme les boutons
     }
-    if (w.type === "laptimer") {                                // chrono boitier : ▲ ▼ = ecran precedent / suivant, ■ = retour au 1er ecran (+ sa touche)
-      if (phase !== "down" || !w._tapL) return [];
+    if (w.type === "laptimer") {                                // chrono boitier : ▲ ▼ = ecran precedent / suivant (seul le boitier bouge, pas les pages du dash)
+      if (phase !== "down" || !w._tapL) return [];                //   ■ = sur le classement : ▲ ▼ montent / descendent dans la liste ; ailleurs : 1er ecran
       const [lx, ly] = w._tapL, z = (w._zones || []).find(q => lx >= q.x && lx <= q.x + q.w && ly >= q.y && ly <= q.y + q.h);
       if (!z) return [];
-      const k = w.var || w.id || "lt", n = Math.max(1, String(w.screens || "delta,cur,best,last,clock").split(/[\s,;]+/).filter(Boolean).length), cur = RSIMC.ctr.get(k, 0);
-      RSIMC.ctr.set(k, z.b === "ok" ? 0 : (((cur + (z.b === "down" ? 1 : -1)) % n) + n) % n);
+      const k = w.var || w.id || "lt", n = Math.max(1, Math.min(10, String(w.screens || "speed,cur,delta,laps,race,fuel,gaps,board,track,tyres").split(/[\s,;]+/).filter(Boolean).length)), cur = RSIMC.ctr.get(k, 0);
       w._hit = z.b; w._hitAt = performance.now() / 1000;
+      if (z.b === "ok") { if (w._kind === "board") w._nav = !w._nav; else { w._nav = false; RSIMC.ctr.set(k, 0); } }
+      else if (w._nav && w._kind === "board") w._off = Math.max(0, (w._off || 0) + (z.b === "down" ? 1 : -1));
+      else { w._nav = false; RSIMC.ctr.set(k, (((cur + (z.b === "down" ? 1 : -1)) % n) + n) % n); }
       const ky = combo(w, z.b === "up" ? "Up" : z.b === "down" ? "Down" : "");
       return ky ? ["key:" + ky] : [];
     }
