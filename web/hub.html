@@ -464,7 +464,7 @@ function renderSeen() {                                   /* dash auto par voitu
 function photoMenu(v) {
   const m = document.createElement("div"); m.className = "phm";
   m.innerHTML = `<div><b style="font-size:16px">📷 Photo · ${esc(v.car)}</b>
-    <label>🖼 Choisir une photo (galerie ou appareil photo)<input type="file" accept="image/*" style="display:none"></label>
+    <label>📷 Choisir une photo dans la galerie<input type="file" accept="image/*" style="display:none"></label>
     <button data-a="grab">🖥 Capturer l'écran du jeu dans 3 s (vue extérieure / garage)</button>
     <button data-a="del">🗑 Retirer la photo</button><button data-a="x">Fermer</button></div>`;
   document.body.appendChild(m);
@@ -556,7 +556,7 @@ async function idleLoad() {
     const ld = el.querySelector(".lgdel");
     if (ld) ld.onclick = async () => { if (!confirm("Retirer le logo de " + label + " ?")) return;
       await fetch("api/idle/delete?game=" + encodeURIComponent(game.name) + "&name=" + encodeURIComponent(game.logo.split("?")[0].split("/").pop()), { method: "POST" }); idleLoad(); };
-    if (!game.images.length) drop.innerHTML = '<div class="empty">⬇ Glisse tes images ici<br><small>ou clique pour choisir</small></div>';
+    if (!game.images.length) drop.innerHTML = window.Capacitor || matchMedia("(pointer:coarse)").matches ? '<div class="empty">📷 Touche pour choisir<br><small>dans la galerie du téléphone</small></div>' : '<div class="empty">⬇ Glisse tes images ici<br><small>ou clique pour choisir</small></div>';
     for (const u of game.images) {
       const t = document.createElement("div"); t.className = "th"; const nm = u.split("/").pop();
       t.innerHTML = `<img loading="lazy" src="${u.split("/").map(encodeURIComponent).join("/")}"><small>${nm}</small><button title="Supprimer">✕</button>`;

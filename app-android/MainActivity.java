@@ -19,6 +19,17 @@ import android.content.SharedPreferences;
 
 import com.getcapacitor.BridgeActivity;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.PickVisualMediaRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.util.Base64;
+import org.json.JSONArray;
+import java.util.ArrayList;
+import java.util.List;
+
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
@@ -53,6 +64,10 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER);        // libre (portrait ou paysage) ; le dash verrouille lui-meme le paysage
         immersive();
+        /* galerie du telephone (selecteur de photos Android) : remplace <input type=file accept=image> dans les pages */
+        pick1 = registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), uri -> {
+            List<Uri> l = new ArrayList<>(); if (uri != null) l.add(uri); pickDone(l); });
+        pickN = registerForActivityResult(new ActivityResultContracts.PickMultipleVisualMedia(30), this::pickDone);
         // pont accessible aussi depuis les pages servies par le PC : window.RSIMNative.orient("landscape-secondary")
         getBridge().getWebView().addJavascriptInterface(new Object() {
             @JavascriptInterface
@@ -76,6 +91,19 @@ public class MainActivity extends BridgeActivity {
                 } catch (Exception e) { /* pas d'autorisation : on passe au retour haptique systeme */ }
                 runOnUiThread(() -> {
                     try { getBridge().getWebView().performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); } catch (Exception e) { }
+                });
+            }
+
+            /* window.RSIMNative.pickImage("id", multiple) -> ouvre la galerie ; reponse : window.__rsimPick("id", ["data:image/...", ...]) */
+            @JavascriptInterface
+            public void pickImage(String id, boolean multiple) {
+                runOnUiThread(() -> {
+                    try {
+                        pickId = id;
+                        PickVisualMediaRequest r = new PickVisualMediaRequest.Builder()
+                                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build();
+                        if (multiple) pickN.launch(r); else pick1.launch(r);
+                    } catch (Exception e) { pickDone(new ArrayList<>()); }
                 });
             }
 
@@ -103,6 +131,51 @@ public class MainActivity extends BridgeActivity {
             }
         }, "RSIMNative");
         route(getIntent(), 600);                                            // + recherche de mise a jour : onResume
+    }
+
+    /* ======== galerie : photos choisies -> data: URL (reduites a 2000 px, tournees selon l'EXIF, PNG si transparence) ======== */
+    private ActivityResultLauncher<PickVisualMediaRequest> pick1, pickN;
+    private volatile String pickId = "";
+
+    private void pickDone(List<Uri> uris) {
+        final String id = pickId == null ? "" : pickId;
+        new Thread(() -> {
+            JSONArray out = new JSONArray();
+            for (Uri u : uris) {
+                try { String d = imgData(u); if (d != null) out.put(d); } catch (Throwable e) { /* image illisible : ignoree */ }
+            }
+            final String js = "window.__rsimPick&&window.__rsimPick(" + JSONObject.quote(id) + "," + out.toString() + ")";
+            runOnUiThread(() -> getBridge().getWebView().evaluateJavascript(js, null));
+        }).start();
+    }
+
+    private String imgData(Uri u) throws Exception {
+        String mime = getContentResolver().getType(u);
+        BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
+        try (InputStream in = getContentResolver().openInputStream(u)) { BitmapFactory.decodeStream(in, null, o); }
+        if (o.outWidth <= 0) return null;
+        int M = 2000, ss = 1;
+        while (Math.max(o.outWidth, o.outHeight) / (ss * 2) >= M) ss *= 2;
+        BitmapFactory.Options o2 = new BitmapFactory.Options(); o2.inSampleSize = ss;
+        Bitmap b;
+        try (InputStream in = getContentResolver().openInputStream(u)) { b = BitmapFactory.decodeStream(in, null, o2); }
+        if (b == null) return null;
+        int rot = 0;
+        if (Build.VERSION.SDK_INT >= 24) try (InputStream in = getContentResolver().openInputStream(u)) {
+            int or = new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1);
+            rot = or == 6 ? 90 : or == 3 ? 180 : or == 8 ? 270 : 0;
+        } catch (Exception e) { }
+        float k = Math.min(1f, (float) M / Math.max(b.getWidth(), b.getHeight()));
+        if (k < 1f || rot != 0) {
+            Matrix m = new Matrix(); m.postScale(k, k); if (rot != 0) m.postRotate(rot);
+            Bitmap b2 = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+            if (b2 != b) { b.recycle(); b = b2; }
+        }
+        boolean png = b.hasAlpha() || (mime != null && (mime.contains("png") || mime.contains("gif") || mime.contains("webp")));
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        b.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 90, bo);
+        b.recycle();
+        return "data:image/" + (png ? "png" : "jpeg") + ";base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
     }
 
     /* ======== mises a jour : les pages web sont telechargees depuis le site GitHub, sans reinstaller l'APK ========

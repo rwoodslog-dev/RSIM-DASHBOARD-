@@ -16,6 +16,28 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
   try { const P = window.Capacitor && window.Capacitor.Plugins; if (P && P.ScreenOrientation) P.ScreenOrientation.unlock(); } catch (e) {}
   try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
 });
+/* images : dans l'appli Android, tout <input type=file accept=image> ouvre la GALERIE du telephone (selecteur natif),
+   meme cree a la volee (input.click()) ou ouvert par un <label>. Les fichiers arrivent dans input.files + evenement "change",
+   donc les pages n'ont rien a changer. Ailleurs (PC, navigateur) : selecteur de fichiers normal. */
+(function () {
+  const N = window.RSIMNative;
+  if (!N || !N.pickImage || typeof DataTransfer === "undefined") return;
+  const isImg = i => i && i.tagName === "INPUT" && i.type === "file" && /image/i.test(i.accept || "");
+  const waits = {};
+  window.__rsimPick = (id, list) => { const f = waits[id]; delete waits[id]; if (f) f(list || []); };
+  const toFile = (d, k) => { const m = /^data:([^;]+);base64,(.*)$/.exec(d); if (!m) return null; const b = atob(m[2]), u = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new File([u], "photo" + (k || "") + "." + (m[1].split("/")[1] || "jpg"), { type: m[1] }); };
+  function pick(input) {
+    const id = "p" + Date.now() + Math.random().toString(36).slice(2, 6);
+    waits[id] = list => { const files = list.map(toFile).filter(Boolean); if (!files.length) return;
+      try { const dt = new DataTransfer(); files.forEach(f => dt.items.add(f)); input.files = dt.files; } catch (e) { return; }
+      input.dispatchEvent(new Event("input", { bubbles: true })); input.dispatchEvent(new Event("change", { bubbles: true })); };
+    try { N.pickImage(id, !!input.multiple); } catch (e) { delete waits[id]; HTMLInputElement.prototype.__rsimClick.call(input); }
+  }
+  const P = HTMLInputElement.prototype; P.__rsimClick = P.click;
+  P.click = function () { if (isImg(this)) return pick(this); return P.__rsimClick.call(this); };
+  document.addEventListener("click", e => { const t = e.target; if (isImg(t)) { e.preventDefault(); pick(t); } }, true);   /* <label> autour de l'input */
+})();
 (function () {
   /* vibration : passe par l'appli Android (plus fiable que navigator.vibrate dans l'APK) */
   if (window.RSIMNative && window.RSIMNative.vibrate) {

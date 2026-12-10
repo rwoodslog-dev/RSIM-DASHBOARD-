@@ -2043,7 +2043,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       ["Passe le rapport ↑", "lamp", { lens: true, icon: "shift", field: "rpmPct", op: ">=", v: 95, onColor: "#ff2a1a", blink: true }],
     ]],
     ["Logos & déco", "🏷", [
-      ["Ton image / logo (ou glisse un fichier sur le dash)", "image", {}],
+      ["Ton image / logo (galerie ou fichier)", "image", {}],
       ["Plaque de numéro (rond)", "badge", { style: "number", text: "7" }], ["Plaque de numéro (carré)", "badge", { style: "number", shape: "rect", text: "27", w: 180, h: 130 }],
       ["Numéro = ta position", "badge", { style: "number", field: "pos", border: "#ffd400" }],
       ["Drapeau à damier", "badge", { style: "checker", w: 260, h: 80, count: 10 }], ["Damier qui flotte", "badge", { style: "checker", w: 260, h: 80, count: 10, wave: true }],
