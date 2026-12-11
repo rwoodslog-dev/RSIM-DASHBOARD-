@@ -24,7 +24,7 @@ import threading
 import time
 import traceback
 
-VERSION = "2.4"
+VERSION = "2.5"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
@@ -677,6 +677,8 @@ def voix_window(root):
     vd, vname = D.voice_dir()
     ttk.Label(f, text="Voix : %s  (dossier voices\\%s)" % (vname, vname)).pack(anchor="w")
     stages = sorted(os.path.basename(x)[:-4] for x in glob.glob(os.path.join(DIR, "pacenotes", "*.yml")) if not x.endswith("_blank.yml"))
+    TOUTES = "★ Toutes les spéciales (sans doublon)"
+    stages = [TOUTES] + stages
     top = ttk.Frame(f)
     top.pack(fill="x", pady=(6, 4))
     sv = tk.StringVar(value=D.cfg.get("voixStage") or (stages[0] if stages else ""))
@@ -707,20 +709,27 @@ def voix_window(root):
         lb.delete(0, "end")
         try:
             import yaml
-            notes = yaml.safe_load(open(os.path.join(DIR, "pacenotes", sv.get() + ".yml"), encoding="utf-8")) or []
+            fs = stages[1:] if sv.get() == TOUTES else [sv.get()]
+            notes = []
+            for st in fs:
+                notes += yaml.safe_load(open(os.path.join(DIR, "pacenotes", st + ".yml"), encoding="utf-8")) or []
         except Exception as e:
             etat.config(text="Lecture impossible : %s" % e)
             return
+        vu = {}                                  # une seule ligne par phrase : un enregistrement sert a toutes ses repetitions
         for n in notes:
             k = cle(n)
-            if not k:
-                continue
+            if k:
+                vu.setdefault(k, [n, 0])[1] += 1
+        tout = len(vu)
+        for k, (n, nb) in (sorted(vu.items(), key=lambda kv: (-kv[1][1], kv[0])) if sv.get() == TOUTES else vu.items()):
             mine = os.path.isfile(fichier(k)) and ("-" in k)
             if manq.get() and mine:
                 continue
             rows.append((n, k))
-            lb.insert("end", "%6d m   %s%s" % (int(n.get("distance", 0)), " ".join(mot(t) for t in k.split("-")), "   ✔" if mine else ""))
-        etat.config(text="%d note(s)" % len(rows))
+            lb.insert("end", "%s%s%s" % ("" if sv.get() == TOUTES else "%6d m   " % int(n.get("distance", 0)),
+                                         " ".join(mot(t) for t in k.split("-")), ("   ×%d" % nb if nb > 1 else "") + ("   ✔" if mine else "")))
+        etat.config(text="%d phrase(s) à faire · %d différentes sur %d notes (les doublons sont regroupés)" % (len(rows), tout, len(notes)))
     cb.bind("<<ComboboxSelected>>", charge)
 
     def choisie():
