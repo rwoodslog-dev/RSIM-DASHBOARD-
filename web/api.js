@@ -289,3 +289,6 @@ RSIMAPI.shareFile = async function (blob, name, title) {
 };
 /* site en https (GitHub Pages) : garde l'appli dans le telephone -> s'ouvre meme sans internet (iPhone sans PC) */
 try { if (location.protocol === "https:" && /github\.io$/.test(location.hostname) && navigator.serviceWorker) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) { }
+/* taille de l'interface choisie dans le dash (⋮ › Mise a l'echelle) : appliquee aux autres pages (pas au dash ni a l'editeur, qui ont leur toile) */
+try { const u = +localStorage.getItem("rsimUiScale"); if (u && Math.abs(u - 1) > 0.02 && !/(live|editor|device|capbar)\.html/.test(location.pathname))
+  document.documentElement.style.zoom = u; } catch (e) { }

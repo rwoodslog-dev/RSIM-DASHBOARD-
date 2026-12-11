@@ -42,6 +42,12 @@
   .pop button { display: flex; align-items: center; gap: 16px; width: 100%; background: none; border: 0; text-align: left; padding: 14px 20px; font: inherit; color: inherit; }
   .pop button:active { background: #e1060040; } .pop button i { font-style: normal; width: 26px; text-align: center; font-size: 20px; }
   #more { top: 4px; right: 4px; min-width: 270px; }
+  #bar, .pop { zoom: var(--us, 1); }                                           /* taille de l'interface (⋮ › Mise à l'échelle) */
+  #scalePop { right: 6px; top: 50%; transform: translateY(-50%); width: min(400px, 92vw); padding: 12px 14px; font-size: 15px; background: #111e; }   /* a droite : on voit le dash changer */
+  @media (orientation: landscape) { #scalePop { width: min(380px, 52vw); } }
+  #scalePop label { display: block; margin-top: 8px; font-size: 14px; } #scalePop label b { float: right; color: #e10600; }
+  #scalePop input[type=range] { width: 100%; margin-top: 2px; accent-color: #e10600; height: 26px; }
+  #scalePop .row { display: flex; gap: 6px; margin-top: 10px; } #scalePop .row button { justify-content: center; border: 1px solid #333; border-radius: 6px; padding: 8px 4px; font-size: 14px; gap: 4px; }
   #drawer { top: 0; left: 0; bottom: 0; width: min(380px, 80vw); border-radius: 0; max-height: none; }
   #drawer .dh { background: linear-gradient(100deg, #e10600, #7a0300); color: #fff; padding: 18px 20px; font-size: 19px; } #drawer .dh small { display: block; opacity: .8; font-size: 13px; margin-top: 3px; }
   #drawer .g { display: block; } #drawer .g small { display: block; color: #999; font-size: 13px; margin-top: 2px; }
@@ -79,6 +85,7 @@
   <button id="mDel"><i>🗑</i><span>Supprimer la page</span></button>
   <button id="mDevSel"><i>📱</i><div>Choisir l'appareil<small id="mDevS" style="display:block;color:#999;font-size:13px;margin-top:2px"></small></div></button>
   <button id="mDisp"><i>🖥</i>Affichage (orientation, écran)</button>
+  <button id="mScale"><i>⤢</i><div>Mise à l'échelle<small id="mScaleS" style="display:block;color:#999;font-size:13px;margin-top:2px"></small></div></button>
   <button id="mSet"><i>⚙</i>Paramètres</button>
   <button id="mHome"><i>⌂</i>Accueil RSIM</button>
   <button id="mFull"><i>⛶</i>Plein écran</button>
@@ -90,6 +97,13 @@
 <div id="devPop" class="pop"><b style="font-size:18px">Cet écran est l'appareil…</b>
   <div style="color:#999;font-size:13px;margin-top:3px">Deux écrans sur le même appareil affichent la même chose (même dash, même page).</div>
   <div id="devPopList" style="margin:10px 0;max-height:60vh;overflow:auto"></div></div>
+<div id="scalePop" class="pop"><b style="font-size:18px">Mise à l'échelle</b>
+  <div style="color:#999;font-size:12px;margin-top:2px">Réglé pour cet écran seulement (petit iPhone, tablette…).</div>
+  <label>Taille du dash <b id="scDV"></b><input type="range" id="scD" min="60" max="120" step="1"></label>
+  <label>Décalage vertical du dash <b id="scYV"></b><input type="range" id="scY" min="-20" max="20" step="1"></label>
+  <label>Taille de l'interface (barre, menus, pages) <b id="scUV"></b><input type="range" id="scU" min="65" max="140" step="1"></label>
+  <label style="display:flex;align-items:center;gap:10px"><input type="checkbox" id="scSafe" style="width:22px;height:22px;accent-color:#e10600"> Éviter l'encoche et les bords arrondis</label>
+  <div class="row"><button id="scAuto">✨ Auto</button><button id="scReset">100 %</button><button id="scOk">OK</button></div></div>
 <div id="pgDlg" class="pop"><b style="font-size:18px">Gérer les pages</b><div style="color:#999;font-size:13px;margin-top:3px" id="pgFor"></div>
   <div id="pgList" style="margin:10px 0;max-height:52vh;overflow:auto"></div>
   <div class="row"><button id="pgNo">Annuler</button><button id="pgOk">Enregistrer</button></div></div>
@@ -222,6 +236,14 @@ function adaptDash(dsh) {
   ADAPT.set(dsh, a);
   return a;
 }
+/* mise a l'echelle par appareil : taille du dash (marges), decalage, taille de l'interface, zone sure (encoche) */
+const SC = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("rsimScale") || "{}"); } catch (e) {} return Object.assign({ d: 100, y: 0, u: 100, safe: false }, o); })();
+function scaleApply() { document.documentElement.style.setProperty("--us", (SC.u / 100).toFixed(2)); try { localStorage.setItem("rsimScale", JSON.stringify(SC)); localStorage.setItem("rsimUiScale", String(SC.u / 100)); } catch (e) {} }
+scaleApply();
+function safeIns() { if (!SC.safe) return [0, 0, 0, 0]; const t = document.createElement("div");
+  t.style.cssText = "position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+  document.body.appendChild(t); const cs = getComputedStyle(t), r = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(v => parseFloat(v) || 0); t.remove();
+  const m = Math.max(...r, 0) ? r : [0, 0, 0, 0]; return m; }
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   let sw = innerWidth, sh = innerHeight;
@@ -234,7 +256,11 @@ function resize() {
   if (fitPref === "fit") { const s = Math.min(sw / LW, sh / LH); cw = LW * s; ch = LH * s; }
   cv.style.width = cw + "px"; cv.style.height = ch + "px";
   cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
-  ctx.setTransform(cv.width / LW, 0, 0, cv.height / LH, 0, 0);
+  const ds = SC.d / 100, ins = safeIns(), [iT, iR, iB, iL] = (comp === 90 || comp === 270) ? [ins[3], ins[0], ins[1], ins[2]] : ins;
+  const fx = Math.min(ds, cw > 0 ? (cw - iL - iR) / cw : 1, ch > 0 ? (ch - iT - iB) / ch : 1) || ds;      // encoche : on reduit juste ce qu'il faut
+  const ox = (cw * (1 - fx) / 2 + (iL - iR) / 2) * dpr, oy = (ch * (1 - fx) / 2 + (iT - iB) / 2 + ch * SC.y / 100) * dpr;
+  ctx.setTransform(cv.width / LW * fx, 0, 0, cv.height / LH * fx, ox, oy);
+  SC._fx = fx; SC._ox = ox / dpr / cw * LW; SC._oy = oy / dpr / ch * LH;
 }
 addEventListener("resize", resize); resize();
 
@@ -358,7 +384,8 @@ function toCanvas(e) {
   let nx = (e.clientX - (r.left + r.width / 2)), ny = (e.clientY - (r.top + r.height / 2));
   const a = -comp * Math.PI / 180, rx = nx * Math.cos(a) - ny * Math.sin(a), ry = nx * Math.sin(a) + ny * Math.cos(a);
   const sw = (comp === 90 || comp === 270) ? r.height : r.width, sh = (comp === 90 || comp === 270) ? r.width : r.height;
-  return [(rx / sw + 0.5) * LW, (ry / sh + 0.5) * LH];
+  const fx = SC._fx || 1;                                       // mise a l'echelle : on revient dans le repere du dash
+  return [((rx / sw + 0.5) * LW - (SC._ox || 0)) / fx, ((ry / sh + 0.5) * LH - (SC._oy || 0)) / fx];
 }
 let savedProf = null;
 /* plusieurs appareils : chacun peut afficher son propre dash / sa box (memorise sur l'appareil).
@@ -715,7 +742,7 @@ $m("place").onclick = () => { PLACE = true; $m("menu").style.display = "none"; }
 /* ---- barre facon SIM Dashboard : pages par jeu, ✏ modifier, ⋮ ajouter / supprimer une page, plein ecran ---- */
 if (!EMBED) {
   let LV = null, lvRev = -1, delArm = 0;
-  const pops = ["more", "drawer", "addDlg", "editPop", "pgDlg", "devPop"], hidePops = () => { pops.forEach(i => $m(i).style.display = "none"); $m("shade").style.display = "none"; };
+  const pops = ["more", "drawer", "addDlg", "editPop", "pgDlg", "devPop", "scalePop"], hidePops = () => { pops.forEach(i => $m(i).style.display = "none"); $m("shade").style.display = "none"; };
   const showPop = i => { hidePops(); $m(i).style.display = "block"; $m("shade").style.display = "block"; };
   $m("shade").onclick = hidePops;
   const loadLV = async () => { try { LV = await (await fetch("api/live", { cache: "no-store" })).json(); } catch (e) {} };
@@ -779,6 +806,21 @@ if (!EMBED) {
     if (!delArm) { delArm = 1; $m("mDel").querySelector("span").textContent = "Appuie encore pour supprimer"; return; }
     hidePops(); await sendAct("live_del"); loadLV(); };
   $m("mDisp").onclick = () => { hidePops(); openMenu(); };
+  /* ⋮ › Mise a l'echelle : apercu en direct */
+  const scUI = () => { $m("scD").value = SC.d; $m("scY").value = SC.y; $m("scU").value = SC.u; $m("scSafe").checked = !!SC.safe;
+    $m("scDV").textContent = SC.d + " %"; $m("scYV").textContent = (SC.y > 0 ? "+" : "") + SC.y + " %"; $m("scUV").textContent = SC.u + " %";
+    $m("mScaleS").textContent = "dash " + SC.d + " % · interface " + SC.u + " %"; };
+  const scSet = () => { scaleApply(); resize(); scUI(); };
+  scUI();
+  $m("mScale").onclick = () => { scUI(); showPop("scalePop"); };
+  $m("scD").oninput = e => { SC.d = +e.target.value; scSet(); };
+  $m("scY").oninput = e => { SC.y = +e.target.value; scSet(); };
+  $m("scU").oninput = e => { SC.u = +e.target.value; scSet(); };
+  $m("scSafe").onchange = e => { SC.safe = e.target.checked; scSet(); };
+  $m("scAuto").onclick = () => { const m = Math.min(screen.width, screen.height);      // petit iPhone (SE : 320/375) -> interface plus petite
+    SC.u = Math.round(Math.max(70, Math.min(130, m / 4.1))); SC.d = 100; SC.y = 0; SC.safe = Math.max(screen.width, screen.height) / m > 2; scSet(); };
+  $m("scReset").onclick = () => { Object.assign(SC, { d: 100, y: 0, u: 100, safe: false }); scSet(); };
+  $m("scOk").onclick = hidePops;
   /* choisir l'appareil : cet ecran prend le role / le dash / la page d'un appareil enregistre sur le PC */
   fetch("api/devices", { cache: "no-store" }).then(r => r.json()).then(j => { const d = (j.devices || []).find(x => x.code === DEVC);
     $m("mDevS").textContent = DEVC ? "actuel : " + ((d && d.name) || "appareil " + DEVC) : "aucun (écran libre)"; }).catch(() => {});
