@@ -64,8 +64,8 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
     needsSetup: false,
     url: p => base + p,
     setPC(u) { localStorage.setItem("rsimPC", norm(u)); },
-    /* Recherche automatique du PC sur le Wi-Fi : teste les adresses courantes des box (port 8888). */
-    async scan(onProgress, port = 8888) {
+    /* Recherche automatique du PC sur le Wi-Fi : teste les adresses courantes des box (port 8890 ; 8888 = ancien port / SimHub). */
+    async scan(onProgress, port = 8890) {
       const nets = ["192.168.1", "192.168.0", "192.168.2", "192.168.3", "192.168.10", "192.168.100", "192.168.178", "10.0.0", "10.0.1", "172.16.0"];
       const last = (localStorage.getItem("rsimPC") || "").match(/\d+\.\d+\.\d+\.\d+/);
       const hosts = [];
@@ -89,6 +89,9 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
   };
   /* APK : si le PC repond, on bascule sur les pages servies par le PC -> chaque mise a jour copiee sur le PC
      arrive toute seule sur le telephone (plus besoin de GitHub ni de reinstaller l'APK). PC eteint = pages integrees + hors-ligne. */
+  if (!servedByAgent && base && /:8888\/?$/.test(base)) {   /* ancien port 8888 (pris par SimHub) -> RSIM est maintenant sur 8890 */
+    window.RSIMAPI.ping(base.replace(/:8888\/?$/, ":8890/"), 1500).then(j => { if (j) { localStorage.setItem("rsimPC", norm(base.replace(/:8888\/?$/, ":8890/"))); location.reload(); } });
+  }
   if (!servedByAgent && base) {
     const goPC = async () => {
       let sent = 0;

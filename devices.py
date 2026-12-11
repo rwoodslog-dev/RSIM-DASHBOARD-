@@ -1,4 +1,4 @@
-# RSIM - appareils connectes (telephones / tablettes) : chacun a son adresse (http://PC:8888/d/<code>)
+# RSIM - appareils connectes (telephones / tablettes) : chacun a son adresse (http://PC:8890/d/<code>)
 # et un role : dash voiture, button box ou telecommande. Tout se regle depuis le PC (onglet Appareils).
 import json
 import os

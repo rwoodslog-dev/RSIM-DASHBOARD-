@@ -15,7 +15,7 @@ LOG = open(os.path.join(BASE, "rsim.log"), "a", encoding="utf-8", buffering=1)
 if sys.stdout is None or getattr(sys, "frozen", False):
     sys.stdout = sys.stderr = LOG          # pas de console : tout va dans rsim.log
 
-PORT = 8888
+PORT = 8890                                   # 8888 = port de SimHub : RSIM a le sien (8890)
 LITE = bool(os.environ.get("RSIM_LITE"))  # RSIM Dash : dash, editeur, overlays de dash, capture video, macros vocales
 URL = "http://localhost:%d/index.html" % PORT
 

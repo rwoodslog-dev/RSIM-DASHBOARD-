@@ -11,7 +11,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$w=New-Object -ComObject WScript.Shell; $d=[Environment]::GetFolderPath('Desktop');" ^
   "$s=$w.CreateShortcut($d+'\RSIM Dash.lnk'); $s.TargetPath='%DIR%start.bat'; $s.WorkingDirectory='%DIR%';" ^
   "$s.IconLocation='%DIR%rsim.ico'; $s.WindowStyle=7; $s.Description='Lancer RSIM Dash'; $s.Save();" ^
-  "$u=$d+'\RSIM Dash Panneau.url'; Set-Content -Path $u -Encoding ASCII -Value @('[InternetShortcut]','URL=http://localhost:8888/hub','IconIndex=0','IconFile=%DIR%rsim.ico')"
+  "$u=$d+'\RSIM Dash Panneau.url'; Set-Content -Path $u -Encoding ASCII -Value @('[InternetShortcut]','URL=http://localhost:8890/hub','IconIndex=0','IconFile=%DIR%rsim.ico')"
 if errorlevel 1 (
   echo  ! Echec de la creation des raccourcis.
 ) else (

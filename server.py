@@ -1,6 +1,6 @@
 """RSIM Dash - serveur. Lance :  python server.py   (ou  python server.py --demo)
 
-Telephone : http://<IP du PC>:8888        Page admin (sur le PC) : http://localhost:8888/admin
+Telephone : http://<IP du PC>:8890        Page admin (sur le PC) : http://localhost:8890/admin   (8888 = SimHub)
 """
 import argparse
 import glob
@@ -2122,7 +2122,7 @@ def open_on_pc(what):
     return False
 
 
-PORT = [8888]
+PORT = [8890]
 LITE = bool(os.environ.get("RSIM_LITE"))            # RSIM Dash leger : dash + macros vocales seulement (rsim_dash.py)
 
 
@@ -2756,7 +2756,7 @@ def _t(lbl):
 def main():
     T0[0] = time.time()
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=8888)
+    ap.add_argument("--port", type=int, default=8890)
     ap.add_argument("--demo", action="store_true", help="donnees simulees (sans jeu)")
     ap.add_argument("--no-browser", action="store_true", help="ne pas ouvrir le panneau RSIM Dash")
     ap.add_argument("--pack", metavar="FICHIER", help="ecrit l'instantane hors-ligne (ex web/pack.json) puis quitte")
@@ -2862,9 +2862,25 @@ def main():
         a.port += 1
         PORT[0] = a.port
         srv = ThreadingHTTPServer(("0.0.0.0", a.port), make_handler(st))
-        print("  > Port 8888 deja pris (RSIM Dash ?) : RSIM sur le port", a.port)
+        print("  > Port", a.port - 1, "deja pris (RSIM Dash ?) : RSIM sur le port", a.port)
     srv.daemon_threads = True
     APP["st"], APP["srv"] = st, srv
+    if a.port != 8888:                                                # anciennes adresses en :8888 -> renvoyees vers le nouveau port (si SimHub ne l'occupe pas)
+        try:
+            from http.server import BaseHTTPRequestHandler
+            class _Moved(BaseHTTPRequestHandler):
+                def _go(self):
+                    h = (self.headers.get("Host") or "localhost").split(":")[0]
+                    self.send_response(307); self.send_header("Location", "http://%s:%d%s" % (h, PORT[0], self.path))
+                    self.send_header("Access-Control-Allow-Origin", "*"); self.end_headers()
+                do_GET = do_POST = do_HEAD = _go
+                def do_OPTIONS(self):
+                    self.send_response(204); self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("Access-Control-Allow-Headers", "*"); self.end_headers()
+                def log_message(self, *x): pass
+            old = ThreadingHTTPServer(("0.0.0.0", 8888), _Moved); old.daemon_threads = True
+            threading.Thread(target=old.serve_forever, daemon=True).start()
+        except OSError:
+            print("  > Port 8888 occupe (SimHub ?) : les anciennes adresses en :8888 ne menent plus a RSIM, utilise :%d" % PORT[0])
     _t("serveur pret")
     threading.Thread(target=fix_shortcuts, daemon=True).start()
     ip = lan_ip()

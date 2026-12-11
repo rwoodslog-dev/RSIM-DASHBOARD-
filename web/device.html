@@ -71,7 +71,7 @@ const PAGES = { dash: "/live.html", box: "/live.html", remote: "/remote.html" };
 const go = r => location.replace(PAGES[r] + "?dev=" + DEV);
 
 async function start() {
-  if (!DEV) { $("sub").textContent = "Adresse incomplète : ouvre celle affichée sur le PC (ex : http://…:8888/d/1)."; return; }
+  if (!DEV) { $("sub").textContent = "Adresse incomplète : ouvre celle affichée sur le PC (ex : http://…:8890/d/1)."; return; }
   localStorage.setItem("rsimDev", DEV);
   let j;
   try { const r = await fetch("api/device?id=" + DEV, { cache: "no-store" }); if (r.status === 404) throw new Error("inconnu"); j = await r.json(); }
