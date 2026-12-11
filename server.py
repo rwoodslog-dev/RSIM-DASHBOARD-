@@ -952,7 +952,7 @@ def make_handler(st):
                     except Exception:
                         st.sims = []
                 return self.send(200, {"devices": st.devs.listing(), "phoneUrl": st.phone_url, "sims": st.sims, "game": st.last_game,
-                                       "games": [g["game"] for g in st.live_games()],
+                                       "games": [g["game"] for g in st.live_games().get("games", [])],
                                        "roles": devices.ROLE_NAMES})
             if p == "/api/optimize":                       # reglages auto d'un jeu : apercu (?game=&mode=perf|bal|qual|eco)
                 if not hasattr(st, "sims"):
