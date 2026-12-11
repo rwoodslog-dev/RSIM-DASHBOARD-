@@ -1181,6 +1181,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     if (!IMG[src]) { const i = new Image(); i.src = src; IMG[src] = i; }
     return IMG[src].complete && IMG[src].naturalWidth ? IMG[src] : null;
   }
+  setTimeout(() => { if (window.RSIMC) RSIMC.drawImg = drawImg; }, 0);       // pour rsim_plus.js (logo du chrono boitier)
   function drawImg(c, src, x, y, w, h, fit) {
     const i = img(src); if (!i) return false;
     if (fit === "stretch") { c.drawImage(i, x, y, w, h); return true; }

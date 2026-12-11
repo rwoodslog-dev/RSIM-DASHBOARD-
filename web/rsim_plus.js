@@ -1190,8 +1190,9 @@
     const gl2 = c.createLinearGradient(0, sy, 0, sy + sh * 0.45); gl2.addColorStop(0, "rgba(255,255,255,.07)"); gl2.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = gl2; c.fillRect(sx, sy, sw, sh * 0.45);
     c.restore();
     // ---- nom sous l'ecran (ton mot)
-    const lab = w.label === undefined ? "RSIM" : String(w.label);
-    if (lab) { c.save(); c.fillStyle = ink; c.font = "800 " + Math.round(H * 0.17) + "px " + (w.font ? "'" + w.font + "', " : "") + "'Saira', 'Exo 2', 'Segoe UI', sans-serif";
+    const lab = w.label === undefined ? "RSIM" : String(w.label), lgo = w.src && C.drawImg;
+    if (lgo && C.drawImg(c, w.src, sx + sw * 0.15, y + H * 0.765, sw * 0.7, H * 0.18, "contain")) { }    // ton logo sous l'ecran (a la place du nom)
+    else if (lab) { c.save(); c.fillStyle = ink; c.font = "800 " + Math.round(H * 0.17) + "px " + (w.font ? "'" + w.font + "', " : "") + "'Saira', 'Exo 2', 'Segoe UI', sans-serif";
       if ("letterSpacing" in c) c.letterSpacing = Math.round(H * 0.012) + "px"; c.textAlign = "center"; c.textBaseline = "middle";
       c.shadowColor = "rgba(0,0,0,.35)"; c.shadowBlur = 3; c.fillStyle = shade(ink, -0.12); c.fillText(lab.toUpperCase(), sx + sw / 2, y + H * 0.855, sw); c.restore(); }
     // ---- boutons ▲ ■ ▼ (cliquables)
@@ -1200,17 +1201,18 @@
     const br = Math.min(pw * 0.34, ph * 0.13);
     w._zones = [];
     ["up", "ok", "down"].forEach((b, i) => {
-      const cx = px + pw / 2, cy = py + ph * (0.18 + i * 0.32), down = w._hit === b && now - (w._hitAt || 0) < 0.15;
+      const cx = px + pw / 2, cy0 = py + ph * (0.18 + i * 0.32), down = w._hit === b && now - (w._hitAt || 0) < 0.22, cy = cy0 + (down ? br * 0.08 : 0);
       c.save(); c.shadowColor = "rgba(0,0,0,.5)"; c.shadowBlur = down ? 2 : 8; c.shadowOffsetY = down ? 1 : 3;
       const gb = c.createRadialGradient(cx - br * 0.3, cy - br * 0.4, br * 0.1, cx, cy, br); gb.addColorStop(0, down ? "#c9d2dc" : "#ffffff"); gb.addColorStop(1, down ? "#8f9aa6" : "#c4ccd6");
-      c.beginPath(); c.arc(cx, cy + (down ? 1 : 0), br, 0, Math.PI * 2); c.fillStyle = gb; c.fill(); c.restore();
+      c.beginPath(); c.arc(cx, cy, br * (down ? 0.93 : 1), 0, Math.PI * 2); c.fillStyle = gb; c.fill(); c.restore();
+      if (down) { c.save(); c.globalAlpha = 0.35 * (1 - (now - w._hitAt) / 0.22); c.beginPath(); c.arc(cx, cy, br * 1.25, 0, Math.PI * 2); c.strokeStyle = "#fff"; c.lineWidth = br * 0.12; c.stroke(); c.restore(); }
       c.lineWidth = Math.max(1.5, br * 0.1); c.strokeStyle = shade(col, -0.35); c.beginPath(); c.arc(cx, cy, br * 0.92, 0, Math.PI * 2); c.stroke();
       c.fillStyle = w.btnInk || shade(col, -0.45); c.beginPath(); const s0 = br * 0.42;
       if (b === "up") { c.moveTo(cx, cy - s0); c.lineTo(cx + s0, cy + s0 * 0.6); c.lineTo(cx - s0, cy + s0 * 0.6); }
       else if (b === "down") { c.moveTo(cx, cy + s0); c.lineTo(cx + s0, cy - s0 * 0.6); c.lineTo(cx - s0, cy - s0 * 0.6); }
       else c.rect(cx - s0 * 0.75, cy - s0 * 0.75, s0 * 1.5, s0 * 1.5);
       c.fill();
-      w._zones.push({ b, x: cx - pw / 2, y: cy - ph * 0.16, w: pw, h: ph * 0.32 });
+      w._zones.push({ b, x: cx - pw / 2, y: cy0 - ph * 0.16, w: pw, h: ph * 0.32 });
     });
     w._kind = kind;
   };

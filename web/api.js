@@ -292,3 +292,11 @@ try { if (location.protocol === "https:" && /github\.io$/.test(location.hostname
 /* taille de l'interface choisie dans le dash (⋮ › Mise a l'echelle) : appliquee aux autres pages (pas au dash ni a l'editeur, qui ont leur toile) */
 try { const u = +localStorage.getItem("rsimUiScale"); if (u && Math.abs(u - 1) > 0.02 && !/(live|editor|device|capbar)\.html/.test(location.pathname))
   document.documentElement.style.zoom = u; } catch (e) { }
+/* retour haptique : Android = navigator.vibrate ; iPhone (Safari / ecran d'accueil, iOS 18+) = petit interrupteur cache qui fait vibrer */
+try { if (!navigator.vibrate && /iP(hone|od|ad)|Macintosh/.test(navigator.userAgent) && "ontouchend" in document) {
+  let lb = null;
+  const tick = () => { try { if (!lb) { const i = document.createElement("input"); i.type = "checkbox"; i.setAttribute("switch", ""); i.id = "rsimHap";
+      lb = document.createElement("label"); lb.htmlFor = "rsimHap"; const box = document.createElement("div"); box.style.cssText = "position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;opacity:0";
+      box.append(i, lb); (document.body || document.documentElement).appendChild(box); } lb.click(); } catch (e) { } };
+  navigator.vibrate = p => { tick(); if (Array.isArray(p) && p.length > 2) setTimeout(tick, (p[0] || 0) + (p[1] || 0)); return true; };
+} } catch (e) { }

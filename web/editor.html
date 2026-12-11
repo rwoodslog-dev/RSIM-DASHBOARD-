@@ -486,7 +486,7 @@ function style() {
   $("styT").textContent = "Réglages · " + w.type;
   if (w.rot === undefined) w.rot = 0;
   const keys = ["x", "y", "w", "h", "rot"].concat(Object.keys(w).filter(k => !["x", "y", "w", "h", "rot", "src"].includes(k) && !SKIP.includes(k) && !(GRADT.includes(w.type) && /^(c[1-5]|p[2-5]|pLast|color|useGrad|cursorSrc)$/.test(k)) && (typeof w[k] !== "object" || w[k] === null)));
-  const hasImg = w.type === "image" || (w.type === "panel" && w.style === "image") || (w.type === "button" && w.style === "image");
+  const hasImg = w.type === "image" || w.type === "laptimer" || (w.type === "panel" && w.style === "image") || (w.type === "button" && w.style === "image");
   if (["value", "bar", "gauge", "lamp"].includes(w.type) && !keys.includes("field")) keys.splice(4, 0, "field");
   if (CTRL_T.includes(w.type)) {                          /* touche du jeu : toujours proposee (Ctrl / Maj / Alt + touche) */
     const KK = w.type === "dial" ? ["keyPlus", "mod1Plus", "keyMinus", "mod1Minus"] : w.type === "laptimer" ? ["keyUp", "keyDown", "key"] : ["key", "mod1", "mod2"];   // molette : touche + et touche -
@@ -517,13 +517,14 @@ function style() {
     if (typeof v === "boolean") return `<input type="checkbox" data-k="${k}" ${v ? "checked" : ""}>`;
     if (/color|^bg$|border$|Color/.test(k) && (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v))) return `<input type="color" data-k="${k}" value="${esc(v)}">`;
     return `<input type="${typeof v === "number" ? "number" : "text"}" data-k="${k}" value="${esc(v)}">`; };
-  $("props").innerHTML = (GRADT.includes(w.type) ? gradUI(w) : "") + (w.type === "stageprog" ? curUI(w) : "") + (hasImg ? `<div class="img">${w.src ? `<img src="${esc(w.src)}">` : '<span style="color:var(--m)">Pas encore d\'image</span>'}<button id="pImg" class="pri">${TOUCH ? "📷 Choisir dans la galerie" : "🖼 Choisir une image"}</button>
+  $("props").innerHTML = (GRADT.includes(w.type) ? gradUI(w) : "") + (w.type === "stageprog" ? curUI(w) : "") + (hasImg ? `<div class="img">${w.type === "laptimer" ? '<b style="display:block;margin-bottom:4px">Logo sous l\'écran (remplace le nom)</b>' : ""}${w.src ? `<img src="${esc(w.src)}">` : '<span style="color:var(--m)">' + (w.type === "laptimer" ? "Pas de logo : le nom est affiché" : "Pas encore d\'image") + '</span>'}<button id="pImg" class="pri">${TOUCH ? "📷 Choisir dans la galerie" : "🖼 Choisir une image"}</button>${w.type === "laptimer" && w.src ? '<button id="pImgDel">✕ Enlever le logo</button>' : ""}
       ${TOUCH ? "" : '<span style="color:var(--m);font-size:12.5px">ou glisse-dépose un fichier sur le dash</span>'}</div>` : "") + keys.map(k => `<label class="${typeof w[k] === "boolean" ? "cb" : ""}">${typeof w[k] === "boolean" ? inp(k) + esc(LAB[k] || k) : esc(LAB[k] || k) + inp(k)}</label>`).join("");
   $("props").querySelectorAll("[data-nog]").forEach(b => b.onclick = () => { w.bg2 = ""; style(); });
   $("props").querySelectorAll("[data-k]").forEach(i => i.oninput = i.onchange = () => { const k = i.dataset.k, o = w[k];
     if (i.type === "checkbox") w[k] = i.checked; else if (k === "holdSec") w[k] = +i.value; else if (typeof o === "number" || i.type === "number") { const n = parseFloat(i.value); if (!isNaN(n)) w[k] = n; } else w[k] = i.value;
     if (k === "when" && i.type !== "checkbox" && (w.when === "timed") !== !!$("props").querySelector('[data-k="holdSec"]')) style(); });
   if ($("pImg")) $("pImg").onclick = () => pickFile(src => { snap(); w.src = src; if (w.type === "panel") w.style = "image"; style(); });
+  if ($("pImgDel")) $("pImgDel").onclick = () => { snap(); delete w.src; style(); };
   if (w.type === "stageprog") curWire(w);
   $("props").querySelectorAll("[data-learn]").forEach(b => b.onclick = () => { const kf = b.dataset.learn, sfx = kf.slice(3); b.textContent = "… appuie";
     const h = e => { e.preventDefault(); e.stopPropagation(); removeEventListener("keydown", h, true); const k = codeToKey(e);
