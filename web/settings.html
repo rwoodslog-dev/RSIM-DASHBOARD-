@@ -64,6 +64,9 @@
     <h2>Hors-ligne (sans PC)</h2>
     <div class="hint" id="offInfo"></div>
     <div class="row"><button class="pri" id="bSync">⟳ Synchroniser avec le PC</button><button id="bOff">Passer hors-ligne</button><button id="bOn">Reconnecter le PC</button></div>
+    <div class="row"><button id="bExp">📥 Exporter en fichier (pour iPhone)</button><button id="bImp">📤 Importer un fichier</button><input type="file" id="fImp" accept=".json,application/json" style="display:none"></div>
+    <div class="hint" style="margin-top:4px">iPhone sans le PC : 1) sur la page du PC, Synchroniser puis Exporter (fichier rsim_donnees.json dans Fichiers) ·
+      2) sur le site rwoodslog-dev.github.io/RSIM-DASHBOARD-, Importer ce fichier. Le site marche ensuite même sans internet (ajoute-le à l'écran d'accueil).</div>
     <div class="row"><button class="dan" id="bOffReset">Effacer les réglages faits hors-ligne</button></div>
     <div class="hint" style="margin-top:8px">La synchro copie sur le téléphone tes dashs, box, pages, compteurs, circuits et tours enregistrés.
       Sans PC, l'appli reste utilisable : dashs et box en démo (voiture simulée), télémétrie et circuits synchronisés.</div>
@@ -128,6 +131,22 @@ $("bSync").onclick = async () => { $("bSync").disabled = true; $("offInfo").text
     if (RSIMAPI.imgCache) { const n2 = await RSIMAPI.imgCache(null, (i, t) => { if (t && i < t) $("offInfo").innerHTML = "Logos : " + i + " / " + t + "…"; });
       offInfo(); if (n2) $("offInfo").innerHTML += " · " + n2 + " logo(s) copié(s) ✔"; } }
   catch (e) { offInfo(); $("offInfo").innerHTML += ' · <span class="ko">échec : ' + e.message + "</span>"; } };
+$("bExp").onclick = async () => {                         /* tes donnees (dashs, box, pages, dashs SimHub) -> un fichier */
+  const KV = RSIMAPI.KV; try { if (!RSIMAPI.offline) await RSIMAPI.sync(); } catch (e) { }
+  const out = { _rsim: 1, _at: Date.now(), pack: await KV.get("pack") }, sg = (await KV.get("shb:sigs")) || {};
+  if (!out.pack) { $("offInfo").innerHTML += ' · <span class="ko">rien à exporter : synchronise d\'abord avec le PC</span>'; return; }
+  out.shb = {}; for (const id of Object.keys(sg)) { const f = await KV.get("shb:" + id); if (f) out.shb[id] = f; } out.shbSigs = sg;
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: "application/json" })); a.download = "rsim_donnees.json";
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  $("offInfo").innerHTML += " · fichier exporté ✔ (" + Object.keys(out.shb).length + " dash(s) SimHub)"; };
+$("bImp").onclick = () => $("fImp").click();
+$("fImp").onchange = async e => { const f = e.target.files[0]; if (!f) return; const KV = RSIMAPI.KV;
+  try { const j = JSON.parse(await f.text()); if (!j || !j.pack) throw new Error("fichier RSIM non reconnu");
+    j.pack._syncAt = j._at || Date.now(); await KV.set("pack", j.pack);
+    for (const id of Object.keys(j.shb || {})) await KV.set("shb:" + id, j.shb[id]); if (j.shbSigs) await KV.set("shb:sigs", j.shbSigs);
+    localStorage.setItem("rsimSyncAt", String(j._at || Date.now())); try { const st = JSON.parse(localStorage.getItem("rsimOffState") || "{}"); delete st.live; localStorage.setItem("rsimOffState", JSON.stringify(st)); } catch (x) { }
+    alert("Importé ✔ : tes dashs sont sur cet appareil, même sans le PC."); location.reload(); }
+  catch (x) { $("offInfo").innerHTML += ' · <span class="ko">import raté : ' + x.message + "</span>"; } };
 $("bOff").onclick = () => location.href = "index.html?offline";
 $("bOn").onclick = () => location.href = "index.html?online";
 $("bOffReset").onclick = () => { if (confirm("Effacer les dashs, pages et compteurs modifiés hors-ligne ?")) { localStorage.removeItem("rsimOffState"); location.reload(); } };

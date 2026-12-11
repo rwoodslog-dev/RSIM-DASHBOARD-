@@ -287,3 +287,5 @@ RSIMAPI.shareFile = async function (blob, name, title) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
   return "download";
 };
+/* site en https (GitHub Pages) : garde l'appli dans le telephone -> s'ouvre meme sans internet (iPhone sans PC) */
+try { if (location.protocol === "https:" && /github\.io$/.test(location.hostname) && navigator.serviceWorker) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) { }

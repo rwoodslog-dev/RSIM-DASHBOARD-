@@ -30,6 +30,7 @@ jobs:
           mkdir -p telemetry && cp -r demo/telemetry/. telemetry/
           python3 server.py --pack web/pack.json
           touch web/.nojekyll
+          (cd web && find . -type f ! -name '*.jpg' ! -name 'update.zip' ! -name '.nojekyll' | sed 's|^\./||' | sort | python3 -c "import sys,json;print(json.dumps(['./']+[l.strip() for l in sys.stdin]))" > sw-files.json)
       - name: Version + paquet de mise a jour de l'appli (APK telecharge update.zip tout seul)
         run: |
           python3 tools/version.py web/version.json
