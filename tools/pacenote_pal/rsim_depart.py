@@ -24,12 +24,12 @@ import threading
 import time
 import traceback
 
-VERSION = "2.5"
+VERSION = "2.6"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
 LOG_FILE = os.path.join(DIR, "rsim_depart_log.txt")
-DEF = {"radio": False, "depart": "virage", "une": True, "on": True, "lead": 5.2, "first": 0.18, "hb": None, "seuil": 0.95, "cfgv": 3}   # seuil : AC Rally lance le départ frein à main tiré à fond
+DEF = {"radio": False, "depart": "virage", "une": True, "chaine": True, "sansEt": True, "on": True, "lead": 5.2, "first": 0.18, "hb": None, "seuil": 0.95, "cfgv": 3}   # seuil : AC Rally lance le départ frein à main tiré à fond
 CD_FILES = ["Countdown5", "Countdown4", "Countdown3", "Countdown2", "Countdown1", "CountdownGo"]
 
 
@@ -453,7 +453,7 @@ class Depart:
         from tkinter import ttk
         w = tk.Toplevel(root)
         w.title("Départ (frein à main)")
-        w.geometry("420x480")
+        w.geometry("420x560")
         try:
             w.attributes("-topmost", True)
         except Exception:
@@ -476,6 +476,12 @@ class Depart:
         une = tk.BooleanVar(value=bool(self.cfg.get("une", True)))
         ttk.Checkbutton(f, text="Notes une par une, dites juste avant chaque virage\n(avance = « call distance » de Pacenote Pal, en secondes)",
                         variable=une, command=lambda: self.save(une=bool(une.get()))).pack(anchor="w", pady=(8, 0))
+        cha = tk.BooleanVar(value=bool(self.cfg.get("chaine", True)))
+        ttk.Checkbutton(f, text="Enchaîner les notes en « et » / « dans » juste après\nla précédente (« gauche 4 … et droite 3 »)",
+                        variable=cha, command=lambda: self.save(chaine=bool(cha.get()))).pack(anchor="w", pady=(4, 0))
+        se = tk.BooleanVar(value=bool(self.cfg.get("sansEt", True)))
+        ttk.Checkbutton(f, text="Note dite seule : sans le « et » / « dans » du début\n(si la phrase sans ce mot est enregistrée)",
+                        variable=se, command=lambda: self.save(sansEt=bool(se.get()))).pack(anchor="w", pady=(4, 0))
         ttk.Button(f, text="Apprendre mon frein à main", command=self.start_learn).pack(anchor="w", pady=(10, 2))
         lbl = ttk.Label(f, text="")
         lbl.pack(anchor="w")
@@ -846,6 +852,16 @@ def _phrases_enregistrees(acrally):
     cls.combine_tokens = combine_tokens
 
 
+def _ma_voix(mot):
+    """Un mot seul n'est pris que si c'est TON enregistrement (plus recent que la voix de base copiee a cote), pas la voix du jeu."""
+    try:
+        vd, _ = D.voice_dir()
+        f, base = os.path.join(vd, mot + ".wav"), os.path.join(vd, "And.wav")
+        return os.path.isfile(f) and (not os.path.isfile(base) or os.path.getmtime(f) > os.path.getmtime(base) + 60)
+    except Exception:
+        return False
+
+
 def _une_par_une(acrally):
     """Remplace la lecture des notes de Pacenote Pal (meme fonctionnement, autre regle de declenchement) :
     chaque note est dite seule, quand le virage est a « call distance » secondes (au moins le temps de la dire + 1 s),
@@ -878,6 +894,13 @@ def _une_par_une(acrally):
                 if ahead <= avance * max(v, 4.0):
                     self.notes_list.pop(0)
                     toks = [str(x) for x in n["notes"] if not str(x).startswith("Pause")]
+                    lien = bool(toks) and toks[0] in ("And", "Into")
+                    if lien and D.cfg.get("sansEt", True) and not getattr(self, "_rs_chain", False):   # note seule : « et droite 3 » -> « droite 3 »
+                        alt = toks[1:]
+                        if alt and ("-".join(alt) in token_sounds if len(alt) > 1 else _ma_voix(alt[0])):
+                            toks = alt
+                            n = dict(n, notes=alt)
+                    self._rs_chain = False
                     ph = None if (not toks or "-".join(toks) in token_sounds) else phrase_wav(getattr(self, "voice", ""), toks)
                     if ph:                                         # la note d'une traite, naturelle (comme l'ingenieur)
                         key = "§" + "-".join(toks)
@@ -885,6 +908,13 @@ def _une_par_une(acrally):
                         self.play_tokens(stream, [key], token_sounds)
                     else:
                         self.play_tokens(stream, self.combine_tokens(n["notes"], token_sounds), token_sounds)
+                    if D.cfg.get("chaine", True) and self.notes_list:    # « … et droite 3 » : la note liee suit tout de suite
+                        nx = self.notes_list[0]
+                        t0 = [str(x) for x in nx.get("notes", []) if not str(x).startswith("Pause")]
+                        v2 = max(4.0, float(self.speed_kmh or 0) / 3.6)
+                        if t0 and t0[0] in ("And", "Into") and float(nx["distance"]) - float(self.distance or 0) <= v2 * 7.0:
+                            self._rs_chain = True
+                            nx["distance"] = min(float(nx["distance"]), float(self.distance or 0))   # declenchee au tour suivant
                 else:
                     time.sleep(0.05)
         finally:
