@@ -93,7 +93,8 @@
     display:grid; place-items:center; text-align:center; box-shadow:0 4px 14px #0008; border:3px solid #e8eaed; }
   #wSpd b { font-size:24px; font-weight:500; line-height:1; } #wSpd small { font-size:10px; color:var(--mut); display:block; }
   /* radio / youtube / telephone / messages */
-  .split { display:grid; gap:12px; } #v-mus .pane { grid-template-columns:1fr 1.2fr; } #v-yt .pane { grid-template-columns:1.6fr 1fr; }
+  .split { display:grid; gap:12px; } #v-mus .pane { grid-template-columns:1fr 1.2fr; }
+  #mArt { width:min(130px, 26vh); height:min(130px, 26vh); background:#fff; border-radius:20px; } #v-yt .pane { grid-template-columns:1.6fr 1fr; }
   #v-tel .pane { grid-template-columns:1fr 1fr; } #v-msg .pane { grid-template-columns:1fr 1.5fr; }
   .view:not(#v-home):not(#v-map):not(#v-clock) { background:#000; }
   #mNow { padding:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:8px; }
@@ -164,11 +165,10 @@
     <button class="app" data-v="clock"><i class="c-clock">🕒</i><span>Horloge</span></button>
     <button class="app" data-v="map"><i class="c-map">➤</i><span>Navigation</span></button>
     <button class="app" data-v="msg"><i class="c-msg">💬<span class="bd" id="msgBd2"></span></i><span>Messages</span></button>
-    <button class="app" data-v="mus"><i class="c-mus">♫</i><span>Musique</span></button>
     <button class="app" data-v="yt"><i class="c-yt">▶</i><span>YouTube</span></button>
     <button class="app" data-v="tel"><i class="c-tel">✆</i><span>Téléphone</span></button>
     <button class="app" id="camApp"><i class="c-cam">📷</i><span>Caméra de recul</span></button>
-    <button class="app" data-v="mus" data-t="top"><i class="c-radio">📻</i><span>Radio</span></button>
+    <button class="app" data-v="mus"><i class="c-radio">📻</i><span>Radio</span></button>
     <button class="app" data-v="wall"><i class="c-wall">🖼</i><span>Fond d'écran</span></button>
     <button class="app" id="toDash2"><i class="c-rsim">RS</i><span>Dash RSIM</span></button>
   </div>
@@ -192,12 +192,14 @@
 </section>
 
 <!-- radio -->
-<section class="view" id="v-mus"><div class="pane" style="display:grid;place-items:center">
-  <div class="card" id="mNow" style="width:min(560px, 92%);height:100%;margin:0 auto">
-    <div class="art" id="mArt">📻</div><b id="mTitle">Nostalgie</b><span class="mut" id="mSub">Le son sort du PC</span>
-    <div class="ctl"><button id="mPlay" style="font-size:52px">▶</button></div>
-    <div class="row" style="width:80%"><span>🔈</span><input type="range" id="mVol" min="0" max="1" step="0.02" value="0.7" style="flex:1"><span>🔊</span></div>
-    <div class="row mut" style="font-size:13px;margin-top:4px">Station <input class="srch" id="mName" style="margin:0;width:160px;padding:6px 10px"></div>
+<section class="view" id="v-mus"><div class="pane split">
+  <div class="card" id="mNow"><div class="art" id="mArt">📻</div><b id="mTitle">Radio</b><span class="mut" id="mSub">Le son sort du PC</span>
+    <div class="ctl"><button id="mPrev">⏮</button><button id="mPlay">▶</button><button id="mNext">⏭</button></div>
+    <div class="row" style="width:80%"><span>🔈</span><input type="range" id="mVol" min="0" max="1" step="0.02" value="0.7" style="flex:1"><span>🔊</span></div></div>
+  <div class="card" id="mList">
+    <div class="tabs"><button class="on" data-t="top">France</button><button data-t="fav">★ Favoris</button><button data-t="srch">Rechercher</button></div>
+    <input class="srch" id="mQ" placeholder="Nom de radio, style (reggae, rock, jazz…)" style="display:none">
+    <div class="scroll" id="mItems" style="flex:1"></div>
   </div></div>
 </section>
 
@@ -525,28 +527,57 @@ function navTick() {
 /* ======================================================================================
    RADIO (vraies webradios : annuaire radio-browser.info)
    ====================================================================================== */
-const R = { on: false, st: null };
+const R = { on: false, st: null, list: [], favs: LS.get("favs", []), tab: "top" };
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-async function pcr(o) {                               // radio jouee par le PC (haut-parleurs du PC)
+async function pcr(o) {                               // radio jouee par le PC (haut-parleurs du PC) : le telephone commande
   try { const j = await (o ? fetch("api/pcradio", { method: "POST", body: JSON.stringify(o) }) : fetch("api/pcradio", { cache: "no-store" })).then(r => r.json());
     R.st = j; R.on = !!j.on; nowUI(); return j; } catch (e) { R.st = null; nowUI(); }
 }
 R.toggle = () => pcr({ do: "toggle" });
 R.pause = () => R.on && pcr({ do: "stop" });
+R.play = s => pcr({ station: { name: s.name, url: s.url, logo: s.logo } });
+R.step = n => { const L = R.tab === "fav" && R.favs.length ? R.favs : R.list.length ? R.list : R.favs; if (!L.length) return;
+  const cur = R.st && R.st.name, i = L.findIndex(s => s.name === cur); R.play(L[((i < 0 ? 0 : i + n) % L.length + L.length) % L.length]); };
 let volT = 0; $("mVol").oninput = e => { clearTimeout(volT); volT = setTimeout(() => pcr({ vol: +e.target.value }), 150); };
-$("mName").onchange = e => e.target.value.trim() && pcr({ name: e.target.value.trim() });
+/* liste des radios (annuaire libre radio-browser.info) */
+const RB = ["https://de1.api.radio-browser.info", "https://fi1.api.radio-browser.info", "https://nl1.api.radio-browser.info"];
+async function rb(path) { for (const h of RB) { try { const r = await fetch(h + path); if (r.ok) return await r.json(); } catch (e) {} } return []; }
+const st0 = s => ({ id: s.stationuuid, name: (s.name || "").trim(), url: s.url_resolved, logo: s.favicon || "", tags: (s.tags || "").split(",").slice(0, 3).join(" · ") });
+async function loadRadios(q) {
+  $("mItems").innerHTML = '<div class="mut" style="padding:14px">Chargement…</div>';
+  const j = q ? await rb("/json/stations/search?name=" + encodeURIComponent(q) + "&order=votes&reverse=true&limit=60&hidebroken=true")
+    .then(a => a.length ? a : rb("/json/stations/search?tag=" + encodeURIComponent(q.toLowerCase()) + "&order=votes&reverse=true&limit=60&hidebroken=true"))
+    : await rb("/json/stations/search?countrycode=FR&order=votes&reverse=true&limit=80&hidebroken=true");
+  R.list = j.filter(s => s.url_resolved).map(st0); drawRadios();
+}
+function drawRadios() {
+  const L = R.tab === "fav" ? R.favs : R.list, box = $("mItems"), cur = R.st && R.st.name;
+  if (!L.length) { box.innerHTML = '<div class="mut" style="padding:14px">' + (R.tab === "fav" ? "Pas encore de favoris : touche ☆ sur une radio." : "Aucune radio trouvée (internet du téléphone ?)") + "</div>"; return; }
+  box.innerHTML = "";
+  L.forEach(s => { const b = document.createElement("div"); b.className = "li"; const fav = R.favs.some(f => f.url === s.url);
+    if (s.name === cur) b.style.background = "#8ab4f826";
+    b.innerHTML = `${s.logo ? `<img src="${s.logo}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ic',textContent:'📻'}))">` : '<span class="ic">📻</span>'}
+      <div class="t"><b>${esc(s.name)}</b><small>${esc(s.tags || "")}</small></div><button class="st">${fav ? "★" : "☆"}</button>`;
+    b.onclick = e => { if (e.target.classList.contains("st")) { const i = R.favs.findIndex(f => f.url === s.url); if (i >= 0) R.favs.splice(i, 1); else R.favs.push(s); LS.set("favs", R.favs); drawRadios(); return; } R.play(s); };
+    box.appendChild(b); });
+}
+document.querySelectorAll("#mList .tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#mList .tabs button").forEach(x => x.classList.toggle("on", x === b)); R.tab = b.dataset.t;
+  $("mQ").style.display = R.tab === "srch" ? "" : "none"; if (R.tab === "srch") $("mQ").focus(); if (R.tab === "top") loadRadios(); else drawRadios(); });
+let qT = 0; $("mQ").oninput = () => { clearTimeout(qT); qT = setTimeout(() => $("mQ").value.trim().length > 1 && loadRadios($("mQ").value.trim()), 500); };
+let lastName = "";
 function nowUI() {
   const j = R.st, ic = R.on ? "⏸" : "▶";
   $("mPlay").textContent = ic; $("miniI").textContent = ic;
   $("mTitle").textContent = j ? j.name : "Radio"; $("miniName").textContent = j ? j.name : "";
   $("mSub").textContent = !j ? "PC injoignable : la radio passe par le PC" : j.err ? j.err : j.on ? "En direct · son sur le PC" : "En pause · le son sort du PC";
-  $("mArt").innerHTML = j && j.logo ? `<img src="${j.logo}" style="width:100%;height:100%;object-fit:contain;background:#fff" onerror="this.remove()">` : "📻";
+  $("mArt").innerHTML = j && j.logo ? `<img src="${j.logo}" style="width:100%;height:100%;object-fit:contain" onerror="this.remove()">` : "📻";
   if (j && document.activeElement !== $("mVol")) $("mVol").value = j.vol;
-  if (j && document.activeElement !== $("mName")) $("mName").value = j.query || "";
   $("mediaP").style.display = j ? "flex" : "none"; $("miniImg").src = j && j.logo || ""; $("miniImg").style.display = j && j.logo ? "" : "none";
+  if (j && j.name !== lastName) { lastName = j.name; if (R.list.length || R.favs.length) drawRadios(); }
 }
-$("mPlay").onclick = () => R.toggle();
-pcr(); setInterval(() => pcr(), 4000);
+$("mPlay").onclick = () => R.toggle(); $("mNext").onclick = () => R.step(1); $("mPrev").onclick = () => R.step(-1);
+pcr(); setInterval(() => pcr(), 4000); loadRadios();
 
 /* ======================================================================================
    YOUTUBE (lecteur integre : colle un lien ; liste gardee sur le telephone)

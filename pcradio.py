@@ -105,7 +105,13 @@ class PcRadio:
                     pygame.mixer.Channel(7).set_volume(self.cfg["vol"])
             except Exception:
                 pass
-        if data.get("name") and data["name"].strip() != self.cfg["name"]:
+        st = data.get("station")
+        if isinstance(st, dict) and str(st.get("url", "")).startswith("http"):     # station choisie dans la liste du telephone
+            self.cfg["station"] = {"name": str(st.get("name") or "Radio")[:80], "url": st["url"], "logo": str(st.get("logo") or ""), "q": str(st.get("name") or "")[:60]}
+            self.cfg["name"] = self.cfg["station"]["q"]
+            self.stop()
+            self.play()
+        elif data.get("name") and data["name"].strip() != self.cfg["name"]:
             self.cfg["name"] = data["name"].strip()[:60]
             was = self.on
             self.stop()
