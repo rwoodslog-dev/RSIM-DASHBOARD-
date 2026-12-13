@@ -14,6 +14,9 @@ Voix : dans le dossier de la voix choisie (voices/<voix>) :
   sinon EventCountdown.wav + EventCountdownGo.wav       (la voix du pack, comme le jeu)
 Réglages : rsim_depart.json (à côté de PacenotePal.exe). Bouton « Départ » dans la fenêtre de Pacenote Pal.
 Si ce fichier est absent, Pacenote Pal marche exactement comme avant.
+
+Assetto Corsa (1) : bouton « 🏎 Assetto Corsa (Rally Copilot) ». Rally Copilot (appli CSP) affiche les notes de la
+spéciale et décide quand les annoncer ; sa voix « Pacenote Pal » les passe ici et elles sont dites avec ta voix.
 """
 import hashlib
 import json
@@ -24,7 +27,7 @@ import threading
 import time
 import traceback
 
-VERSION = "2.6"
+VERSION = "2.7"
 DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CFG_FILE = os.path.join(DIR, "rsim_depart.json")
 ETAT_FILE = os.path.join(DIR, "rsim_depart_etat.json")      # RSIM Dash le lit : « Pacenote Pal dit le départ »
@@ -929,6 +932,350 @@ def _une_par_une(acrally):
     cls.speak_thread = speak_thread
 
 
+
+# ------------------------------------------------------------------ Assetto Corsa (1) : notes de Rally Copilot dites ici, avec ta voix
+# Rally Copilot (appli CSP d'AC) calcule / charge les notes de la spéciale, les affiche et décide quand les annoncer.
+# On lui ajoute une voix « Pacenote Pal » (voix scriptée Lua) : au lieu de parler, elle écrit chaque note dans out.txt ;
+# Pacenote Pal la lit ici, la traduit dans le vocabulaire de tes phrases (Left4, And, Into, Dist100…) et la dit.
+RC_VOICE = "PacenotePal"
+RC_STRAIGHT = [20, 30, 40, 50, 70, 100, 200, 300, 400, 500]
+RC_HINT = {1: "Cut", 2: "DontCut", 3: "Long", 4: "VeryLong", 5: "Tightens", 6: "Opens", 7: "Caution", 8: "KeepLeft", 9: "KeepRight"}
+RC_DROP = ["Late", "Short", "VeryLong", "Long", "Opens", "KeepLeft", "KeepRight", "DontCut", "Cut", "Caution", "Tightens", "OverCrest", "OverJump", "OverBigJump"]
+RC_LUA = r"""-- Pacenote Pal (RSIM) : chaque note de Rally Copilot est ecrite dans out.txt, Pacenote Pal la dit avec ta voix.
+-- Installe par Pacenote Pal (bouton Assetto Corsa). Ne pas modifier : il est reecrit a chaque activation.
+local out = __dirname .. '\\voices\\PacenotePal\\out.txt'
+local sid = tostring(os.time())
+local seq, lines = 0, {}
+local function push(s)
+  seq = seq + 1
+  lines[#lines + 1] = sid .. ';' .. seq .. ';' .. s
+  if #lines > 40 then table.remove(lines, 1) end
+  pcall(io.save, out, table.concat(lines, '\n'))
+end
+local V = {}
+function V.enqueue(type, modifier, hints, tags)
+  local h = {}
+  for i, v in ipairs(hints or {}) do h[i] = tostring(v) end
+  push(string.format('%d;%d;%s', tonumber(type) or 0, tonumber(modifier) or 0, table.concat(h, ',')))
+  return true
+end
+function V.supports(type, modifier) return true end
+function V.update(dt, volume) end
+function V.dispose() end
+push('0;0;')
+return V
+"""
+RC_MANIFEST = "[ABOUT]\nNAME = 'Pacenote Pal (ta voix)'\nAUTHOR = RSIM\nVERSION = 1.0\nDESCRIPTION = 'Les notes sont dites par Pacenote Pal (RSIM) avec ta voix enregistrée.'\n"
+
+
+def _steam_ac():
+    """Dossier d'Assetto Corsa (Steam, toutes les bibliothèques)."""
+    cands = []
+    try:
+        import winreg
+        for root, key in ((winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam"), (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam")):
+            try:
+                with winreg.OpenKey(root, key) as k:
+                    for n in ("SteamPath", "InstallPath"):
+                        try:
+                            cands.append(winreg.QueryValueEx(k, n)[0])
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+    except Exception:
+        pass
+    cands += [r"C:\Program Files (x86)\Steam", r"C:\Program Files\Steam"]
+    libs = []
+    for c in cands:
+        libs.append(c)
+        try:
+            txt = open(os.path.join(c, "steamapps", "libraryfolders.vdf"), encoding="utf-8", errors="ignore").read()
+            libs += [x.replace("\\\\", "\\") for x in re.findall(r'"path"\s+"([^"]+)"', txt)]
+        except OSError:
+            pass
+    for l in libs:
+        d = os.path.join(l, "steamapps", "common", "assettocorsa")
+        if os.path.isfile(os.path.join(d, "acs.exe")) or os.path.isdir(os.path.join(d, "apps", "lua")):
+            return d
+    return None
+
+
+def _docs():
+    try:
+        import ctypes
+        b = ctypes.create_unicode_buffer(260)
+        ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, b)
+        if b.value:
+            return b.value
+    except Exception:
+        pass
+    return os.path.join(os.path.expanduser("~"), "Documents")
+
+
+def _ac_running():
+    try:
+        import subprocess
+        o = subprocess.run(["tasklist", "/FI", "IMAGENAME eq acs.exe", "/NH"], capture_output=True, text=True, timeout=5,
+                           creationflags=0x08000000).stdout
+        return "acs.exe" in o.lower()
+    except Exception:
+        return False
+
+
+class ACBridge:
+    def __init__(self):
+        self.msg = ""
+        self.sid, self.last, self.mt = None, 0, 0
+        self.pend, self.pend_t = [], 0.0
+        self.pre = None, 0.0                     # « dans » / « et » en attente du virage suivant (ligne droite de 20 / 30 m)
+        self.busy_until = 0.0
+        self.q = []
+        self.lock = threading.Lock()
+        self.ac = None
+
+    # ---------- installation dans Rally Copilot
+    def rc_dir(self):
+        if not self.ac:
+            self.ac = _steam_ac()
+        d = os.path.join(self.ac, "apps", "lua", "RallyCopilot") if self.ac else None
+        return d if d and os.path.isdir(d) else None
+
+    def out_file(self):
+        d = self.rc_dir()
+        return os.path.join(d, "voices", RC_VOICE, "out.txt") if d else None
+
+    def rc_ini(self):
+        return os.path.join(_docs(), "Assetto Corsa", "cfg", "extension", "state", "lua", "app", "RallyCopilot.ini")
+
+    def _set_rc_voice(self, want):
+        """Voix choisie dans Rally Copilot (réglage stocké dans RallyCopilot.ini, clé chiffrée de « voice »)."""
+        f = self.rc_ini()
+        try:
+            txt = open(f, encoding="utf-8").read() if os.path.isfile(f) else "[STRING]\n"
+        except OSError:
+            return None
+        voices = set(os.listdir(os.path.join(self.rc_dir(), "voices"))) if self.rc_dir() else set()
+        prev = None
+        key = None
+        if "[STRING]" in txt:
+            for k_, v_ in re.findall(r"^(\d+)=(.*?)\s*$", txt.split("[STRING]", 1)[1].split("\n[", 1)[0], re.M):
+                if v_ in voices:
+                    key, prev = k_, v_
+        key = key or "3655142996562589283"
+        if prev == want:
+            return prev
+        if "[STRING]" not in txt:
+            txt = txt.rstrip() + "\n\n[STRING]\n"
+        head, rest = txt.split("[STRING]", 1)
+        sec, sep, tail = rest.partition("\n[")
+        if re.search(r"^%s=.*$" % key, sec, re.M):
+            sec = re.sub(r"^%s=.*$" % key, "%s=%s" % (key, want), sec, flags=re.M)
+        else:
+            sec = sec.rstrip("\n") + "\n%s=%s\n" % (key, want)
+        try:
+            open(f, "w", encoding="utf-8").write(head + "[STRING]" + sec + (sep + tail if sep else ""))
+        except OSError as e:
+            log("RallyCopilot.ini :", e)
+        return prev
+
+    def install(self):
+        d = self.rc_dir()
+        if not d:
+            self.msg = "Rally Copilot introuvable (Assetto Corsa + CSP)"
+            return False
+        vd = os.path.join(d, "voices", RC_VOICE)
+        try:
+            os.makedirs(vd, exist_ok=True)
+            for fn, data in ((RC_VOICE + ".lua", RC_LUA), (RC_VOICE + ".txt", "mode: lua\n"), ("manifest.ini", RC_MANIFEST)):
+                p = os.path.join(vd, fn)
+                if not os.path.isfile(p) or open(p, encoding="utf-8").read() != data:
+                    open(p, "w", encoding="utf-8").write(data)
+        except OSError as e:
+            self.msg = "Impossible d'écrire dans Rally Copilot : %s" % e
+            log("rc install :", traceback.format_exc())
+            return False
+        if _ac_running():
+            self.msg = "AC lancé : dans Rally Copilot ⚙, choisis la voix « Pacenote Pal (ta voix) »"
+        else:
+            prev = self._set_rc_voice(RC_VOICE)
+            if prev and prev != RC_VOICE:
+                D.save(acPrevVoice=prev)
+            self.msg = "Prêt : lance une spéciale dans Assetto Corsa (Rally Copilot affiche, Pacenote Pal parle)"
+        return True
+
+    def uninstall(self):
+        if not _ac_running() and self.rc_dir():
+            self._set_rc_voice(D.cfg.get("acPrevVoice") or "EngN")
+        self.msg = ""
+
+    # ---------- reception
+    def poll(self):
+        f = self.out_file()
+        if not f or not os.path.isfile(f):
+            return
+        try:
+            mt = os.path.getmtime(f)
+            if mt == self.mt:
+                return
+            self.mt = mt
+            lines = open(f, encoding="utf-8", errors="ignore").read().splitlines()
+        except OSError:
+            return
+        for ln in lines:
+            p = ln.split(";")
+            if len(p) < 5:
+                continue
+            sid, seq = p[0], int(p[1] or 0)
+            if sid != self.sid:                         # nouvelle session de Rally Copilot (AC relancé)
+                first = self.sid is None
+                self.sid, self.last = sid, 0
+                if first and time.time() - mt > 3:       # vieux fichier au lancement de Pacenote Pal : on ne relit pas
+                    self.last = max(int(x.split(";")[1]) for x in lines if x.count(";") >= 4 and x.split(";")[0] == sid)
+                    continue
+            if seq <= self.last:
+                continue
+            self.last = seq
+            try:
+                typ, mod = int(p[2]), int(p[3])
+                hints = [int(x) for x in p[4].split(",") if x.strip()]
+            except ValueError:
+                continue
+            if typ:
+                self.pend.append((typ, mod, hints))
+                self.pend_t = time.time()
+
+    def phrases(self, items, busy):
+        """éléments de Rally Copilot -> phrases dans le vocabulaire de tes notes"""
+        out, cur = [], None
+        pre, pre_t = self.pre
+        if time.time() - pre_t > 6:
+            pre = None
+        for typ, mod, hints in items:
+            if typ in (1, 2):                                       # virage gauche / droite : 1 = épingle, 2..6
+                side = "Left" if typ == 1 else "Right"
+                t = side + ("HP" if mod <= 1 else str(min(6, mod)))
+                lien = pre or ("And" if (busy or out) else None)
+                cur = ([lien] if lien else []) + [t] + [RC_HINT[h] for h in hints if h in RC_HINT]
+                out.append(cur)
+                pre = None
+            elif typ == 5:                                          # ligne droite jusqu'au suivant
+                d = RC_STRAIGHT[mod - 1] if 1 <= mod <= len(RC_STRAIGHT) else 0
+                if d and d <= 20:
+                    pre = "Into"
+                elif d and d <= 30:
+                    pre = "And"
+                elif d:
+                    cur = ["Dist%d" % min(d, 300)] if d <= 300 else ["LongStraight"]
+                    out.append(cur)
+            elif typ == 6:                                          # 1 gros saut, 2 saut, 3 sur crête
+                w = {1: "OverBigJump", 2: "OverJump", 3: "OverCrest"}.get(mod, "OverCrest")
+                if cur is not None:
+                    cur.append(w)
+                else:
+                    cur = [{1: "JumpBig", 2: "Jump", 3: "Crest"}.get(mod, "Crest")]
+                    out.append(cur)
+            elif typ in (3, 4):
+                cur = ["KeepLeft" if typ == 3 else "KeepRight"]
+                out.append(cur)
+            elif typ == 7:
+                cur = ["Narrows"]
+                out.append(cur)
+            elif typ == 8:
+                cur = ["OverBridge"]
+                out.append(cur)
+            elif typ == 9:
+                cur = ["OnGravel" if mod in (2, 3) else "OnAsphalt"]
+                out.append(cur)
+            elif typ == 100:                                        # départ / arrivée (dits par Rally Copilot au bon moment)
+                k = {1: "Finish", 3: "Countdown3", 4: "Countdown2", 5: "Countdown1", 6: "CountdownGo"}.get(mod)
+                if k:
+                    out.append([k])
+                    cur = None
+        self.pre = (pre, time.time())
+        return out
+
+    def sounds(self, vd, toks):
+        """phrase -> sons (ta phrase entière d'abord, puis sans les petits mots, puis par morceaux)"""
+        if not toks:
+            return []
+        f = D._vfile(vd, "-".join(toks))
+        if f:
+            return [open(f, "rb").read()]
+        ph = phrase_wav(os.path.basename(vd or ""), toks)
+        if ph:
+            return [ph]
+        for n in range(1, len(RC_DROP) + 1):
+            v = [t for t in toks if t not in RC_DROP[:n]]
+            if v and v != toks:
+                f = D._vfile(vd, "-".join(v))
+                if f:
+                    return [open(f, "rb").read()]
+        return [open(f, "rb").read() for f in D._note_files(vd, toks)]
+
+    def speak(self, phrases):
+        vd, _ = D.voice_dir()
+        clips = []
+        for ph in phrases:
+            try:
+                clips += self.sounds(vd, ph)
+            except Exception:
+                log("ac phrase :", ph, traceback.format_exc())
+        if not clips:
+            return
+        log("AC :", " | ".join("-".join(p) for p in phrases))
+        import io
+        import wave
+        import util                                  # module audio de Pacenote Pal
+        first = True
+        for data in clips:
+            try:
+                if D.cfg.get("radio"):
+                    data = radio_wav(data, clicks=first)
+                first = False
+                with wave.open(io.BytesIO(data)) as w:
+                    dur = w.getnframes() / float(w.getframerate())
+                self.busy_until = time.time() + dur
+                st = util.open_stream(data)
+                util.play_audio(st, data)
+                time.sleep(dur + 0.04)
+                threading.Timer(0.4, st.close).start()
+            except Exception:
+                log("ac son :", traceback.format_exc())
+
+    def loop(self):
+        while True:
+            try:
+                if not D.cfg.get("ac"):
+                    time.sleep(0.5)
+                    continue
+                self.poll()
+                if self.pend and time.time() - self.pend_t > 0.12:     # éléments d'une même annonce : on attend la fin
+                    items, self.pend = self.pend, []
+                    busy = time.time() < self.busy_until + 0.4
+                    phr = self.phrases(items, busy)
+                    if phr:
+                        with self.lock:
+                            self.q.append(phr)
+                time.sleep(0.03)
+            except Exception:
+                log("ac :", traceback.format_exc())
+                time.sleep(1)
+
+    def speaker(self):
+        while True:
+            phr = None
+            with self.lock:
+                if self.q:
+                    phr = self.q.pop(0)
+            if phr:
+                self.speak(phr)
+            else:
+                time.sleep(0.03)
+
+
+ACB = ACBridge()
+
 def install():
     """Appelé au lancement de PacenotePal.exe (version RSIM), avant la fenêtre."""
     global D
@@ -962,7 +1309,7 @@ def install():
                     g = [int(x) for x in self.geometry().split("+")[0].split("x")]
                     if g[0] < 300 or g[1] < 150:
                         g = [440, 230]
-                    self.geometry("%dx%d" % (g[0], g[1] + 104))
+                    self.geometry("%dx%d" % (g[0], g[1] + 160))
                     ttk.Button(self, text="🏁 Départ au frein à main", command=lambda: D.window(self)).pack(pady=(2, 2))
                     ttk.Button(self, text="🎙 Ma voix : enregistrer une note", command=lambda: voix_window(self)).pack(pady=(0, 2))
                     rb = ttk.Button(self, text="")
@@ -973,7 +1320,26 @@ def install():
                         rb.config(text="📻 Voix radio copilote : " + ("ACTIVÉE" if D.cfg.get("radio") else "désactivée"))
                     rb.config(command=lambda: maj_radio(True))
                     maj_radio()
-                    rb.pack(pady=(0, 4))
+                    rb.pack(pady=(0, 2))
+                    ab = ttk.Button(self, text="")
+                    al = ttk.Label(self, text="", wraplength=max(300, g[0] - 20), justify="center")
+
+                    def maj_ac(bascule=False):
+                        if bascule:
+                            on = not D.cfg.get("ac")
+                            D.save(ac=on)
+                            if on:
+                                ACB.install()
+                            else:
+                                ACB.uninstall()
+                        ab.config(text="🏎 Assetto Corsa (Rally Copilot) : " + ("ACTIVÉ" if D.cfg.get("ac") else "désactivé"))
+                        al.config(text=ACB.msg if D.cfg.get("ac") else "")
+                    ab.config(command=lambda: maj_ac(True))
+                    if D.cfg.get("ac"):
+                        ACB.install()
+                    maj_ac()
+                    ab.pack(pady=(0, 2))
+                    al.pack(pady=(0, 4))
                 except Exception:
                     log("bouton :", traceback.format_exc())
             return orig_loop(self, *a, **k)
@@ -981,3 +1347,5 @@ def install():
     except Exception:
         log("tk :", traceback.format_exc())
     threading.Thread(target=D.loop, daemon=True).start()
+    threading.Thread(target=ACB.loop, daemon=True).start()          # Assetto Corsa : notes de Rally Copilot
+    threading.Thread(target=ACB.speaker, daemon=True).start()

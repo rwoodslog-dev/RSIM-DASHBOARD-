@@ -577,16 +577,6 @@ class State:
             fl.update(lap=d["lap"], fuel=d["fuel"])
         return fl["avg"]
 
-    def ac1_feed(self, d, now):
-        a = getattr(self, "ac1n", None)
-        if a:
-            try:
-                a.feed(d, now)
-            except Exception as e:
-                if time.time() - getattr(self, "_ac1_err", 0) > 30:
-                    self._ac1_err = time.time()
-                    print("  ! Notes AC classique :", e)
-
     def publish(self, d):
         if d is None:   # pas de jeu : on garde le dernier dash affiche (le telephone le montre en attente)
             with self.lock:
@@ -686,7 +676,6 @@ class State:
                     self.cd.feed(d, now)                     # AC Rally : 5, 4, 3, 2, 1, partez au frein a main
                 except Exception as e:
                     print("  ! Depart :", e)
-            self.ac1_feed(d, now)                            # AC classique : notes du copilote avec ta voix
             if getattr(self, "ing", None):
                 try:
                     self.ing.tick(d)                         # micro des macros vocales
@@ -697,7 +686,6 @@ class State:
             self.remember(d["game"], d["car"], d["carClass"])
             return
         self.ring.feed(d, now)
-        self.ac1_feed(d, now)                                # AC classique : notes du copilote avec ta voix
         try:
             self.tracks.feed(d, now)                         # trace du circuit (page Circuit des button box)
         except Exception as e:
@@ -1486,18 +1474,6 @@ def make_handler(st):
                 import realnotes as _rn
                 d0 = cfg0.get("dir") if cfg0.get("dir") and os.path.isfile(os.path.join(cfg0["dir"], "PacenotePal.exe")) else next(iter(_rn.pnp_dirs(BASE)), "")
                 return self.send(200, {"pnp": d0, "last": cfg0.get("last"), "pack": {"ok": bool(rn and rn.ok)}})
-            if p.startswith("/api/ac1notes"):              # notes AC classique : pistes, notes d'une piste, etat en direct
-                a0 = getattr(st, "ac1n", None)
-                if not a0:
-                    return self.send(404, {"error": "indisponible"})
-                q0 = parse_qs(urlparse(self.path).query)
-                if p == "/api/ac1notes/tracks":
-                    return self.send(200, {"tracks": a0.tracks(), "state": a0.state()})
-                if p == "/api/ac1notes/track":
-                    t0, l0 = (q0.get("t") or [""])[0], (q0.get("l") or [""])[0]
-                    return self.send(200, a0.page(t0, l0))
-                if p == "/api/ac1notes/state":
-                    return self.send(200, a0.state())
             if p == "/api/pacenotes/pack":                 # vraies notes (pack) : speciales + avancement de ta voix
                 rn = getattr(st.pn, "real", None)
                 if not rn:
@@ -1871,21 +1847,6 @@ def make_handler(st):
             if p == "/api/pacenotes/build":                # (re)faire les notes d'une speciale depuis le meilleur run
                 j = st.pn.build(data.get("game", ""), data.get("track", ""), keep_edits=not data.get("reset"))
                 return self.send(200 if j else 404, dict(j, key=st.pn.key(data.get("game", ""), data.get("track", ""))) if j else {"error": "Aucun run complet sur cette spéciale"})
-            if p.startswith("/api/ac1notes/"):             # notes AC classique : enregistrer, recalculer, ecouter, reglages
-                a0 = getattr(st, "ac1n", None)
-                if not a0:
-                    return self.send(404, {"error": "indisponible"})
-                if p == "/api/ac1notes/save":
-                    a0.save_notes(a0.key(data.get("t", ""), data.get("l", "")), data.get("notes") or [])
-                    return self.send(200, a0.page(data.get("t", ""), data.get("l", "")))
-                if p == "/api/ac1notes/regen":
-                    return self.send(200, a0.page(data.get("t", ""), data.get("l", ""), regen=True))
-                if p == "/api/ac1notes/play":
-                    fs0, kind0 = a0.note_wavs(data.get("note") or {})
-                    a0.say(fs0)
-                    return self.send(200, {"ok": bool(fs0), "voice": kind0})
-                if p == "/api/ac1notes/cfg":
-                    return self.send(200, {"cfg": a0.save_cfg(data)})
             if p == "/api/pacenotes/phrase":               # {id, wav: base64 | ""} : ta voix pour une phrase (sert dans toutes les speciales)
                 rn = getattr(st.pn, "real", None)
                 wav = base64.b64decode(str(data.get("wav") or "").split(",")[-1]) if data.get("wav") else b""
@@ -2986,12 +2947,6 @@ def main():
         st.cd.pnp_says = _pnp_says
     except Exception as e:
         print("  ! Depart :", e)
-    try:                                                              # notes + ta voix dans Assetto Corsa (1) : speciales de rallye en mod
-        import ac1notes
-        st.ac1n = ac1notes.AC1Notes(BASE, st.pn.dir, lambda: (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir(),
-                                    lambda: getattr(st.pn, "real", None))
-    except Exception as e:
-        print("  ! Notes AC classique :", e)
     st.voice.tom_say = lambda txt: bool(getattr(st.ing, "tts", None) and st.ing.tts.say(txt))   # Tom lit les notes
     st.radio = None if LITE else radio.Radio(BASE)                  # webradios (pas en mode leger)
     if st.radio:
