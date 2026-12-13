@@ -29,6 +29,7 @@ import devices
 import optimize
 import acsuite
 import actrack
+import rearcam
 import training
 import overlays
 import course
@@ -1168,6 +1169,27 @@ def make_handler(st):
                                         "mode": mode_of(dict(v, id=k, cat=v.get("category") or "Mes dashboards perso"))} for k, v in st.dashes.items()])
             if p == "/api/live":
                 return self.send(200, st.live_dash())
+            if p == "/api/rearcam":                        # camera de recul (dash CarPlay) : reglages
+                return self.send(200, st.rearcam.out())
+            if p == "/api/rearcam/shot.jpg":               # tout l'ecran du PC (petit) pour choisir la zone filmee
+                j = st.rearcam.shot()
+                return self.send(200, j, "image/jpeg") if j else self.send(503, {"error": "capture impossible (ffmpeg ?)"})
+            if p == "/api/rearcam.mjpg":                   # flux video de la zone (retroviseur CSP...) tant que le telephone regarde
+                self.send_response(200)
+                self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+                self.send_header("Cache-Control", "no-store")
+                self.cors()
+                self.end_headers()
+
+                def wr(b):
+                    try:
+                        self.wfile.write(b)
+                        self.wfile.flush()
+                        return True
+                    except Exception:
+                        return False
+                st.rearcam.stream(wr)
+                return
             if p == "/api/live/games":
                 return self.send(200, st.live_games())
             if p == "/api/imgs/sigs":                     # logos / images du PC (web/img/logos, web/img/sd) -> copies sur le telephone (hors ligne)
@@ -1885,6 +1907,8 @@ def make_handler(st):
             if p == "/api/live":
                 st.set_live(data.get("main"), data.get("pages"))
                 return self.send(200, st.live_dash())
+            if p == "/api/rearcam":                        # {x, y, w, h, mon, fps, q, flip, width}
+                return self.send(200, st.rearcam.set(data))
             if p == "/api/live/games":                     # pages par jeu reglees sur le telephone hors-ligne : {games: {jeu: {main, pages}}}
                 for g, e in (data.get("games") or {}).items():
                     if not g or not isinstance(e, dict):
@@ -2776,6 +2800,7 @@ def main():
     st.joy.start()
     _t("volant (boutons)")
     st.cap = capture.Capture(BASE, st.ring, lambda: st.frame)          # capture video / photo en jeu (gardee aussi en mode leger)
+    st.rearcam = rearcam.RearCam(BASE, lambda: st.cap.ffmpeg)          # camera de recul du dash CarPlay (zone de l'ecran du PC)
     st.mic = capture.Loopback(20, mic=True)                    # micro par defaut de Windows : reco des speciales + ingenieur
     st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None), st.mic)   # jeu ou micro (reco)
     st.voice.clip_of = st.pn.clip_path

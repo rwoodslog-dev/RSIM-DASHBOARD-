@@ -82,6 +82,7 @@
 <div id="more" class="pop">
   <button id="mAdd"><i>＋</i>Ajouter une page</button>
   <button id="mPages"><i>☰</i>Gérer les pages</button>
+  <button id="mCar"><i>🚘</i>Mode CarPlay (navigation, radio, YouTube…)</button>
   <button id="mDel"><i>🗑</i><span>Supprimer la page</span></button>
   <button id="mDevSel"><i>📱</i><div>Choisir l'appareil<small id="mDevS" style="display:block;color:#999;font-size:13px;margin-top:2px"></small></div></button>
   <button id="mDisp"><i>🖥</i>Affichage (orientation, écran)</button>
@@ -784,6 +785,7 @@ if (!EMBED) {
     $m("pgList").querySelectorAll("[data-u]").forEach(b => b.onclick = () => { const i = +b.dataset.u; [PGS[i - 1], PGS[i]] = [PGS[i], PGS[i - 1]]; pgDraw(); });
     $m("pgList").querySelectorAll("[data-d]").forEach(b => b.onclick = () => { const i = +b.dataset.d; [PGS[i + 1], PGS[i]] = [PGS[i], PGS[i + 1]]; pgDraw(); });
     $m("pgList").querySelectorAll("[data-x]").forEach(b => b.onclick = () => { PGS.splice(+b.dataset.x, 1); pgDraw(); }); };
+  $m("mCar").onclick = () => location.href = "carplay.html";
   $m("mPages").onclick = async () => {
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
     const e = G && (G.games || []).find(g => g.game === G.cur);

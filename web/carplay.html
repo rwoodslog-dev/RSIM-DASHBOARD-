@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>RSIM · CarPlay</title>
+<style>
+  :root { --bg:#000; --card:#1c1c1e; --card2:#2c2c2e; --tx:#fff; --mut:#8e8e93; --acc:#0a84ff; --grn:#30d158; --red:#ff453a; --yel:#ffd60a;
+    --dock:76px; font-family:-apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--tx); overflow:hidden; }
+  button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+  input, select { font:inherit; }
+  /* ---- dock (barre laterale facon CarPlay) ---- */
+  #dock { position:fixed; left:0; top:0; bottom:0; width:calc(var(--dock) + env(safe-area-inset-left)); padding:8px 0 8px env(safe-area-inset-left);
+    background:#0d0d0f; display:flex; flex-direction:column; align-items:center; gap:9px; z-index:20; border-right:1px solid #1f1f22; }
+  #clock { font-weight:700; font-size:17px; margin:2px 0 0; } #net { font-size:11px; color:var(--mut); margin-top:-6px; letter-spacing:.04em; }
+  .ap { width:52px; height:52px; border-radius:13px; display:grid; place-items:center; font-size:27px; position:relative; box-shadow:0 2px 6px #0008; }
+  .ap.on::before { content:""; position:absolute; left:-12px; top:12px; bottom:12px; width:4px; border-radius:2px; background:#fff; }
+  .ap .bd { position:absolute; right:-5px; top:-5px; min-width:20px; height:20px; border-radius:10px; background:var(--red); font-size:12px; font-weight:700; display:none; place-items:center; padding:0 5px; }
+  .g-map { background:linear-gradient(160deg, #3fd2ff, #1c8bff); } .g-mus { background:linear-gradient(160deg, #ff5f6d, #e5183c); }
+  .g-yt { background:linear-gradient(160deg, #ff3b30, #c70000); } .g-tel { background:linear-gradient(160deg, #5ae26b, #1fb73a); }
+  .g-msg { background:linear-gradient(160deg, #5ae26b, #11a838); } .g-cam { background:linear-gradient(160deg, #636366, #2c2c2e); }
+  .g-home { background:linear-gradient(160deg, #3a3a3c, #1c1c1e); } .g-rsim { background:linear-gradient(160deg, #ff2a1f, #8a0000); font:900 italic 17px Rajdhani, sans-serif; }
+  #dock .sp { flex:1; }
+  #mini { width:52px; height:52px; border-radius:13px; overflow:hidden; background:var(--card2); display:none; place-items:center; font-size:22px; position:relative; }
+  #mini img { width:100%; height:100%; object-fit:cover; } #mini i { position:absolute; inset:0; display:grid; place-items:center; background:#0007; font-style:normal; }
+  /* ---- zone principale ---- */
+  #main { position:fixed; left:calc(var(--dock) + env(safe-area-inset-left)); right:0; top:0; bottom:0; padding:10px max(10px, env(safe-area-inset-right)) 10px 10px; }
+  .view { position:absolute; inset:10px max(10px, env(safe-area-inset-right)) 10px 10px; display:none; }
+  .view.on { display:block; }
+  .card { background:var(--card); border-radius:18px; overflow:hidden; position:relative; }
+  h2 { margin:0 0 10px; font-size:24px; font-weight:800; } .mut { color:var(--mut); }
+  .row { display:flex; gap:10px; align-items:center; }
+  .pill { background:var(--card2); border-radius:22px; padding:10px 16px; font-weight:600; font-size:15px; }
+  .pill.pri { background:var(--acc); } .pill.grn { background:var(--grn); color:#000; } .pill.red { background:var(--red); }
+  .scroll { overflow:auto; -webkit-overflow-scrolling:touch; }
+  .scroll::-webkit-scrollbar { display:none; }
+  /* accueil */
+  #v-home { display:none; grid-template-columns:1.45fr 1fr; grid-template-rows:1fr 1fr; gap:10px; }
+  #v-home.on { display:grid; }
+  #hMap { grid-row:1 / 3; } #hMap canvas { width:100%; height:100%; display:block; }
+  #hMap .tag { position:absolute; left:12px; top:12px; background:#000a; border-radius:10px; padding:6px 10px; font-weight:700; font-size:14px; }
+  #hNow { padding:14px; display:flex; gap:14px; align-items:center; }
+  #hNow img, .art { width:84px; height:84px; border-radius:12px; object-fit:cover; background:var(--card2); flex:none; display:grid; place-items:center; font-size:38px; }
+  #hNow .t { min-width:0; flex:1; } #hNow b { display:block; font-size:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ctl { display:flex; gap:18px; margin-top:8px; font-size:28px; }
+  #hCar { padding:14px 16px; display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; align-content:center; }
+  #hCar .big { font:800 52px/1 Rajdhani, -apple-system, sans-serif; } #hCar small { color:var(--mut); font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+  .fuel { height:8px; border-radius:4px; background:#3a3a3c; overflow:hidden; margin-top:6px; } .fuel i { display:block; height:100%; background:var(--grn); }
+  /* waze */
+  #v-map canvas { position:absolute; inset:0; width:100%; height:100%; border-radius:18px; background:#22303f; }
+  #wTurn { position:absolute; left:12px; top:12px; display:flex; align-items:center; gap:12px; background:#1f7af3; border-radius:16px; padding:10px 16px 10px 12px; box-shadow:0 4px 14px #0008; max-width:60%; }
+  #wTurn canvas { position:static; width:48px; height:48px; background:none; border-radius:0; } #wTurn b { font-size:30px; display:block; line-height:1; } #wTurn span { font-size:15px; opacity:.9; }
+  #wAlert { position:absolute; left:50%; top:12px; transform:translateX(-10%); background:#fff; color:#000; border-radius:14px; padding:8px 14px; font-weight:700; display:none; box-shadow:0 4px 14px #0008; font-size:16px; }
+  #wSpd { position:absolute; left:14px; bottom:76px; width:74px; height:74px; border-radius:50%; background:#fff; color:#000; display:grid; place-items:center; text-align:center; box-shadow:0 4px 14px #0008; }
+  #wSpd b { font:800 30px/1 -apple-system, sans-serif; } #wSpd small { font-size:11px; font-weight:700; color:#555; display:block; }
+  #wBar { position:absolute; left:0; right:0; bottom:0; height:64px; background:#fff; color:#000; border-radius:0 0 18px 18px; display:flex; align-items:center; padding:0 18px; gap:18px; }
+  #wBar .eta b { font-size:24px; } #wBar .eta span { color:#555; font-size:14px; margin-left:8px; }
+  #wBar .sp { flex:1; } #wBar button { background:#eee; border-radius:22px; padding:9px 14px; font-weight:700; }
+  #wSide { position:absolute; right:12px; top:12px; display:flex; flex-direction:column; gap:8px; }
+  #wSide button { width:48px; height:48px; border-radius:50%; background:#fffffff0; color:#000; font-size:22px; font-weight:800; box-shadow:0 3px 10px #0006; }
+  /* musique */
+  #v-mus { display:none; grid-template-columns:1fr 1.15fr; gap:10px; } #v-mus.on { display:grid; }
+  #mNow { padding:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:8px; }
+  #mNow .art { width:min(160px, 30vh); height:min(160px, 30vh); font-size:70px; border-radius:18px; }
+  #mNow b { font-size:22px; } #mNow .ctl { font-size:40px; gap:34px; } #mVol { width:80%; accent-color:#fff; }
+  #mList { padding:12px; display:flex; flex-direction:column; }
+  .tabs { display:flex; gap:6px; margin-bottom:8px; } .tabs button { padding:7px 12px; border-radius:16px; background:var(--card2); font-size:14px; font-weight:600; }
+  .tabs button.on { background:#fff; color:#000; }
+  .srch { width:100%; background:var(--card2); border:0; border-radius:12px; color:#fff; padding:10px 12px; margin-bottom:8px; }
+  .li { display:flex; align-items:center; gap:12px; padding:8px 6px; border-radius:12px; text-align:left; width:100%; }
+  .li:active { background:#ffffff14; } .li img, .li .ic { width:46px; height:46px; border-radius:10px; object-fit:cover; background:var(--card2); flex:none; display:grid; place-items:center; font-size:22px; }
+  .li .t { flex:1; min-width:0; } .li b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:16px; } .li small { color:var(--mut); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+  .li .st { font-size:20px; color:var(--yel); }
+  /* youtube */
+  #v-yt { display:none; grid-template-columns:1.6fr 1fr; gap:10px; } #v-yt.on { display:grid; }
+  #ytBox { background:#000; display:grid; place-items:center; } #ytBox iframe { width:100%; height:100%; border:0; }
+  #ytSide { padding:12px; display:flex; flex-direction:column; }
+  /* telephone */
+  #v-tel { display:none; grid-template-columns:1fr 1fr; gap:10px; } #v-tel.on { display:grid; }
+  #pad { padding:14px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; }
+  #num { font-size:30px; font-weight:300; min-height:38px; letter-spacing:.05em; }
+  #keys { display:grid; grid-template-columns:repeat(3, 62px); gap:10px; }
+  #keys button { height:62px; border-radius:50%; background:var(--card2); font-size:26px; }
+  #callBtn { width:62px; height:62px; border-radius:50%; background:var(--grn); font-size:28px; margin-top:4px; }
+  /* messages */
+  #v-msg { display:none; grid-template-columns:1fr 1.5fr; gap:10px; } #v-msg.on { display:grid; }
+  #thread { padding:14px; display:flex; flex-direction:column; }
+  #bubbles { flex:1; display:flex; flex-direction:column; gap:8px; padding-bottom:8px; }
+  .bub { max-width:78%; padding:9px 13px; border-radius:18px; background:var(--card2); font-size:16px; line-height:1.3; }
+  .bub.me { align-self:flex-end; background:var(--acc); } .bub small { display:block; color:#ffffff99; font-size:11px; margin-top:3px; }
+  /* appel en plein ecran */
+  #call { position:fixed; inset:0; z-index:40; background:linear-gradient(180deg, #1c1c1e, #000); display:none; flex-direction:column; align-items:center; justify-content:center; gap:10px; }
+  #call.on { display:flex; } #call .av { width:110px; height:110px; border-radius:50%; background:var(--card2); display:grid; place-items:center; font-size:54px; }
+  #call b { font-size:30px; } #call .row { gap:50px; margin-top:24px; } #call .row button { width:74px; height:74px; border-radius:50%; font-size:32px; }
+  /* notification (facon iOS) */
+  #notif { position:fixed; top:10px; left:50%; transform:translate(-50%, -140%); transition:transform .35s; z-index:45; width:min(520px, 70vw);
+    background:#2c2c2ef2; backdrop-filter:blur(10px); border-radius:18px; padding:10px 14px; display:flex; gap:12px; align-items:center; box-shadow:0 10px 30px #000a; }
+  #notif.on { transform:translate(-50%, 0); } #notif .ic { width:40px; height:40px; border-radius:10px; display:grid; place-items:center; font-size:22px; flex:none; }
+  #notif b { display:block; font-size:15px; } #notif span { font-size:14px; color:#ddd; }
+  /* camera de recul */
+  #cam { position:fixed; inset:0; z-index:35; background:#000; display:none; }
+  #cam.on { display:block; } #camImg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  #camCv { position:absolute; inset:0; width:100%; height:100%; }
+  #camMsg { position:absolute; inset:0; display:grid; place-items:center; text-align:center; color:#aaa; padding:30px; font-size:17px; }
+  #camTop { position:absolute; left:12px; right:12px; top:12px; display:flex; gap:8px; align-items:center; }
+  #camTop .sp { flex:1; }
+  #camSet { position:absolute; right:12px; top:62px; bottom:12px; width:min(330px, 46vw); background:#1c1c1ef2; border-radius:16px; padding:12px 14px; display:none; overflow:auto; }
+  #camSet.on { display:block; } #camSet label { display:block; font-size:13px; color:#ccc; margin:9px 0 2px; } #camSet input[type=range] { width:100%; accent-color:#0a84ff; }
+  #zone { position:fixed; inset:0; z-index:50; background:#000; display:none; } #zone.on { display:block; }
+  #zImg { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; } #zBox { position:absolute; border:3px solid #ffd60a; background:#ffd60a22; touch-action:none; }
+  #zBox i { position:absolute; right:-14px; bottom:-14px; width:28px; height:28px; border-radius:50%; background:#ffd60a; }
+  #zBar { position:absolute; left:12px; right:12px; bottom:12px; display:flex; gap:8px; justify-content:flex-end; align-items:center; }
+</style>
+</head>
+<body>
+<nav id="dock">
+  <div id="clock">--:--</div><div id="net">RSIM 5G</div>
+  <button class="ap g-home on" data-v="home" title="Accueil">▦</button>
+  <button class="ap g-map" data-v="map" title="Navigation">➤</button>
+  <button class="ap g-mus" data-v="mus" title="Radio">♫</button>
+  <button class="ap g-yt" data-v="yt" title="YouTube">▶</button>
+  <button class="ap g-tel" data-v="tel" title="Téléphone">✆</button>
+  <button class="ap g-msg" data-v="msg" title="Messages">💬<span class="bd" id="msgBd"></span></button>
+  <button class="ap g-cam" id="camBtn" title="Caméra de recul">📷</button>
+  <div class="sp"></div>
+  <button id="mini" title="Lecture"><img id="miniImg" alt=""><i id="miniI">▶</i></button>
+  <button class="ap g-rsim" id="toDash" title="Retour au dash RSIM">RS</button>
+</nav>
+
+<main id="main">
+  <!-- accueil -->
+  <section class="view on" id="v-home">
+    <div class="card" id="hMap"><canvas id="cvMini"></canvas><div class="tag" id="hTag">Navigation</div></div>
+    <div class="card" id="hNow"><div class="art" id="hArt">♫</div><div class="t"><b id="hTitle">Radio</b><span class="mut" id="hSub">Touchez pour choisir une station</span>
+      <div class="ctl"><button id="hPrev">⏮</button><button id="hPlay">▶</button><button id="hNext">⏭</button></div></div></div>
+    <div class="card" id="hCar">
+      <div><small>Vitesse</small><div class="big" id="hSpd">0</div><span class="mut">km/h</span></div>
+      <div><small>Rapport</small><div class="big" id="hGear">N</div><span class="mut" id="hRpm">0 tr/min</span></div>
+      <div><small>Tour</small><div style="font-size:22px;font-weight:700" id="hLap">–</div><span class="mut" id="hBest">Meilleur –</span></div>
+      <div><small>Carburant</small><div style="font-size:22px;font-weight:700" id="hFuel">–</div><div class="fuel"><i id="hFuelBar" style="width:0"></i></div></div>
+    </div>
+  </section>
+
+  <!-- navigation facon Waze -->
+  <section class="view" id="v-map">
+    <canvas id="cvMap"></canvas>
+    <div id="wTurn"><canvas id="cvTurn" width="96" height="96"></canvas><div><b id="wDist">–</b><span id="wTxt">Suivez le circuit</span></div></div>
+    <div id="wAlert"></div>
+    <div id="wSide"><button id="zIn">+</button><button id="zOut">−</button><button id="zNorth" title="Nord en haut / sens de la route">⇧</button></div>
+    <div id="wSpd"><div><b id="wSpdV">0</b><small>km/h</small></div></div>
+    <div id="wBar"><div class="eta"><b id="wEta">--:--</b><span id="wRem">– km</span></div><div class="sp"></div><span id="wLap" style="font-weight:700;color:#555"></span>
+      <button id="wHome">Accueil</button></div>
+  </section>
+
+  <!-- radio -->
+  <section class="view" id="v-mus">
+    <div class="card" id="mNow"><div class="art" id="mArt">♫</div><b id="mTitle">Aucune station</b><span class="mut" id="mSub">Choisis une radio dans la liste</span>
+      <div class="ctl"><button id="mPrev">⏮</button><button id="mPlay">▶</button><button id="mNext">⏭</button></div>
+      <input type="range" id="mVol" min="0" max="1" step="0.02" value="0.8"></div>
+    <div class="card" id="mList">
+      <div class="tabs"><button class="on" data-t="top">France</button><button data-t="fav">★ Favoris</button><button data-t="srch">Rechercher</button></div>
+      <input class="srch" id="mQ" placeholder="Nom de radio, style (rock, jazz…)" style="display:none">
+      <div class="scroll" id="mItems" style="flex:1"></div>
+    </div>
+  </section>
+
+  <!-- youtube -->
+  <section class="view" id="v-yt">
+    <div class="card" id="ytBox"><div class="mut" style="text-align:center;padding:20px">Colle un lien YouTube à droite<br>(vidéo ou playlist)</div></div>
+    <div class="card" id="ytSide">
+      <h2>YouTube</h2>
+      <input class="srch" id="ytQ" placeholder="Lien YouTube ou identifiant de vidéo">
+      <div class="row" style="margin-bottom:8px"><button class="pill pri" id="ytGo">▶ Lire</button><button class="pill" id="ytFav">★ Garder</button><button class="pill" id="ytWeb">🔎 Chercher</button></div>
+      <div class="scroll" id="ytList" style="flex:1"></div>
+    </div>
+  </section>
+
+  <!-- telephone -->
+  <section class="view" id="v-tel">
+    <div class="card scroll" id="tList" style="padding:12px"></div>
+    <div class="card" id="pad"><div id="num"></div>
+      <div id="keys"></div>
+      <div class="row"><button class="pill" id="numDel">⌫</button><button id="callBtn">✆</button><button class="pill" id="numReal" title="Appeler avec le téléphone">📱</button></div></div>
+  </section>
+
+  <!-- messages -->
+  <section class="view" id="v-msg">
+    <div class="card scroll" id="convs" style="padding:12px"></div>
+    <div class="card" id="thread"><h2 id="thName">Messages</h2><div class="scroll" style="flex:1"><div id="bubbles"></div></div>
+      <div class="row"><input class="srch" id="msgIn" style="margin:0" placeholder="Message"><button class="pill pri" id="msgSend">Envoyer</button><button class="pill" id="msgSay" title="Lire à voix haute">🔊</button></div></div>
+  </section>
+</main>
+
+<div id="call"><div class="av" id="cAv">👤</div><b id="cName">–</b><span class="mut" id="cState">Appel…</span><div class="mut" id="cLine" style="max-width:70%;text-align:center;font-size:17px;min-height:44px"></div>
+  <div class="row"><button style="background:var(--red)" id="cEnd">✆</button><button style="background:var(--grn);display:none" id="cAns">✆</button></div></div>
+
+<div id="notif"><div class="ic" id="nIc"></div><div><b id="nT"></b><span id="nB"></span></div></div>
+
+<div id="cam"><img id="camImg" alt=""><canvas id="camCv"></canvas><div id="camMsg">Caméra de recul</div>
+  <div id="camTop"><button class="pill" id="camClose">✕ Fermer</button><span class="pill" id="camInfo">R</span><div class="sp"></div><button class="pill" id="camCfg">⚙ Régler</button></div>
+  <div id="camSet">
+    <b>Caméra de recul</b>
+    <div class="mut" style="font-size:13px;margin-top:4px">Dans Assetto Corsa : active le rétroviseur virtuel de Custom Shaders Patch, puis choisis sa zone sur l'écran du PC.</div>
+    <button class="pill pri" id="zPick" style="margin-top:10px;width:100%">▢ Choisir la zone sur l'écran du PC</button>
+    <label><input type="checkbox" id="cAuto"> S'ouvre toute seule en marche arrière</label>
+    <label><input type="checkbox" id="cFlip"> Retourner l'image (miroir)</label>
+    <label>Largeur des lignes <span id="lWv"></span></label><input type="range" id="lW" min="0.2" max="0.95" step="0.01">
+    <label>Hauteur de l'horizon <span id="lHv"></span></label><input type="range" id="lH" min="0.15" max="0.85" step="0.01">
+    <label>Décalage gauche / droite</label><input type="range" id="lX" min="-0.3" max="0.3" step="0.01">
+    <label>Courbe selon le volant</label><input type="range" id="lC" min="0" max="1.5" step="0.05">
+    <label>Images / seconde</label><input type="range" id="cFps" min="5" max="30" step="1">
+    <label>Qualité (gauche = meilleure)</label><input type="range" id="cQ" min="2" max="15" step="1">
+  </div>
+</div>
+<div id="zone"><img id="zImg" alt=""><div id="zBox"><i></i></div>
+  <div id="zBar"><span class="pill" id="zInfo">Glisse le cadre jaune sur le rétroviseur, coin = taille</span><button class="pill" id="zNo">Annuler</button><button class="pill pri" id="zOk">Valider</button></div></div>
+
+<script src="api.js"></script>
+<script>
+/* ======================================================================================
+   RSIM · dash facon CarPlay / Android Auto : navigation (circuit du jeu, facon Waze), radio, YouTube,
+   telephone, messages de l'ingenieur, camera de recul (zone de l'ecran du PC filmee en direct).
+   Phase 1 « decor jeu » : appels / SMS simules (+ ouverture du vrai telephone), radio et YouTube reels.
+   ====================================================================================== */
+const $ = id => document.getElementById(id);
+const LS = { get: (k, d) => { try { const v = localStorage.getItem("cp:" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set: (k, v) => { try { localStorage.setItem("cp:" + k, JSON.stringify(v)); } catch (e) {} } };
+let F = {};                      // derniere trame de telemetrie
+let VIEW = "home";
+try { if (window.RSIMNative && RSIMNative.orient) setTimeout(() => RSIMNative.orient(localStorage.getItem("orient") || "landscape-primary"), 60); } catch (e) {}
+
+/* ---------- telemetrie ---------- */
+try { const es = new EventSource("api/stream"); es.onmessage = e => { try { F = JSON.parse(e.data); } catch (x) {} }; } catch (e) {}
+
+/* ---------- navigation entre les vues ---------- */
+function show(v) {
+  VIEW = v; document.querySelectorAll(".view").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
+  document.querySelectorAll("#dock .ap[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  if (v === "msg") { MS.unread = 0; badge(); drawConvs(); drawThread(); }
+  if (v === "tel") drawCalls();
+  LS.set("view", v); setTimeout(resize, 0);
+}
+document.querySelectorAll("#dock .ap[data-v]").forEach(b => b.onclick = () => show(b.dataset.v));
+$("toDash").onclick = () => location.href = "live.html";
+$("wHome").onclick = () => show("home");
+$("hMap").onclick = () => show("map");
+$("hNow").onclick = e => { if (!e.target.closest(".ctl")) show("mus"); };
+$("mini").onclick = () => R.toggle();
+
+/* ---------- horloge ---------- */
+const two = n => String(n).padStart(2, "0");
+setInterval(() => { const d = new Date(); $("clock").textContent = d.getHours() + ":" + two(d.getMinutes()); }, 1000);
+const fmtLap = s => s > 0 ? Math.floor(s / 60) + ":" + two(Math.floor(s % 60)) + "." + Math.floor((s % 1) * 10) : "–";
+
+/* ======================================================================================
+   NAVIGATION (trace du circuit donne par le jeu, vue facon Waze)
+   ====================================================================================== */
+const TM = { key: "", pts: null, stage: false, busy: false, at: 0, cum: null, len: 0, cam: null };
+let zoom = LS.get("zoom", 1), north = LS.get("north", false);
+function loadTrack() {
+  const key = (F.game || "") + "|" + (F.track || "");
+  if (!F.track || TM.busy) return;
+  if (key === TM.key && (TM.done >= 0.97 || performance.now() - TM.at < 15000)) return;
+  if (key !== TM.key) { try { const c = JSON.parse(localStorage.getItem("tm:" + key) || "null"); if (c && c.pts) setTrack(key, c); } catch (e) {} }
+  TM.busy = true; TM.at = performance.now();
+  fetch("api/trackmap?game=" + encodeURIComponent(F.game || "") + "&track=" + encodeURIComponent(F.track)).then(r => r.json())
+    .then(j => { if (j && j.pts && j.pts.length > 5) { setTrack(key, j); if (j.done >= 0.97) try { localStorage.setItem("tm:" + key, JSON.stringify(j)); } catch (e) {} } })
+    .catch(() => {}).finally(() => TM.busy = false);
+}
+function setTrack(key, j) {
+  TM.key = key; TM.stage = !!j.stage; TM.done = j.done;
+  TM.pts = j.pts.filter(Boolean).map(q => [q[0], TM.stage ? q[1] : -q[1]]);          // meme repere que la carte du dash (x, -z)
+  const c = [0]; for (let i = 1; i < TM.pts.length; i++) c.push(c[i - 1] + Math.hypot(TM.pts[i][0] - TM.pts[i - 1][0], TM.pts[i][1] - TM.pts[i - 1][1]));
+  TM.cum = c; TM.len = c[c.length - 1] + (TM.stage ? 0 : Math.hypot(TM.pts[0][0] - TM.pts[TM.pts.length - 1][0], TM.pts[0][1] - TM.pts[TM.pts.length - 1][1]));
+  TM.cam = findCamera();
+}
+setInterval(loadTrack, 1000);
+const carM = () => F.posX != null && F.posZ != null ? [F.posX, TM.stage ? F.posZ : -F.posZ] : null;
+function nearest(p) {
+  let bi = 0, bd = 1e18; const P = TM.pts;
+  for (let i = 0; i < P.length; i++) { const dx = P[i][0] - p[0], dy = P[i][1] - p[1], d = dx * dx + dy * dy; if (d < bd) { bd = d; bi = i; } }
+  return { i: bi, d: Math.sqrt(bd) };
+}
+const at = i => { const n = TM.pts.length; return TM.pts[TM.stage ? Math.max(0, Math.min(n - 1, i)) : ((i % n) + n) % n]; };
+function tangent(i, span = 3) { const a = at(i - span), b = at(i + span); return Math.atan2(b[0] - a[0], -(b[1] - a[1])); }   // 0 = vers le haut
+function walk(i, meters) {               // index a « meters » devant i, en suivant le trace
+  let d = 0, j = i; const n = TM.pts.length;
+  while (d < meters && (TM.stage ? j < n - 1 : j - i < n)) { const a = at(j), b = at(j + 1); d += Math.hypot(b[0] - a[0], b[1] - a[1]); j++; }
+  return j;
+}
+const angDiff = (a, b) => { let x = b - a; while (x > Math.PI) x -= 2 * Math.PI; while (x < -Math.PI) x += 2 * Math.PI; return x; };
+/* prochain virage : premier endroit devant ou la route tourne de plus de 25° sur ~70 m */
+function nextTurn(i0) {
+  const n = TM.pts.length; let d = 0, j = i0;
+  const step = Math.max(1, Math.round(n / (TM.len / 5 || 400)));
+  while (d < 1500 && (TM.stage ? j < n - 2 : j - i0 < n)) {
+    const k = walk(j, 70), turn = angDiff(tangent(j), tangent(k));
+    if (Math.abs(turn) > 0.44 && d > 15) {
+      let tot = turn, m = k; for (let q = 0; q < 6; q++) { const m2 = walk(m, 25), t2 = angDiff(tangent(m), tangent(m2)); if (Math.sign(t2) !== Math.sign(turn) || Math.abs(t2) < 0.1) break; tot += t2; m = m2; }
+      return { d, turn: tot };
+    }
+    const a = at(j), b = at(j + step); d += Math.hypot(b[0] - a[0], b[1] - a[1]); j += step;
+  }
+  return null;
+}
+/* « radar » facon Waze : au bout de la plus longue ligne droite */
+function findCamera() {
+  const n = TM.pts.length; if (n < 30) return null;
+  let best = null, run = 0, start = 0;
+  for (let i = 0; i < n; i += 2) {
+    const straight = Math.abs(angDiff(tangent(i), tangent(walk(i, 40)))) < 0.12;
+    if (straight) { if (!run) start = i; run++; } else { if (run && (!best || run > best.run)) best = { run, i: Math.round((start + i) / 2) + Math.round(run * 0.6) }; run = 0; }
+  }
+  return best ? { i: best.i % n, p: at(best.i) } : null;
+}
+let viewAng = 0, lastPos = null;
+function drawMap(cv, mini) {
+  const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  const c = cv.getContext("2d"), W = cv.width, H = cv.height;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#22303f"; c.fillRect(0, 0, W, H);
+  c.strokeStyle = "#2a3a4c"; c.lineWidth = 1; for (let x = 0; x < W; x += 60 * dpr) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }   // quadrillage de fond
+  for (let y = 0; y < H; y += 60 * dpr) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+  if (!TM.pts) { c.fillStyle = "#9fb3c8"; c.font = (16 * dpr) + "px -apple-system,sans-serif"; c.textAlign = "center";
+    c.fillText(F.connected ? "Chargement du circuit…" : "Lance un jeu : le circuit s'affiche ici", W / 2, H / 2); return null; }
+  const me = carM(); let info = null, ang, cx = W / 2, cy = H * (mini ? 0.62 : 0.66), k;
+  const xs = TM.pts.map(p => p[0]), ys = TM.pts.map(p => p[1]);
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) || 1;
+  if (me) {
+    const nr = nearest(me); info = nr;
+    let tg = tangent(nr.i);
+    if (lastPos && Math.hypot(me[0] - lastPos[0], me[1] - lastPos[1]) > 0.3) { const mv = Math.atan2(me[0] - lastPos[0], -(me[1] - lastPos[1])); if (Math.abs(angDiff(tg, mv)) > 2) tg = mv; }
+    lastPos = me;
+    viewAng += angDiff(viewAng, north ? 0 : tg) * 0.15; ang = viewAng;
+    const kmh = F.speed || 0, vis = (mini ? 260 : 320) + kmh * 2.2;                 // plus on va vite, plus on voit loin
+    k = Math.min(W, H) / vis * zoom;
+  } else { ang = 0; cx = W / 2; cy = H / 2; k = Math.min(W, H) * 0.85 / span; }
+  const ctr = me || [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2];
+  c.save(); c.translate(cx, cy); c.rotate(-ang); c.scale(k, k); c.translate(-ctr[0], -ctr[1]);
+  const road = (lw, col) => { c.beginPath(); TM.pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); if (!TM.stage) c.closePath();
+    c.lineWidth = lw / k; c.strokeStyle = col; c.lineCap = c.lineJoin = "round"; c.stroke(); };
+  road(26 * dpr, "#0f1720"); road(22 * dpr, "#e8edf2"); road(17 * dpr, "#9aa9b8");
+  if (me && info) {                                                                     // trajet devant : bleu Waze
+    c.beginPath(); const j1 = walk(info.i, 900); for (let j = info.i; j <= j1; j++) { const p = at(j); j === info.i ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1]); }
+    c.lineWidth = 9 * dpr / k; c.strokeStyle = "#33c4ff"; c.stroke();
+  }
+  if (TM.pts.length) { const a = TM.pts[0], b = at(3), an = Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2;     // ligne d'arrivee (damier)
+    c.save(); c.translate(a[0], a[1]); c.rotate(an); for (let s = -3; s < 3; s++) for (let t = 0; t < 2; t++) { c.fillStyle = (s + t) % 2 ? "#000" : "#fff"; c.fillRect(s * 2.2 * dpr / k * 2, t * 2.2 * dpr / k * 2 - 4.4 * dpr / k, 4.4 * dpr / k, 4.4 * dpr / k); } c.restore(); }
+  if (TM.cam) { c.save(); c.translate(TM.cam.p[0], TM.cam.p[1]); c.rotate(ang); c.scale(1 / k, 1 / k);              // radar
+    c.fillStyle = "#fff"; c.beginPath(); c.arc(0, 0, 15 * dpr, 0, 7); c.fill(); c.font = (17 * dpr) + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("📸", 0, 1); c.restore(); }
+  for (const o of (F.board || [])) {                                                    // autres voitures (« wazers »)
+    if (o.me || o.x == null || o.z == null) continue; const p = [o.x, TM.stage ? o.z : -o.z];
+    c.save(); c.translate(p[0], p[1]); c.rotate(ang); c.scale(1 / k, 1 / k); c.fillStyle = "#ffcc00"; c.strokeStyle = "#000"; c.lineWidth = 2 * dpr;
+    c.beginPath(); c.arc(0, 0, 9 * dpr, 0, 7); c.fill(); c.stroke(); c.fillStyle = "#000"; c.font = "bold " + (10 * dpr) + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText(o.p || "", 0, 1); c.restore();
+  }
+  c.restore();
+  if (me) {                                                                             // ma voiture : fleche Waze
+    c.save(); c.translate(cx, cy); if (north) c.rotate(tangentNow());
+    const s = (mini ? 13 : 17) * dpr; c.fillStyle = "#33c4ff"; c.strokeStyle = "#fff"; c.lineWidth = 3 * dpr;
+    c.beginPath(); c.moveTo(0, -s * 1.3); c.lineTo(s, s); c.lineTo(0, s * 0.45); c.lineTo(-s, s); c.closePath(); c.fill(); c.stroke(); c.restore();
+  }
+  return info;
+}
+const tangentNow = () => { const me = carM(); return me && TM.pts ? tangent(nearest(me).i) : 0; };
+function arrow(cv, turn) {                       // icone du prochain virage
+  const c = cv.getContext("2d"), W = cv.width; c.clearRect(0, 0, W, W); c.save(); c.translate(W / 2, W * 0.78);
+  c.strokeStyle = "#fff"; c.lineWidth = W * 0.11; c.lineCap = c.lineJoin = "round";
+  const a = Math.max(-2.6, Math.min(2.6, turn)), L = W * 0.3; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -L);
+  const ex = Math.sin(a) * L, ey = -L - Math.cos(a) * L; c.quadraticCurveTo(0, -L * 1.5, ex, ey); c.stroke();
+  const h = W * 0.15, da = Math.atan2(ey - (-L * 1.5), ex); c.fillStyle = "#fff"; c.beginPath();
+  c.moveTo(ex + Math.cos(da) * h, ey + Math.sin(da) * h); c.lineTo(ex + Math.cos(da + 2.3) * h, ey + Math.sin(da + 2.3) * h); c.lineTo(ex + Math.cos(da - 2.3) * h, ey + Math.sin(da - 2.3) * h); c.fill();
+  c.restore();
+}
+const fmtDist = m => m >= 1000 ? (m / 1000).toFixed(1).replace(".", ",") + " km" : Math.max(10, Math.round(m / 10) * 10) + " m";
+let alertUntil = 0;
+function wazeAlert(t, col) { const a = $("wAlert"); a.textContent = t; a.style.background = col || "#fff"; a.style.color = col ? "#fff" : "#000"; a.style.display = "block"; alertUntil = performance.now() + 2500; }
+$("zIn").onclick = () => { zoom = Math.min(4, zoom * 1.3); LS.set("zoom", zoom); };
+$("zOut").onclick = () => { zoom = Math.max(0.25, zoom / 1.3); LS.set("zoom", zoom); };
+$("zNorth").onclick = () => { north = !north; LS.set("north", north); $("zNorth").textContent = north ? "N" : "⇧"; };
+$("zNorth").textContent = north ? "N" : "⇧";
+function navTick() {
+  const map = VIEW === "map", info = drawMap(map ? $("cvMap") : $("cvMini"), !map);
+  const kmh = Math.round(F.speed || 0);
+  $("wSpdV").textContent = kmh;
+  if (!info) { $("wDist").textContent = "–"; $("wTxt").textContent = F.connected ? "Position inconnue dans ce jeu" : "En attente du jeu"; $("hTag").textContent = "Navigation"; return; }
+  const t = nextTurn(info.i);
+  let label = "Tout droit";
+  if (t) { const deg = Math.abs(t.turn) * 57.3, side = t.turn > 0 ? "à droite" : "à gauche";
+    label = (deg > 120 ? "Épingle " : deg > 70 ? "Virage serré " : "Virage ") + side;
+    $("wDist").textContent = fmtDist(t.d); $("wTxt").textContent = label; arrow($("cvTurn"), t.turn); }
+  else { $("wDist").textContent = "↑"; $("wTxt").textContent = "Tout droit"; arrow($("cvTurn"), 0); }
+  $("hTag").textContent = t ? label + " · " + fmtDist(t.d) : "Tout droit";
+  const done = TM.cum ? TM.cum[info.i] : 0, rem = Math.max(0, (TM.len || F.trackLen || 0) - done);
+  const v = Math.max(8, (F.speed || 0) / 3.6), secs = F.last > 0 && TM.len ? F.last * rem / TM.len : rem / v;
+  const eta = new Date(Date.now() + secs * 1000);
+  $("wEta").textContent = eta.getHours() + ":" + two(eta.getMinutes()) + ":" + two(eta.getSeconds()); $("wRem").textContent = fmtDist(rem) + " · " + Math.round(secs) + " s";
+  $("wLap").textContent = F.lap ? "Tour " + F.lap + (F.lapsTotal ? "/" + F.lapsTotal : "") : "";
+  // alertes Waze : voitures tout pres, radar
+  if (performance.now() > alertUntil) $("wAlert").style.display = "none";
+  const me = carM();
+  if (me) {
+    for (const o of (F.board || [])) { if (o.me || o.x == null) continue; const dd = Math.hypot(o.x - F.posX, o.z - F.posZ);
+      if (dd < 12) { wazeAlert("🚗 Voiture à " + Math.round(dd) + " m", "#ff9500"); break; } }
+    if (TM.cam) { const ahead = (TM.cum[TM.cam.i] - done + TM.len) % TM.len;
+      if (ahead < 300 && ahead > 5) wazeAlert("📸 Radar dans " + fmtDist(ahead) + (kmh > 250 ? " · ralentis !" : ""), kmh > 250 ? "#ff3b30" : null); }
+  }
+}
+
+/* ======================================================================================
+   ACCUEIL : voiture
+   ====================================================================================== */
+function homeTick() {
+  $("hSpd").textContent = Math.round(F.speed || 0);
+  $("hGear").textContent = F.gear == null ? "–" : F.gear < 0 ? "R" : F.gear === 0 ? "N" : F.gear;
+  $("hRpm").textContent = Math.round(F.rpm || 0) + " tr/min";
+  $("hLap").textContent = F.cur > 0 ? fmtLap(F.cur) : "–"; $("hBest").textContent = "Meilleur " + fmtLap(F.best);
+  const cap = F.fuelCap || 0, fu = F.fuel || 0;
+  $("hFuel").textContent = cap ? fu.toFixed(1) + " L" + (F.fuelLaps ? " · " + (+F.fuelLaps).toFixed(1) + " tours" : "") : "–";
+  $("hFuelBar").style.width = cap ? Math.min(100, fu / cap * 100) + "%" : "0"; $("hFuelBar").style.background = cap && fu / cap < 0.12 ? "var(--red)" : "var(--grn)";
+}
+
+/* ======================================================================================
+   RADIO (vraies webradios : annuaire radio-browser.info)
+   ====================================================================================== */
+const R = { audio: new Audio(), list: [], cur: LS.get("radio", null), favs: LS.get("favs", []), tab: "top", playing: false };
+R.audio.volume = LS.get("vol", 0.8); $("mVol").value = R.audio.volume;
+$("mVol").oninput = e => { R.audio.volume = +e.target.value; LS.set("vol", R.audio.volume); };
+const RB = ["https://de1.api.radio-browser.info", "https://fi1.api.radio-browser.info", "https://nl1.api.radio-browser.info"];
+async function rb(path) {
+  for (const h of RB) { try { const r = await fetch(h + path); if (r.ok) return await r.json(); } catch (e) {} }
+  return [];
+}
+const okUrl = s => s && s.url_resolved && (location.protocol !== "https:" || s.url_resolved.startsWith("https:"));
+const st0 = s => ({ id: s.stationuuid, name: (s.name || "").trim(), url: s.url_resolved, logo: s.favicon || "", tags: (s.tags || "").split(",").slice(0, 3).join(" · "), cc: s.countrycode });
+async function loadRadios(q) {
+  $("mItems").innerHTML = '<div class="mut" style="padding:14px">Chargement…</div>';
+  const j = q ? await rb("/json/stations/search?name=" + encodeURIComponent(q) + "&order=votes&reverse=true&limit=60&hidebroken=true")
+    .then(a => a.length ? a : rb("/json/stations/search?tag=" + encodeURIComponent(q.toLowerCase()) + "&order=votes&reverse=true&limit=60&hidebroken=true"))
+    : await rb("/json/stations/search?countrycode=FR&order=votes&reverse=true&limit=80&hidebroken=true");
+  R.list = j.filter(okUrl).map(st0); drawRadios();
+}
+function drawRadios() {
+  const L = R.tab === "fav" ? R.favs : R.list, box = $("mItems");
+  if (!L.length) { box.innerHTML = '<div class="mut" style="padding:14px">' + (R.tab === "fav" ? "Pas encore de favoris : touche ☆ sur une radio." : "Aucune radio trouvée (internet ?)") + "</div>"; return; }
+  box.innerHTML = "";
+  L.forEach(s => { const b = document.createElement("div"); b.className = "li"; const fav = R.favs.some(f => f.id === s.id);
+    b.innerHTML = `${s.logo ? `<img src="${s.logo}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ic',textContent:'📻'}))">` : '<span class="ic">📻</span>'}
+      <div class="t"><b>${esc(s.name)}</b><small>${esc(s.tags || s.cc || "")}</small></div><button class="st">${fav ? "★" : "☆"}</button>`;
+    b.onclick = e => { if (e.target.classList.contains("st")) { toggleFav(s); return; } R.play(s); };
+    box.appendChild(b); });
+}
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function toggleFav(s) { const i = R.favs.findIndex(f => f.id === s.id); if (i >= 0) R.favs.splice(i, 1); else R.favs.push(s); LS.set("favs", R.favs); drawRadios(); }
+R.play = s => { if (s) { R.cur = s; LS.set("radio", s); } if (!R.cur) { show("mus"); return; }
+  if (R.audio.src !== R.cur.url) R.audio.src = R.cur.url; R.audio.play().then(() => R.playing = true).catch(() => notify("📻", "Radio", "Impossible de lire cette station")); nowUI(); };
+R.pause = () => { R.audio.pause(); R.playing = false; nowUI(); };
+R.toggle = () => R.playing ? R.pause() : R.play();
+R.step = n => { const L = R.tab === "fav" && R.favs.length ? R.favs : R.list.length ? R.list : R.favs; if (!L.length) return;
+  const i = L.findIndex(s => R.cur && s.id === R.cur.id); R.play(L[((i < 0 ? 0 : i + n) % L.length + L.length) % L.length]); };
+R.audio.onplaying = () => { R.playing = true; nowUI(); }; R.audio.onpause = () => { R.playing = false; nowUI(); };
+function nowUI() {
+  const s = R.cur, ic = R.playing ? "⏸" : "▶";
+  ["mPlay", "hPlay"].forEach(i => $(i).textContent = ic); $("miniI").textContent = ic;
+  $("mTitle").textContent = $("hTitle").textContent = s ? s.name : "Radio";
+  $("mSub").textContent = $("hSub").textContent = s ? (R.playing ? "En direct · " : "En pause · ") + (s.tags || "") : "Choisis une station";
+  const art = (el, big) => { el.innerHTML = s && s.logo ? `<img src="${s.logo}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit" onerror="this.remove()">` : "📻"; };
+  art($("mArt")); art($("hArt"));
+  $("mini").style.display = s ? "grid" : "none"; $("miniImg").src = s && s.logo || ""; $("miniImg").style.display = s && s.logo ? "" : "none";
+}
+["mPlay", "hPlay"].forEach(i => $(i).onclick = e => { e.stopPropagation(); R.toggle(); });
+["mNext", "hNext"].forEach(i => $(i).onclick = e => { e.stopPropagation(); R.step(1); });
+["mPrev", "hPrev"].forEach(i => $(i).onclick = e => { e.stopPropagation(); R.step(-1); });
+document.querySelectorAll("#mList .tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#mList .tabs button").forEach(x => x.classList.toggle("on", x === b)); R.tab = b.dataset.t;
+  $("mQ").style.display = R.tab === "srch" ? "" : "none"; if (R.tab === "srch") $("mQ").focus(); if (R.tab === "top") loadRadios(); else drawRadios(); });
+let qT = 0; $("mQ").oninput = () => { clearTimeout(qT); qT = setTimeout(() => $("mQ").value.trim().length > 1 && loadRadios($("mQ").value.trim()), 500); };
+loadRadios(); nowUI();
+
+/* ======================================================================================
+   YOUTUBE (lecteur integre : colle un lien ; liste gardee sur le telephone)
+   ====================================================================================== */
+let YT = LS.get("yt", []);
+function ytParse(s) {
+  s = (s || "").trim(); let v = null, l = null;
+  const mL = s.match(/[?&]list=([\w-]+)/); if (mL) l = mL[1];
+  const m = s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([\w-]{11})/) || s.match(/^([\w-]{11})$/); if (m) v = m[1];
+  return v || l ? { v, l } : null;
+}
+function ytPlay(it) {
+  const src = "https://www.youtube-nocookie.com/embed/" + (it.v || "videoseries") + "?autoplay=1&playsinline=1&rel=0" + (it.l ? "&list=" + it.l : "");
+  $("ytBox").innerHTML = `<iframe src="${src}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+  if (R.playing) R.pause();
+}
+function drawYT() {
+  const box = $("ytList"); box.innerHTML = YT.length ? "" : '<div class="mut" style="padding:8px">Tes vidéos gardées apparaîtront ici.</div>';
+  YT.forEach((it, i) => { const b = document.createElement("div"); b.className = "li";
+    b.innerHTML = `${it.v ? `<img src="https://i.ytimg.com/vi/${it.v}/mqdefault.jpg">` : '<span class="ic">▶</span>'}<div class="t"><b>${esc(it.name)}</b><small>${it.l ? "Playlist" : "Vidéo"}</small></div><button class="st">✕</button>`;
+    b.onclick = e => { if (e.target.classList.contains("st")) { YT.splice(i, 1); LS.set("yt", YT); drawYT(); return; } ytPlay(it); };
+    box.appendChild(b); });
+}
+$("ytGo").onclick = () => { const it = ytParse($("ytQ").value); if (it) ytPlay(it); else notify("▶", "YouTube", "Lien non reconnu"); };
+$("ytFav").onclick = () => { const it = ytParse($("ytQ").value); if (!it) return notify("▶", "YouTube", "Colle d'abord un lien");
+  it.name = prompt("Nom", it.l ? "Ma playlist" : "Ma vidéo") || "Vidéo"; YT.unshift(it); LS.set("yt", YT); drawYT(); };
+$("ytWeb").onclick = () => { const q = $("ytQ").value.trim(); window.open("https://m.youtube.com/" + (q && !ytParse(q) ? "results?search_query=" + encodeURIComponent(q) : ""), "_blank"); };
+drawYT();
+
+/* ======================================================================================
+   TELEPHONE (appels simules + vrai appel avec le telephone)
+   ====================================================================================== */
+const CONTACTS = [{ n: "Ingénieur de course", ic: "🎧", tel: "" }, { n: "Chef d'équipe", ic: "🏁", tel: "" }, { n: "Stand", ic: "🔧", tel: "" }];
+let CALLS = LS.get("calls", []), num = "";
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
+KEYS.forEach(k => { const b = document.createElement("button"); b.textContent = k; b.onclick = () => { num += k; $("num").textContent = num; }; $("keys").appendChild(b); });
+$("numDel").onclick = () => { num = num.slice(0, -1); $("num").textContent = num; };
+$("callBtn").onclick = () => num && startCall({ n: num, ic: "👤", tel: num }, false);
+$("numReal").onclick = () => { if (num) location.href = "tel:" + num; };
+function drawCalls() {
+  const box = $("tList"); box.innerHTML = "<h2>Favoris</h2>";
+  CONTACTS.forEach(ct => { const b = document.createElement("div"); b.className = "li"; b.innerHTML = `<span class="ic">${ct.ic}</span><div class="t"><b>${ct.n}</b><small>Appeler</small></div>`;
+    b.onclick = () => startCall(ct, false); box.appendChild(b); });
+  box.insertAdjacentHTML("beforeend", "<h2 style='margin-top:12px'>Récents</h2>");
+  CALLS.slice(0, 12).forEach(c => box.insertAdjacentHTML("beforeend", `<div class="li"><span class="ic">${c.in ? "↙" : "↗"}</span><div class="t"><b>${esc(c.n)}</b><small>${c.t}</small></div></div>`));
+}
+let CALL = null;
+function speak(t) { try { if (!LS.get("voice", true) || !window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t); u.lang = "fr-FR"; u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
+function startCall(ct, incoming, line) {
+  CALL = { ct, t0: 0, incoming, line, timer: null };
+  $("cAv").textContent = ct.ic || "👤"; $("cName").textContent = ct.n; $("cLine").textContent = "";
+  $("cState").textContent = incoming ? "Appel entrant…" : "Appel…"; $("cAns").style.display = incoming ? "" : "none"; $("call").classList.add("on");
+  CALLS.unshift({ n: ct.n, in: incoming, t: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) }); CALLS = CALLS.slice(0, 30); LS.set("calls", CALLS);
+  if (!incoming) setTimeout(() => CALL && CALL.ct === ct && answer(), 1800);
+}
+function answer() {
+  if (!CALL) return; CALL.t0 = Date.now(); $("cAns").style.display = "none";
+  CALL.timer = setInterval(() => { const s = Math.floor((Date.now() - CALL.t0) / 1000); $("cState").textContent = Math.floor(s / 60) + ":" + two(s % 60); }, 500);
+  const line = CALL.line || engineerLine(); $("cLine").textContent = line; speak(line);
+}
+function hangup() { if (CALL && CALL.timer) clearInterval(CALL.timer); CALL = null; $("call").classList.remove("on"); try { speechSynthesis.cancel(); } catch (e) {} }
+$("cEnd").onclick = hangup; $("cAns").onclick = answer;
+
+/* ======================================================================================
+   MESSAGES (l'ingenieur t'ecrit selon la course ; envoi d'un vrai SMS possible)
+   ====================================================================================== */
+const MS = { convs: LS.get("msgs", { "Ingénieur de course": [] }), cur: "Ingénieur de course", unread: 0 };
+function badge() { $("msgBd").style.display = MS.unread ? "grid" : "none"; $("msgBd").textContent = MS.unread; }
+function addMsg(from, text, me) {
+  const L = MS.convs[from] || (MS.convs[from] = []);
+  if (!me && L.some(m => !m.me && m.t === text && Date.now() - m.at < 90000)) return;        // meme message il y a peu : pas de doublon
+  L.push({ t: text, me: !!me, at: Date.now() }); if (L.length > 80) L.splice(0, L.length - 80);
+  LS.set("msgs", MS.convs);
+  if (!me) { if (VIEW !== "msg") { MS.unread++; badge(); } notify("💬", from, text); if (LS.get("readMsg", true)) speak(from === "Ingénieur de course" ? text : from + " : " + text); }
+  if (VIEW === "msg") { drawConvs(); drawThread(); }
+}
+function drawConvs() {
+  const box = $("convs"); box.innerHTML = "<h2>Messages</h2>";
+  Object.entries(MS.convs).forEach(([n, L]) => { const last = L[L.length - 1]; const b = document.createElement("div"); b.className = "li";
+    b.innerHTML = `<span class="ic">${n.startsWith("Ing") ? "🎧" : "👤"}</span><div class="t"><b>${esc(n)}</b><small>${last ? esc(last.t) : "Aucun message"}</small></div>`;
+    b.onclick = () => { MS.cur = n; drawThread(); }; box.appendChild(b); });
+}
+function drawThread() {
+  $("thName").textContent = MS.cur; const L = MS.convs[MS.cur] || [];
+  $("bubbles").innerHTML = L.map(m => `<div class="bub${m.me ? " me" : ""}">${esc(m.t)}<small>${new Date(m.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</small></div>`).join("") || '<div class="mut">Pas encore de message.</div>';
+  const sc = $("bubbles").parentElement; sc.scrollTop = sc.scrollHeight;
+}
+$("msgSend").onclick = () => { const t = $("msgIn").value.trim(); if (!t) return; $("msgIn").value = "";
+  if (/^\+?\d[\d ]{5,}$/.test(MS.cur)) { location.href = "sms:" + MS.cur.replace(/ /g, "") + "?body=" + encodeURIComponent(t); }
+  addMsg(MS.cur, t, true);
+  if (MS.cur.startsWith("Ing")) setTimeout(() => addMsg(MS.cur, engineerLine()), 1500); };
+$("msgSay").onclick = () => { const L = MS.convs[MS.cur] || []; const m = [...L].reverse().find(x => !x.me); if (m) speak(m.t); };
+
+/* phrases de l'ingenieur, d'apres la telemetrie */
+function engineerLine() {
+  const fl = +F.fuelLaps || 0;
+  if (F.fuelCap && fl && fl < 2.5) return "Attention, il te reste " + fl.toFixed(1) + " tours d'essence. Pense au ravitaillement.";
+  if (F.pos && F.numCars > 1) return "Tu es P" + F.pos + " sur " + F.numCars + (F.best > 0 ? ". Ton meilleur tour : " + fmtLap(F.best) + "." : ".") + " Continue comme ça.";
+  if (F.best > 0) return "Meilleur tour en " + fmtLap(F.best) + ". Rythme propre, garde le pied.";
+  return F.connected ? "Radio OK, je te reçois cinq sur cinq. Bonne session !" : "Salut ! Lance un jeu, je suis prêt.";
+}
+/* evenements de course -> messages / appels */
+const EV = { lap: null, best: null, pos: null, fuelWarn: false, car: "" };
+function raceEvents() {
+  if (!F.connected || !LS.get("engMsg", true)) return;
+  const key = (F.car || "") + "|" + (F.track || "");
+  if (!F.car || !F.track) return;
+  if (key !== EV.car) { EV.car = key; EV.lap = F.lap; EV.best = F.best; EV.pos = F.pos; EV.fuelWarn = false;
+    if (F.car) addMsg("Ingénieur de course", "Session lancée : " + (F.car || "") + (F.track ? " à " + F.track : "") + ". Bonne route !"); return; }
+  if (F.lap != null && EV.lap != null && F.lap > EV.lap) {
+    EV.lap = F.lap;
+    if (F.best > 0 && (!EV.best || F.best < EV.best - 0.001) && F.last > 0 && Math.abs(F.last - F.best) < 0.01) addMsg("Ingénieur de course", "🟣 Nouveau meilleur tour : " + fmtLap(F.best) + " !");
+    else if (F.last > 0) addMsg("Ingénieur de course", "Tour " + (F.lap - 1) + " bouclé en " + fmtLap(F.last) + (F.best > 0 ? " (meilleur " + fmtLap(F.best) + ")" : "") + ".");
+    EV.best = F.best;
+  }
+  if (F.pos && EV.pos && F.pos !== EV.pos && F.numCars > 1) { addMsg("Ingénieur de course", F.pos < EV.pos ? "👍 Bien joué, tu passes P" + F.pos + " !" : "Tu perds une place, P" + F.pos + ". Reste concentré."); EV.pos = F.pos; }
+  const fl = +F.fuelLaps || 0;
+  if (F.fuelCap && fl && fl < 1.6 && !EV.fuelWarn && !CALL) { EV.fuelWarn = true; startCall(CONTACTS[0], true, "Box box ! Il te reste " + fl.toFixed(1) + " tour d'essence, rentre au stand."); }
+}
+
+/* ---------- notification facon iOS ---------- */
+let nT = 0;
+function notify(ic, t, b) { $("nIc").textContent = ic; $("nIc").style.background = ic === "💬" ? "var(--grn)" : "var(--card2)"; $("nT").textContent = t; $("nB").textContent = b;
+  $("notif").classList.add("on"); clearTimeout(nT); nT = setTimeout(() => $("notif").classList.remove("on"), 4200); }
+$("notif").onclick = () => { $("notif").classList.remove("on"); if ($("nIc").textContent === "💬") show("msg"); };
+
+/* ======================================================================================
+   CAMERA DE RECUL : zone de l'ecran du PC (retroviseur virtuel CSP) + lignes de guidage reglables
+   ====================================================================================== */
+const CL = Object.assign({ w: 0.62, h: 0.42, x: 0, c: 0.6, auto: true }, LS.get("camLines", {}));
+let camOn = false, camManual = false, CC = null;
+function camOpen(manual) {
+  if (camOn) return; camOn = true; camManual = manual; $("cam").classList.add("on");
+  $("camMsg").textContent = "Connexion à la caméra…"; $("camMsg").style.display = "grid";
+  const img = $("camImg"); img.onload = () => $("camMsg").style.display = "none";
+  img.onerror = () => { $("camMsg").innerHTML = "Pas d'image de la caméra.<br><span style='font-size:14px'>Le PC doit être allumé avec RSIM, et la zone réglée (⚙ Régler).</span>"; };
+  img.src = "api/rearcam.mjpg?t=" + Date.now();
+  fetch("api/rearcam").then(r => r.json()).then(j => { CC = j; $("cFlip").checked = !!j.flip; $("cFps").value = j.fps; $("cQ").value = j.q; }).catch(() => {});
+}
+function camClose() { camOn = false; $("cam").classList.remove("on"); $("camImg").src = ""; $("camSet").classList.remove("on"); }
+$("camBtn").onclick = () => camOpen(true); $("camClose").onclick = camClose;
+$("camCfg").onclick = () => $("camSet").classList.toggle("on");
+const bindR = (id, k, f) => { $(id).value = CL[k]; $(id).oninput = e => { CL[k] = +e.target.value; LS.set("camLines", CL); if (f) f(); }; };
+bindR("lW", "w"); bindR("lH", "h"); bindR("lX", "x"); bindR("lC", "c");
+$("cAuto").checked = CL.auto; $("cAuto").onchange = e => { CL.auto = e.target.checked; LS.set("camLines", CL); };
+let cfgT = 0; const camCfg = o => { clearTimeout(cfgT); cfgT = setTimeout(() => fetch("api/rearcam", { method: "POST", body: JSON.stringify(o) }).then(r => r.json())
+  .then(j => { CC = j; if (camOn) $("camImg").src = "api/rearcam.mjpg?t=" + Date.now(); }).catch(() => {}), 400); };
+$("cFlip").onchange = e => camCfg({ flip: e.target.checked }); $("cFps").onchange = e => camCfg({ fps: +e.target.value }); $("cQ").onchange = e => camCfg({ q: +e.target.value });
+function camLines() {
+  const cv = $("camCv"), r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  const c = cv.getContext("2d"), W = cv.width, H = cv.height; c.clearRect(0, 0, W, H);
+  const bx = W / 2 + CL.x * W, hy = H * (1 - CL.h), half = W * CL.w / 2, topHalf = half * 0.32;
+  const st = -(F.steer || 0) * CL.c;                                           // trajectoire qui suit le volant
+  const P = (side, t) => { const y = H - (H - hy) * t, w = half + (topHalf - half) * t; const bend = st * W * 0.18 * t * t; return [bx + side * w + bend, y]; };
+  const seg = (t0, t1, col) => { c.strokeStyle = col; c.lineWidth = 7 * dpr * (1 - t0 * 0.6); c.lineCap = "round";
+    for (const s of [-1, 1]) { c.beginPath(); for (let t = t0; t <= t1 + 1e-6; t += 0.04) { const p = P(s, t); t === t0 ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1]); } c.stroke(); }
+    const a = P(-1, t1), b = P(1, t1); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(a[0] + (b[0] - a[0]) * 0.18, a[1]); c.moveTo(b[0], b[1]); c.lineTo(b[0] - (b[0] - a[0]) * 0.18, b[1]); c.stroke(); };
+  seg(0, 0.25, "#ff3b30"); seg(0.25, 0.55, "#ffd60a"); seg(0.55, 1, "#30d158");
+  // voitures derriere (radar) : barres en haut
+  let near = null; for (const o of (F.board || [])) { if (o.me || o.x == null || F.posX == null) continue; const d = Math.hypot(o.x - F.posX, o.z - F.posZ); if (d < 25 && (!near || d < near)) near = d; }
+  $("camInfo").textContent = "R · " + Math.round(Math.abs(F.speed || 0)) + " km/h" + (near ? " · obstacle " + near.toFixed(1) + " m" : "");
+  $("camInfo").style.background = near && near < 5 ? "var(--red)" : "";
+}
+/* choix de la zone filmee sur une photo de l'ecran du PC */
+const ZB = { x: 0, y: 0, w: 0, h: 0, sw: 1920, sh: 1080 };
+$("zPick").onclick = () => { $("zone").classList.add("on"); $("zInfo").textContent = "Photo de l'écran du PC…"; const im = $("zImg");
+  im.onload = () => { $("zInfo").textContent = "Glisse le cadre jaune sur le rétroviseur · coin = taille"; zDraw(); };
+  im.onerror = () => $("zInfo").textContent = "Pas de photo de l'écran (PC allumé avec RSIM ?)";
+  im.src = "api/rearcam/shot.jpg?t=" + Date.now();
+  fetch("api/rearcam").then(r => r.json()).then(j => { CC = j; Object.assign(ZB, { x: j.x, y: j.y, w: j.w, h: j.h }); }).catch(() => {}); };
+function zGeo() { const im = $("zImg"), r = im.getBoundingClientRect(), nw = im.naturalWidth || 960, nh = im.naturalHeight || 540;
+  const s = Math.min(r.width / nw, r.height / nh), ox = r.left + (r.width - nw * s) / 2, oy = r.top + (r.height - nh * s) / 2;
+  const k = ZB.sw / nw; return { s, ox, oy, k }; }        // k : pixels ecran PC par pixel de la photo
+function zDraw() { ZB.sw = (CC && CC.sw) || 1920; const g = zGeo(), b = $("zBox");
+  b.style.left = (g.ox + ZB.x / g.k * g.s) + "px"; b.style.top = (g.oy + ZB.y / g.k * g.s) + "px"; b.style.width = (ZB.w / g.k * g.s) + "px"; b.style.height = (ZB.h / g.k * g.s) + "px"; }
+let zd = null;
+$("zBox").onpointerdown = e => { zd = { x: e.clientX, y: e.clientY, z: { ...ZB }, size: e.target.tagName === "I" }; $("zBox").setPointerCapture(e.pointerId); };
+$("zBox").onpointermove = e => { if (!zd) return; const g = zGeo(), dx = (e.clientX - zd.x) / g.s * g.k, dy = (e.clientY - zd.y) / g.s * g.k;
+  if (zd.size) { ZB.w = Math.max(40, zd.z.w + dx); ZB.h = Math.max(30, zd.z.h + dy); } else { ZB.x = Math.max(0, zd.z.x + dx); ZB.y = Math.max(0, zd.z.y + dy); } zDraw(); };
+$("zBox").onpointerup = () => zd = null;
+$("zNo").onclick = () => $("zone").classList.remove("on");
+$("zOk").onclick = () => { $("zone").classList.remove("on"); fetch("api/rearcam", { method: "POST", body: JSON.stringify({ x: Math.round(ZB.x), y: Math.round(ZB.y), w: Math.round(ZB.w), h: Math.round(ZB.h) }) })
+  .then(r => r.json()).then(j => { CC = j; if (camOn) $("camImg").src = "api/rearcam.mjpg?t=" + Date.now(); notify("📷", "Caméra de recul", "Zone enregistrée"); }).catch(() => notify("📷", "Caméra de recul", "PC injoignable")); };
+addEventListener("resize", () => { if ($("zone").classList.contains("on")) zDraw(); });
+
+/* ======================================================================================
+   boucle
+   ====================================================================================== */
+function resize() {}
+let rev = false;
+function loop() {
+  try {
+    if (VIEW === "home" || VIEW === "map") navTick();
+    if (VIEW === "home") homeTick();
+    const r = F.connected && F.gear != null && F.gear < 0;                     // marche arriere -> camera
+    if (r && !rev && CL.auto) camOpen(false);
+    if (!r && rev && camOn && !camManual) setTimeout(() => { if (!(F.gear < 0) && !camManual) camClose(); }, 1200);
+    rev = r;
+    if (camOn) camLines();
+  } catch (e) { console.error(e); }
+  requestAnimationFrame(loop);
+}
+setInterval(raceEvents, 1000);
+show(LS.get("view", "home")); loop();
+</script>
+</body>
+</html>
