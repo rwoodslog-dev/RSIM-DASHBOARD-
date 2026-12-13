@@ -290,7 +290,7 @@ let VIEW = "home";
 try { if (window.RSIMNative && RSIMNative.orient) setTimeout(() => RSIMNative.orient(localStorage.getItem("orient") || "landscape-primary"), 60); } catch (e) {}
 
 /* ---------- telemetrie ---------- */
-try { const es = new EventSource("api/stream"); es.onmessage = e => { try { F = JSON.parse(e.data); } catch (x) {} }; } catch (e) {}
+try { const es = new EventSource("api/stream"); es.onmessage = e => { try { F = JSON.parse(e.data); cpEdge(F); } catch (x) {} }; } catch (e) {}
 
 /* ---------- navigation entre les vues ---------- */
 function show(v) {
@@ -301,7 +301,11 @@ function show(v) {
   LS.set("view", v); setTimeout(resize, 0);
 }
 document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { show(b.dataset.v); if (b.dataset.t) { const t = document.querySelector('#mList .tabs [data-t="' + b.dataset.t + '"]'); if (t) t.click(); } });
-$("toDash").onclick = $("toDash2").onclick = () => location.href = "live.html";
+const toDash = async () => { try { await fetch("api/action", { method: "POST", body: JSON.stringify({ action: "carplay_off" }) }); } catch (e) {} location.href = "live.html"; };
+$("toDash").onclick = $("toDash2").onclick = toDash;
+/* bouton du volant « Dash ⇄ écran Auto » : retour au dash quand il s'eteint */
+let cpLast;
+function cpEdge(f) { if (f.carplay === undefined) return; if (cpLast === true && !f.carplay) location.href = "live.html"; cpLast = !!f.carplay; }
 $("homeB").onclick = () => show("home");
 $("camApp").onclick = () => camOpen(true);
 $("mediaP").onclick = e => { if (e.target.id === "miniI") R.toggle(); else show("mus"); };

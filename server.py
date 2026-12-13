@@ -369,6 +369,9 @@ class State:
                 p0 = self.devs.pages.get(code, [0, 0])[0]
                 self.devs.pages[code] = [p0 + (1 if up else -1), time.time()]
                 return
+        if act in ("carplay_toggle", "carplay_on", "carplay_off"):   # bouton : dash <-> ecran Auto (CarPlay) sur les telephones
+            self.ui["carplay"] = (not self.ui.get("carplay")) if act == "carplay_toggle" else act == "carplay_on"
+            return
         if act.startswith("ltshow:"):                          # chrono boitier : afficher ABS / TC / FFB / FPS (voix, bouton)
             self.ui["ltShow"] = {"k": act[7:][:10], "t": time.time()}
             return
@@ -557,7 +560,7 @@ class State:
     def publish(self, d):
         if d is None:   # pas de jeu : on garde le dernier dash affiche (le telephone le montre en attente)
             with self.lock:
-                self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "devPages": {k: v[0] for k, v in self.devs.pages.items()}, "liveMain": self.live.get("main"), "liveGame": self.live.get("cur") or "",
+                self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "devPages": {k: v[0] for k, v in self.devs.pages.items()}, "liveMain": self.live.get("main"), "liveGame": self.live.get("cur") or "", "carplay": bool(self.ui.get("carplay")),
                               "dashRev": self.dash_rev, "autoProfile": self.ui.get("lastAuto"),
                               "dashShow": time.time() - self.ui.get("shownAt", 0) < 900,
                               "ingOpen": bool(getattr(self, "ing", None) and getattr(self.ing, "open", False) and self.ing.on),     # dash demande a la voix : visible sans jeu (15 min)
@@ -604,6 +607,7 @@ class State:
         prof, how = "custom:__live", ("auto · " + how_auto if main == "auto" else "bloqué")
         d["liveMain"] = main
         d["liveGame"] = self.live.get("cur") or ""
+        d["carplay"] = bool(self.ui.get("carplay"))
         d["fuelPerLap"] = self.fuel_avg(d)
         d["fuelLaps"] = d["fuel"] / d["fuelPerLap"] if d["fuelPerLap"] > 0 else None
         now = time.time()

@@ -275,7 +275,7 @@ fetch("cars.json").then(r => r.json()).then(fillProfiles).catch(() => {});
 if (RSIMAPI.needsSetup) location.href = "settings.html?from=live";
 function connect() {
   const es = new EventSource("api/stream");
-  es.onmessage = e => { frame = JSON.parse(e.data); lastMsg = performance.now(); if (frame.ctr && window.RSIMC && RSIMC.ctr) RSIMC.ctr.sync(frame.ctr); capInd(frame); };
+  es.onmessage = e => { frame = JSON.parse(e.data); lastMsg = performance.now(); if (frame.ctr && window.RSIMC && RSIMC.ctr) RSIMC.ctr.sync(frame.ctr); capInd(frame); cpEdge(frame); };
   es.onerror = () => { es.close(); frame = { connected: false }; setTimeout(connect, 1500); };
 }
 connect();
@@ -729,6 +729,9 @@ $m("fit").onchange = e => { fitPref = e.target.value; localStorage.setItem("fit"
 $m("orient").onchange = e => { orientPref = e.target.value; localStorage.setItem("orient", orientPref); lockOrient(); };
 /* capture : point rouge en haut a gauche pendant une video, leger flash blanc a chaque photo */
 let SNAP0 = null;
+/* bouton du volant « Dash ⇄ écran Auto » : passe a l'ecran CarPlay quand il s'allume */
+let cpLast;
+function cpEdge(f) { if (EMBED_ || f.carplay === undefined) return; if (cpLast === false && f.carplay) location.href = "carplay.html"; cpLast = !!f.carplay; }
 function capInd(f) {
   const r = f.rec || {}, dot = document.getElementById("recDot"), fl = document.getElementById("shotFlash");
   if (dot) dot.style.display = r.on || f.recOn ? "block" : "none";
@@ -785,7 +788,7 @@ if (!EMBED) {
     $m("pgList").querySelectorAll("[data-u]").forEach(b => b.onclick = () => { const i = +b.dataset.u; [PGS[i - 1], PGS[i]] = [PGS[i], PGS[i - 1]]; pgDraw(); });
     $m("pgList").querySelectorAll("[data-d]").forEach(b => b.onclick = () => { const i = +b.dataset.d; [PGS[i + 1], PGS[i]] = [PGS[i], PGS[i + 1]]; pgDraw(); });
     $m("pgList").querySelectorAll("[data-x]").forEach(b => b.onclick = () => { PGS.splice(+b.dataset.x, 1); pgDraw(); }); };
-  $m("mCar").onclick = () => location.href = "carplay.html";
+  $m("mCar").onclick = async () => { try { await sendAct("carplay_on"); } catch (e) {} location.href = "carplay.html"; };
   $m("mPages").onclick = async () => {
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
     const e = G && (G.games || []).find(g => g.game === G.cur);
