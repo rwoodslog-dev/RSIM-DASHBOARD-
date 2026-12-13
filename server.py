@@ -1178,6 +1178,10 @@ def make_handler(st):
                 return self.send(200, st.rearcam.out())
             if p == "/api/pcradio":                        # radio du dash Auto jouee par le PC
                 return self.send(200, st.pcradio.out())
+            if p == "/api/trackgeo":                       # position GPS du circuit (AC : ui_track.json) pour la carte facon GPS
+                tq = (parse_qs(urlparse(self.path).query).get("track") or [""])[0].strip()
+                acd = (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir()
+                return self.send(200, actrack.geo(acd, tq) or {})
             if p == "/api/rearcam/shot.jpg":               # tout l'ecran du PC (petit) pour choisir la zone filmee
                 j = st.rearcam.shot()
                 return self.send(200, j, "image/jpeg") if j else self.send(503, {"error": "capture impossible (ffmpeg ?)"})

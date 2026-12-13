@@ -78,6 +78,7 @@
   #v-map canvas#cvMap { position:absolute; inset:0; width:100%; height:100%; background:#2f5d61; }
   #v-map.d3 { background:linear-gradient(180deg, #0b1d2e 0%, #23465a 22%, #2f5d61 40%); perspective:900px; }
   #v-map.d3 canvas#cvMap { left:-40%; right:-40%; width:180%; top:-30%; height:130%; transform-origin:50% 76.9%; transform:rotateX(58deg); }   /* carte inclinee : vue 3D derriere la voiture */
+  #wAttr { position:absolute; right:max(96px, env(safe-area-inset-right)); bottom:calc(var(--rail) + 2px); font-size:10px; color:#fffc; text-shadow:0 1px 2px #000; pointer-events:none; }
   #car3d { position:absolute; left:50%; top:70%; width:84px; height:84px; transform:translate(-50%, -50%); display:none; pointer-events:none; filter:drop-shadow(0 6px 8px #0008); }
   #v-map.d3 #car3d { display:block; }
   #wTurn { position:absolute; left:max(20px, env(safe-area-inset-left)); top:calc(var(--top) + 10px); width:min(360px, 40vw); background:#0d7a3b; border-radius:6px; overflow:hidden; box-shadow:0 6px 18px #0009; }
@@ -185,7 +186,8 @@
   <div id="wTurn"><div class="tp"><canvas id="cvTurn" width="128" height="128"></canvas><div><b id="wDist">–</b></div></div><div class="bt" id="wTxt">Suivez le circuit</div></div>
   <div id="wEtaP"><b id="wEta">--:--</b><span id="wRem">– km</span></div>
   <div id="wAlert"></div>
-  <div id="wSide"><button id="zNorth" title="Nord en haut / sens de la route">✳</button><button id="zIn">+</button><button id="zOut">−</button><button id="zAll" title="Vue du circuit entier">🌐</button><button id="z3d" title="Vue 3D / vue de dessus">3D</button><button id="zMir" title="Carte en miroir">⇋</button></div>
+  <div id="wSide"><button id="zNorth" title="Nord en haut / sens de la route">✳</button><button id="zIn">+</button><button id="zOut">−</button><button id="zAll" title="Vue du circuit entier">🌐</button><button id="z3d" title="Vue 3D / vue de dessus">3D</button><button id="zMir" title="Carte en miroir">⇋</button><button id="zSty" title="Fond de carte : plan / sombre / satellite / aucun">🗺</button></div>
+  <div id="wAttr"></div>
   <div id="car3d"><svg viewBox="0 0 100 100"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd0ff"/><stop offset="1" stop-color="#1a73e8"/></linearGradient></defs>
     <ellipse cx="50" cy="86" rx="30" ry="9" fill="#0006"/><path d="M50 8 L84 80 L50 64 L16 80 Z" fill="url(#cg)" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg></div>
   <div id="wSpd"><div><b id="wSpdV">0</b><small>km/h</small></div></div>
@@ -441,7 +443,9 @@ function drawMap(cv, mini) {
   c.save(); c.translate(cx, cy); c.rotate(-ang); c.scale(k, k); c.translate(-ctr[0], -ctr[1]);
   const road = (lw, col) => { c.beginPath(); TM.pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); if (!TM.stage) c.closePath();
     c.lineWidth = lw / k; c.strokeStyle = col; c.lineCap = c.lineJoin = "round"; c.stroke(); };
-  road(60 * dpr, "#3a6a6e"); road(22 * dpr, "#9fbdba"); road(17 * dpr, "#c8dad7");          // abords, bords, route
+  const tiles = drawTiles(c, k);
+  if (tiles) { road(7 * dpr, "#00000040"); road(4 * dpr, "#ffffffb0"); }                  // vraie carte dessous : le circuit en fin trace
+  else { road(60 * dpr, "#3a6a6e"); road(22 * dpr, "#9fbdba"); road(17 * dpr, "#c8dad7"); }          // abords, bords, route
   if (me && info) {                                                                     // trajet devant : bleu Waze
     c.beginPath(); const j1 = walk(info.i, 900); for (let j = info.i; j <= j1; j++) { const p = at(j); j === info.i ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1]); }
     c.lineWidth = 12 * dpr / k; c.strokeStyle = "#1f5fd1"; c.stroke(); c.lineWidth = 8 * dpr / k; c.strokeStyle = "#4b8bf5"; c.stroke();
@@ -492,6 +496,131 @@ $("z3d").onclick = () => { d3 = !d3; LS.set("d3", d3); set3d(); };
 $("zMir").onclick = () => { LS.set("mir:" + (F.game || ""), !MIR()); if (TM.raw) setTrack(TM.key, TM.raw); $("zMir").style.background = MIR() ? "#1a73e8" : ""; };
 set3d();
 $("zAll").onclick = () => { overview = !overview; $("zAll").style.background = overview ? "#1a73e8" : ""; set3d(); };
+/* ======================================================================================
+   CARTE REELLE (plan facon GPS : batiments, parkings…) : le trace du jeu est cale sur la carte OpenStreetMap
+   - position GPS du circuit : ui_track.json du jeu (Assetto Corsa)
+   - trace reel du circuit (raceway) : OpenStreetMap (Overpass) ; le calage (rotation, sens, miroir) est calcule ici
+   ====================================================================================== */
+const GEO = { key: "", fit: null, busy: false, msg: "" };
+const STY = { plan: ["https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png", "© OpenStreetMap · © CARTO", 20],
+  sombre: ["https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png", "© OpenStreetMap · © CARTO", 20],
+  satellite: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "Images © Esri", 19] };
+const STY_ORDER = ["plan", "sombre", "satellite", "aucun"];
+let mapSty = LS.get("mapSty", "plan");
+$("zSty").onclick = () => { mapSty = STY_ORDER[(STY_ORDER.indexOf(mapSty) + 1) % STY_ORDER.length]; LS.set("mapSty", mapSty); notify("🗺", "Fond de carte", mapSty[0].toUpperCase() + mapSty.slice(1)); };
+const TILES = new Map();
+function tile(z, x, y) {
+  const key = mapSty + "/" + z + "/" + x + "/" + y; let t = TILES.get(key);
+  if (!t) { t = { img: new Image(), ok: false }; t.img.onload = () => t.ok = true; t.img.onerror = () => t.bad = true;
+    t.img.src = STY[mapSty][0].replace("{s}", "abcd"[(x + y) % 4]).replace("{z}", z).replace("{x}", x).replace("{y}", y);
+    TILES.set(key, t); if (TILES.size > 400) TILES.delete(TILES.keys().next().value); }
+  return t;
+}
+const MERC = 156543.03392804097;                       // metres par pixel au zoom 0, a l'equateur
+function drawTiles(c, k) {
+  const f = GEO.fit; if (!f || mapSty === "aucun" || !STY[mapSty] || f.mir !== MIR()) return false;
+  const cosl = Math.cos(f.lat0 * Math.PI / 180), z = Math.max(3, Math.min(STY[mapSty][2], Math.round(Math.log2(MERC * cosl * k)))), mpp = MERC * cosl / Math.pow(2, z);
+  const n = Math.pow(2, z), X0 = (f.lon0 + 180) / 360 * n * 256, la = f.lat0 * Math.PI / 180, Y0 = (1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n * 256;
+  const cs = Math.cos(f.th), sn = Math.sin(f.th);
+  const G = new DOMMatrix([cs / mpp, sn / mpp, -sn / mpp, cs / mpp, f.tx / mpp + X0, f.ty / mpp + Y0]);   // repere de la carte RSIM -> pixels des tuiles
+  const toPx = c.getTransform().multiply(G.inverse());                                                     // pixels des tuiles -> ecran
+  const inv = toPx.inverse(), W = c.canvas.width, H = c.canvas.height;
+  const pts = [[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => inv.transformPoint(new DOMPoint(x, y)));
+  const x0 = Math.floor(Math.min(...pts.map(p => p.x)) / 256), x1 = Math.floor(Math.max(...pts.map(p => p.x)) / 256);
+  const y0 = Math.floor(Math.min(...pts.map(p => p.y)) / 256), y1 = Math.floor(Math.max(...pts.map(p => p.y)) / 256);
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > 120) return false;
+  c.save(); c.setTransform(toPx); c.imageSmoothingQuality = "high";
+  let any = false;
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+    if (ty < 0 || ty >= n) continue; const t = tile(z, ((tx % n) + n) % n, ty);
+    if (t.ok) { c.drawImage(t.img, tx * 256, ty * 256, 256.5, 256.5); any = true; }
+  }
+  c.restore();
+  $("wAttr").textContent = STY[mapSty][1];
+  return true;
+}
+/* calage : trace du jeu (P) -> trace reel OSM (Q), en metres, y vers le sud */
+function geoFit(P0, Q) {
+  const P = P0.filter((p, i) => i % Math.max(1, Math.floor(P0.length / 300)) === 0);
+  const hist = (A, m) => { const h = new Float64Array(90); for (let i = 1; i < A.length; i++) { const dx = (A[i][0] - A[i - 1][0]) * m, dy = A[i][1] - A[i - 1][1], l = Math.hypot(dx, dy); if (l > 250) continue;
+    let a = Math.atan2(dy, dx); if (a < 0) a += Math.PI; h[Math.floor(a / Math.PI * 90) % 90] += l; } return h; };
+  const Hq = hist(Q, 1), Pf = P0.filter((p, i) => i % Math.max(1, Math.floor(P0.length / 1500)) === 0);
+  const qx = Q.map(q => q[0]), qy = Q.map(q => q[1]);
+  const bx0 = Math.min(...qx) - 400, by0 = Math.min(...qy) - 400, bx1 = Math.max(...qx) + 400, by1 = Math.max(...qy) + 400, cell = 30;
+  const GW = Math.ceil((bx1 - bx0) / cell), GH = Math.ceil((by1 - by0) / cell), D = new Float32Array(GW * GH).fill(1e6);
+  for (const q of Q) { const gx = Math.floor((q[0] - bx0) / cell), gy = Math.floor((q[1] - by0) / cell); if (gx >= 0 && gy >= 0 && gx < GW && gy < GH) D[gy * GW + gx] = 0; }
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const i = y * GW + x; if (x) D[i] = Math.min(D[i], D[i - 1] + 1); if (y) D[i] = Math.min(D[i], D[i - GW] + 1); }   // distance (en cases) au trace reel
+  for (let y = GH - 1; y >= 0; y--) for (let x = GW - 1; x >= 0; x--) { const i = y * GW + x; if (x < GW - 1) D[i] = Math.min(D[i], D[i + 1] + 1); if (y < GH - 1) D[i] = Math.min(D[i], D[i + GW] + 1); }
+  const Ds = (x, y) => { const gx = Math.floor((x - bx0) / cell), gy = Math.floor((y - by0) / cell); return gx < 0 || gy < 0 || gx >= GW || gy >= GH ? 30 : Math.min(30, D[gy * GW + gx]); };
+  const S = P.filter((p, i) => i % Math.max(1, Math.floor(P.length / 80)) === 0);
+  let best = null;
+  for (const m of [1, -1]) {
+    const Hp = hist(Pf, m), sc = [];
+    for (let s0 = 0; s0 < 90; s0++) { let v = 0; for (let b = 0; b < 90; b++) v += Hp[b] * Hq[(b + s0) % 90]; sc.push([v, s0]); }
+    sc.sort((a, b) => b[0] - a[0]);
+    for (const [, s0] of sc.slice(0, 3)) for (const add of [0, Math.PI]) {
+      const th = s0 * Math.PI / 90 + add, cs = Math.cos(th), sn = Math.sin(th);
+      const R = S.map(p => [cs * p[0] * m - sn * p[1], sn * p[0] * m + cs * p[1]]);
+      const rx = R.map(p => p[0]), ry = R.map(p => p[1]), cx = (Math.min(...rx) + Math.max(...rx)) / 2, cy = (Math.min(...ry) + Math.max(...ry)) / 2;
+      for (let tx = bx0 - cx; tx <= bx1 - cx; tx += cell) for (let ty = by0 - cy; ty <= by1 - cy; ty += cell) {
+        let v = 0; for (const p of R) { v += Ds(p[0] + tx, p[1] + ty); if (best && v > best.v) break; }
+        if (!best || v < best.v) best = { v, m, th, tx, ty };
+      }
+    }
+  }
+  if (!best) return null;
+  // affinage (ICP) : rotation + translation, miroir fixe
+  const QG = new Map(), qk = (x, y) => Math.floor(x / 40) + "," + Math.floor(y / 40);
+  for (const q of Q) { const kk = qk(q[0], q[1]); (QG.get(kk) || QG.set(kk, []).get(kk)).push(q); }
+  const near = (x, y) => { let bq = null, bd = 1e9; const gx = Math.floor(x / 40), gy = Math.floor(y / 40);
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const q of (QG.get((gx + a) + "," + (gy + b)) || [])) { const d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < bd) { bd = d; bq = q; } }
+    return bq ? [bq, Math.sqrt(bd)] : null; };
+  let { m, th, tx, ty } = best, err = 99, inl = 0;
+  for (let it = 0; it < 25; it++) {
+    const cs = Math.cos(th), sn = Math.sin(th), pr = [];
+    for (const p of P) { const x = cs * p[0] * m - sn * p[1] + tx, y = sn * p[0] * m + cs * p[1] + ty, n = near(x, y); if (n && n[1] < (it < 5 ? 150 : 50)) pr.push([[p[0] * m, p[1]], n[0], n[1]]); }
+    if (pr.length < 10) break;
+    let pcx = 0, pcy = 0, qcx = 0, qcy = 0; for (const [a, b] of pr) { pcx += a[0]; pcy += a[1]; qcx += b[0]; qcy += b[1]; }
+    pcx /= pr.length; pcy /= pr.length; qcx /= pr.length; qcy /= pr.length;
+    let sxx = 0, sxy = 0; for (const [a, b] of pr) { const ax = a[0] - pcx, ay = a[1] - pcy, bx = b[0] - qcx, by = b[1] - qcy; sxx += ax * bx + ay * by; sxy += ax * by - ay * bx; }
+    th = Math.atan2(sxy, sxx); const c2 = Math.cos(th), s2 = Math.sin(th); tx = qcx - (c2 * pcx - s2 * pcy); ty = qcy - (s2 * pcx + c2 * pcy);
+    err = pr.reduce((a, r) => a + r[2], 0) / pr.length; inl = pr.length / P.length;
+  }
+  return { m, th, tx, ty, err, inl };
+}
+async function geoLoad() {
+  if (!TM.pts || !TM.raw || !F.track || GEO.busy || GEO.key === TM.key || Date.now() < (GEO.wait || 0)) return;
+  GEO.key = TM.key; GEO.fit = null;
+  const c0 = LS.get("geo:" + TM.key, null); if (c0) { GEO.fit = c0; if (MIR() !== c0.mir) { LS.set("mir:" + (F.game || ""), c0.mir); setTrack(TM.key, TM.raw); } return; }
+  if (!/assetto corsa$/i.test(F.game || "")) return;
+  GEO.busy = true; $("wAttr").textContent = "Carte : recherche du circuit…";
+  try {
+    const g = await (await fetch("api/trackgeo?track=" + encodeURIComponent(F.track))).json();
+    if (!g || g.lat == null) { $("wAttr").textContent = ""; return; }
+    const R = Math.round(Math.max(2500, (TM.len || 4000) * 0.45)), q = '[out:json][timeout:25];way["highway"="raceway"](around:' + R + "," + g.lat + "," + g.lon + ");out geom;";
+    let o = null;
+    for (const u of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]) {
+      try { const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } }); if (r.ok) { o = await r.json(); break; } } catch (e) {}
+    }
+    const cosl = Math.cos(g.lat * Math.PI / 180), Q = [];
+    const loc = (la, lo) => [(lo - g.lon) * Math.PI / 180 * 6378137 * cosl, -(Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)) - Math.log(Math.tan(Math.PI / 4 + g.lat * Math.PI / 360))) * 6378137 * cosl];
+    for (const w of (o && o.elements) || []) { const gm = w.geometry || []; for (let i = 1; i < gm.length; i++) {
+      const a = loc(gm[i - 1].lat, gm[i - 1].lon), b = loc(gm[i].lat, gm[i].lon), n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8));
+      for (let k = 0; k < n; k++) Q.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } }
+    if (!o) { GEO.key = ""; GEO.wait = Date.now() + 60000; $("wAttr").textContent = "Carte : pas d'internet sur le téléphone"; return; }
+    if (Q.length < 30) { $("wAttr").textContent = "Carte : circuit absent d'OpenStreetMap"; return; }
+    const P = TM.raw.pts.filter(Boolean).map(p => [p[0], TM.stage ? p[1] : -p[1]]);
+    await new Promise(r => setTimeout(r, 30));
+    const f = geoFit(P, Q);
+    if (!f || f.err > 20 || f.inl < 0.6) { $("wAttr").textContent = "Carte : calage impossible sur ce circuit"; return; }
+    const fit = { mir: f.m < 0, th: f.th, tx: f.tx, ty: f.ty, lat0: g.lat, lon0: g.lon, err: +f.err.toFixed(1) };
+    LS.set("geo:" + TM.key, fit); GEO.fit = fit;
+    if (MIR() !== fit.mir) { LS.set("mir:" + (F.game || ""), fit.mir); setTrack(TM.key, TM.raw); }        // la vraie carte dit si le trace etait en miroir
+    $("wAttr").textContent = "";
+  } catch (e) { $("wAttr").textContent = ""; } finally { GEO.busy = false; }
+}
+setInterval(geoLoad, 2000);
+
 let navAt = 0;
 function navTick() {
   const map = VIEW === "map", now = performance.now();

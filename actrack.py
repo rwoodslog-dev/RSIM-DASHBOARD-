@@ -42,3 +42,51 @@ def fast_lane(ac_dir, tid, layout="", want_len=0):
             best = r
     _CACHE[key] = best
     return best
+
+
+def _num(s, pos="NE", neg="SW"):
+    """« 50.3356 N », « 6°56'51"E », « -6.94 », « lat 50.33 » -> float (None si illisible)."""
+    s = re.sub(r"LAT(ITUDE)?|LON(GITUDE)?|LNG", " ", str(s or "").strip().upper())
+    sign = -1 if re.search(r"(^|[^A-Z])[%s]([^A-Z]|$)" % neg, s) else 1
+    m = re.findall(r"[-+]?\d+(?:[.,]\d+)?", s)
+    if not m:
+        return None
+    v = [float(x.replace(",", ".")) for x in m]
+    d = abs(v[0]) + (v[1] / 60 if len(v) > 1 and "°" in s else 0) + (v[2] / 3600 if len(v) > 2 and "°" in s else 0)
+    if v[0] < 0:
+        sign = -1
+    return sign * d
+
+
+def geo(ac_dir, tid):
+    """Coordonnees GPS du circuit (ui_track.json : geotags) -> {lat, lon, name, city, country} ou None."""
+    if not ac_dir or not re.match(r"^[\w.-]+$", tid or ""):
+        return None
+    base = os.path.join(ac_dir, "content", "tracks", tid, "ui")
+    for f in [os.path.join(base, "ui_track.json")] + sorted(glob.glob(os.path.join(base, "*", "ui_track.json"))):
+        try:
+            raw = open(f, "rb").read().decode("utf-8-sig", "replace")
+        except OSError:
+            continue
+        g = re.search(r'"geotags"\s*:\s*\[([^\]]*)\]', raw)
+        if not g:
+            continue
+        tags = re.findall(r'"([^"]*)"', g.group(1)) or g.group(1).split(",")
+        lat = lon = None
+        for t in tags:
+            T = t.upper().strip()
+            if lat is None and ("LAT" in T or T.endswith(("N", "S"))):
+                lat = _num(t, "N", "S")
+            elif lon is None and ("LON" in T or "LNG" in T or T.endswith(("E", "W", "O"))):
+                lon = _num(t, "E", "WO")
+        if (lat is None or lon is None) and len(tags) >= 2:
+            lat, lon = _num(tags[0], "N", "S"), _num(tags[1], "E", "WO")
+        if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            continue
+        out = {"lat": round(lat, 6), "lon": round(lon, 6)}
+        for k in ("name", "city", "country"):
+            m = re.search(r'"%s"\s*:\s*"([^"]*)"' % k, raw)
+            if m:
+                out[k] = m.group(1).strip()
+        return out
+    return None
