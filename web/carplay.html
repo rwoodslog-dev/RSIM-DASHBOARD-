@@ -62,6 +62,10 @@
   #bigDate { position:absolute; left:0; right:0; top:62%; text-align:center; color:var(--mut); font-size:4vh; }
   /* navigation */
   #v-map canvas#cvMap { position:absolute; inset:0; width:100%; height:100%; background:#2f5d61; }
+  #v-map.d3 { background:linear-gradient(180deg, #0b1d2e 0%, #23465a 22%, #2f5d61 40%); perspective:900px; }
+  #v-map.d3 canvas#cvMap { left:-40%; right:-40%; width:180%; top:-30%; height:130%; transform-origin:50% 76.9%; transform:rotateX(58deg); }   /* carte inclinee : vue 3D derriere la voiture */
+  #car3d { position:absolute; left:50%; top:70%; width:84px; height:84px; transform:translate(-50%, -50%); display:none; pointer-events:none; filter:drop-shadow(0 6px 8px #0008); }
+  #v-map.d3 #car3d { display:block; }
   #wTurn { position:absolute; left:max(20px, env(safe-area-inset-left)); top:calc(var(--top) + 10px); width:min(360px, 40vw); background:#0d7a3b; border-radius:6px; overflow:hidden; box-shadow:0 6px 18px #0009; }
   #wTurn .tp { display:flex; align-items:center; } #wTurn .tp canvas { width:64px; height:64px; margin:10px 14px; flex:none; }
   #wTurn .tp div { border-left:2px solid #ffffff40; padding:14px 18px; flex:1; } #wTurn b { font-size:32px; font-weight:500; display:block; line-height:1; }
@@ -163,19 +167,19 @@
   <div id="wTurn"><div class="tp"><canvas id="cvTurn" width="128" height="128"></canvas><div><b id="wDist">–</b></div></div><div class="bt" id="wTxt">Suivez le circuit</div></div>
   <div id="wEtaP"><b id="wEta">--:--</b><span id="wRem">– km</span></div>
   <div id="wAlert"></div>
-  <div id="wSide"><button id="zNorth" title="Nord en haut / sens de la route">✳</button><button id="zIn">+</button><button id="zOut">−</button><button id="zAll" title="Vue du circuit entier">🌐</button></div>
+  <div id="wSide"><button id="zNorth" title="Nord en haut / sens de la route">✳</button><button id="zIn">+</button><button id="zOut">−</button><button id="zAll" title="Vue du circuit entier">🌐</button><button id="z3d" title="Vue 3D / vue de dessus">3D</button><button id="zMir" title="Carte en miroir">⇋</button></div>
+  <div id="car3d"><svg viewBox="0 0 100 100"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd0ff"/><stop offset="1" stop-color="#1a73e8"/></linearGradient></defs>
+    <ellipse cx="50" cy="86" rx="30" ry="9" fill="#0006"/><path d="M50 8 L84 80 L50 64 L16 80 Z" fill="url(#cg)" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg></div>
   <div id="wSpd"><div><b id="wSpdV">0</b><small>km/h</small></div></div>
 </section>
 
 <!-- radio -->
-<section class="view" id="v-mus"><div class="pane split">
-  <div class="card" id="mNow"><div class="art" id="mArt">♫</div><b id="mTitle">Aucune station</b><span class="mut" id="mSub">Choisis une radio dans la liste</span>
-    <div class="ctl"><button id="mPrev">⏮</button><button id="mPlay">▶</button><button id="mNext">⏭</button></div>
-    <input type="range" id="mVol" min="0" max="1" step="0.02" value="0.8"></div>
-  <div class="card" id="mList">
-    <div class="tabs"><button class="on" data-t="top">France</button><button data-t="fav">★ Favoris</button><button data-t="srch">Rechercher</button></div>
-    <input class="srch" id="mQ" placeholder="Nom de radio, style (rock, jazz…)" style="display:none">
-    <div class="scroll" id="mItems" style="flex:1"></div>
+<section class="view" id="v-mus"><div class="pane" style="display:grid;place-items:center">
+  <div class="card" id="mNow" style="width:min(560px, 92%);height:100%;margin:0 auto">
+    <div class="art" id="mArt">📻</div><b id="mTitle">Nostalgie</b><span class="mut" id="mSub">Le son sort du PC</span>
+    <div class="ctl"><button id="mPlay" style="font-size:52px">▶</button></div>
+    <div class="row" style="width:80%"><span>🔈</span><input type="range" id="mVol" min="0" max="1" step="0.02" value="0.7" style="flex:1"><span>🔊</span></div>
+    <div class="row mut" style="font-size:13px;margin-top:4px">Station <input class="srch" id="mName" style="margin:0;width:160px;padding:6px 10px"></div>
   </div></div>
 </section>
 
@@ -302,15 +306,29 @@ function loadTrack() {
     .then(j => { if (j && j.pts && j.pts.length > 5) { setTrack(key, j); if (j.done >= 0.97) try { localStorage.setItem("tm:" + key, JSON.stringify(j)); } catch (e) {} } })
     .catch(() => {}).finally(() => TM.busy = false);
 }
+const MIR = () => LS.get("mir:" + (F.game || ""), false);                       // carte en miroir (reglable, par jeu)
 function setTrack(key, j) {
-  TM.key = key; TM.stage = !!j.stage; TM.done = j.done;
-  TM.pts = j.pts.filter(Boolean).map(q => [q[0], TM.stage ? q[1] : -q[1]]);          // meme repere que la carte du dash (x, -z)
+  TM.key = key; TM.stage = !!j.stage; TM.done = j.done; TM.raw = j;
+  const m = MIR() ? -1 : 1;
+  TM.pts = j.pts.filter(Boolean).map(q => [q[0] * m, TM.stage ? q[1] : -q[1]]);      // meme repere que la carte du dash (x, -z)
+  TM.rev = LS.get("rev:" + key, false); if (TM.rev) TM.pts.reverse();                 // trace enregistre dans l'autre sens que la course
+  dirVotes = 0;
   const c = [0]; for (let i = 1; i < TM.pts.length; i++) c.push(c[i - 1] + Math.hypot(TM.pts[i][0] - TM.pts[i - 1][0], TM.pts[i][1] - TM.pts[i - 1][1]));
   TM.cum = c; TM.len = c[c.length - 1] + (TM.stage ? 0 : Math.hypot(TM.pts[0][0] - TM.pts[TM.pts.length - 1][0], TM.pts[0][1] - TM.pts[TM.pts.length - 1][1]));
   TM.cam = findCamera();
 }
 setInterval(loadTrack, 1000);
-const carM = () => F.posX != null && F.posZ != null ? [F.posX, TM.stage ? F.posZ : -F.posZ] : null;
+const carM = () => F.posX != null && F.posZ != null ? [F.posX * (MIR() ? -1 : 1), TM.stage ? F.posZ : -F.posZ] : null;
+/* sens de course : si la voiture avance « a l'envers » du trace, on retourne le trace (memorise par circuit) */
+let dirVotes = 0, dirLast = null;
+function dirCheck(me, i) {
+  if (!dirLast) { dirLast = me; return; }
+  const dx = me[0] - dirLast[0], dy = me[1] - dirLast[1]; if (Math.hypot(dx, dy) < 3) return;
+  dirLast = me; if ((F.speed || 0) < 15 || (F.gear != null && F.gear < 0)) return;
+  const a = at(i - 2), b = at(i + 2), dot = dx * (b[0] - a[0]) + dy * (b[1] - a[1]);
+  dirVotes = Math.max(-6, Math.min(6, dirVotes + (dot < 0 ? -1 : 1)));
+  if (dirVotes <= -4) { LS.set("rev:" + TM.key, !TM.rev); setTrack(TM.key, TM.raw); dirVotes = 0; }
+}
 function nearest(p) {
   let bi = 0, bd = 1e18; const P = TM.pts;
   for (let i = 0; i < P.length; i++) { const dx = P[i][0] - p[0], dy = P[i][1] - p[1], d = dx * dx + dy * dy; if (d < bd) { bd = d; bi = i; } }
@@ -356,7 +374,7 @@ function drawMap(cv, mini) {
   c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#2f5d61"; c.fillRect(0, 0, W, H);
   if (!TM.pts) { c.fillStyle = "#cfe3e0"; c.font = (18 * dpr) + "px Roboto,sans-serif"; c.textAlign = "center";
     c.fillText(F.connected ? "Chargement du circuit…" : "Lance un jeu : le circuit s'affiche ici", W / 2, H / 2); return null; }
-  const me = carM(); let info = null, ang, cx = W / 2, cy = H * (mini ? 0.62 : 0.66), k;
+  const me = carM(); let info = null, ang, cx = W / 2, cy = H * (D3() ? 0.769 : mini ? 0.62 : 0.66), k;
   const xs = TM.pts.map(p => p[0]), ys = TM.pts.map(p => p[1]);
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) || 1;
   if (me) {
@@ -365,7 +383,7 @@ function drawMap(cv, mini) {
     if (lastPos && Math.hypot(me[0] - lastPos[0], me[1] - lastPos[1]) > 0.3) { const mv = Math.atan2(me[0] - lastPos[0], -(me[1] - lastPos[1])); if (Math.abs(angDiff(tg, mv)) > 2) tg = mv; }
     lastPos = me;
     viewAng += angDiff(viewAng, north ? 0 : tg) * 0.15; ang = viewAng;
-    const kmh = F.speed || 0, vis = (mini ? 260 : 320) + kmh * 2.2;                 // plus on va vite, plus on voit loin
+    const kmh = F.speed || 0, vis = ((mini ? 260 : 320) + kmh * 2.2) * (D3() ? 0.9 : 1);  // plus on va vite, plus on voit loin
     k = Math.min(W, H) / vis * zoom;
   } else { ang = 0; cx = W / 2; cy = H / 2; k = Math.min(W, H) * 0.85 / span; }
   if (overview) { ang = 0; viewAng = 0; cx = W / 2; cy = H / 2; k = Math.min(W, H) * 0.8 / span; }
@@ -389,7 +407,7 @@ function drawMap(cv, mini) {
     c.fillText(o.p || "", 0, 1); c.restore();
   }
   c.restore();
-  if (me) {                                                                             // ma voiture : rond bleu + fleche blanche
+  if (me && !D3()) {                                                                    // ma voiture : rond bleu + fleche blanche
     let px = cx, py = cy;
     if (overview) { const r0 = rotPt(me, ctr, ang, k); px = cx + r0[0]; py = cy + r0[1]; }
     c.save(); c.translate(px, py); if (north || overview) c.rotate(tangentNow());
@@ -400,6 +418,7 @@ function drawMap(cv, mini) {
 }
 const rotPt = (p, ctr, ang, k) => { const x = (p[0] - ctr[0]) * k, y = (p[1] - ctr[1]) * k, cs = Math.cos(-ang), sn = Math.sin(-ang); return [x * cs - y * sn, x * sn + y * cs]; };
 let overview = false;
+const D3 = () => $("v-map").classList.contains("d3");
 const tangentNow = () => { const me = carM(); return me && TM.pts ? tangent(nearest(me).i) : 0; };
 function arrow(cv, turn) {                       // icone du prochain virage
   const c = cv.getContext("2d"), W = cv.width; c.clearRect(0, 0, W, W); c.save(); c.translate(W / 2, W * 0.78);
@@ -417,7 +436,12 @@ $("zIn").onclick = () => { zoom = Math.min(4, zoom * 1.3); LS.set("zoom", zoom);
 $("zOut").onclick = () => { zoom = Math.max(0.25, zoom / 1.3); LS.set("zoom", zoom); };
 $("zNorth").onclick = () => { north = !north; LS.set("north", north); $("zNorth").textContent = north ? "N" : "✳"; };
 $("zNorth").textContent = north ? "N" : "✳";
-$("zAll").onclick = () => { overview = !overview; $("zAll").style.background = overview ? "#1a73e8" : ""; };
+let d3 = LS.get("d3", true);
+const set3d = () => { $("v-map").classList.toggle("d3", d3 && !overview); $("z3d").style.background = d3 ? "#1a73e8" : ""; };
+$("z3d").onclick = () => { d3 = !d3; LS.set("d3", d3); set3d(); };
+$("zMir").onclick = () => { LS.set("mir:" + (F.game || ""), !MIR()); if (TM.raw) setTrack(TM.key, TM.raw); $("zMir").style.background = MIR() ? "#1a73e8" : ""; };
+set3d();
+$("zAll").onclick = () => { overview = !overview; $("zAll").style.background = overview ? "#1a73e8" : ""; set3d(); };
 let navAt = 0;
 function navTick() {
   const map = VIEW === "map", now = performance.now();
@@ -425,6 +449,7 @@ function navTick() {
   let info = null;
   if (map) info = drawMap($("cvMap"));
   else if (TM.pts && carM()) info = nearest(carM());
+  if (info && carM()) dirCheck(carM(), info.i);
   const kmh = Math.round(F.speed || 0);
   $("wSpdV").textContent = kmh;
   if (!info) { $("wDist").textContent = "–"; $("wTxt").textContent = F.connected ? (TM.pts ? "Position inconnue dans ce jeu" : "Chargement du circuit…") : "En attente du jeu";
@@ -456,56 +481,28 @@ function navTick() {
 /* ======================================================================================
    RADIO (vraies webradios : annuaire radio-browser.info)
    ====================================================================================== */
-const R = { audio: new Audio(), list: [], cur: LS.get("radio", null), favs: LS.get("favs", []), tab: "top", playing: false };
-R.audio.volume = LS.get("vol", 0.8); $("mVol").value = R.audio.volume;
-$("mVol").oninput = e => { R.audio.volume = +e.target.value; LS.set("vol", R.audio.volume); };
-const RB = ["https://de1.api.radio-browser.info", "https://fi1.api.radio-browser.info", "https://nl1.api.radio-browser.info"];
-async function rb(path) {
-  for (const h of RB) { try { const r = await fetch(h + path); if (r.ok) return await r.json(); } catch (e) {} }
-  return [];
-}
-const okUrl = s => s && s.url_resolved && (location.protocol !== "https:" || s.url_resolved.startsWith("https:"));
-const st0 = s => ({ id: s.stationuuid, name: (s.name || "").trim(), url: s.url_resolved, logo: s.favicon || "", tags: (s.tags || "").split(",").slice(0, 3).join(" · "), cc: s.countrycode });
-async function loadRadios(q) {
-  $("mItems").innerHTML = '<div class="mut" style="padding:14px">Chargement…</div>';
-  const j = q ? await rb("/json/stations/search?name=" + encodeURIComponent(q) + "&order=votes&reverse=true&limit=60&hidebroken=true")
-    .then(a => a.length ? a : rb("/json/stations/search?tag=" + encodeURIComponent(q.toLowerCase()) + "&order=votes&reverse=true&limit=60&hidebroken=true"))
-    : await rb("/json/stations/search?countrycode=FR&order=votes&reverse=true&limit=80&hidebroken=true");
-  R.list = j.filter(okUrl).map(st0); drawRadios();
-}
-function drawRadios() {
-  const L = R.tab === "fav" ? R.favs : R.list, box = $("mItems");
-  if (!L.length) { box.innerHTML = '<div class="mut" style="padding:14px">' + (R.tab === "fav" ? "Pas encore de favoris : touche ☆ sur une radio." : "Aucune radio trouvée (internet ?)") + "</div>"; return; }
-  box.innerHTML = "";
-  L.forEach(s => { const b = document.createElement("div"); b.className = "li"; const fav = R.favs.some(f => f.id === s.id);
-    b.innerHTML = `${s.logo ? `<img src="${s.logo}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ic',textContent:'📻'}))">` : '<span class="ic">📻</span>'}
-      <div class="t"><b>${esc(s.name)}</b><small>${esc(s.tags || s.cc || "")}</small></div><button class="st">${fav ? "★" : "☆"}</button>`;
-    b.onclick = e => { if (e.target.classList.contains("st")) { toggleFav(s); return; } R.play(s); };
-    box.appendChild(b); });
-}
+const R = { on: false, st: null };
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-function toggleFav(s) { const i = R.favs.findIndex(f => f.id === s.id); if (i >= 0) R.favs.splice(i, 1); else R.favs.push(s); LS.set("favs", R.favs); drawRadios(); }
-R.play = s => { if (s) { R.cur = s; LS.set("radio", s); } if (!R.cur) { show("mus"); return; }
-  if (R.audio.src !== R.cur.url) R.audio.src = R.cur.url; R.audio.play().then(() => R.playing = true).catch(() => notify("📻", "Radio", "Impossible de lire cette station")); nowUI(); };
-R.pause = () => { R.audio.pause(); R.playing = false; nowUI(); };
-R.toggle = () => R.playing ? R.pause() : R.play();
-R.step = n => { const L = R.tab === "fav" && R.favs.length ? R.favs : R.list.length ? R.list : R.favs; if (!L.length) return;
-  const i = L.findIndex(s => R.cur && s.id === R.cur.id); R.play(L[((i < 0 ? 0 : i + n) % L.length + L.length) % L.length]); };
-R.audio.onplaying = () => { R.playing = true; nowUI(); }; R.audio.onpause = () => { R.playing = false; nowUI(); };
-function nowUI() {
-  const s = R.cur, ic = R.playing ? "⏸" : "▶";
-  $("mPlay").textContent = ic; $("miniI").textContent = ic;
-  $("mTitle").textContent = s ? s.name : "Radio"; $("miniName").textContent = s ? s.name : "";
-  $("mSub").textContent = s ? (R.playing ? "En direct · " : "En pause · ") + (s.tags || "") : "Choisis une station";
-  $("mArt").innerHTML = s && s.logo ? `<img src="${s.logo}" style="width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : "📻";
-  $("mediaP").style.display = s ? "flex" : "none"; $("miniImg").src = s && s.logo || ""; $("miniImg").style.display = s && s.logo ? "" : "none";
+async function pcr(o) {                               // radio jouee par le PC (haut-parleurs du PC)
+  try { const j = await (o ? fetch("api/pcradio", { method: "POST", body: JSON.stringify(o) }) : fetch("api/pcradio", { cache: "no-store" })).then(r => r.json());
+    R.st = j; R.on = !!j.on; nowUI(); return j; } catch (e) { R.st = null; nowUI(); }
 }
-$("mPlay").onclick = () => R.toggle(); $("mNext").onclick = () => R.step(1); $("mPrev").onclick = () => R.step(-1);
-document.querySelectorAll("#mList .tabs button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#mList .tabs button").forEach(x => x.classList.toggle("on", x === b)); R.tab = b.dataset.t;
-  $("mQ").style.display = R.tab === "srch" ? "" : "none"; if (R.tab === "srch") $("mQ").focus(); if (R.tab === "top") loadRadios(); else drawRadios(); });
-let qT = 0; $("mQ").oninput = () => { clearTimeout(qT); qT = setTimeout(() => $("mQ").value.trim().length > 1 && loadRadios($("mQ").value.trim()), 500); };
-loadRadios(); nowUI();
+R.toggle = () => pcr({ do: "toggle" });
+R.pause = () => R.on && pcr({ do: "stop" });
+let volT = 0; $("mVol").oninput = e => { clearTimeout(volT); volT = setTimeout(() => pcr({ vol: +e.target.value }), 150); };
+$("mName").onchange = e => e.target.value.trim() && pcr({ name: e.target.value.trim() });
+function nowUI() {
+  const j = R.st, ic = R.on ? "⏸" : "▶";
+  $("mPlay").textContent = ic; $("miniI").textContent = ic;
+  $("mTitle").textContent = j ? j.name : "Radio"; $("miniName").textContent = j ? j.name : "";
+  $("mSub").textContent = !j ? "PC injoignable : la radio passe par le PC" : j.err ? j.err : j.on ? "En direct · son sur le PC" : "En pause · le son sort du PC";
+  $("mArt").innerHTML = j && j.logo ? `<img src="${j.logo}" style="width:100%;height:100%;object-fit:contain;background:#fff" onerror="this.remove()">` : "📻";
+  if (j && document.activeElement !== $("mVol")) $("mVol").value = j.vol;
+  if (j && document.activeElement !== $("mName")) $("mName").value = j.query || "";
+  $("mediaP").style.display = j ? "flex" : "none"; $("miniImg").src = j && j.logo || ""; $("miniImg").style.display = j && j.logo ? "" : "none";
+}
+$("mPlay").onclick = () => R.toggle();
+pcr(); setInterval(() => pcr(), 4000);
 
 /* ======================================================================================
    YOUTUBE (lecteur integre : colle un lien ; liste gardee sur le telephone)
@@ -520,7 +517,6 @@ function ytParse(s) {
 function ytPlay(it) {
   const src = "https://www.youtube-nocookie.com/embed/" + (it.v || "videoseries") + "?autoplay=1&playsinline=1&rel=0" + (it.l ? "&list=" + it.l : "");
   $("ytBox").innerHTML = `<iframe src="${src}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
-  if (R.playing) R.pause();
 }
 function drawYT() {
   const box = $("ytList"); box.innerHTML = YT.length ? "" : '<div class="mut" style="padding:8px">Tes vidéos gardées apparaîtront ici.</div>';

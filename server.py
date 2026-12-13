@@ -30,6 +30,7 @@ import optimize
 import acsuite
 import actrack
 import rearcam
+import pcradio
 import training
 import overlays
 import course
@@ -1171,6 +1172,8 @@ def make_handler(st):
                 return self.send(200, st.live_dash())
             if p == "/api/rearcam":                        # camera de recul (dash CarPlay) : reglages
                 return self.send(200, st.rearcam.out())
+            if p == "/api/pcradio":                        # radio du dash Auto jouee par le PC
+                return self.send(200, st.pcradio.out())
             if p == "/api/rearcam/shot.jpg":               # tout l'ecran du PC (petit) pour choisir la zone filmee
                 j = st.rearcam.shot()
                 return self.send(200, j, "image/jpeg") if j else self.send(503, {"error": "capture impossible (ffmpeg ?)"})
@@ -1907,6 +1910,15 @@ def make_handler(st):
             if p == "/api/live":
                 st.set_live(data.get("main"), data.get("pages"))
                 return self.send(200, st.live_dash())
+            if p == "/api/pcradio":                        # {do: play|stop|toggle, vol, name}
+                do = data.get("do")
+                if do == "toggle":
+                    do = "stop" if st.pcradio.on else "play"
+                if do == "play":
+                    st.pcradio.play()
+                elif do == "stop":
+                    st.pcradio.stop()
+                return self.send(200, st.pcradio.set(data))
             if p == "/api/rearcam":                        # {x, y, w, h, mon, fps, q, flip, width, src, cw, ch, cfps, fov, back, height, pitch, cq, lod} | {install: 1}
                 if data.get("install"):
                     return self.send(200, st.rearcam.install())
@@ -2802,6 +2814,7 @@ def main():
     st.joy.start()
     _t("volant (boutons)")
     st.cap = capture.Capture(BASE, st.ring, lambda: st.frame)          # capture video / photo en jeu (gardee aussi en mode leger)
+    st.pcradio = pcradio.PcRadio(BASE, lambda: st.cap.ffmpeg)            # radio du dash Auto, son sur le PC
     st.rearcam = rearcam.RearCam(BASE, lambda: st.cap.ffmpeg, lambda: (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir())          # camera de recul du dash CarPlay (zone de l'ecran du PC)
     st.mic = capture.Loopback(20, mic=True)                    # micro par defaut de Windows : reco des speciales + ingenieur
     st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None), st.mic)   # jeu ou micro (reco)
