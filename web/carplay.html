@@ -56,6 +56,20 @@
   .c-msg { background:radial-gradient(circle at 50% 40%, #6ba6ff, #1a62d6); } .c-mus { background:radial-gradient(circle at 50% 40%, #44d36b, #148a3a); }
   .c-yt { background:radial-gradient(circle at 50% 40%, #fff, #e8e8e8); color:#e62117; } .c-tel { background:radial-gradient(circle at 50% 40%, #6fd38a, #1e8e3e); }
   .c-cam { background:radial-gradient(circle at 50% 40%, #e2c28e, #a07a3e); } .c-radio { background:radial-gradient(circle at 50% 40%, #f07272, #c62828); }
+  .c-wall { background:radial-gradient(circle at 50% 40%, #7aa7ff, #3d5afe); }
+  #apps { grid-template-columns:repeat(5, 1fr); }
+  /* fonds d'ecran */
+  #v-home.w-night { background:radial-gradient(1px 1px at 20% 30%, #fff, transparent), radial-gradient(1px 1px at 70% 20%, #fff, transparent), radial-gradient(1.5px 1.5px at 45% 12%, #fff, transparent), radial-gradient(1px 1px at 85% 40%, #fff, transparent), linear-gradient(180deg, #020617, #0b1e3f 60%, #13294b); }
+  #v-home.w-race { background:linear-gradient(115deg, transparent 0 58%, #e10600 58% 62%, transparent 62% 64%, #e10600 64% 65%, transparent 65%), repeating-linear-gradient(45deg, #ffffff05 0 3px, transparent 3px 7px), linear-gradient(180deg, #1b1b1f, #050506); }
+  #v-home.w-ocean { background:linear-gradient(180deg, #0f4c75 0%, #1b6ca8 40%, #3282b8 62%, #0b3c5d 63%, #061c2c); }
+  #v-home.w-sunset { background:linear-gradient(180deg, #2d1b4e 0%, #8e3b6b 35%, #f2795a 60%, #ffc46b 70%, #301b24 71%); }
+  #v-home.w-black { background:#000; }
+  #v-home.w-photo { background-size:cover; background-position:center; }
+  #v-home:not(.w-mnt):not(.w-sunset) svg.mnt { display:none; }
+  #v-home.w-photo::before { content:""; position:absolute; inset:0; background:linear-gradient(#0005, transparent 25%, transparent 70%, #0007); }
+  #v-wall .pane { overflow:auto; } #walls { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:12px; }
+  .wl { aspect-ratio:16 / 9; border-radius:12px; border:3px solid #3c4043; position:relative; overflow:hidden; background-size:cover; background-position:center; }
+  .wl.on { border-color:var(--acc); } .wl span { position:absolute; left:8px; bottom:6px; font-size:14px; text-shadow:0 1px 3px #000; }
   .c-rsim { background:radial-gradient(circle at 50% 40%, #ff3b2f, #8a0000); font:900 italic 26px Rajdhani, sans-serif !important; }
   /* horloge */
   #v-clock { background:#000; } #bigClock { position:absolute; inset:0; display:grid; place-items:center; font-size:22vh; font-weight:300; letter-spacing:.03em; }
@@ -155,9 +169,13 @@
     <button class="app" data-v="tel"><i class="c-tel">✆</i><span>Téléphone</span></button>
     <button class="app" id="camApp"><i class="c-cam">📷</i><span>Caméra de recul</span></button>
     <button class="app" data-v="mus" data-t="top"><i class="c-radio">📻</i><span>Radio</span></button>
+    <button class="app" data-v="wall"><i class="c-wall">🖼</i><span>Fond d'écran</span></button>
     <button class="app" id="toDash2"><i class="c-rsim">RS</i><span>Dash RSIM</span></button>
   </div>
 </section>
+
+<section class="view" id="v-wall"><div class="pane"><h2>Fond d'écran</h2><div id="walls"></div>
+  <input type="file" id="wFile" accept="image/*" style="display:none"></div></section>
 
 <section class="view" id="v-clock"><div id="bigClock">--:--</div><div id="bigDate"></div></section>
 
@@ -277,6 +295,7 @@ function show(v) {
   VIEW = v; document.querySelectorAll(".view").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
   if (v === "msg") { MS.unread = 0; badge(); drawConvs(); drawThread(); }
   if (v === "tel") drawCalls();
+  if (v === "wall") drawWalls();
   LS.set("view", v); setTimeout(resize, 0);
 }
 document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { show(b.dataset.v); if (b.dataset.t) { const t = document.querySelector('#mList .tabs [data-t="' + b.dataset.t + '"]'); if (t) t.click(); } });
@@ -284,6 +303,31 @@ $("toDash").onclick = $("toDash2").onclick = () => location.href = "live.html";
 $("homeB").onclick = () => show("home");
 $("camApp").onclick = () => camOpen(true);
 $("mediaP").onclick = e => { if (e.target.id === "miniI") R.toggle(); else show("mus"); };
+
+/* ---------- fond d'ecran de l'accueil (modeles ou photo du telephone) ---------- */
+const WALLS = [["mnt", "Montagnes"], ["sunset", "Coucher de soleil"], ["night", "Nuit étoilée"], ["race", "Racing"], ["ocean", "Océan"], ["black", "Noir"], ["photo", "Ma photo…"]];
+function applyWall() {
+  const w = LS.get("wall", "mnt"), h = $("v-home"); WALLS.forEach(([k]) => h.classList.remove("w-" + k)); h.classList.add("w-" + w);
+  h.style.backgroundImage = w === "photo" && LS.get("wallImg", "") ? "url(" + LS.get("wallImg", "") + ")" : "";
+}
+function drawWalls() {
+  const box = $("walls"), cur = LS.get("wall", "mnt"); box.innerHTML = "";
+  WALLS.forEach(([k, n]) => { const b = document.createElement("button"); b.className = "wl w-" + k + (k === cur ? " on" : "");
+    const prev = document.createElement("div"); prev.style.cssText = "position:absolute;inset:0"; prev.className = "w-" + k;
+    if (k === "photo") { const im = LS.get("wallImg", ""); b.style.background = im ? "url(" + im + ") center/cover" : "#303134"; if (!im) b.insertAdjacentHTML("beforeend", "<div style='position:absolute;inset:0;display:grid;place-items:center;font-size:34px'>＋</div>"); }
+    else { b.style.background = getComputedStyle(probe(k)).background; }
+    b.insertAdjacentHTML("beforeend", "<span>" + n + "</span>");
+    b.onclick = () => { if (k === "photo" && (!LS.get("wallImg", "") || cur === "photo")) { $("wFile").click(); return; } LS.set("wall", k); applyWall(); drawWalls(); };
+    box.appendChild(b); });
+}
+function probe(k) { let p = $("wprobe"); if (!p) { p = document.createElement("div"); p.id = "wprobe"; p.style.cssText = "position:fixed;left:-9999px;width:10px;height:10px"; document.body.appendChild(p); }
+  p.setAttribute("style", "position:fixed;left:-9999px;width:10px;height:10px"); const h = $("v-home"), cls = h.className; h.className = "view w-" + k; p.style.background = getComputedStyle(h).background; h.className = cls; return p; }
+$("wFile").onchange = e => { const f = e.target.files[0]; if (!f) return; const img = new Image();     // photo reduite (1600 px) pour tenir dans le telephone
+  img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k;
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); try { LS.set("wallImg", c.toDataURL("image/jpeg", 0.82)); LS.set("wall", "photo"); } catch (x) { notify("🖼", "Fond d'écran", "Image trop lourde"); }
+    applyWall(); drawWalls(); URL.revokeObjectURL(img.src); e.target.value = ""; };
+  img.src = URL.createObjectURL(f); };
+applyWall();
 
 /* ---------- horloge ---------- */
 const two = n => String(n).padStart(2, "0");
