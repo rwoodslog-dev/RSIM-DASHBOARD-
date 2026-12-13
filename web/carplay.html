@@ -313,7 +313,8 @@ function show(v) {
 document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { show(b.dataset.v); if (b.dataset.t) { const t = document.querySelector('#mList .tabs [data-t="' + b.dataset.t + '"]'); if (t) t.click(); } });
 const DEVC = (localStorage.getItem("rsimDevSel") || "").replace(/\W/g, "");          // appareil (telephone / tablette) choisi dans le menu du dash
 let cpDev = "";
-const toDash = async () => { try { if (!cpDev || cpDev === DEVC) await fetch("api/action", { method: "POST", body: JSON.stringify({ action: "carplay_off" }) }); } catch (e) {} location.href = "live.html"; };
+const CPEMB = new URLSearchParams(location.search).has("embed");          // page CarPlay dans les pages d'un appareil (dans le dash)
+const toDash = async () => { if (CPEMB) { try { parent.rsimDevTurn(1); } catch (e) {} return; } try { if (!cpDev || cpDev === DEVC) await fetch("api/action", { method: "POST", body: JSON.stringify({ action: "carplay_off" }) }); } catch (e) {} location.href = "live.html"; };
 $("toDash").onclick = $("toDash2").onclick = toDash;
 /* bouton du volant « Dash ⇄ écran Auto » : retour au dash quand il s'eteint */
 let cpLast;
@@ -329,7 +330,7 @@ function cpSeqStep(f, onCarplay, mine) {               // bouton CarPlay : chaqu
   if (want !== onCarplay) location.href = want ? "carplay.html" : "live.html";
   return true;
 }
-function cpEdge(f) { if (f.carplay === undefined) return; cpDev = f.carplayDev || ""; const mine = !cpDev || cpDev === DEVC;
+function cpEdge(f) { if (CPEMB || f.carplay === undefined) return; cpDev = f.carplayDev || ""; const mine = !cpDev || cpDev === DEVC;
   if (cpSeqStep(f, true, mine)) return;
   if (cpLast === true && !f.carplay && mine) location.href = "live.html"; cpLast = !!f.carplay; }
 $("homeB").onclick = () => show("home");

@@ -151,6 +151,7 @@
       <span id="shMsg" style="color:var(--m)"></span>
     </div></details>
     <div class="libm" id="libM"><div class="lh"><button id="libX">✕ FERMER</button><h2 id="libT">CHOISIR UN DASH</h2></div>
+      <div id="libSp" style="display:none;gap:10px;flex-wrap:wrap;margin:10px 0"></div>
       <div class="cats" id="cats"></div>
       <div id="gAll"></div>
       <p class="tip" style="color:var(--m);font-size:13px">« ⋯ » sur un dash : l'attribuer à la voiture en cours, changer son jeu (SimHub), régler ses touches (button box) ou le supprimer.</p>
@@ -278,7 +279,9 @@ function card(p) {
   const act = document.createElement("div"); act.className = "act";
   const btn = (txt, cls, fn, box) => { const b = document.createElement("button"); b.textContent = txt; if (cls) b.className = cls; b.onclick = fn; (box || act).appendChild(b); return b; };
   const pn = p.name.replace(/^[★🎛▤] /, ""), ex = LIVE.extra || [];
-  if (LIBMODE.startsWith("car:")) {
+  if (LIBMODE.startsWith("dev:")) {
+    btn("CHOISIR POUR LA PAGE " + (+LIBMODE.split(":")[2] + 1), "big pri", () => devPick(p.id));
+  } else if (LIBMODE.startsWith("car:")) {
     const [g, c] = LIBMODE.slice(4).split("|"), curA = (state.assign || {})[g + "|" + c] === p.id;
     if (curA) btn("✓ DÉJÀ POUR CETTE VOITURE", "big done", () => {});
     else btn("CHOISIR POUR " + c.toUpperCase().slice(0, 26), "big pri", async () => { await post("api/assign", { game: g, car: c, profile: p.id }); closeLib(); toast("« " + pn + " » pour " + c); state = await (await fetch("api/state")).json(); renderSeen(); });
@@ -370,10 +373,80 @@ async function loadLive() { LIVE = await (await fetch("api/live")).json(); rende
 async function saveLive(b) { LIVE = await post("api/live", b); renderLive(); render(); }
 let LIBMODE = "add", lthumbs = [];
 const PICK = new URLSearchParams(location.search).get("pick") === "live";      /* ouvert depuis le dash (⋮ › Ajouter une page) : bibliotheque seule, retour au dash */
-function openLib(m) { LIBMODE = m; $("libT").textContent = m === "main" ? "DASH DE LA PAGE 1" : m.startsWith("car:") ? "DASH POUR " + m.split("|")[1].toUpperCase() : "AJOUTER UNE PAGE"; render(); $("libM").classList.add("on"); $("libM").scrollTop = 0; document.body.style.overflow = "hidden"; }
+function openLib(m) { LIBMODE = m; $("libT").textContent = m === "main" ? "DASH DE LA PAGE 1" : m.startsWith("car:") ? "DASH POUR " + m.split("|")[1].toUpperCase() : m.startsWith("dev:") ? "PAGE " + (+m.split(":")[2] + 1) + " · " + devName(m.split(":")[1]).toUpperCase() : "AJOUTER UNE PAGE";
+  const sp = $("libSp"); sp.style.display = m.startsWith("dev:") ? "flex" : "none";
+  if (m.startsWith("dev:")) { sp.innerHTML = `<button class="big pri" data-spc="auto">🚗 DASH AUTO<br><small>selon la voiture</small></button><button class="big pri" data-spc="carplay" style="background:#1a73e8">🚘 ÉCRAN AUTO (CARPLAY)<br><small>GPS, radio, caméra…</small></button>`;
+    sp.querySelectorAll("[data-spc]").forEach(b => b.onclick = () => devPick(b.dataset.spc)); } render(); $("libM").classList.add("on"); $("libM").scrollTop = 0; document.body.style.overflow = "hidden"; }
 function closeLib() { if (PICK) { location.href = "live.html"; return; } $("libM").classList.remove("on"); document.body.style.overflow = ""; }
 $("libX").onclick = closeLib;
+/* ---------- pages par appareil : chaque telephone / tablette a ses pages (nombre, dash de chaque page, CarPlay possible) ---------- */
+let HUBDEV = localStorage.getItem("hubDev") || "", HUBG = "*";
+const devName = c => { const d = (DEV.devices || []).find(x => x.code === c); return d ? (d.name || "Appareil " + c) : "Appareil " + c; };
+const devOf = c => (DEV.devices || []).find(x => x.code === c);
+function devChips() {
+  const L = (DEV.devices || []).filter(d => d.role === "dash" || d.role === null || d.role === undefined || d.role === "");
+  if (!L.length) return "";
+  const ic = d => d.online ? "🟢" : "⚪";
+  return `<div class="hh">Pages de quel appareil ? <b>· chaque téléphone / tablette a ses propres pages</b></div>
+    <div class="dchips" id="hubDevs" style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px">
+      <button data-hd="" class="${HUBDEV ? "" : "on"}" style="padding:10px 14px;border-radius:10px;${HUBDEV ? "" : "border:2px solid #e10600;background:#3a0d0d"}">🏁 Pages communes<br><small>volant / tous les appareils</small></button>
+      ${L.map(d => `<button data-hd="${d.code}" class="${HUBDEV === d.code ? "on" : ""}" style="padding:10px 14px;border-radius:10px;${HUBDEV === d.code ? "border:2px solid #e10600;background:#3a0d0d" : ""}">${ic(d)} ${esc(d.name || "Appareil " + d.code)}<br><small>${d.mode === "pages" ? "ses propres pages" : "suit les pages communes"}${d.carplay ? " · 🚘" : ""}</small></button>`).join("")}
+    </div>`;
+}
+const devSets = d => JSON.parse(JSON.stringify((d && d.sets) || {}));
+async function devSave(code, sets) {
+  const any = Object.values(sets).some(v => v && v.length);
+  await devPost({ action: "update", code, sets, mode: any ? "pages" : "auto" }); devSig = ""; await devLoad(); renderLive();
+}
+let DEVPICK = null;
+async function devPick(ref) {
+  const [, code, i] = LIBMODE.split(":"), d = devOf(code); if (!d) return closeLib();
+  const sets = devSets(d), L = sets[HUBG] = sets[HUBG] || []; L[+i] = ref;
+  await devSave(code, sets); closeLib(); toast("Page " + (+i + 1) + " : " + (ref === "carplay" ? "écran Auto (CarPlay)" : ref === "auto" ? "dash auto" : nameOf(ref)));
+}
+function renderDevPages(mp) {
+  const d = devOf(HUBDEV); if (!d) { HUBDEV = ""; return false; }
+  const sets = devSets(d), games = ["*"].concat((DEV.games || []).filter(x => x !== "*"));
+  if (!games.includes(HUBG)) HUBG = "*";
+  const L = sets[HUBG] || [], own = d.mode === "pages" && Object.values(sets).some(v => v && v.length);
+  const label = r => r === "carplay" ? "🚘 Écran Auto (CarPlay)" : r === "auto" ? "🚗 Dash auto (selon la voiture)" : nameOf(r);
+  mp.innerHTML = `<a href="live.html" class="go2">▶ LANCER LE DASH</a>` + devChips() + `
+    <div class="hh">Pages de « ${esc(d.name || "Appareil " + d.code)} » <b>· glisse ← → ou boutons volume / volant pour passer de l'une à l'autre</b></div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px">
+      <span style="color:var(--m)">Jeu</span><select id="hgSel" style="padding:8px;border-radius:8px;background:#111;color:#fff;border:1px solid #444">${games.map(g => `<option value="${esc(g)}" ${g === HUBG ? "selected" : ""}>${g === "*" ? "Tous les jeux" : esc(g)}${(sets[g] || []).length ? " · " + sets[g].length + " page(s)" : ""}</option>`).join("")}</select>
+      <span style="color:var(--m);margin-left:8px">Nombre de pages</span>
+      <button id="hnMin" style="width:44px;height:40px;font-size:22px">−</button><b style="font-size:22px;min-width:26px;text-align:center">${L.length}</b><button id="hnPlus" style="width:44px;height:40px;font-size:22px">＋</button>
+    </div>
+    ${!own ? `<div class="tip">Cet appareil suit pour l'instant les <b>pages communes</b>. Ajoute une page avec ＋ pour lui donner ses propres pages.</div>` : ""}
+    ${L.map((r, i) => `<div class="pg2"><div class="n">${i + 1}</div><canvas id="dc${i}" width="1000" height="450"></canvas>
+      <div class="t"><b>${esc(label(r))}</b><small>Page ${i + 1}${HUBG === "*" ? "" : " · " + esc(HUBG)}</small><button class="keys" data-dch="${i}">🔁 Changer le dash</button></div>
+      <div class="ic"><button data-dup="${i}" ${i ? "" : "disabled"}>↑</button><button data-ddn="${i}" ${i < L.length - 1 ? "" : "disabled"}>↓</button><button data-drm="${i}" class="dan">✕</button></div></div>`).join("")}
+    ${L.length && HUBG === "*" ? "" : HUBG !== "*" && !L.length ? `<div class="tip">Aucune page pour ce jeu : celles de « Tous les jeux » servent.</div>` : ""}
+    <button class="addp" id="hAdd">＋ AJOUTER UNE PAGE</button>
+    <a class="addp" href="editor.html" style="display:block;text-align:center;text-decoration:none;margin-top:8px">✏ CRÉER / MODIFIER UN DASH PERSO</a>
+    ${own ? `<button class="addp" id="hReset" style="margin-top:8px;background:#2a1414">↺ Revenir aux pages communes</button>` : ""}`;
+  lthumbs = [];
+  L.forEach((r, i) => { const cv = $("dc" + i); if (!cv) return;
+    if (r === "carplay" || r === "auto") { const c = cv.getContext("2d"); c.fillStyle = r === "carplay" ? "#0f2236" : "#000"; c.fillRect(0, 0, 1000, 450);
+      c.fillStyle = r === "carplay" ? "#8ab4f8" : "#21e05d"; c.font = "italic 900 110px Titillium Web, sans-serif"; c.textAlign = "center"; c.fillText(r === "carplay" ? "CARPLAY" : "AUTO", 500, 265); return; }
+    const p = profiles.find(x => x.id === r) || (/^custom:/.test(r) && customs[r.slice(7)] ? { id: r, family: "custom", name: customs[r.slice(7)].name } : null);
+    if (!p) return; const asp = p.family === "custom" && customs[p.id.slice(7)] && customs[p.id.slice(7)].w ? [customs[p.id.slice(7)].w, customs[p.id.slice(7)].h] : RSIM.ASPECT && RSIM.ASPECT[p.family];
+    if (asp) { cv.width = asp[0]; cv.height = asp[1]; cv.style.aspectRatio = asp[0] + "/" + asp[1]; } lthumbs.push([cv, p]); });
+  const save = L2 => { sets[HUBG] = L2; devSave(d.code, sets); };
+  $("hgSel").onchange = e => { HUBG = e.target.value; renderLive(); };
+  $("hnPlus").onclick = () => { if (L.length >= 10) return; save(L.concat(["auto"])); };
+  $("hnMin").onclick = () => { if (!L.length) return; save(L.slice(0, -1)); };
+  $("hAdd").onclick = () => { if (L.length >= 10) return toast("10 pages maximum"); sets[HUBG] = L; LIBMODE = "dev:" + d.code + ":" + L.length; openLib(LIBMODE); };
+  mp.querySelectorAll("[data-dch]").forEach(b => b.onclick = () => openLib("dev:" + d.code + ":" + b.dataset.dch));
+  mp.querySelectorAll("[data-drm]").forEach(b => b.onclick = () => { const a = [...L]; a.splice(+b.dataset.drm, 1); save(a); });
+  mp.querySelectorAll("[data-dup]").forEach(b => b.onclick = () => { const i = +b.dataset.dup, a = [...L]; a.splice(i - 1, 0, a.splice(i, 1)[0]); save(a); });
+  mp.querySelectorAll("[data-ddn]").forEach(b => b.onclick = () => { const i = +b.dataset.ddn, a = [...L]; a.splice(i + 1, 0, a.splice(i, 1)[0]); save(a); });
+  const rs = $("hReset"); if (rs) rs.onclick = () => { if (confirm("Cet appareil reprend les pages communes ?")) devSave(d.code, {}); };
+  wireDevChips(); return true;
+}
+function wireDevChips() { document.querySelectorAll("[data-hd]").forEach(b => b.onclick = () => { HUBDEV = b.dataset.hd; localStorage.setItem("hubDev", HUBDEV); HUBG = "*"; renderLive(); render(); }); }
 function renderLive() {
+  if (HUBDEV && !PICK && renderDevPages($("mp"))) return;
   const mp = $("mp"), ex = LIVE.extra || [], auto = LIVE.main === "auto", f = state.frame || {};
   const autoId = f.autoProfile || localStorage.getItem("lastAuto") || "";
   const baseP = profiles.find(x => x.id === autoId) || profiles.find(x => x.id === "universal");
@@ -381,7 +454,7 @@ function renderLive() {
   const p1 = auto ? prof(autoId) : prof(LIVE.main);
   const nm = p => p ? p.name.replace(/^[★🎛▤] /, "") : "";
   const isBox = r => { const p = prof(r); return !!p && /^custom:/.test(r) && (p.cat === "Button box" || /^(bb|bbg)_/.test(r.slice(7))); };
-  mp.innerHTML = `<a href="live.html" class="go2">▶ LANCER LE DASH</a>
+  mp.innerHTML = `<a href="live.html" class="go2">▶ LANCER LE DASH</a>` + devChips() + `
     <div class="hh">Mes pages <b>· glisse ← → ou boutons volume + / − sur le téléphone</b></div>
     <div class="pg2"><div class="n">1</div><canvas id="lc0" width="1000" height="450"></canvas><div class="t">
       <b>${auto ? (p1 ? nm(p1) : "Dash de ta voiture") : nm(p1) || nameOf(LIVE.main)}</b>
@@ -405,6 +478,7 @@ function renderLive() {
     else if (asp) { cv.width = asp[0]; cv.height = asp[1]; cv.style.aspectRatio = asp[0] + "/" + asp[1]; } lthumbs.push([cv, p]); };
   put("lc0", p1, auto); ex.forEach((r, i) => put("lc" + (i + 1), prof(r)));
   $("mAuto").onclick = () => { if (!auto) post("api/action", { action: "dash_auto" }).then(loadLive); };
+  wireDevChips();
   $("mFix").onclick = () => openLib("main");
   $("addP").onclick = () => openLib("add");
   mp.querySelectorAll("[data-pre]").forEach(b => b.onclick = async () => {
@@ -625,6 +699,8 @@ async function devLoad() {
   try { DEV = await (await fetch("api/devices")).json(); } catch (e) { return; }
   const sig = JSON.stringify(DEV.devices.map(d => [d.code, d.name, d.role, d.mode, d.profile, d.carplay]));
   if (sig !== devSig) { devSig = sig; devRender(); }
+  const hs = JSON.stringify(DEV.devices.map(d => [d.code, d.name, d.role, d.mode, d.sets, d.online, d.carplay]));
+  if (hs !== devLoad.hs) { devLoad.hs = hs; if (!$("libM").classList.contains("on")) renderLive(); }
   DEV.devices.forEach(d => { const el = document.getElementById("dst" + d.code); if (el) el.innerHTML = d.online
     ? `<span class="on">● en ligne</span> · ${d.ip}${DEV.game ? " · jeu : " + DEV.game : ""}` : "○ hors ligne"; });
 }

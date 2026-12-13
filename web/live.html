@@ -309,12 +309,16 @@ function loop(ts) {
     }
     if (DEVC && ownPages() && frame.devPages && typeof frame.devPages[DEVC] === "number" && frame.devPages[DEVC] !== devPage
         && performance.now() - devLocalAt > 1500) devPage = frame.devPages[DEVC];       // bouton du volant pour cet appareil
-    if (devSet) { const n = devSet.length; d = Object.assign({}, d, { profile: devSet[((devPage % n) + n) % n], page: 0 }); }   // pages perso par jeu
+    let cpPage = false;
+    if (devSet) { const n = devSet.length, ref = devSet[((devPage % n) + n) % n];            // pages perso de cet appareil
+      cpPage = ref === "carplay";
+      d = Object.assign({}, d, { profile: ref === "auto" || cpPage ? (d.autoProfile || d.profile || "universal") : ref, page: 0 }); }
     else if (devLock) d = Object.assign({}, d, { profile: devLock, page: devPage });   // appareil reserve a un dash / une box
     else if (DEVC && !devSync) {                                                   // meme dash que le volant, mais ses propres pages
       if (d.profile !== devProfSeen) { devProfSeen = d.profile; devPage = 0; }
       d = Object.assign({}, d, { page: devPage });
     }
+    cpEmbed(cpPage);
     const v = curView = RSIMM.resolve(d, getCustom, cars.profiles);
     if (v.kind === "custom" && SUBPG[v.dsh.id]) { const n = (v.dsh.pages || []).length || 1; v.page = ((v.page || 0) + SUBPG[v.dsh.id]) % n; }
     if (v.kind === "custom" && fitPref === "fill") v.dsh = adaptDash(v.dsh);     // box / dash perso : mise en page refaite au format de l'ecran
@@ -731,6 +735,14 @@ $m("orient").onchange = e => { orientPref = e.target.value; localStorage.setItem
 let SNAP0 = null;
 /* bouton du volant « Dash ⇄ écran Auto » : passe a l'ecran CarPlay quand il s'allume */
 let cpLast;
+/* page « ecran Auto (CarPlay) » dans les pages de l'appareil : la page CarPlay s'affiche par-dessus le dash */
+let cpIf = null;
+function cpEmbed(on) {
+  if (on && !cpIf) { cpIf = document.createElement("iframe"); cpIf.src = "carplay.html?embed=1"; cpIf.allow = "autoplay; geolocation";
+    cpIf.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;z-index:50;background:#000"; document.body.appendChild(cpIf); }
+  else if (!on && cpIf) { cpIf.remove(); cpIf = null; }
+}
+window.rsimDevTurn = n => { try { devTurn(n || 1); } catch (e) {} };
 function cpSeqStep(f, onCarplay, mine) {               // bouton CarPlay : chaque appui (compteur cpSeq) bascule l'ecran choisi, meme apres un changement de dash
   if (f.cpSeq === undefined) return false;
   let st = NaN; try { st = +localStorage.getItem("rsimCpSeq"); } catch (e) {}
