@@ -543,6 +543,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     if (!key) return null;
     if (key === "rpmPct") return d.maxRpm > 0 ? d.rpm / d.maxRpm * 100 : null;
     if (key === "page") return (d._page || 0) + 1;
+    if (key === "gearM") { const g = +d.gear; return isNaN(g) ? "" : g < 0 ? "R" : g === 0 ? "N" : (d.gearMode || "M") + g; }
     if (key === "fuelFrac") return d.fuelCap > 0 && !isNaN(+d.fuel) ? d.fuel / d.fuelCap : null;
     if (key === "trip" || key === "odo" || key === "odoTxt" || key === "tripTxt" || key === "rangeKm") {      // compteur kilometrique (calcule avec la vitesse)
       const O = ODO; if (key === "trip") return O.trip; if (key === "odo") return O.base + O.trip;
@@ -1130,6 +1131,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     pedrow: { w: 540, h: 230, font: "Roboto" },
     tbox: { w: 130, h: 70, title: "STAGE TIME", field: "cur", format: "time", font: "7 Segments", border: "#cfd3d8", gapColor: "#0b0d10", bg: "#0b0d10" },
     deltabar: { w: 540, h: 80, range: 2, font: "7 Segments" },
+    roadglow: { w: 660, h: 160, color: "#d2742a", bg: "#0c0c0d", radius: 6, horizon: 0.4, border: "#1b1e23", borderW: 2 },
     clock: { w: 220, h: 90, font: "Rajdhani", color: "#ffffff", bg: "rgba(10,12,16,.85)", radius: 8, seconds: false, fmt: "24h", size: 0, align: "center", bold: true, blinkColon: false, backlight: false, blColor: "#ff8a1a" },
     pedals: { w: 420, h: 150, bg: "rgba(10,12,16,.85)", radius: 8, mode: "both", secs: 6, lineW: 3, throttleColor: "#21e05d", brakeColor: "#E10600", clutch: false },
     flagsig: { w: 360, h: 70, font: "Rajdhani", radius: 8, blink: true, always: false },
@@ -2287,11 +2289,15 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       c.beginPath(); c.arc(cx, cy, rad * (+w.ringR || 1), Math.min(ra, rb), Math.max(ra, rb)); c.lineWidth = Math.max(1.5, rad * (+w.ringW || 0.014)); c.lineCap = "butt";
       if (glow) { c.shadowColor = w.ringColor || tick; c.shadowBlur = glow; } c.strokeStyle = lit ? tick : (w.ringColor || tick); c.stroke(); c.shadowBlur = 0; }
     /* zone rouge */
-    if (w.redStyle === "ladder" && w.redFrom !== "" && w.redFrom != null) {        // barrettes (facon compte-tours allemand)
-      const top = w.ringTo !== "" && w.ringTo != null ? +w.ringTo : max, n = Math.max(2, Math.round((top - +w.redFrom) / ((max - min) / 80)));
-      for (let i = 0; i <= n; i++) { const x = +w.redFrom + (top - +w.redFrom) * i / n, a = ang(x), r1 = rad * 0.93, r2 = rad * (0.93 - 0.05 - 0.07 * i / n);
-        c.beginPath(); c.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); c.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
-        c.lineWidth = rad * 0.022; c.lineCap = "butt"; c.strokeStyle = w.red || "#e8231b"; c.stroke(); } }
+    if (w.redStyle === "ladder" && w.redFrom !== "" && w.redFrom != null) {        // bloc rouge + echelle de tirets (facon compte-tours allemand)
+      const top = w.ringTo !== "" && w.ringTo != null ? +w.ringTo : max, rTo = w.redTo !== "" && w.redTo != null ? +w.redTo : +w.redFrom + (top - +w.redFrom) * 0.4;
+      const ra0 = ang(+w.redFrom), rb0 = ang(rTo), zr = rad * (+w.zoneR || 0.875), zw = rad * (+w.zoneW || 0.09);
+      c.beginPath(); c.arc(cx, cy, zr, Math.min(ra0, rb0), Math.max(ra0, rb0)); c.lineWidth = zw; c.lineCap = "butt"; c.strokeStyle = w.red || "#e8231b"; c.stroke();
+      c.beginPath(); c.arc(cx, cy, zr - zw * 0.25, Math.min(ra0, rb0), Math.max(ra0, rb0)); c.lineWidth = zw * 0.45; c.strokeStyle = gShade(w.red || "#e8231b", 0.18); c.stroke();
+      const n = Math.max(3, Math.round((top - +w.redFrom) / ((max - min) / 90)));
+      for (let i = 0; i <= n; i++) { const x = +w.redFrom + (top - +w.redFrom) * i / n; if (x < rTo - 1e-6 && i) continue; const a = ang(x);
+        for (const [q1, q2] of [[0.79, 0.835], [0.86, 0.905]]) { c.beginPath(); c.moveTo(cx + Math.cos(a) * rad * q1, cy + Math.sin(a) * rad * q1); c.lineTo(cx + Math.cos(a) * rad * q2, cy + Math.sin(a) * rad * q2);
+          c.lineWidth = rad * 0.018; c.lineCap = "round"; c.strokeStyle = tick; c.stroke(); } } }
     else if (w.redFrom !== "" && w.redFrom != null && +w.redFrom < max) { const ra0 = ang(+w.redFrom), rb0 = ang(w.redTo !== "" && w.redTo != null ? +w.redTo : max); c.beginPath(); c.arc(cx, cy, modern ? arcR : rad * (+w.zoneR || 0.89), Math.min(ra0, rb0), Math.max(ra0, rb0)); c.lineWidth = modern ? arcW : rad * (+w.zoneW || 0.06); c.lineCap = "butt"; c.strokeStyle = w.red || "#e8231b"; c.stroke(); }
     if (+w.lowZone > 0) { const la = ang(min), lb = ang(min + (max - min) * Math.min(1, +w.lowZone)); c.beginPath(); c.arc(cx, cy, modern ? arcR : rad * (+w.zoneR || 0.89), Math.min(la, lb), Math.max(la, lb)); c.lineWidth = modern ? arcW : rad * (+w.zoneW || 0.06); c.lineCap = "butt"; c.strokeStyle = w.lowColor || w.red || "#e8231b"; c.stroke(); }
     /* graduations + chiffres */
@@ -2305,6 +2311,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       const x = min + (max - min) * i / (nMaj * sub), a = ang(x), mj = i % sub === 0, md = !mj && w.midTick && sub % 2 === 0 && i % (sub / 2) === 0;
       if (w.ringTo !== "" && w.ringTo != null && x > +w.ringTo + 1e-6) continue;
       if (w.tickFrom !== "" && w.tickFrom != null && x < +w.tickFrom - 1e-6) continue;
+      if (w.tickTo !== "" && w.tickTo != null && x > +w.tickTo + 1e-6) continue;
       const L = rad * (mj ? TL : md ? TL * 0.62 : TL * (+w.minorL || 0.5));
       if (w.ticks !== false) { c.beginPath(); c.moveTo(cx + Math.cos(a) * tOut, cy + Math.sin(a) * tOut); c.lineTo(cx + Math.cos(a) * (tOut - L), cy + Math.sin(a) * (tOut - L));
         c.lineWidth = rad * (mj ? 0.022 : md ? 0.017 : 0.01) * (+w.tickW || 1); c.lineCap = "butt"; c.strokeStyle = tick; c.stroke(); }
@@ -2331,7 +2338,9 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       if (is3d || w.shadow) { c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = rad * 0.05; c.shadowOffsetX = rad * 0.025; c.shadowOffsetY = rad * 0.035; }
       else if (lit) { c.shadowColor = col; c.shadowBlur = rad * 0.06; }
       c.fillStyle = col; c.strokeStyle = col; c.lineCap = "round"; c.beginPath();
-      if (ns === "hollow") { c.moveTo(S0, -nw); c.lineTo(L, -nw * 0.15); c.lineTo(L, nw * 0.15); c.lineTo(S0, nw); c.closePath();   // aiguille creuse : contour clair, centre sombre
+      if (ns === "wedge") { c.moveTo(S0, -nw * 1.1); c.lineTo(L, -nw * 0.22); c.lineTo(L, nw * 0.22); c.lineTo(S0, nw * 1.1); c.closePath(); c.fill();    // pleine, avec rainure sombre
+        c.shadowBlur = 0; c.shadowOffsetX = c.shadowOffsetY = 0; c.beginPath(); c.moveTo(S0, 0); c.lineTo(S0 + (L - S0) * 0.5, 0); c.lineWidth = Math.max(1, nw * 0.35); c.strokeStyle = w.needleFill || "#141414"; c.stroke(); }
+      else if (ns === "hollow") { c.moveTo(S0, -nw); c.lineTo(L, -nw * 0.15); c.lineTo(L, nw * 0.15); c.lineTo(S0, nw); c.closePath();   // aiguille creuse : contour clair, centre sombre
         c.fillStyle = w.needleFill || "#141414"; c.fill(); c.shadowBlur = 0; c.shadowOffsetX = c.shadowOffsetY = 0; c.lineWidth = Math.max(1.2, nw * 0.45); c.lineJoin = "miter"; c.strokeStyle = col; c.stroke(); }
       else if (ns === "line") { c.moveTo(-rad * 0.15, 0); c.lineTo(L, 0); c.lineWidth = nw * 1.2; c.stroke(); }
       else if (ns === "arrow") { c.moveTo(-rad * 0.12, 0); c.lineTo(L - nw * 5, 0); c.lineWidth = nw; c.stroke(); c.beginPath(); c.moveTo(L, 0); c.lineTo(L - nw * 6, -nw * 2.2); c.lineTo(L - nw * 6, nw * 2.2); c.closePath(); c.fill(); }
@@ -2352,6 +2361,28 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       const g = c.createLinearGradient(cx, cy - rad, cx, cy + rad * 0.1); g.addColorStop(0, "rgba(255,255,255,.28)"); g.addColorStop(1, "rgba(255,255,255,0)");
       c.beginPath(); c.ellipse(cx - rad * 0.12, cy - rad * 0.42, rad * 0.95, rad * 0.62, -0.25, 0, Math.PI * 2); c.fillStyle = g; c.fill(); c.restore(); }
     c.restore();
+  };
+  /* ecran central facon combine : route stylisee lumineuse (horizon, bords, barre) */
+  R.roadglow = (c, w, d, t) => {
+    const x = w.x, y = w.y, W_ = w.w, H_ = w.h, P = (u, v) => [x + u * W_, y + v * H_], col = w.color || "#d2742a";
+    c.save(); rrect(c, x, y, W_, H_, w.radius ?? 6); c.clip();
+    const bg = c.createLinearGradient(0, y, 0, y + H_); bg.addColorStop(0, w.bg || "#0c0c0d"); bg.addColorStop(1, "#070708"); c.fillStyle = bg; c.fillRect(x, y, W_, H_);
+    const hz = +w.horizon || 0.4, pl = hz - 0.03;
+    const glow = c.createLinearGradient(0, y + H_ * (hz - 0.2), 0, y + H_ * (hz + 0.03)); glow.addColorStop(0, "rgba(0,0,0,0)"); glow.addColorStop(1, rgba(col, 0.32));
+    c.fillStyle = glow; c.beginPath(); c.moveTo(...P(0.03, hz - 0.2)); c.lineTo(...P(0.97, hz - 0.2)); c.lineTo(...P(0.97, hz + 0.01)); c.lineTo(...P(0.63, hz + 0.01)); c.lineTo(...P(0.6, pl));
+    c.lineTo(...P(0.4, pl)); c.lineTo(...P(0.37, hz + 0.01)); c.lineTo(...P(0.03, hz + 0.01)); c.closePath(); c.fill();
+    const rd = c.createLinearGradient(0, y + H_ * hz, 0, y + H_ * 0.78); rd.addColorStop(0, rgba(col, 0.2)); rd.addColorStop(1, rgba(col, 0.04));       // chaussee
+    c.fillStyle = rd; c.beginPath(); c.moveTo(...P(0.375, hz + 0.01)); c.lineTo(...P(0.625, hz + 0.01)); c.lineTo(...P(0.86, 0.76)); c.lineTo(...P(0.15, 0.76)); c.closePath(); c.fill();
+    c.lineCap = "round"; c.shadowColor = col; c.shadowBlur = H_ * 0.06;
+    const ln = (a, b, lw, cc) => { c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.lineWidth = lw; c.strokeStyle = cc; c.stroke(); };
+    ln(P(0.4, pl), P(0.6, pl), H_ * 0.016, rgba(col, 0.7));                                                   // horizon
+    ln(P(0.375, hz + 0.01), P(0.15, 0.74), H_ * 0.026, rgba(col, 0.5)); ln(P(0.625, hz + 0.01), P(0.86, 0.74), H_ * 0.026, rgba(col, 0.5));   // bords
+    c.shadowBlur = 0; ln(P(0.33, hz + 0.02), P(0.05, 0.66), H_ * 0.012, "rgba(120,120,125,.25)"); ln(P(0.67, hz + 0.02), P(0.95, 0.66), H_ * 0.012, "rgba(120,120,125,.25)");
+    const bb = c.createLinearGradient(0, y + H_ * 0.73, 0, y + H_ * 0.82); bb.addColorStop(0, rgba(col, 0.6)); bb.addColorStop(1, rgba(col, 0));        // barre du bas
+    c.fillStyle = bb; c.shadowColor = col; c.shadowBlur = H_ * 0.05; c.beginPath(); c.moveTo(...P(0.21, 0.79)); c.quadraticCurveTo(...P(0.5, 0.72), ...P(0.8, 0.79)); c.lineTo(...P(0.77, 0.81));
+    c.quadraticCurveTo(...P(0.5, 0.76), ...P(0.24, 0.81)); c.closePath(); c.fill(); c.shadowBlur = 0;
+    c.restore();
+    if (w.border && w.borderW) { rrect(c, x, y, W_, H_, w.radius ?? 6); c.lineWidth = w.borderW; c.strokeStyle = w.border; c.stroke(); }
   };
   /* heure reelle */
   R.clock = (c, w, d, t) => {
