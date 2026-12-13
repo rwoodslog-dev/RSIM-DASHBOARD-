@@ -1104,8 +1104,10 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     bar: { w: 400, h: 30, field: "rpm", maxField: "maxRpm", min: 0, color: "#00e13c", bg: "#1a1a1a", segments: 30, gap: 3,
       zones: true, zone1: 0.7, zoneColor1: "#ffd000", zone2: 0.9, zoneColor2: "#ff1a0d" },
     leds: { w: 600, h: 34, count: 15, mode: "lr", shape: "dot", start: 0.72, shift: 0.965 },
-    gauge: { w: 300, h: 300, field: "rpm", min: 0, max: 9000, step: 1000, div: 1000, redFrom: 7500, label: "x1000 RPM",
-      face: "#0b0b0b", ink: "#eeeeee", needle: "#ff5a1f", font: "Roboto" },
+    gauge: { w: 300, h: 300, field: "rpm", min: 0, max: 9000, step: 1000, minor: 2, div: 1000, redFrom: 7500, lowZone: 0, label: "x1000 RPM",
+      style: "classic", sweep: 270, turn: 0, face: "#0b0b0b", face2: "", ink: "#eeeeee", tick: "#eeeeee", font: "Roboto", bold: true, numSize: 1, numbers: true, ticks: true, labels: "",
+      needle: "#ff5a1f", needleStyle: "tapered", needleLen: 0.88, needleW: 1, hub: "#1a1a1a", hubSize: 0.09, bezel: "black", bezelColor: "#c01010", bezelW: 0.08,
+      red: "#e8231b", arcColor: "#22262e", arcW: 0.07, digital: false, decimals: 0, unit: "", glass: false, backlight: false, blColor: "#ff8a1a" },
     tyres: { w: 200, h: 120, show: "temp", font: "Roboto Mono", color: "#000000", coldMax: 65, okMax: 95, hotMax: 105 },
     button: { w: 140, h: 70, text: "START", font: "Roboto", size: 24, color: "#ffffff", bg: "#b3261a", radius: 10, border: "#ffffff", borderW: 2,
       action: "key:S" },
@@ -1118,7 +1120,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     pedrow: { w: 540, h: 230, font: "Roboto" },
     tbox: { w: 130, h: 70, title: "STAGE TIME", field: "cur", format: "time", font: "7 Segments", border: "#cfd3d8", gapColor: "#0b0d10", bg: "#0b0d10" },
     deltabar: { w: 540, h: 80, range: 2, font: "7 Segments" },
-    clock: { w: 220, h: 90, font: "Rajdhani", color: "#ffffff", bg: "rgba(10,12,16,.85)", radius: 8, seconds: false },
+    clock: { w: 220, h: 90, font: "Rajdhani", color: "#ffffff", bg: "rgba(10,12,16,.85)", radius: 8, seconds: false, fmt: "24h", size: 0, align: "center", bold: true, blinkColon: false, backlight: false, blColor: "#ff8a1a" },
     pedals: { w: 420, h: 150, bg: "rgba(10,12,16,.85)", radius: 8, mode: "both", secs: 6, lineW: 3, throttleColor: "#21e05d", brakeColor: "#E10600", clutch: false },
     flagsig: { w: 360, h: 70, font: "Rajdhani", radius: 8, blink: true, always: false },
     shape: { w: 200, h: 120, shape: "round", bg: "#e10600", bg2: "", gradDir: "v", fill: true, border: "#ffffff", borderW: 0, radius: 16, skew: 25, glow: 0 },
@@ -1159,7 +1161,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   /* sens de la carte : AC / ACC / AC Rally / AC EVO -> x, z tels quels ; autres jeux (circuits) -> z inverse. w.mirror inverse en plus (reglage par jeu) */
   const mirZ = (game, stage, flip) => ((/assetto|^ac\b/i.test(game || "") || stage) ? false : true) !== !!flip;
   window.RSIMC = { loadDash: id => RSIMC_loadDash(id), mirZ, W, H, FONT_LIST, FIELDS, DEFAULTS, draw, hit, val, fmt, loadFonts, drawWidget, local, inside,
-    R, H_: { rrect, frame, txt, alignX, rule, test, visible, ledColors, fontCss, isNil } };
+    R, H_: { rrect, frame, txt, alignX, rule, test, visible, ledColors, fontCss, isNil, carbon: carbonPat } };
 })();
 
 ;
@@ -1965,6 +1967,15 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   Object.assign(DEFAULTS.button, { style: "plain", act: "key", key: "S", when: "press", vibrate: true });
 
   /* ---------------- catalogue (categories facon SimDashboard) ---------------- */
+  /* styles predefinis (l'editeur les applique quand on change « Style ») */
+  RSIMC.GAUGE_STYLES = {
+    classic: { face: "#0b0b0b", face2: "", ink: "#eeeeee", tick: "#eeeeee", needle: "#ff5a1f", needleStyle: "tapered", hub: "#1a1a1a", bezel: "black", font: "Roboto", red: "#e8231b" },
+    modern: { face: "#0d0f13", face2: "#1a1d24", ink: "#e8ecf2", tick: "#5b616c", needle: "#00d2ff", needleStyle: "line", hub: "#0d0f13", bezel: "none", font: "Rajdhani", arcColor: "#22262e", digital: true, red: "#ff2a3a" },
+    vintage: { face: "#efe6cf", face2: "#fbf5e6", ink: "#1b1b1b", tick: "#1b1b1b", needle: "#c4161c", needleStyle: "vintage", hub: "#1b1b1b", bezel: "chrome", font: "Georgia", bold: false, red: "#b3121a" },
+    sport: { face: "#101114", face2: "", ink: "#ffffff", tick: "#ffffff", needle: "#ff2a00", needleStyle: "baton", hub: "#000000", bezel: "black", font: "Saira Condensed", red: "#ff2a00" },
+    "3d": { face: "#08090b", face2: "#2a2e36", ink: "#f2f2f2", tick: "#f2f2f2", needle: "#ff3b1a", needleStyle: "tapered", hub: "#202020", bezel: "chrome", font: "Michroma", red: "#d81b1b" },
+    minimal: { face: "#ffffff", face2: "", ink: "#111111", tick: "#111111", needle: "#111111", needleStyle: "line", hub: "#111111", bezel: "none", font: "Barlow Condensed", red: "#e10600" },
+  };
   const CAT = [
     ["Fond", "🖼", [
       ["Carbone 1", "panel", { style: "carbon" }], ["Carbone 2 (fin)", "panel", { style: "carbon2" }], ["Carbone diagonal", "panel", { style: "carbonDiag" }],
@@ -2106,6 +2117,35 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       ["Rapport seul (RSIM)", "gear", { w: 140, h: 170, bg: "rgba(10,12,16,.85)", color: "#ffffff", radius: 8, border: "#E10600", borderW: 3 }],
       ["Delta (RSIM)", "value", { w: 260, h: 90, field: "delta", format: "delta", decimals: 2, label: "DELTA", labelColor: "#E10600", bg: "rgba(10,12,16,.85)", font: "Rajdhani", align: "center", rules: [{ op: "<", v: 0, color: "#21e05d" }, { op: ">", v: 0, color: "#ff3b30" }] }],
     ]],
+    ["Compteurs à aiguille", "⏲", (() => { const S = n => Object.assign({ style: n }, (RSIMC.GAUGE_STYLES || {})[n] || {});
+      const sp = { field: "speed", min: 0, max: 300, step: 30, minor: 3, div: 1, redFrom: "", label: "km/h" };
+      const fu = { field: "fuel", maxField: "fuelCap", min: 0, max: 100, step: 0, minor: 1, div: 1, redFrom: "", lowZone: 0.12, sweep: 100, labels: "E,½,F", label: "ESSENCE", w: 200, h: 200 };
+      const wt = { field: "water", min: 50, max: 130, step: 20, div: 1, redFrom: 115, sweep: 100, labels: "C,,H", label: "EAU", w: 200, h: 200 };
+      return [
+        ["Régime · moderne (arc lumineux)", "gauge", Object.assign(S("modern"), { label: "RPM", div: 1000 })],
+        ["Régime · vintage crème", "gauge", S("vintage")], ["Régime · vintage noir et or", "gauge", Object.assign(S("vintage"), { face: "#121212", face2: "#262626", ink: "#f1e3c0", tick: "#f1e3c0", needle: "#f1e3c0", bezel: "gold" })],
+        ["Régime · sport (aiguille bâton)", "gauge", S("sport")], ["Régime · sport carbone rouge", "gauge", Object.assign(S("sport"), { bezel: "color", bezelColor: "#c00000" })],
+        ["Régime · 3D chrome", "gauge", S("3d")], ["Régime · 3D lunette rouge", "gauge", Object.assign(S("3d"), { bezel: "color", bezelColor: "#b00000" })],
+        ["Régime · minimal blanc", "gauge", S("minimal")],
+        ["Régime · rétroéclairé (s'allume avec les phares)", "gauge", Object.assign(S("vintage"), { face: "#0e0e0e", face2: "#1d1d1d", ink: "#d9d9d9", tick: "#d9d9d9", needle: "#ff6a00", bezel: "chrome", backlight: true, blColor: "#ff8a1a" })],
+        ["Vitesse · moderne", "gauge", Object.assign(S("modern"), sp, { digital: true })], ["Vitesse · vintage", "gauge", Object.assign(S("vintage"), sp, { max: 240, step: 20, minor: 2 })],
+        ["Vitesse · sport", "gauge", Object.assign(S("sport"), sp)], ["Vitesse · 3D chrome", "gauge", Object.assign(S("3d"), sp)],
+        ["Vitesse · rétroéclairée verte (phares)", "gauge", Object.assign(S("3d"), sp, { backlight: true, blColor: "#39ff6a" })],
+        ["Essence · vintage", "gauge", Object.assign(S("vintage"), fu)], ["Essence · moderne", "gauge", Object.assign(S("modern"), fu, { sweep: 200, labels: "E,,F", digital: true, unit: " L" })],
+        ["Essence · 3D", "gauge", Object.assign(S("3d"), fu)], ["Essence · rétroéclairée (phares)", "gauge", Object.assign(S("vintage"), fu, { face: "#0e0e0e", ink: "#d9d9d9", tick: "#d9d9d9", needle: "#ff6a00", backlight: true })],
+        ["Température eau · vintage", "gauge", Object.assign(S("vintage"), wt)], ["Température eau · moderne", "gauge", Object.assign(S("modern"), wt, { sweep: 220, labels: "", digital: true, unit: "°" })],
+        ["Température eau · 3D", "gauge", Object.assign(S("3d"), wt, { labels: "50,90,130" })],
+        ["Température huile · vintage", "gauge", Object.assign(S("vintage"), wt, { field: "oil", min: 50, max: 150, redFrom: 130, labels: "50,100,150", label: "HUILE" })],
+        ["Turbo · moderne", "gauge", Object.assign(S("modern"), { field: "turbo", min: -1, max: 2, step: 0.5, div: 1, redFrom: 1.6, label: "TURBO", digital: true, decimals: 2, unit: " bar", w: 240, h: 240 })],
+      ]; })()],
+    ["Heure", "🕐", [
+      ["Heure · texte simple", "clock", { bg: "", label: "", w: 220, h: 80 }], ["Heure · texte avec secondes", "clock", { bg: "", label: "", seconds: true, w: 280, h: 80 }],
+      ["Heure · 12 h (AM / PM)", "clock", { bg: "", label: "", fmt: "12h", w: 300, h: 80 }],
+      ["Heure · afficheur 7 segments", "clock", { bg: "", label: "", font: "7 Segments", color: "#ff3b1a", w: 240, h: 90 }],
+      ["Heure · deux-points qui clignotent", "clock", { bg: "", label: "", blinkColon: true, font: "Orbitron", w: 240, h: 80 }],
+      ["Heure · rétroéclairée (phares)", "clock", { bg: "", label: "", font: "Michroma", color: "#bbbbbb", backlight: true, blColor: "#ff8a1a", w: 260, h: 80 }],
+      ["Heure dans un cadre", "clock", {}],
+    ]],
     ["Cartes", "🗺", [
       ["GPS 3D (spéciale ou circuit)", "gps", { view: "3d", w: 900, h: 700 }],
       ["GPS de spéciale (la route défile)", "stagemap", { mode: "gps", w: 700, h: 700 }],
@@ -2195,13 +2235,106 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       fl(1, col); fl(0.62, w.bg2 || "#ffd000"); }
     c.restore();
   };
+  /* ---------------- cadran a aiguille personnalisable (moderne, vintage, sport, 3D...) ---------------- */
+  const gLegacy = R.gauge;
+  const lightsOn = d => !!(d && (d.lights || (+d.lightsStage || 0) >= 1));
+  const GBEZ = { black: ["#3a3a3a", "#050505", "#262626"], chrome: ["#fbfbfb", "#7b7f86", "#e9ebee", "#4b4f55"], gold: ["#fff1a8", "#a77b1c", "#f5d778", "#6b4b0c"] };
+  function gShade(col, k) { const m = /^#([0-9a-f]{6})$/i.exec(col || ""); if (!m) return col || "#888";
+    const n = parseInt(m[1], 16), f = v => Math.max(0, Math.min(255, Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k))));
+    return "#" + [n >> 16, (n >> 8) & 255, n & 255].map(v => f(v).toString(16).padStart(2, "0")).join(""); }
+  R.gauge = (c, w, d, t) => {
+    if (!w.style) return gLegacy(c, w, d, t);                    // anciens cadrans : rendu d'origine, rien ne change
+    const st = w.style, is3d = st === "3d", modern = st === "modern";
+    const min = +w.min || 0, max = w.maxField ? (+val(d, w.maxField) || +w.max || 100) : (+w.max || 100), v = val(d, w.field);
+    const sw = Math.max(30, Math.min(330, +w.sweep || 270)) * Math.PI / 180, a0 = Math.PI / 2 + (Math.PI * 2 - sw) / 2 + (+w.turn || 0) * Math.PI / 180, a1 = a0 + sw;
+    const R0 = Math.min(w.w, w.h) / 2 - 3, cx = w.x + w.w / 2, cy = w.y + w.h / 2;
+    const bz = w.bezel || "none", bw = bz === "none" ? 0 : R0 * (+w.bezelW || 0.08), rad = R0 - bw;
+    const lit = w.backlight && lightsOn(d), ink = lit ? (w.blColor || "#ff8a1a") : (w.ink || "#eeeeee"), tick = lit ? (w.blColor || "#ff8a1a") : (w.tick || w.ink || "#eeeeee");
+    const glow = lit ? rad * 0.07 : 0, ang = x => a0 + sw * Math.max(-0.02, Math.min(1.02, (x - min) / ((max - min) || 1)));
+    c.save();
+    /* lunette */
+    if (bw > 0) { const cols = bz === "color" ? [gShade(w.bezelColor || "#c01010", 0.45), gShade(w.bezelColor || "#c01010", -0.35), w.bezelColor || "#c01010", gShade(w.bezelColor || "#c01010", -0.6)] : GBEZ[bz] || GBEZ.black;
+      const g = c.createLinearGradient(cx - R0, cy - R0, cx + R0, cy + R0); cols.forEach((col, i) => g.addColorStop(i / (cols.length - 1), col));
+      c.beginPath(); c.arc(cx, cy, R0, 0, Math.PI * 2); c.fillStyle = g; c.fill();
+      if (is3d) { c.beginPath(); c.arc(cx, cy, rad + bw * 0.25, 0, Math.PI * 2); c.lineWidth = bw * 0.35; c.strokeStyle = "rgba(0,0,0,.35)"; c.stroke(); } }
+    /* fond */
+    c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2);
+    if (w.face2 || is3d) { const g = c.createRadialGradient(cx, cy - rad * 0.25, rad * 0.05, cx, cy, rad); g.addColorStop(0, w.face2 || gShade(w.face || "#111111", 0.18)); g.addColorStop(1, w.face || "#0b0b0b"); c.fillStyle = g; }
+    else c.fillStyle = w.face || "#0b0b0b";
+    if (st === "sport") { c.fill(); try { const p = H_.carbon && H_.carbon(c); if (p) { c.fillStyle = p; c.globalAlpha = 0.55; c.fill(); c.globalAlpha = 1; } } catch (e) {} } else c.fill();
+    if (is3d) { const g = c.createRadialGradient(cx, cy, rad * 0.75, cx, cy, rad); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.55)"); c.fillStyle = g; c.fill(); }
+    /* arc moderne (piste + progression) */
+    const arcW = rad * (+w.arcW || 0.07), arcR = rad * 0.9;
+    if (modern) { c.beginPath(); c.arc(cx, cy, arcR, a0, a1); c.lineWidth = arcW; c.lineCap = "round"; c.strokeStyle = w.arcColor || "#26292f"; c.stroke();
+      if (!isNil(v)) { c.beginPath(); c.arc(cx, cy, arcR, a0, Math.max(a0 + 0.001, ang(v))); c.strokeStyle = w.needle || "#ff5a1f"; c.shadowColor = w.needle || "#ff5a1f"; c.shadowBlur = rad * 0.08; c.stroke(); c.shadowBlur = 0; } }
+    /* zone rouge */
+    if (w.redFrom !== "" && w.redFrom != null && +w.redFrom < max) { c.beginPath(); c.arc(cx, cy, modern ? arcR : rad * 0.89, ang(+w.redFrom), a1); c.lineWidth = modern ? arcW : rad * 0.06; c.lineCap = "butt"; c.strokeStyle = w.red || "#e8231b"; c.stroke(); }
+    if (+w.lowZone > 0) { c.beginPath(); c.arc(cx, cy, modern ? arcR : rad * 0.89, a0, a0 + sw * Math.min(1, +w.lowZone)); c.lineWidth = modern ? arcW : rad * 0.06; c.lineCap = "butt"; c.strokeStyle = w.red || "#e8231b"; c.stroke(); }
+    /* graduations + chiffres */
+    const step = +w.step || (max - min) / 10, sub = Math.max(1, Math.round(+w.minor || 2)), labs = String(w.labels || "").trim() ? String(w.labels).split(",") : null;
+    const numR = rad * (+w.numR || (modern ? 0.66 : 0.7)), tOut = modern ? arcR - arcW * 0.9 : rad * 0.97;
+    if (glow) { c.shadowColor = ink; c.shadowBlur = glow; }
+    const nMaj = Math.max(1, Math.round((max - min) / step));
+    const nL = labs ? Math.max(1, labs.length - 1) : nMaj, maxLen = labs ? Math.max(...labs.map(x => x.trim().length), 1) : String(Math.round(Math.max(Math.abs(max), Math.abs(min)) / (+w.div || 1))).length;
+    const nsz = Math.min(rad * 0.15, numR * sw / nL * 0.8 / (0.58 * maxLen)) * (+w.numSize || 1);       // chiffres plus petits quand ils sont nombreux
+    for (let i = 0; i <= nMaj * sub; i++) {
+      const x = min + (max - min) * i / (nMaj * sub), a = ang(x), mj = i % sub === 0, L = rad * (mj ? 0.12 : 0.06);
+      if (w.ticks !== false) { c.beginPath(); c.moveTo(cx + Math.cos(a) * tOut, cy + Math.sin(a) * tOut); c.lineTo(cx + Math.cos(a) * (tOut - L), cy + Math.sin(a) * (tOut - L));
+        c.lineWidth = rad * (mj ? 0.022 : 0.01); c.lineCap = "butt"; c.strokeStyle = tick; c.stroke(); }
+    }
+    if (w.numbers !== false) {
+      if (labs) labs.forEach((s, i) => { s = s.trim(); if (!s) return; const a = ang(min + (max - min) * (labs.length > 1 ? i / (labs.length - 1) : 0.5));
+        txt(c, s, cx + Math.cos(a) * numR, cy + Math.sin(a) * numR, w.font, nsz, ink, "center", w.bold !== false, glow); });
+      else for (let i = 0; i <= nMaj; i++) { const x = min + step * i; if (x > max + 1e-6) break; const a = ang(x);
+        const s = String(+(x / (+w.div || 1)).toFixed(Math.abs(x / (+w.div || 1)) < 10 && (x / (+w.div || 1)) % 1 ? 1 : 0));
+        txt(c, s, cx + Math.cos(a) * numR, cy + Math.sin(a) * numR, w.font, nsz, ink, "center", w.bold !== false, glow); }
+    }
+    c.shadowBlur = 0;
+    /* titre + valeur numerique */
+    const below = rad * 0.38;
+    if (w.label) txt(c, w.label, cx, cy + (w.digital ? below + rad * 0.22 : below), w.labelFont || w.font, rad * 0.11 * (+w.labelSize || 1), w.labelColor || ink, "center", false, glow);
+    if (w.digital && !isNil(v)) txt(c, (+v).toFixed(+w.decimals || 0) + (w.unit || ""), cx, cy + below, w.digiFont || w.font, rad * 0.2, w.digiColor || ink, "center", true, glow);
+    /* aiguille */
+    const ns = w.needleStyle || "tapered";
+    if (ns !== "none") {
+      const a = ang(isNil(v) ? min : v), L = rad * (+w.needleLen || 0.88), nw = rad * 0.03 * (+w.needleW || 1), col = w.needle || "#ff5a1f";
+      c.save(); c.translate(cx, cy); c.rotate(a);
+      if (is3d || w.shadow) { c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = rad * 0.05; c.shadowOffsetX = rad * 0.025; c.shadowOffsetY = rad * 0.035; }
+      else if (lit) { c.shadowColor = col; c.shadowBlur = rad * 0.06; }
+      c.fillStyle = col; c.strokeStyle = col; c.lineCap = "round"; c.beginPath();
+      if (ns === "line") { c.moveTo(-rad * 0.15, 0); c.lineTo(L, 0); c.lineWidth = nw * 1.2; c.stroke(); }
+      else if (ns === "arrow") { c.moveTo(-rad * 0.12, 0); c.lineTo(L - nw * 5, 0); c.lineWidth = nw; c.stroke(); c.beginPath(); c.moveTo(L, 0); c.lineTo(L - nw * 6, -nw * 2.2); c.lineTo(L - nw * 6, nw * 2.2); c.closePath(); c.fill(); }
+      else if (ns === "baton") { c.moveTo(-rad * 0.18, -nw * 1.4); c.lineTo(L * 0.82, -nw * 1.4); c.lineTo(L, 0); c.lineTo(L * 0.82, nw * 1.4); c.lineTo(-rad * 0.18, nw * 1.4); c.closePath(); c.fill();
+        c.shadowBlur = 0; c.fillStyle = w.needleTip || "#ffffff"; c.fillRect(L * 0.62, -nw * 0.6, L * 0.25, nw * 1.2); }
+      else if (ns === "vintage") { c.moveTo(-rad * 0.28, 0); c.lineTo(L, 0); c.lineWidth = nw * 0.7; c.stroke(); c.beginPath(); c.arc(-rad * 0.24, 0, nw * 2.4, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.moveTo(L * 0.55, 0); c.lineTo(L * 0.66, -nw * 1.6); c.lineTo(L * 0.77, 0); c.lineTo(L * 0.66, nw * 1.6); c.closePath(); c.fill(); }
+      else { c.moveTo(-rad * 0.16, -nw * 1.5); c.lineTo(L, -nw * 0.3); c.lineTo(L, nw * 0.3); c.lineTo(-rad * 0.16, nw * 1.5); c.closePath(); c.fill(); }
+      c.restore();
+      const hr = rad * (+w.hubSize || 0.09);
+      c.beginPath(); c.arc(cx, cy, hr, 0, Math.PI * 2);
+      if (is3d) { const g = c.createRadialGradient(cx - hr * 0.35, cy - hr * 0.35, hr * 0.1, cx, cy, hr); g.addColorStop(0, "#9a9a9a"); g.addColorStop(1, w.hub || "#1a1a1a"); c.fillStyle = g; }
+      else c.fillStyle = w.hub || "#1a1a1a";
+      c.fill();
+    }
+    /* verre bombe (3D) */
+    if (is3d || w.glass) { c.save(); c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.clip();
+      const g = c.createLinearGradient(cx, cy - rad, cx, cy + rad * 0.1); g.addColorStop(0, "rgba(255,255,255,.28)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      c.beginPath(); c.ellipse(cx - rad * 0.12, cy - rad * 0.42, rad * 0.95, rad * 0.62, -0.25, 0, Math.PI * 2); c.fillStyle = g; c.fill(); c.restore(); }
+    c.restore();
+  };
   /* heure reelle */
   R.clock = (c, w, d, t) => {
     frame(c, w, w.bg);
-    const n = new Date(), p2 = v => String(v).padStart(2, "0"), s2 = p2(n.getHours()) + ":" + p2(n.getMinutes()) + (w.seconds ? ":" + p2(n.getSeconds()) : "");
+    const n = new Date(), p2 = v => String(v).padStart(2, "0"), h12 = w.fmt === "12h", hh = h12 ? (n.getHours() % 12 || 12) : n.getHours();
+    let s2 = (h12 ? String(hh) : p2(hh)) + ":" + p2(n.getMinutes()) + (w.seconds ? ":" + p2(n.getSeconds()) : "");
+    if (w.blinkColon && n.getMilliseconds() >= 500) s2 = s2.replace(/:/g, " ");
+    if (h12 && w.ampm !== false) s2 += n.getHours() < 12 ? " AM" : " PM";
+    const lit = w.backlight && lightsOn(d), col = lit ? (w.blColor || "#ff8a1a") : (w.color || "#fff"), gl = lit ? Math.max(6, w.h * 0.12) : (+w.glow || 0);
     const lab = w.label === undefined ? "HEURE" : w.label, ls = lab ? Math.min(w.h * 0.22, 18) : 0;
     if (lab) txt(c, lab, w.x + w.w / 2, w.y + ls * 0.9, w.font || "Rajdhani", ls, w.labelColor || "#E10600", "center", true);
-    txt(c, s2, w.x + w.w / 2, w.y + ls + (w.h - ls) / 2, w.font || "Rajdhani", Math.min((w.h - ls) * 0.7, w.w / (s2.length * 0.62)), w.color || "#fff", "center", true);
+    const al = w.align || "center", x = al === "left" ? w.x + 6 : al === "right" ? w.x + w.w - 6 : w.x + w.w / 2;
+    const sz = w.size ? +w.size : Math.min((w.h - ls) * 0.7, w.w / (s2.length * 0.62));
+    txt(c, s2, x, w.y + ls + (w.h - ls) / 2, w.font || "Rajdhani", sz, col, al, w.bold !== false, gl);
   };
   /* pedales : courbe frein / accelerateur sur les dernieres secondes + jauges */
   R.pedals = (c, w, d, t) => {
