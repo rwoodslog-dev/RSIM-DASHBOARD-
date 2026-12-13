@@ -1907,7 +1907,9 @@ def make_handler(st):
             if p == "/api/live":
                 st.set_live(data.get("main"), data.get("pages"))
                 return self.send(200, st.live_dash())
-            if p == "/api/rearcam":                        # {x, y, w, h, mon, fps, q, flip, width}
+            if p == "/api/rearcam":                        # {x, y, w, h, mon, fps, q, flip, width, src, cw, ch, cfps, fov, back, height, pitch, cq, lod} | {install: 1}
+                if data.get("install"):
+                    return self.send(200, st.rearcam.install())
                 return self.send(200, st.rearcam.set(data))
             if p == "/api/live/games":                     # pages par jeu reglees sur le telephone hors-ligne : {games: {jeu: {main, pages}}}
                 for g, e in (data.get("games") or {}).items():
@@ -2800,7 +2802,7 @@ def main():
     st.joy.start()
     _t("volant (boutons)")
     st.cap = capture.Capture(BASE, st.ring, lambda: st.frame)          # capture video / photo en jeu (gardee aussi en mode leger)
-    st.rearcam = rearcam.RearCam(BASE, lambda: st.cap.ffmpeg)          # camera de recul du dash CarPlay (zone de l'ecran du PC)
+    st.rearcam = rearcam.RearCam(BASE, lambda: st.cap.ffmpeg, lambda: (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir())          # camera de recul du dash CarPlay (zone de l'ecran du PC)
     st.mic = capture.Loopback(20, mic=True)                    # micro par defaut de Windows : reco des speciales + ingenieur
     st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None), st.mic)   # jeu ou micro (reco)
     st.voice.clip_of = st.pn.clip_path

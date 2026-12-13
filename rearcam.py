@@ -1,9 +1,12 @@
-"""RSIM - camera de recul pour le dash CarPlay : on filme une zone de l'ecran du PC (le retroviseur virtuel
-de Custom Shaders Patch dans Assetto Corsa, ou n'importe quelle vue arriere) et on l'envoie au telephone en MJPEG.
+"""RSIM - camera de recul pour le dash CarPlay, envoyee au telephone en MJPEG.
+Source 1 (qualite native, Assetto Corsa + CSP) : l'appli CSP « rsim_rearcam » (dossier csp/ de RSIM, copiee dans
+<AC>/apps/lua/) dessine la vue arriere de la voiture et l'enregistre en JPEG ; RSIM la relit et l'envoie.
+Source 2 (repli, tous les jeux) : on filme une zone de l'ecran du PC (retroviseur du jeu).
 FFmpeg ne tourne que tant qu'un telephone regarde (marche arriere), puis s'arrete tout seul.
 Reglages (rearcam.json) : zone x, y, l, h sur l'ecran, ecran n°, images/s, qualite, miroir."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -11,12 +14,17 @@ import time
 
 WIN = sys.platform == "win32"
 NOWIN = 0x08000000 if WIN else 0
-DEFAULT = {"x": 760, "y": 40, "w": 400, "h": 130, "mon": 0, "fps": 20, "q": 6, "flip": False, "width": 800}
+DEFAULT = {"x": 760, "y": 40, "w": 400, "h": 130, "mon": 0, "fps": 20, "q": 6, "flip": False, "width": 800,
+           "src": "auto",                                                # auto = appli CSP si elle repond, sinon ecran
+           "cw": 1280, "ch": 720, "cfps": 20, "fov": 120, "back": 2.2, "height": 0.85, "pitch": 18, "cq": 1, "lod": 3}
+CSP_KEYS = {"cw": "W", "ch": "H", "cfps": "FPS", "fov": "FOV", "back": "BACK", "height": "HEIGHT", "pitch": "PITCH", "cq": "QUALITY", "lod": "LOD"}
+FLOATS = ("back", "height", "pitch")
+APP = "rsim_rearcam"
 
 
 class RearCam:
-    def __init__(self, base, ffmpeg_fn):
-        self.base, self.ffmpeg_fn = base, ffmpeg_fn
+    def __init__(self, base, ffmpeg_fn, ac_dir_fn=None):
+        self.base, self.ffmpeg_fn, self.ac_dir_fn = base, ffmpeg_fn, ac_dir_fn or (lambda: "")
         self.path = os.path.join(base, "rearcam.json")
         try:
             with open(self.path, encoding="utf-8") as f:
@@ -34,14 +42,23 @@ class RearCam:
             sw, sh = capture.screen_size()
         except Exception:
             sw, sh = 1920, 1080
+        app = self.app_dir()
         return dict(self.cfg, running=bool(self.proc and self.proc.poll() is None), viewers=self.viewers, err=self.err,
-                    ffmpeg=bool(self.ffmpeg_fn()), sw=sw, sh=sh)
+                    ffmpeg=bool(self.ffmpeg_fn()), sw=sw, sh=sh, ac=bool(self.ac_dir_fn()),
+                    cspInstalled=bool(app and os.path.isfile(os.path.join(app, APP + ".lua"))), live=getattr(self, "live", ""))
 
     def set(self, data):
         for k in DEFAULT:
             if k in data:
                 v = data[k]
-                self.cfg[k] = bool(v) if k == "flip" else max(0, int(float(v)))
+                if k == "flip":
+                    self.cfg[k] = bool(v)
+                elif k == "src":
+                    self.cfg[k] = v if v in ("auto", "csp", "screen") else "auto"
+                elif k in FLOATS:
+                    self.cfg[k] = round(float(v), 2)
+                else:
+                    self.cfg[k] = max(0, int(float(v)))
         self.cfg["w"], self.cfg["h"] = max(32, self.cfg["w"]) // 2 * 2, max(32, self.cfg["h"]) // 2 * 2
         self.cfg["fps"] = min(30, max(5, self.cfg["fps"]))
         self.cfg["q"] = min(20, max(2, self.cfg["q"]))
@@ -50,8 +67,87 @@ class RearCam:
                 json.dump(self.cfg, f)
         except OSError:
             pass
+        self.write_csp_cfg()
         self.stop()                                   # relance avec la nouvelle zone au prochain affichage
         return self.out()
+
+    # ------------------------------------------------------------ appli CSP (qualite native)
+    def app_dir(self):
+        d = self.ac_dir_fn()
+        return os.path.join(d, "apps", "lua", APP) if d else ""
+
+    def install(self):
+        """Copie l'appli CSP de RSIM (csp/rsim_rearcam) dans Assetto Corsa. A faire jeu ferme (CSP charge les applis au lancement)."""
+        src, dst = os.path.join(self.base, "csp", APP), self.app_dir()
+        if not dst:
+            return {"ok": False, "error": "Assetto Corsa introuvable"}
+        if not os.path.isdir(src):
+            return {"ok": False, "error": "dossier csp/%s absent de RSIM" % APP}
+        try:
+            os.makedirs(dst, exist_ok=True)
+            for f in os.listdir(src):
+                if os.path.isfile(os.path.join(src, f)):
+                    shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
+            self.write_csp_cfg()
+        except OSError as e:
+            return {"ok": False, "error": str(e)}
+        return dict(self.out(), ok=True)
+
+    def write_csp_cfg(self):
+        d = self.app_dir()
+        if not d or not os.path.isdir(d):
+            return
+        c = self.cfg
+        c["cw"], c["ch"] = min(1920, max(320, c["cw"])) // 2 * 2, min(1080, max(180, c["ch"])) // 2 * 2
+        lines = ["[CAM]"] + ["%s=%s" % (v, c[k]) for k, v in CSP_KEYS.items()]
+        try:
+            with open(os.path.join(d, "config.ini"), "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+        except OSError:
+            pass
+
+    def _csp_frames(self, write):
+        """Images rendues par CSP (out/a.jpg / b.jpg + seq.txt). Renvoie False si l'appli ne repond pas."""
+        d = self.app_dir()
+        if not d or not os.path.isfile(os.path.join(d, APP + ".lua")):
+            return False
+        out, want = os.path.join(d, "out"), os.path.join(d, "want.txt")
+        last_seq, last_img, t_want, t0 = None, time.time(), 0, time.time()
+        got = False
+        while True:
+            now = time.time()
+            self.last_view = now
+            if now - t_want > 1:                      # « je regarde » : CSP dessine meme sans marche arriere
+                try:
+                    with open(want, "w") as f:
+                        f.write(str(int(now)))
+                except OSError:
+                    return got
+                t_want = now
+            try:
+                with open(os.path.join(out, "seq.txt"), encoding="utf-8") as f:
+                    sq = f.read().split()
+            except OSError:
+                sq = []
+            if len(sq) == 2 and sq[0] != last_seq:
+                fr = None
+                for name in (sq[1], "b.jpg" if sq[1] == "a.jpg" else "a.jpg"):
+                    try:
+                        with open(os.path.join(out, name), "rb") as f:
+                            b = f.read()
+                    except OSError:
+                        continue
+                    if b[:2] == b"\xff\xd8" and b.rstrip(b"\x00")[-2:] == b"\xff\xd9":
+                        fr = b
+                        break
+                if fr:
+                    last_seq, last_img, got = sq[0], now, True
+                    self.live = "csp"
+                    if not write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(fr) + fr + b"\r\n"):
+                        return True
+            if now - last_img > (8 if not got else 5):   # plus d'images : jeu ferme / appli pas chargee
+                return got
+            time.sleep(0.012)
 
     # ------------------------------------------------------------ capture
     def _src(self, full=False):
@@ -136,6 +232,14 @@ class RearCam:
 
     def stream(self, write):
         """write(bytes) -> False si le telephone a coupe. Envoie les images tant qu'il regarde."""
+        if self.cfg.get("src", "auto") in ("auto", "csp"):
+            self.viewers += 1
+            try:
+                if self._csp_frames(write) or self.cfg.get("src") == "csp":
+                    return
+            finally:
+                self.viewers -= 1
+        self.live = "screen"
         with self.lock:
             if not (self.proc and self.proc.poll() is None) and not self._start():
                 return
