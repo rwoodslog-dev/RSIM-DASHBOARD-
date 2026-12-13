@@ -31,6 +31,7 @@ import acsuite
 import actrack
 import rearcam
 import pcradio
+import geonet
 import training
 import overlays
 import course
@@ -46,6 +47,14 @@ except ImportError:
     coaching = acserver = radio = moza = rigs = pithouse = None
 
 BASE = os.path.dirname(os.path.abspath(sys.argv[0] if getattr(sys, "frozen", False) else __file__))
+_GEONET = None
+
+
+def _geonet():
+    global _GEONET
+    if _GEONET is None:
+        _GEONET = geonet.GeoNet(BASE)
+    return _GEONET
 WEB = os.path.join(BASE, "web")
 SIMHUB = os.path.join(BASE, "simhub")      # dashboards SimHub importes
 CARS = os.path.join(BASE, "cars.json")
@@ -1178,6 +1187,23 @@ def make_handler(st):
                 return self.send(200, st.rearcam.out())
             if p == "/api/pcradio":                        # radio du dash Auto jouee par le PC
                 return self.send(200, st.pcradio.out())
+            if p == "/api/osm":                            # OpenStreetMap (Overpass) via le PC pour la carte du CarPlay
+                q = (parse_qs(urlparse(self.path).query).get("q") or [""])[0]
+                if not q or len(q) > 2000:
+                    return self.send(400, {"error": "q"})
+                b = _geonet().overpass(q)
+                return self.send(200, b) if b else self.send(502, {"error": "OpenStreetMap injoignable depuis le PC", "detail": _geonet().last_err})
+            if p.startswith("/api/tile/"):                 # tuiles de fond de carte (plan / sombre / satellite) via le PC, en cache disque
+                try:
+                    _, _, _, sty, z, x, y = p.split("/")[:7]
+                    b, ct = _geonet().tile(sty, int(z), int(x), int(y.split(".")[0]))
+                except Exception:
+                    b, ct = None, None
+                if not b:
+                    return self.send(502, {"error": "tuile"})
+                self.send_response(200); self.send_header("Content-Type", ct); self.send_header("Content-Length", str(len(b)))
+                self.send_header("Cache-Control", "max-age=604800"); self.cors(); self.end_headers(); self.wfile.write(b)
+                return
             if p == "/api/trackgeo":                       # position GPS du circuit (AC : ui_track.json) pour la carte facon GPS
                 tq = (parse_qs(urlparse(self.path).query).get("track") or [""])[0].strip()
                 acd = (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir()
