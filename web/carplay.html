@@ -109,7 +109,7 @@
   /* camera de recul */
   #cam { position:fixed; inset:0; z-index:35; background:#000; display:none; }
   #cam.on { display:block; }
-  #camWrap { position:absolute; left:50%; top:calc(var(--top) * .4); bottom:calc(var(--rail) + 4px); transform:translateX(-50%); aspect-ratio:16 / 9; max-width:96vw; background:#111; overflow:hidden; border-radius:4px; }
+  #camWrap { position:absolute; inset:0; background:#111; overflow:hidden; }          /* plein ecran, sans bandes noires */
   #camImg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; } #camImg.flip { transform:scaleX(-1); }
   #camCv { position:absolute; inset:0; width:100%; height:100%; }
   #camCap { position:absolute; left:0; right:0; bottom:0; padding:10px 0 12px; text-align:center; background:linear-gradient(transparent, #000b); font-size:clamp(15px, 3.4vh, 22px); color:#e8eaed; }
@@ -225,7 +225,7 @@
     <div class="mut" id="cState2" style="font-size:13px;margin-top:6px"></div>
     <div class="grp" id="gCsp"><b>Qualité native (CSP)</b>
       <button class="pill pri" id="cInst" style="margin-top:8px;width:100%">Installer l'appli dans Assetto Corsa</button>
-      <label>Définition</label><select id="cRes"><option value="960x540">540p (rapide)</option><option value="1280x720">720p</option><option value="1600x900">900p</option><option value="1920x1080">1080p (la plus fine)</option></select>
+      <label>Définition</label><select id="cRes"><option value="540">540p (rapide)</option><option value="720">720p</option><option value="900">900p</option><option value="1080">1080p (la plus fine)</option></select>
       <label>Rendu</label><select id="cQual"><option value="1">Complet (lumières, reflets)</option><option value="0">Rapide (plus léger pour le PC)</option></select>
       <label>Angle de vue <span id="vFov"></span></label><input type="range" id="cFov" min="60" max="170" step="1">
       <label>Position vers l'arrière <span id="vBack"></span></label><input type="range" id="cBack" min="0.5" max="4" step="0.05">
@@ -641,7 +641,9 @@ const camSrc = () => "api/rearcam.mjpg?t=" + Date.now();
 function camUI(j) {                                   // reglages du PC -> panneau
   CC = j; if (!j) return;
   $("cSrc").value = j.src || "auto"; $("cFps").value = j.fps; $("cQ").value = j.q;
-  $("cRes").value = j.cw + "x" + j.ch; if (!$("cRes").value) $("cRes").value = "1280x720"; $("cQual").value = String(j.cq);
+  $("cRes").value = String(j.ch); if (!$("cRes").value) $("cRes").value = "720"; $("cQual").value = String(j.cq);
+  const want = camW(j.ch);                            // image rendue au format de l'ecran : pas de bord coupe ni de bande noire
+  if (j.ac && j.src !== "screen" && Math.abs(want - j.cw) > 8 && !camUI.fixed) { camUI.fixed = true; camCfg({ cw: want }); }
   [["cFov", "fov", "vFov", "°"], ["cBack", "back", "vBack", " m"], ["cHgt", "height", "vHgt", " m"], ["cPit", "pitch", "vPit", "°"], ["cCfps", "cfps", "vCf", ""]]
     .forEach(([id, k, v, u]) => { $(id).value = j[k]; $(v).textContent = "· " + j[k] + u; });
   const scr = j.src === "screen", csp = j.src !== "screen";
@@ -671,7 +673,8 @@ let cfgT = 0; const camCfg = o => { clearTimeout(cfgT); cfgT = setTimeout(() => 
   .then(j => { camUI(j); if (camOn) $("camImg").src = camSrc(); }).catch(() => {}), 500); };
 $("cSrc").onchange = e => camCfg({ src: e.target.value });
 $("cFps").onchange = e => camCfg({ fps: +e.target.value }); $("cQ").onchange = e => camCfg({ q: +e.target.value });
-$("cRes").onchange = e => { const [w, h] = e.target.value.split("x"); camCfg({ cw: +w, ch: +h }); };
+const camW = h => Math.min(2560, Math.round(h * Math.max(innerWidth, innerHeight) / Math.min(innerWidth, innerHeight) / 2) * 2);
+$("cRes").onchange = e => { const h = +e.target.value; camCfg({ cw: camW(h), ch: h }); };
 $("cQual").onchange = e => camCfg({ cq: +e.target.value });
 [["cFov", "fov", "vFov", "°"], ["cBack", "back", "vBack", " m"], ["cHgt", "height", "vHgt", " m"], ["cPit", "pitch", "vPit", "°"], ["cCfps", "cfps", "vCf", ""]]
   .forEach(([id, k, v, u]) => { $(id).oninput = e => { $(v).textContent = "· " + e.target.value + u; camCfg({ [k]: +e.target.value }); }; });

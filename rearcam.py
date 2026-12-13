@@ -98,7 +98,7 @@ class RearCam:
         if not d or not os.path.isdir(d):
             return
         c = self.cfg
-        c["cw"], c["ch"] = min(1920, max(320, c["cw"])) // 2 * 2, min(1080, max(180, c["ch"])) // 2 * 2
+        c["cw"], c["ch"] = min(2560, max(320, c["cw"])) // 2 * 2, min(1080, max(180, c["ch"])) // 2 * 2
         lines = ["[CAM]"] + ["%s=%s" % (v, c[k]) for k, v in CSP_KEYS.items()]
         try:
             with open(os.path.join(d, "config.ini"), "w", encoding="utf-8") as f:
