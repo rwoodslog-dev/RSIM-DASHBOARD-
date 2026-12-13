@@ -28,6 +28,7 @@ import shimport
 import devices
 import optimize
 import acsuite
+import actrack
 import training
 import overlays
 import course
@@ -1052,8 +1053,9 @@ def make_handler(st):
                     return self.send(200, {"pts": r["pts"], "done": 1, "stage": True, "name": r["name"], "len": r["len"]})
                 m0 = st.tracks.get(g0, t0)
                 if m0.get("done", 0) < 0.97 and t0 and re.search(r"assetto corsa$", g0 or "", re.I):    # AC : vrai trace du jeu (ai/fast_lane.ai)
-                    try:
-                        fl = st.acsrv.fast_lane(t0.strip(), "", float(fr.get("trackLen") or 0))
+                    try:                                       # lu directement dans les fichiers du jeu (marche aussi en mode leger, sans rouler)
+                        acd = (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir()
+                        fl = actrack.fast_lane(acd, t0.strip(), "", float(fr.get("trackLen") or 0))
                         if fl and fl.get("pts"):
                             return self.send(200, {"pts": fl["pts"], "done": 1, "len": fl["len"], "src": "ai"})
                     except Exception:

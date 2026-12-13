@@ -3535,17 +3535,18 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
 
   /* ---------- zone utile : on recadre sur le contenu pour que le dash remplisse tout l'ecran ---------- */
   function contentBox(ds, scr) {
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, full = false;
     const add = it => { if (!(it.w > 0 && it.h > 0)) return;
       const visible = it.t !== "rect" || (it.bg && !/^#00/i.test(it.bg)) || it.bd || it.bgb;
       if (!visible || it.hide) return;
-      if (it.w >= ds.w * 0.98 && it.h >= ds.h * 0.98) return;            // fond plein ecran : ne compte pas
+      if (it.w >= ds.w * 0.98 && it.h >= ds.h * 0.98) { if (it.t === "img" || it.t === "gauge") full = true; return; }   // fond uni : ne compte pas ; image / aiguille plein ecran = vrai contenu (cadrans en calques PNG)
       x0 = Math.min(x0, it.x); y0 = Math.min(y0, it.y); x1 = Math.max(x1, it.x + it.w); y1 = Math.max(y1, it.y + it.h); };
     const walk = items => items.forEach(it => it.t === "layer" ? walk(it.ch || []) : add(it));
     walk(scr.items);
-    if (!(x1 > x0 && y1 > y0)) return [0, 0, ds.w, ds.h];
+    if (full || !(x1 > x0 && y1 > y0)) return [0, 0, ds.w, ds.h];
     x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(ds.w, x1); y1 = Math.min(ds.h, y1);
     if ((x1 - x0) * (y1 - y0) > ds.w * ds.h * 0.92) return [0, 0, ds.w, ds.h];   // deja plein ecran
+    if ((x1 - x0) < ds.w * 0.7 || (y1 - y0) < ds.h * 0.7) return [0, 0, ds.w, ds.h];      // recadrage trop fort = dash mal compris : on montre tout (comme SimHub)
     return [x0, y0, x1 - x0, y1 - y0];
   }
 
