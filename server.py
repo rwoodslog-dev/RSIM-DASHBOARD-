@@ -1189,7 +1189,7 @@ def make_handler(st):
                 return self.send(200, st.pcradio.out())
             if p == "/api/osm":                            # OpenStreetMap (Overpass) via le PC pour la carte du CarPlay
                 q = (parse_qs(urlparse(self.path).query).get("q") or [""])[0]
-                if not q or len(q) > 2000:
+                if not q or len(q) > 30000:
                     return self.send(400, {"error": "q"})
                 b = _geonet().overpass(q)
                 return self.send(200, b) if b else self.send(502, {"error": "OpenStreetMap injoignable depuis le PC", "detail": _geonet().last_err})

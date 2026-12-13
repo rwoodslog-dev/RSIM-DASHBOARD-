@@ -452,7 +452,8 @@ function drawMap(cv, mini) {
   const road = (lw, col) => { c.beginPath(); TM.pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); if (!TM.stage) c.closePath();
     c.lineWidth = lw / k; c.strokeStyle = col; c.lineCap = c.lineJoin = "round"; c.stroke(); };
   const tiles = drawTiles(c, k);
-  if (tiles) { road(7 * dpr, "#00000040"); road(4 * dpr, "#ffffffb0"); }                  // vraie carte dessous : le circuit en fin trace
+  if (tiles === "vec") { road(22 * dpr, "#86ada8"); road(17 * dpr, "#c8dad7"); }                      // plan facon GPS : circuit = route principale, sans bande sombre
+  else if (tiles) { road(7 * dpr, "#00000040"); road(4 * dpr, "#ffffffb0"); }                  // vraie carte dessous : le circuit en fin trace
   else { road(60 * dpr, "#3a6a6e"); road(22 * dpr, "#9fbdba"); road(17 * dpr, "#c8dad7"); }          // abords, bords, route
   if (me && info) {                                                                     // trajet devant : bleu Waze
     c.beginPath(); const j1 = walk(info.i, 900); for (let j = info.i; j <= j1; j++) { const p = at(j); j === info.i ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1]); }
@@ -516,9 +517,9 @@ const GEO = { key: "", fit: null, busy: false, msg: "" };
 const STY = { plan: ["https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png", "© OpenStreetMap · © CARTO", 20],
   sombre: ["https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png", "© OpenStreetMap · © CARTO", 20],
   satellite: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "Images © Esri", 19] };
-const STY_ORDER = ["plan", "sombre", "satellite", "aucun"];
-let mapSty = LS.get("mapSty", "plan");
-$("zSty").onclick = () => { mapSty = STY_ORDER[(STY_ORDER.indexOf(mapSty) + 1) % STY_ORDER.length]; LS.set("mapSty", mapSty); notify("🗺", "Fond de carte", mapSty[0].toUpperCase() + mapSty.slice(1)); };
+const STY_ORDER = ["jeu", "plan", "sombre", "satellite", "aucun"];
+let mapSty = LS.get("mapSty2", "jeu");
+$("zSty").onclick = () => { mapSty = STY_ORDER[(STY_ORDER.indexOf(mapSty) + 1) % STY_ORDER.length]; LS.set("mapSty2", mapSty); notify("🗺", "Fond de carte", { jeu: "Plan façon GPS de voiture" }[mapSty] || mapSty[0].toUpperCase() + mapSty.slice(1)); };
 const TILES = new Map();
 function tile(z, x, y) {
   const key = mapSty + "/" + z + "/" + x + "/" + y; let t = TILES.get(key);
@@ -526,28 +527,90 @@ function tile(z, x, y) {
     t.img.onload = () => t.ok = true;
     t.img.onerror = () => { if (t.n++ === 0) t.img.src = direct; else t.bad = true; };      // 1) via le PC (cache)  2) en direct depuis le telephone
     t.img.src = "api/tile/" + mapSty + "/" + z + "/" + x + "/" + y;
-    TILES.set(key, t); if (TILES.size > 400) TILES.delete(TILES.keys().next().value); }
+    TILES.set(key, t); if (TILES.size > 1200) TILES.delete(TILES.keys().next().value); }
   return t;
 }
 const MERC = 156543.03392804097;                       // metres par pixel au zoom 0, a l'equateur
+// plan facon GPS de voiture : routes, parkings, batiments d'OpenStreetMap autour du circuit, dessines dans les couleurs de l'ecran
+const VEC = { key: "", busy: false, wait: 0, P: null };
+const fitM = f => new DOMMatrix([Math.cos(f.th), Math.sin(f.th), -Math.sin(f.th), Math.cos(f.th), f.tx, f.ty]);     // carte RSIM -> metres locaux (repere OSM)
+async function vecLoad() {
+  const f = GEO.fit; if (!f || !TM.pts || VEC.busy || VEC.key === TM.key || Date.now() < VEC.wait) return;
+  VEC.busy = true; VEC.key = TM.key; VEC.P = null;
+  try {
+    const L = fitM(f), cosl = Math.cos(f.lat0 * Math.PI / 180), Rc = 6378137 * cosl, my0 = Math.log(Math.tan(Math.PI / 4 + f.lat0 * Math.PI / 360));
+    const ll = q => { const lon = f.lon0 + q.x / Rc * 180 / Math.PI, lat = (2 * Math.atan(Math.exp(my0 - q.y / Rc)) - Math.PI / 2) * 180 / Math.PI; return lat.toFixed(5) + "," + lon.toFixed(5); };
+    const poly = []; let last = null;
+    for (const p of TM.pts) { if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 200) continue; last = p; poly.push(ll(L.transformPoint(new DOMPoint(p[0], p[1])))); if (poly.length > 220) break; }
+    const q = "[out:json][timeout:120];way(around:220," + poly.join(",") + ")->.w;(way.w[building];way.w[amenity=parking];way.w[highway];way.w[natural=water];way.w[leisure=pitch];);out geom;";
+    let o = null;
+    try { const r = await fetch("api/osm?q=" + encodeURIComponent(q)); if (r.ok) o = await r.json(); } catch (e) {}
+    if (!o) { VEC.key = ""; VEC.wait = Date.now() + 60000; $("wAttr").textContent = "Plan : OpenStreetMap injoignable (nouvel essai dans 1 min)"; return; }
+    const loc = (la, lo) => [(lo - f.lon0) * Math.PI / 180 * Rc, -(Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)) - my0) * Rc];
+    const P = { bld: new Path2D(), park: new Path2D(), water: new Path2D(), green: new Path2D(), roads: {} };
+    const RW = { motorway: 22, trunk: 16, primary: 14, secondary: 12, tertiary: 10, unclassified: 8, residential: 8, living_street: 6, service: 5, track: 3, footway: 2, path: 2, cycleway: 2, steps: 2, bridleway: 2 };
+    for (const w of o.elements || []) {
+      const g = w.geometry; if (!g || g.length < 2) continue; const t = w.tags || {};
+      const path = new Path2D(); g.forEach((n, i) => { const a = loc(n.lat, n.lon); i ? path.lineTo(a[0], a[1]) : path.moveTo(a[0], a[1]); });
+      if (t.building) P.bld.addPath(path); else if (t.amenity === "parking") P.park.addPath(path); else if (t.natural === "water") P.water.addPath(path);
+      else if (t.leisure === "pitch") P.green.addPath(path);
+      else if (t.highway && t.highway !== "raceway") { const hw = t.highway.replace("_link", ""), wd = RW[hw] || 6; (P.roads[wd] = P.roads[wd] || new Path2D()).addPath(path); }
+    }
+    VEC.P = P; $("wAttr").textContent = "";
+  } catch (e) { VEC.key = ""; VEC.wait = Date.now() + 60000; } finally { VEC.busy = false; }
+}
+function drawVec(c, k) {
+  const f = GEO.fit; if (!f || f.mir !== MIR()) return;
+  if (VEC.key !== TM.key) vecLoad();
+  const P = VEC.P; if (!P) return;
+  const dpr = Math.min(2, devicePixelRatio || 1), px = v => v * dpr / k;
+  c.save(); c.setTransform(c.getTransform().multiply(fitM(f).inverse())); c.lineJoin = c.lineCap = "round";
+  c.fillStyle = "#3b6e6c"; c.fill(P.green);
+  c.fillStyle = "#24506b"; c.fill(P.water);
+  c.fillStyle = "#386a6b"; c.fill(P.park); c.strokeStyle = "#86ada8"; c.lineWidth = px(1.2); c.stroke(P.park);
+  const ws = Object.keys(P.roads).map(Number).sort((a, b) => a - b);
+  for (const w of ws) { c.strokeStyle = "#5f8c89"; c.lineWidth = Math.max(w + 3, px(w > 4 ? 4.5 : 2.5)); c.stroke(P.roads[w]); }        // bords
+  for (const w of ws) { c.strokeStyle = w > 4 ? "#9dbcb9" : "#7fa5a1"; c.lineWidth = Math.max(w, px(w > 4 ? 3 : 1.2)); c.stroke(P.roads[w]); }
+  c.fillStyle = "#467a78"; c.fill(P.bld); c.strokeStyle = "#a9c8c3"; c.lineWidth = px(1); c.stroke(P.bld);
+  c.restore();
+  $("wAttr").textContent = "© OpenStreetMap";
+}
 function drawTiles(c, k) {
+  if (mapSty === "jeu") { drawVec(c, k); return VEC.P && GEO.fit && GEO.fit.mir === MIR() ? "vec" : false; }                                               // plan dessine + circuit en grand comme avant
   const f = GEO.fit; if (!f || mapSty === "aucun" || !STY[mapSty] || f.mir !== MIR()) return false;
-  const cosl = Math.cos(f.lat0 * Math.PI / 180), z = Math.max(3, Math.min(STY[mapSty][2], Math.round(Math.log2(MERC * cosl * k)))), mpp = MERC * cosl / Math.pow(2, z);
-  const n = Math.pow(2, z), X0 = (f.lon0 + 180) / 360 * n * 256, la = f.lat0 * Math.PI / 180, Y0 = (1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n * 256;
-  const cs = Math.cos(f.th), sn = Math.sin(f.th);
-  const G = new DOMMatrix([cs / mpp, sn / mpp, -sn / mpp, cs / mpp, f.tx / mpp + X0, f.ty / mpp + Y0]);   // repere de la carte RSIM -> pixels des tuiles
-  const toPx = c.getTransform().multiply(G.inverse());                                                     // pixels des tuiles -> ecran
-  const inv = toPx.inverse(), W = c.canvas.width, H = c.canvas.height;
-  const pts = [[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => inv.transformPoint(new DOMPoint(x, y)));
-  const x0 = Math.floor(Math.min(...pts.map(p => p.x)) / 256), x1 = Math.floor(Math.max(...pts.map(p => p.x)) / 256);
-  const y0 = Math.floor(Math.min(...pts.map(p => p.y)) / 256), y1 = Math.floor(Math.max(...pts.map(p => p.y)) / 256);
-  if ((x1 - x0 + 1) * (y1 - y0 + 1) > 120) return false;
-  c.save(); c.setTransform(toPx); c.imageSmoothingQuality = "high";
-  let any = false;
-  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
-    if (ty < 0 || ty >= n) continue; const t = tile(z, ((tx % n) + n) % n, ty);
-    if (t.ok) { c.drawImage(t.img, tx * 256, ty * 256, 256.5, 256.5); any = true; }
+  const cosl = Math.cos(f.lat0 * Math.PI / 180), zmax = STY[mapSty][2], zf = Math.log2(MERC * cosl * k);
+  let z = GEO.z || Math.round(zf); if (Math.abs(zf - z) > 0.8) z = Math.round(zf);                   // hysteresis : pas de va-et-vient entre deux niveaux de zoom
+  z = Math.max(3, Math.min(zmax, z)); GEO.z = z;
+  const W = c.canvas.width, H = c.canvas.height;
+  let toPx, x0, x1, y0, y1, n;
+  for (let tries = 0; ; tries++) {                                                                    // trop de tuiles (vue 3D lointaine) -> niveau plus grossier
+    const mpp = MERC * cosl / Math.pow(2, z); n = Math.pow(2, z);
+    const X0 = (f.lon0 + 180) / 360 * n * 256, la = f.lat0 * Math.PI / 180, Y0 = (1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n * 256;
+    const cs = Math.cos(f.th), sn = Math.sin(f.th);
+    const G = new DOMMatrix([cs / mpp, sn / mpp, -sn / mpp, cs / mpp, f.tx / mpp + X0, f.ty / mpp + Y0]);   // repere de la carte RSIM -> pixels des tuiles
+    toPx = c.getTransform().multiply(G.inverse());
+    const inv = toPx.inverse(), pts = [[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => inv.transformPoint(new DOMPoint(x, y)));
+    x0 = Math.floor(Math.min(...pts.map(p => p.x)) / 256); x1 = Math.floor(Math.max(...pts.map(p => p.x)) / 256);
+    y0 = Math.floor(Math.min(...pts.map(p => p.y)) / 256); y1 = Math.floor(Math.max(...pts.map(p => p.y)) / 256);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 140 || z <= 3 || tries > 4) break;
+    z--;
   }
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > 300) return false;
+  c.save(); c.setTransform(toPx); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+  if (z > 3) { const d = Math.min(2, z - 3), sc = 1 << d, m = n >> d, T = 256 * sc;                 // sous-couche grossiere : bouche les jointures et les trous
+    for (let ty = Math.floor(y0 / sc); ty <= Math.floor(y1 / sc); ty++) for (let tx = Math.floor(x0 / sc); tx <= Math.floor(x1 / sc); tx++) {
+      if (ty < 0 || ty >= m) continue; const p = tile(z - d, ((tx % m) + m) % m, ty);
+      if (p.ok) c.drawImage(p.img, tx * T - 2, ty * T - 2, T + 4, T + 4); } }
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+    if (ty < 0 || ty >= n) continue; const xx = ((tx % n) + n) % n, t = tile(z, xx, ty);
+    if (t.ok) { c.drawImage(t.img, tx * 256 - 1, ty * 256 - 1, 258, 258); continue; }           // leger chevauchement : pas de joints entre tuiles
+    for (let d = 1; d <= 5 && z - d >= 0; d++) {                                                      // en attendant : la tuile parente agrandie (floue mais pas de trou)
+      const s = 1 << d, p = TILES.get(mapSty + "/" + (z - d) + "/" + (xx >> d) + "/" + (ty >> d));
+      if (p && p.ok) { const sw = 256 / s; c.drawImage(p.img, (xx % s) * sw, (ty % s) * sw, sw, sw, tx * 256 - 1, ty * 256 - 1, 258, 258); break; }
+    }
+  }
+  if (z > 5) { const zp = z - 3, sh = 3;                                                              // fond grossier toujours demande -> sert de remplacant
+    for (let ty = y0 >> sh; ty <= y1 >> sh; ty++) for (let tx = x0 >> sh; tx <= x1 >> sh; tx++) { const m = 1 << zp; if (ty >= 0 && ty < m) tile(zp, ((tx % m) + m) % m, ty); } }
   c.restore();
   $("wAttr").textContent = STY[mapSty][1];
   return true;
