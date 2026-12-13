@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSIM · Notes AC classique</title>
+<style>
+  :root { --bg:#0E0F12; --p:#17191E; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2fd06b; --warn:#e8b04a; }
+  * { box-sizing:border-box; } button, input, select { font:inherit; color:inherit; }
+  body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; overflow-x:hidden; }
+  main { max-width:900px; margin:0 auto; padding:14px 12px 70px; display:grid; gap:12px; }
+  h1 { margin:0; font:900 italic 22px "Segoe UI"; } h1 b { color:var(--acc); }
+  a.home { color:var(--m); text-decoration:none; font-weight:700; }
+  .card { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:12px; min-width:0; }
+  .card h3 { margin:0 0 8px; font:800 16px "Segoe UI"; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; } .mut { color:var(--m); font-size:13px; }
+  button { background:#1E2127; border:1px solid #30343C; border-radius:10px; padding:7px 11px; cursor:pointer; font-weight:700; }
+  button.on { background:var(--acc); border-color:var(--acc); color:#fff; } button.pri { background:var(--acc); border-color:var(--acc); }
+  select, input[type=number] { background:#111318; border:1px solid #2a2e36; border-radius:10px; padding:7px 9px; max-width:100%; }
+  select.grow { flex:1 1 200px; min-width:0; }
+  input[type=range] { accent-color:var(--acc); flex:1 1 140px; min-width:0; }
+  .sw { width:52px; height:30px; border-radius:20px; padding:0; position:relative; flex:none; } .sw::after { content:""; position:absolute; top:4px; left:4px; width:22px; height:22px; border-radius:50%; background:#888; transition:.15s; }
+  .sw.on::after { left:26px; background:#fff; }
+  .nt { display:grid; grid-template-columns:56px minmax(0,1fr) auto; gap:8px; align-items:center; padding:8px 4px; border-top:1px solid #23272e; border-radius:8px; }
+  .nt.next { background:#2a1414; box-shadow:inset 3px 0 0 var(--acc); }
+  .nt .at { color:var(--m); font:700 13px "Segoe UI"; text-align:right; }
+  .nt .tx { font:800 16px "Segoe UI"; overflow-wrap:anywhere; } .nt .tx small { font-weight:600; color:var(--m); font-size:12px; margin-left:4px; }
+  .nt .bt { display:flex; gap:5px; } .nt .bt button { padding:5px 9px; }
+  .v-mine { color:var(--ok); } .v-mix { color:var(--warn); } .v-none { color:#777; }
+  .ed { grid-column:1 / -1; display:grid; gap:8px; background:#111318; border:1px solid #2a2e36; border-radius:10px; padding:10px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; } .chips button { padding:5px 9px; font-size:13px; font-weight:600; }
+  .live { font:800 15px "Segoe UI"; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row" style="justify-content:space-between"><h1>NOTES <b>AC CLASSIQUE</b></h1><a class="home" href="dash_home.html">⌂ Menu</a></div>
+  <div class="card">
+    <div class="mut">Sur tes spéciales de rallye (mods), RSIM calcule les notes d'après la forme de la route et les dit avec <b>ta voix</b> (tes phrases enregistrées pour Pacenote Pal). Corrige ici celles qui ne te vont pas.</div>
+    <div class="row" style="margin-top:10px"><button class="sw" id="gOn"></button><b>Notes en jeu</b><span class="mut" id="live"></span></div>
+    <div class="row" style="margin-top:8px"><span>Annonce</span><input type="range" id="lead" min="2" max="6" step="0.5"><b id="leadV"></b><span class="mut">avant le virage</span></div>
+    <div class="row" style="margin-top:6px"><button class="sw" id="mine"></button><span>Uniquement ma voix <span class="mut">(sinon la voix du pack complète les mots manquants)</span></span></div>
+  </div>
+  <div class="card">
+    <h3>Spéciale</h3>
+    <div class="row"><select id="trk" class="grow"></select><button id="cur">📍 Piste en cours</button></div>
+    <div class="row" style="margin-top:8px"><button class="sw" id="tOn"></button><span id="tInfo">Notes actives sur cette piste</span></div>
+    <div class="row" style="margin-top:8px"><button id="add">＋ Ajouter une note</button><button id="regen">↻ Recalculer les notes</button><span class="mut" id="stat"></span></div>
+    <div class="mut" style="margin-top:6px"><span class="v-mine">●</span> ta voix · <span class="v-mix">●</span> en partie la voix du pack · <span class="v-none">●</span> rien à dire</div>
+  </div>
+  <div class="card" id="list"></div>
+</main>
+<script>
+"use strict";
+{
+const $ = id => document.getElementById(id);
+const get = u => fetch(u, { cache: "no-store" }).then(r => r.json()).catch(() => null);
+const post = (u, b) => fetch(u, { method: "POST", body: JSON.stringify(b || {}) }).then(r => r.json()).catch(() => null);
+const W = { And: "et", Into: "dans", Long: "long", VeryLong: "très long", Short: "court", Tightens: "se referme", TightensLate: "se referme tard",
+  Opens: "s'ouvre", OpensLate: "s'ouvre tard", OverCrest: "sur crête", DontCut: "ne coupe pas", Cut: "coupe", KeepIn: "reste intérieur",
+  KeepOut: "reste extérieur", Caution: "attention", Brake: "freine", Late: "tard", Narrows: "rétrécit", OverBumps: "sur bosses",
+  OverJumpSmall: "sur petit saut", Slippery: "glissant", Crest: "crête", Finish: "arrivée", KinksStartingLeft: "légers, gauche d'abord", KinksStartingRight: "légers, droite d'abord" };
+const CN = [];
+for (const [s, f] of [["Left", "gauche"], ["Right", "droite"]]) {
+  for (let i = 1; i <= 6; i++) CN.push([s + i, f + " " + i]);
+  CN.push([s + "HP", "épingle " + f], [s + "Square", "équerre " + f], [s + "Kink", f + " légère"], [s + "Flat", f + " plat"]);
+}
+CN.push(["KinksStartingLeft", W.KinksStartingLeft], ["KinksStartingRight", W.KinksStartingRight]);
+const MODS = ["Long", "VeryLong", "Short", "Tightens", "TightensLate", "Opens", "OpensLate", "OverCrest", "DontCut", "Cut", "KeepIn", "KeepOut", "Caution", "Brake", "Late", "Narrows", "OverBumps", "OverJumpSmall", "Slippery"];
+const SOLO = [["Crest", "crête"], ["Caution", "attention"], ["Brake", "freine"], ["OverBumps", "sur bosses"], ["Narrows", "rétrécit"], ["Finish", "arrivée"]];
+const DISTS = [40, 50, 60, 70, 80, 90, 100, 130, 150, 170, 200, 250, 300, 350];
+let T = null, CFG = {}, ST = {}, open = -1, saveT = 0;
+const sel = () => { const v = $("trk").value.split("|"); return { t: v[0] || "", l: v[1] || "" }; };
+
+function sw(el, on) { el.classList.toggle("on", !!on); }
+async function loadTracks(prefer) {
+  const j = await get("api/ac1notes/tracks");
+  if (!j) { $("list").innerHTML = '<div class="mut">RSIM Dash ne répond pas.</div>'; return; }
+  ST = j.state || {}; CFG = ST.cfg || {};
+  const cur = ST.tid ? ST.tid + "|" + (ST.layout || "") : "";
+  const want = prefer || localStorage.getItem("ac1trk") || cur;
+  $("trk").innerHTML = j.tracks.map(t => { const v = t.tid + "|" + t.layout;
+    return `<option value="${v}">${v === cur ? "📍 " : ""}${t.tid}${t.layout ? " · " + t.layout : ""}${t.has ? " ✏" : ""}</option>`; }).join("") ||
+    '<option value="">(aucune piste avec trace AI trouvée)</option>';
+  if ([...$("trk").options].some(o => o.value === want)) $("trk").value = want;
+  showCfg(); loadTrack();
+}
+function showCfg() {
+  sw($("gOn"), CFG.on); sw($("mine"), CFG.mineOnly); $("lead").value = CFG.lead || 3.5; $("leadV").textContent = (CFG.lead || 3.5) + " s";
+}
+async function loadTrack(j) {
+  const { t, l } = sel(); if (!t) return;
+  localStorage.setItem("ac1trk", t + "|" + l);
+  T = j || await get(`api/ac1notes/track?t=${encodeURIComponent(t)}&l=${encodeURIComponent(l)}`);
+  if (!T) return;
+  sw($("tOn"), T.on);
+  $("tInfo").innerHTML = "Notes actives sur cette piste " + (T.ai ? `<span class="mut">(${(T.len / 1000).toFixed(2)} km, ${T.stage ? "spéciale A → B" : "circuit en boucle"})</span>` : '<span class="mut">(pas de trace AI : impossible)</span>');
+  const nm = T.notes.filter(n => n.voice === "mine").length;
+  $("stat").textContent = `${T.notes.length} notes · ${nm} avec ta voix${T.edited ? " · corrigées par toi" : ""}`;
+  render();
+}
+function render() {
+  const live = ST.key === T.key;
+  $("list").innerHTML = T.notes.length ? "" : '<div class="mut">Aucune note. « Recalculer les notes » ou « Ajouter une note ».</div>';
+  T.notes.forEach((n, i) => {
+    const d = document.createElement("div"); d.className = "nt" + (live && ST.next === i ? " next" : "");
+    d.innerHTML = `<div class="at">${n.at} m</div><div class="tx"><span class="v-${n.voice}">●</span> ${n.text || "—"}</div>
+      <div class="bt"><button data-a="play" title="Écouter sur le PC">▶</button><button data-a="ed" class="${open === i ? "on" : ""}" title="Corriger">✏</button></div>`;
+    d.querySelector('[data-a=play]').onclick = () => post("api/ac1notes/play", { note: n });
+    d.querySelector('[data-a=ed]').onclick = () => { open = open === i ? -1 : i; render(); };
+    if (open === i) d.appendChild(editor(n, i));
+    $("list").appendChild(d);
+  });
+}
+function editor(n, i) {
+  const e = document.createElement("div"); e.className = "ed";
+  const cOpts = `<option value="">— pas de virage —</option>` + CN.map(([k, v]) => `<option value="${k}" ${n.c === k ? "selected" : ""}>${v}</option>`).join("");
+  e.innerHTML = `
+    <div class="row"><span>À</span><input type="number" id="eAt" value="${n.at}" min="0" step="5" style="width:90px"><span class="mut">m du départ</span></div>
+    <div class="row"><select id="ePre"><option value="">—</option><option value="And" ${n.pre === "And" ? "selected" : ""}>et</option><option value="Into" ${n.pre === "Into" ? "selected" : ""}>dans</option></select>
+      <select id="eC" class="grow">${cOpts}</select></div>
+    <div class="chips" id="eM"></div>
+    <div class="row"><span>Puis</span><select id="eD"><option value="0">—</option>${DISTS.map(x => `<option value="${x}" ${n.dist === x ? "selected" : ""}>${x} m</option>`).join("")}</select>
+      <button id="eDc" class="${n.dc ? "on" : ""}">sur crête</button></div>
+    <div class="row"><button id="eDel">🗑 Supprimer</button><button id="eOk" class="pri">OK</button></div>`;
+  const chips = () => {
+    const list = n.c ? MODS.map(k => [k, W[k]]) : SOLO;
+    e.querySelector("#eM").innerHTML = list.map(([k, v]) => `<button data-m="${k}" class="${(n.m || []).includes(k) ? "on" : ""}">${v}</button>`).join("");
+    e.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
+      const k = b.dataset.m; n.m = n.m || [];
+      n.m = n.m.includes(k) ? n.m.filter(x => x !== k) : (n.c ? [...n.m, k] : [k]);
+      change(); chips();
+    });
+  };
+  chips();
+  e.querySelector("#eAt").onchange = ev => { n.at = Math.max(0, Math.round(+ev.target.value || 0)); change(); };
+  e.querySelector("#ePre").onchange = ev => { n.pre = ev.target.value; change(); };
+  e.querySelector("#eC").onchange = ev => { const had = !!n.c; n.c = ev.target.value; if (had !== !!n.c) n.m = []; if (!n.c) n.pre = ""; change(); chips(); };
+  e.querySelector("#eD").onchange = ev => { n.dist = +ev.target.value; if (!n.dist) n.dc = false; change(); };
+  e.querySelector("#eDc").onclick = ev => { n.dc = !n.dc; ev.target.classList.toggle("on", n.dc); change(); };
+  e.querySelector("#eDel").onclick = () => { T.notes.splice(i, 1); open = -1; change(true); };
+  e.querySelector("#eOk").onclick = () => { open = -1; change(true); };
+  return e;
+}
+function change(now) {
+  clearTimeout(saveT);
+  saveT = setTimeout(save, now ? 0 : 700);
+}
+async function save() {
+  const { t, l } = sel();
+  const keepAt = open >= 0 && T.notes[open] ? T.notes[open].at : null;
+  const j = await post("api/ac1notes/save", { t, l, notes: T.notes.map(({ at, pre, c, m, dist, dc }) => ({ at, pre, c, m, dist, dc })) });
+  if (j) { if (keepAt !== null) open = j.notes.findIndex(x => x.at === keepAt); loadTrack(j); }
+}
+$("trk").onchange = () => { open = -1; loadTrack(); };
+$("cur").onclick = () => { if (ST.tid) { $("trk").value = ST.tid + "|" + (ST.layout || ""); open = -1; loadTrack(); } };
+$("gOn").onclick = async () => { CFG = (await post("api/ac1notes/cfg", { on: !CFG.on })).cfg; showCfg(); };
+$("mine").onclick = async () => { CFG = (await post("api/ac1notes/cfg", { mineOnly: !CFG.mineOnly })).cfg; showCfg(); loadTrack(); };
+$("lead").oninput = () => { $("leadV").textContent = $("lead").value + " s"; };
+$("lead").onchange = async () => { CFG = (await post("api/ac1notes/cfg", { lead: +$("lead").value })).cfg; showCfg(); };
+$("tOn").onclick = async () => { if (!T) return; await post("api/ac1notes/cfg", { track: { key: T.key, on: !T.on } }); loadTrack(); };
+$("regen").onclick = async () => {
+  if (T && T.edited && !confirm("Recalculer remplace tes corrections sur cette spéciale. Continuer ?")) return;
+  const { t, l } = sel(); open = -1; loadTrack(await post("api/ac1notes/regen", { t, l }));
+};
+$("add").onclick = () => {
+  if (!T) return;
+  const at = ST.key === T.key && ST.s ? ST.s + 60 : (T.notes.length ? T.notes[T.notes.length - 1].at + 100 : 100);
+  T.notes.push({ at, pre: "", c: "Left4", m: [], dist: 0, dc: false, text: "gauche 4", voice: "mine" });
+  T.notes.sort((a, b) => a.at - b.at); open = T.notes.findIndex(n => n.at === at); change(true);
+};
+setInterval(async () => {                         // en roulant : piste en cours + note suivante surlignee
+  const s = await get("api/ac1notes/state"); if (!s) return;
+  const was = ST.next; ST = Object.assign(ST, s);
+  $("live").textContent = s.tid ? `· en jeu : ${s.tid}${s.layout ? " · " + s.layout : ""}${s.s != null ? " · " + (s.s / 1000).toFixed(2) + " km" : ""}` : "· AC non lancé";
+  if (T && s.key === T.key && was !== s.next && open < 0) render();
+}, 1000);
+loadTracks();
+}
+</script>
+</body>
+</html>
