@@ -78,21 +78,29 @@
   #v-map canvas#cvMap { position:absolute; inset:0; width:100%; height:100%; background:#2f5d61; }
   #v-map.d3 { background:linear-gradient(180deg, #0b1d2e 0%, #23465a 22%, #2f5d61 40%); perspective:900px; }
   #v-map.d3 canvas#cvMap { left:-40%; right:-40%; width:180%; top:-30%; height:130%; transform-origin:50% 76.9%; transform:rotateX(58deg); }   /* carte inclinee : vue 3D derriere la voiture */
-  #wAttr { position:absolute; right:max(96px, env(safe-area-inset-right)); bottom:calc(var(--rail) + 2px); font-size:10px; color:#fffc; text-shadow:0 1px 2px #000; pointer-events:none; }
+  #wAttr { position:absolute; right:max(16px, env(safe-area-inset-right)); bottom:calc(var(--rail) + 4px); font-size:10px; color:#fffc; text-shadow:0 1px 2px #000; pointer-events:none; }
   #car3d { position:absolute; left:50%; top:70%; width:84px; height:84px; transform:translate(-50%, -50%); display:none; pointer-events:none; filter:drop-shadow(0 6px 8px #0008); }
   #v-map.d3 #car3d { display:block; }
-  #wTurn { position:absolute; left:max(20px, env(safe-area-inset-left)); top:calc(var(--top) + 10px); width:min(360px, 40vw); background:#0d7a3b; border-radius:6px; overflow:hidden; box-shadow:0 6px 18px #0009; }
-  #wTurn .tp { display:flex; align-items:center; } #wTurn .tp canvas { width:64px; height:64px; margin:10px 14px; flex:none; }
-  #wTurn .tp div { border-left:2px solid #ffffff40; padding:14px 18px; flex:1; } #wTurn b { font-size:32px; font-weight:500; display:block; line-height:1; }
-  #wTurn .bt { background:#0b6a33; padding:10px 18px; font-size:22px; border-top:1px solid #ffffff25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #wEtaP { position:absolute; right:max(20px, env(safe-area-inset-right)); top:calc(var(--top) + 10px); background:#202124e6; border-radius:12px; padding:8px 14px; text-align:right; box-shadow:0 4px 12px #0008; }
-  #wEtaP b { font-size:22px; font-weight:500; color:#81c995; display:block; } #wEtaP span { font-size:14px; color:var(--mut); }
-  #wAlert { position:absolute; left:50%; top:calc(var(--top) + 12px); transform:translateX(-50%); background:#fff; color:#000; border-radius:12px; padding:8px 14px; font-weight:500; display:none; box-shadow:0 4px 14px #0008; font-size:16px; }
-  #wSide { position:absolute; left:max(20px, env(safe-area-inset-left)); bottom:calc(var(--rail) + 12px); display:flex; gap:10px; }
-  #wSide button { width:54px; height:54px; border-radius:6px; background:#2d2f31e6; font-size:26px; box-shadow:0 3px 10px #0007; color:#e8eaed; }
-  #wSpd { position:absolute; right:max(20px, env(safe-area-inset-right)); bottom:calc(var(--rail) + 12px); width:64px; height:64px; border-radius:50%; background:#202124e6;
-    display:grid; place-items:center; text-align:center; box-shadow:0 4px 14px #0008; border:3px solid #e8eaed; }
-  #wSpd b { font-size:24px; font-weight:500; line-height:1; } #wSpd small { font-size:10px; color:var(--mut); display:block; }
+  /* disposition A : bandeau virage sur une ligne, colonne de ronds a droite, vitesse en bas a gauche */
+  #wTurn { position:absolute; left:max(12px, env(safe-area-inset-left)); top:calc(var(--top) + 8px); max-width:min(460px, 54vw); background:#0d7a3b; border-radius:8px; box-shadow:0 4px 12px #0008;
+    display:flex; align-items:center; gap:8px; padding:5px 12px 5px 6px; }
+  #wTurn .tp { display:contents; } #wTurn .tp canvas { width:30px; height:30px; flex:none; }
+  #wTurn .tp div { display:contents; } #wTurn b { font-size:19px; font-weight:500; line-height:1; flex:none; }
+  #wTurn .bt { font-size:15px; color:#e6f4ea; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  #wTurn .bt::before { content:"·"; margin-right:8px; color:#ffffff90; }
+  #wEtaP { position:absolute; right:max(12px, env(safe-area-inset-right)); top:calc(var(--top) + 8px); background:#202124e6; border-radius:16px; padding:6px 12px; box-shadow:0 3px 10px #0008;
+    display:flex; align-items:baseline; gap:8px; white-space:nowrap; }
+  #wEtaP b { font-size:16px; font-weight:500; color:#81c995; } #wEtaP span { font-size:13px; color:var(--mut); }
+  #wAlert { position:absolute; left:50%; top:calc(var(--top) + 52px); transform:translateX(-50%); background:#fff; color:#000; border-radius:12px; padding:8px 14px; font-weight:500; display:none; box-shadow:0 4px 14px #0008; font-size:16px; }
+  #wSide { position:absolute; right:max(12px, env(safe-area-inset-right)); top:calc(var(--top) + 52px); display:flex; flex-direction:column; gap:8px; align-items:flex-end; }
+  #wSide button, #wMore button { width:40px; height:40px; border-radius:50%; background:#202124e6; font-size:18px; box-shadow:0 2px 8px #0007; color:#e8eaed; padding:0; display:grid; place-items:center; }
+  #wSide .mr { position:relative; }
+  #wMore { position:absolute; right:48px; top:0; display:none; gap:8px; }
+  #wMore.on { display:flex; } #zMore.on { background:#1a73e8; }
+  #wMore button { font-size:15px; }
+  #wSpd { position:absolute; left:max(12px, env(safe-area-inset-left)); bottom:calc(var(--rail) + 10px); width:52px; height:52px; border-radius:50%; background:#202124e6;
+    display:grid; place-items:center; text-align:center; box-shadow:0 3px 10px #0008; border:2px solid #e8eaed; }
+  #wSpd b { font-size:19px; font-weight:500; line-height:1; } #wSpd small { font-size:9px; color:var(--mut); display:block; }
   /* radio / youtube / telephone / messages */
   .split { display:grid; gap:12px; } #v-mus .pane { grid-template-columns:1fr 1.2fr; }
   #mArt { width:min(130px, 26vh); height:min(130px, 26vh); background:#fff; border-radius:20px; } #v-yt .pane { grid-template-columns:1.6fr 1fr; }
@@ -186,7 +194,7 @@
   <div id="wTurn"><div class="tp"><canvas id="cvTurn" width="128" height="128"></canvas><div><b id="wDist">–</b></div></div><div class="bt" id="wTxt">Suivez le circuit</div></div>
   <div id="wEtaP"><b id="wEta">--:--</b><span id="wRem">– km</span></div>
   <div id="wAlert"></div>
-  <div id="wSide"><button id="zNorth" title="Nord en haut / sens de la route">✳</button><button id="zIn">+</button><button id="zOut">−</button><button id="zAll" title="Vue du circuit entier">🌐</button><button id="z3d" title="Vue 3D / vue de dessus">3D</button><button id="zMir" title="Carte en miroir">⇋</button><button id="zSty" title="Fond de carte : plan / sombre / satellite / aucun">🗺</button></div>
+  <div id="wSide"><button id="zIn" title="Zoom +">+</button><button id="zOut" title="Zoom −">−</button><div class="mr"><button id="zMore" title="Plus d'options">⋯</button><div id="wMore"><button id="zNorth" title="Nord en haut / sens de la route">✳</button><button id="zAll" title="Vue du circuit entier">🌐</button><button id="z3d" title="Vue 3D / vue de dessus">3D</button><button id="zMir" title="Carte en miroir">⇋</button><button id="zSty" title="Fond de carte : plan / sombre / satellite / aucun">🗺</button></div></div></div>
   <div id="wAttr"></div>
   <div id="car3d"><svg viewBox="0 0 100 100"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd0ff"/><stop offset="1" stop-color="#1a73e8"/></linearGradient></defs>
     <ellipse cx="50" cy="86" rx="30" ry="9" fill="#0006"/><path d="M50 8 L84 80 L50 64 L16 80 Z" fill="url(#cg)" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg></div>
@@ -486,6 +494,9 @@ function arrow(cv, turn) {                       // icone du prochain virage
 const fmtDist = m => m >= 1000 ? (m / 1000).toFixed(1).replace(".", ",") + " km" : Math.max(10, Math.round(m / 10) * 10) + " m";
 let alertUntil = 0;
 function wazeAlert(t, col) { const a = $("wAlert"); a.textContent = t; a.style.background = col || "#fff"; a.style.color = col ? "#fff" : "#000"; a.style.display = "block"; alertUntil = performance.now() + 2500; }
+let moreT = 0; const moreKeep = () => { clearTimeout(moreT); moreT = setTimeout(() => { $("wMore").classList.remove("on"); $("zMore").classList.remove("on"); }, 6000); };
+$("zMore").onclick = () => { const o = $("wMore").classList.toggle("on"); $("zMore").classList.toggle("on", o); if (o) moreKeep(); else clearTimeout(moreT); };
+$("wMore").addEventListener("click", moreKeep);
 $("zIn").onclick = () => { zoom = Math.min(4, zoom * 1.3); LS.set("zoom", zoom); };
 $("zOut").onclick = () => { zoom = Math.max(0.25, zoom / 1.3); LS.set("zoom", zoom); };
 $("zNorth").onclick = () => { north = !north; LS.set("north", north); $("zNorth").textContent = north ? "N" : "✳"; };
