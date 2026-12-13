@@ -124,7 +124,9 @@ class PcRadio:
         try:
             import pygame
             if not pygame.mixer.get_init():
-                pygame.mixer.init(SR, -16, CH, 2048)
+                pygame.mixer.init(SR, -16, CH, 4096)
+            fr, sz, nch = pygame.mixer.get_init()          # le mixer peut deja tourner (autre module) : on suit SON format, sinon voix robot / ralentie
+            fmt, bps = {-16: ("s16le", 2), 16: ("u16le", 2), -8: ("s8", 1), 8: ("u8", 1), 32: ("f32le", 4), -32: ("f32le", 4)}.get(sz, ("s16le", 2))
             pygame.mixer.set_num_channels(max(8, pygame.mixer.get_num_channels()))
             ch = pygame.mixer.Channel(7)
             ch.set_volume(self.cfg["vol"])
@@ -145,7 +147,7 @@ class PcRadio:
                 continue
             try:
                 p = subprocess.Popen([ff, "-loglevel", "error", "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5",
-                                      "-i", st["url"], "-vn", "-f", "s16le", "-ac", str(CH), "-ar", str(SR), "pipe:1"],
+                                      "-i", st["url"], "-vn", "-f", fmt, "-ac", str(nch), "-ar", str(fr), "pipe:1"],
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=NOWIN)
             except Exception as e:
                 self.err, self.on = str(e), False
@@ -154,12 +156,12 @@ class PcRadio:
                 self.proc = p
             got = False
             while self.on and self.gen == g:
-                b = p.stdout.read(CHUNK)
+                b = p.stdout.read(fr * nch * bps // 2)     # 0,5 s de son
                 if not b:
                     break
                 got = True
                 self.err = ""
-                snd = pygame.mixer.Sound(buffer=b[:len(b) // 4 * 4])
+                snd = pygame.mixer.Sound(buffer=b[:len(b) // (nch * bps) * (nch * bps)])
                 while ch.get_queue() is not None and self.on and self.gen == g:
                     time.sleep(0.02)
                 if not (self.on and self.gen == g):
