@@ -1254,6 +1254,24 @@ def make_handler(st):
             if p == "/api/rearcam/shot.jpg":               # tout l'ecran du PC (petit) pour choisir la zone filmee
                 j = st.rearcam.shot()
                 return self.send(200, j, "image/jpeg") if j else self.send(503, {"error": "capture impossible (ffmpeg ?)"})
+            if p == "/api/topcam":                         # GPS « vue reelle » : reglages de la vue du dessus
+                return self.send(200, {k: st.rearcam.cfg.get(k, rearcam.TOP_DEF[k]) for k in rearcam.TOP_DEF})
+            if p == "/api/topcam.mjpg":                    # GPS « vue reelle » : la route du jeu vue du dessus (AC + appli CSP RSIM)
+                self.send_response(200)
+                self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+                self.send_header("Cache-Control", "no-store")
+                self.cors()
+                self.end_headers()
+
+                def wr2(b):
+                    try:
+                        self.wfile.write(b)
+                        self.wfile.flush()
+                        return True
+                    except Exception:
+                        return False
+                st.rearcam.stream_top(wr2)
+                return
             if p == "/api/rearcam.mjpg":                   # flux video de la zone (retroviseur CSP...) tant que le telephone regarde
                 self.send_response(200)
                 self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
@@ -1996,6 +2014,8 @@ def make_handler(st):
                 elif do == "stop":
                     st.pcradio.stop()
                 return self.send(200, st.pcradio.set(data))
+            if p == "/api/topcam":
+                return self.send(200, st.rearcam.top_set(data))
             if p == "/api/rearcam":                        # {x, y, w, h, mon, fps, q, flip, width, src, cw, ch, cfps, fov, back, height, pitch, cq, lod} | {install: 1}
                 if data.get("install"):
                     return self.send(200, st.rearcam.install())

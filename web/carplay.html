@@ -81,6 +81,8 @@
   #wAttr { position:absolute; right:max(16px, env(safe-area-inset-right)); bottom:calc(var(--rail) + 4px); font-size:10px; color:#fffc; text-shadow:0 1px 2px #000; pointer-events:none; }
   #car3d { position:absolute; left:50%; top:70%; width:84px; height:84px; transform:translate(-50%, -50%); display:none; pointer-events:none; filter:drop-shadow(0 6px 8px #0008); }
   #v-map.d3 #car3d { display:block; }
+  #topImg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; background:#000; }
+  #v-map.reel #topImg { display:block; } #v-map.reel #car3d { display:none !important; }
   /* disposition A : bandeau virage sur une ligne, colonne de ronds a droite, vitesse en bas a gauche */
   #wTurn { position:absolute; left:max(12px, env(safe-area-inset-left)); top:calc(var(--top) + 8px); max-width:min(460px, 54vw); background:#0d7a3b; border-radius:8px; box-shadow:0 4px 12px #0008;
     display:flex; align-items:center; gap:8px; padding:5px 12px 5px 6px; }
@@ -191,6 +193,7 @@
 <!-- navigation -->
 <section class="view" id="v-map">
   <canvas id="cvMap"></canvas>
+  <img id="topImg" alt="">
   <div id="wTurn"><div class="tp"><canvas id="cvTurn" width="128" height="128"></canvas><div><b id="wDist">–</b></div></div><div class="bt" id="wTxt">Suivez le circuit</div></div>
   <div id="wEtaP"><b id="wEta">--:--</b><span id="wRem">– km</span></div>
   <div id="wAlert"></div>
@@ -558,13 +561,13 @@ function wazeAlert(t, col) { const a = $("wAlert"); a.textContent = t; a.style.b
 let moreT = 0; const moreKeep = () => { clearTimeout(moreT); moreT = setTimeout(() => { $("wMore").classList.remove("on"); $("zMore").classList.remove("on"); }, 6000); };
 $("zMore").onclick = () => { const o = $("wMore").classList.toggle("on"); $("zMore").classList.toggle("on", o); if (o) moreKeep(); else clearTimeout(moreT); };
 $("wMore").addEventListener("click", moreKeep);
-$("zIn").onclick = () => { zoom = Math.min(4, zoom * 1.3); LS.set("zoom", zoom); };
-$("zOut").onclick = () => { zoom = Math.max(0.25, zoom / 1.3); LS.set("zoom", zoom); };
+$("zIn").onclick = () => { if (REEL.on) return reelSet({ talt: Math.round(((REEL.cfg || {}).talt || 60) / 1.3) }); zoom = Math.min(4, zoom * 1.3); LS.set("zoom", zoom); };
+$("zOut").onclick = () => { if (REEL.on) return reelSet({ talt: Math.round(((REEL.cfg || {}).talt || 60) * 1.3) }); zoom = Math.max(0.25, zoom / 1.3); LS.set("zoom", zoom); };
 $("zNorth").onclick = () => { north = !north; LS.set("north", north); $("zNorth").textContent = north ? "N" : "✳"; };
 $("zNorth").textContent = north ? "N" : "✳";
 let d3 = LS.get("d3", true);
 const set3d = () => { $("v-map").classList.toggle("d3", d3 && !overview); $("z3d").style.background = d3 ? "#1a73e8" : ""; };
-$("z3d").onclick = () => { d3 = !d3; LS.set("d3", d3); set3d(); };
+$("z3d").onclick = () => { d3 = !d3; LS.set("d3", d3); set3d(); if (REEL.on) reelSet({ ttilt: d3 ? 45 : 0 }); };
 $("zMir").onclick = () => { LS.set("mir:" + (F.game || ""), !MIR()); if (TM.raw) setTrack(TM.key, TM.raw); $("zMir").style.background = MIR() ? "#1a73e8" : ""; };
 set3d();
 $("zAll").onclick = () => { overview = !overview; $("zAll").style.background = overview ? "#1a73e8" : ""; set3d(); };
@@ -577,9 +580,9 @@ const GEO = { key: "", fit: null, busy: false, msg: "" };
 const STY = { plan: ["https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png", "© OpenStreetMap · © CARTO", 20],
   sombre: ["https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png", "© OpenStreetMap · © CARTO", 20],
   satellite: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "Images © Esri", 19] };
-const STY_ORDER = ["jeu", "plan", "sombre", "satellite", "aucun"];
+const STY_ORDER = ["reel", "jeu", "plan", "sombre", "satellite", "aucun"];
 let mapSty = LS.get("mapSty2", "jeu");
-$("zSty").onclick = () => { mapSty = STY_ORDER[(STY_ORDER.indexOf(mapSty) + 1) % STY_ORDER.length]; LS.set("mapSty2", mapSty); notify("🗺", "Fond de carte", { jeu: "Plan façon GPS de voiture" }[mapSty] || mapSty[0].toUpperCase() + mapSty.slice(1)); };
+$("zSty").onclick = () => { mapSty = STY_ORDER[(STY_ORDER.indexOf(mapSty) + 1) % STY_ORDER.length]; LS.set("mapSty2", mapSty); notify("🗺", "Fond de carte", { jeu: "Plan façon GPS de voiture", reel: "Vue réelle (route du jeu)" }[mapSty] || mapSty[0].toUpperCase() + mapSty.slice(1)); };
 const TILES = new Map();
 function tile(z, x, y) {
   const key = mapSty + "/" + z + "/" + x + "/" + y; let t = TILES.get(key);
@@ -758,11 +761,28 @@ async function geoLoad() {
 }
 setInterval(geoLoad, 2000);
 
+/* « vue reelle » : la vraie route du jeu filmee du dessus par l'appli CSP (asphalte, vibreurs, marquages, ta voiture) */
+const REEL = { on: false, ok: false, at: 0, cfg: null };
+function reelTick(map) {
+  const want = map && mapSty === "reel" && /assetto corsa$/i.test(F.game || "");
+  const im = $("topImg");
+  if (want && !REEL.on) { REEL.on = true; REEL.ok = false; REEL.at = performance.now(); im.src = "api/topcam.mjpg?t=" + Date.now();
+    reelSet({ ttilt: (typeof d3 !== "undefined" && d3) ? 45 : 0 }); }
+  if (!want && REEL.on) { REEL.on = false; im.removeAttribute("src"); }
+  if (REEL.on && !REEL.ok && im.naturalWidth > 0) REEL.ok = true;
+  const show = REEL.on && REEL.ok;
+  $("v-map").classList.toggle("reel", show);
+  if (REEL.on && !REEL.ok && performance.now() - REEL.at > 8000) $("wAttr").textContent = "Vue réelle : lance Assetto Corsa (appli CSP RSIM installée)";
+  else if (show) $("wAttr").textContent = "Vue réelle · Assetto Corsa";
+  else if (map && mapSty === "reel" && !/assetto corsa$/i.test(F.game || "")) $("wAttr").textContent = "Vue réelle : seulement avec Assetto Corsa";
+}
+const reelSet = b => fetch("api/topcam", { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).then(j => REEL.cfg = j).catch(() => {});
 let navAt = 0;
 function navTick() {
   const map = VIEW === "map", now = performance.now();
   if (!map && now - navAt < 250) return; navAt = now;
   let info = null;
+  reelTick(map);
   if (map) info = drawMap($("cvMap"));
   else if (TM.pts && carM()) info = nearest(carM());
   if (info && carM()) dirCheck(carM(), info.i);

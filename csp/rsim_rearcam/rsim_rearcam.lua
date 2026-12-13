@@ -29,6 +29,47 @@ local function makeShot()
   shotKey = C.W .. 'x' .. C.H .. ':' .. C.QUALITY .. ':' .. C.LOD
 end
 
+-- vue du dessus (GPS « vue reelle » du telephone) : la vraie route du jeu (asphalte, vibreurs, marquages) et la voiture
+local T = { W = 1280, H = 720, FPS = 15, FOV = 50, ALT = 60, TILT = 0, AHEAD = 0.25 }
+local function loadTop()
+  local ok, ini = pcall(ac.INIConfig.load, cfgFile)
+  if not ok or not ini then return end
+  for k, v in pairs(T) do T[k] = ini:get('TOP', k, v) end
+end
+loadTop()
+local tshot, tkey, tseq, taccT, wantTop, tLast = nil, '', 0, 0, 0, 0
+local function topUpdate(dt, car)
+  if os.time() >= wantTop + 4 then
+    if tshot and os.time() > tLast + 30 then tshot:dispose(); tshot = nil end
+    return
+  end
+  taccT = taccT + dt
+  if taccT < 1 / math.max(5, math.min(30, T.FPS)) then return end
+  taccT = 0
+  local key = T.W .. 'x' .. T.H
+  if not tshot or tkey ~= key then
+    if tshot then tshot:dispose() end
+    tshot = ac.GeometryShot(ac.findNodes('sceneRoot:yes'), vec2(T.W, T.H), 1, false, render.AntialiasingMode.CMAA)
+    tshot:setSky(false); tshot:setParticles(true); tshot:setTransparentPass(true)
+    tshot:setClippingPlanes(1, 3000); tshot:setShadersType(render.ShadersType.Main); tshot:setMaxLayer(3)
+    tkey = key
+  end
+  local fl = vec3(car.look.x, 0, car.look.z)
+  if fl:length() < 0.01 then fl = vec3(0, 0, 1) end
+  fl = fl:normalize()
+  local t = math.rad(math.max(0, math.min(70, T.TILT)))
+  local upW = vec3(0, 1, 0)
+  local dir = (fl * math.sin(t) - upW * math.cos(t)):normalize()
+  local camUp = (fl * math.cos(t) + upW * math.sin(t)):normalize()
+  local target = car.position + fl * (T.ALT * T.AHEAD)
+  tshot:update(target - dir * T.ALT, dir, camUp, T.FOV)
+  tseq = tseq + 1
+  local name = (tseq % 2 == 0) and 'top_a.jpg' or 'top_b.jpg'
+  tshot:save(outDir .. '/' .. name, ac.ImageFormat.JPG)
+  io.save(outDir .. '/seq_top.txt', tseq .. ' ' .. name)
+  tLast = os.time()
+end
+
 local acc, cfgT, seq, wantUntil, lastShot = 0, 10, 0, 0, 0
 local active = false
 
@@ -55,10 +96,13 @@ function script.update(dt)
   if cfgT > 1 then
     cfgT = 0
     loadCfg()
+    loadTop()
     wantUntil = tonumber(io.load(wantFile) or '') or 0
+    wantTop = tonumber(io.load(__dirname .. '/want_top.txt') or '') or 0
   end
   local car = ac.getCar(0)
   if not car then return end
+  topUpdate(dt, car)
   active = car.gear == -1 or os.time() < wantUntil + 4
   if not active then
     if shot and os.time() > lastShot + 30 then shot:dispose(); shot = nil end

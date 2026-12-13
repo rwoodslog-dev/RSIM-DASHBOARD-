@@ -20,6 +20,8 @@ DEFAULT = {"x": 760, "y": 40, "w": 400, "h": 130, "mon": 0, "fps": 20, "q": 6, "
 CSP_KEYS = {"cw": "W", "ch": "H", "cfps": "FPS", "fov": "FOV", "back": "BACK", "height": "HEIGHT", "pitch": "PITCH", "cq": "QUALITY", "lod": "LOD"}
 FLOATS = ("back", "height", "pitch")
 APP = "rsim_rearcam"
+TOP_KEYS = {"tw": "W", "th": "H", "tfps": "FPS", "tfov": "FOV", "talt": "ALT", "ttilt": "TILT", "tahead": "AHEAD"}     # vue du dessus (GPS « vue reelle »)
+TOP_DEF = {"tw": 1280, "th": 720, "tfps": 15, "tfov": 50, "talt": 60, "ttilt": 0, "tahead": 0.25}
 
 
 class RearCam:
@@ -136,18 +138,39 @@ class RearCam:
         c = self.cfg
         c["cw"], c["ch"] = min(2560, max(320, c["cw"])) // 2 * 2, min(1080, max(180, c["ch"])) // 2 * 2
         lines = ["[CAM]"] + ["%s=%s" % (v, c[k]) for k, v in CSP_KEYS.items()]
+        lines += ["", "[TOP]"] + ["%s=%s" % (v, c.get(k, TOP_DEF[k])) for k, v in TOP_KEYS.items()]
         try:
             with open(os.path.join(d, "config.ini"), "w", encoding="utf-8") as f:
                 f.write("\n".join(lines) + "\n")
         except OSError:
             pass
 
-    def _csp_frames(self, write):
+    def top_set(self, data):
+        """Reglages de la vue du dessus (hauteur = zoom, inclinaison = 3D)."""
+        for k, (lo, hi) in {"talt": (8, 400), "ttilt": (0, 70), "tfov": (20, 90), "tfps": (5, 30), "tahead": (0, 0.6), "tw": (320, 1920), "th": (180, 1080)}.items():
+            if k in data:
+                try:
+                    self.cfg[k] = max(lo, min(hi, float(data[k]) if k == "tahead" else int(float(data[k]))))
+                except (TypeError, ValueError):
+                    pass
+        try:
+            with open(self.path, "w", encoding="utf-8") as f:
+                json.dump(self.cfg, f)
+        except OSError:
+            pass
+        self.write_csp_cfg()
+        return {k: self.cfg.get(k, TOP_DEF[k]) for k in TOP_DEF}
+
+    def stream_top(self, write):
+        """Flux de la vue du dessus rendue par CSP (seulement AC + appli CSP RSIM)."""
+        return self._csp_frames(write, "_top")
+
+    def _csp_frames(self, write, kind=""):
         """Images rendues par CSP (out/a.jpg / b.jpg + seq.txt). Renvoie False si l'appli ne repond pas."""
         d = self.app_dir()
         if not d or not os.path.isfile(os.path.join(d, APP + ".lua")):
             return False
-        out, want = os.path.join(d, "out"), os.path.join(d, "want.txt")
+        out, want = os.path.join(d, "out"), os.path.join(d, "want%s.txt" % kind)
         last_seq, last_img, t_want, t0 = None, time.time(), 0, time.time()
         got = False
         while True:
@@ -161,13 +184,13 @@ class RearCam:
                     return got
                 t_want = now
             try:
-                with open(os.path.join(out, "seq.txt"), encoding="utf-8") as f:
+                with open(os.path.join(out, "seq%s.txt" % kind), encoding="utf-8") as f:
                     sq = f.read().split()
             except OSError:
                 sq = []
             if len(sq) == 2 and sq[0] != last_seq:
                 fr = None
-                for name in (sq[1], "b.jpg" if sq[1] == "a.jpg" else "a.jpg"):
+                for name in (sq[1], sq[1].replace("a.jpg", "b.jpg") if sq[1].endswith("a.jpg") else sq[1].replace("b.jpg", "a.jpg")):
                     try:
                         with open(os.path.join(out, name), "rb") as f:
                             b = f.read()
@@ -178,7 +201,8 @@ class RearCam:
                         break
                 if fr:
                     last_seq, last_img, got = sq[0], now, True
-                    self.live = "csp"
+                    if not kind:
+                        self.live = "csp"
                     if not write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(fr) + fr + b"\r\n"):
                         return True
             if now - last_img > (8 if not got else 5):   # plus d'images : jeu ferme / appli pas chargee
