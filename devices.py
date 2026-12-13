@@ -83,6 +83,11 @@ class Devices:
                 return None
             if "sets" in fields and isinstance(fields["sets"], dict):   # pages perso par jeu : {jeu ou "*": [dash, dash...]}
                 dv["sets"] = {str(g)[:60]: [str(x)[:80] for x in (v or [])][:20] for g, v in fields["sets"].items() if isinstance(v, list)}
+            if "carplay" in fields:                     # ecran CarPlay : un seul appareil (le bouton du volant ne fait basculer que lui)
+                if fields["carplay"]:
+                    self.d["carplayDev"] = code
+                elif self.d.get("carplayDev") == code:
+                    self.d["carplayDev"] = ""
             if "sync" in fields:                        # pages : suivent le volant / la box (communes) ou propres a cet appareil
                 dv["sync"] = bool(fields["sync"])
             for k in ("name", "role", "mode", "profile"):
@@ -134,7 +139,7 @@ class Devices:
         for dv in self.d["devices"]:
             s = self.seen.get(dv["code"], {})
             out.append(dict(dv, online=now - s.get("at", 0) < 8, ip=s.get("ip", ""), ua=s.get("ua", ""),
-                            sync=bool(dv.get("sync", dv.get("code") == "1"))))
+                            sync=bool(dv.get("sync", dv.get("code") == "1")), carplay=dv["code"] == self.d.get("carplayDev")))
         return out
 
 

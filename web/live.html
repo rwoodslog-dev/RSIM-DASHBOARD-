@@ -789,7 +789,7 @@ if (!EMBED) {
     $m("pgList").querySelectorAll("[data-u]").forEach(b => b.onclick = () => { const i = +b.dataset.u; [PGS[i - 1], PGS[i]] = [PGS[i], PGS[i - 1]]; pgDraw(); });
     $m("pgList").querySelectorAll("[data-d]").forEach(b => b.onclick = () => { const i = +b.dataset.d; [PGS[i + 1], PGS[i]] = [PGS[i], PGS[i + 1]]; pgDraw(); });
     $m("pgList").querySelectorAll("[data-x]").forEach(b => b.onclick = () => { PGS.splice(+b.dataset.x, 1); pgDraw(); }); };
-  $m("mCar").onclick = async () => { try { if (DEVC) await sendAct("carplay_dev:" + DEVC); await sendAct("carplay_on"); } catch (e) {} location.href = "carplay.html"; };   // cet appareil devient celui du CarPlay
+  $m("mCar").onclick = async () => { try { if (frame && frame.carplayDev && frame.carplayDev === DEVC) await sendAct("carplay_on"); } catch (e) {} location.href = "carplay.html"; };   // l'ecran CarPlay se choisit dans Parametres > Appareils
   $m("mPages").onclick = async () => {
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
     const e = G && (G.games || []).find(g => g.game === G.cur);

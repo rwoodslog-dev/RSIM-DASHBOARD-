@@ -623,7 +623,7 @@ function qr(cv, text) {
 const devPost = b => fetch("api/devices", { method: "POST", body: JSON.stringify(b) }).then(r => r.json());
 async function devLoad() {
   try { DEV = await (await fetch("api/devices")).json(); } catch (e) { return; }
-  const sig = JSON.stringify(DEV.devices.map(d => [d.code, d.name, d.role, d.mode, d.profile]));
+  const sig = JSON.stringify(DEV.devices.map(d => [d.code, d.name, d.role, d.mode, d.profile, d.carplay]));
   if (sig !== devSig) { devSig = sig; devRender(); }
   DEV.devices.forEach(d => { const el = document.getElementById("dst" + d.code); if (el) el.innerHTML = d.online
     ? `<span class="on">● en ligne</span> · ${d.ip}${DEV.game ? " · jeu : " + DEV.game : ""}` : "○ hors ligne"; });
@@ -652,6 +652,8 @@ function devRender() {
       ${role === "dash" && d.mode !== "pages" ? `<select class="ds"><option value="1" ${d.sync ? "selected" : ""}>Pages : suivent le volant / la box (communes)</option>
         <option value="0" ${!d.sync ? "selected" : ""}>Pages : propres à cet appareil</option></select>` : ""}
       ${(role === "dash" || role === "box") && d.mode === "manual" ? `<select class="dp"><option value="">— choisir —</option>${list.map(p => `<option value="${p.id}" ${p.id === d.profile ? "selected" : ""}>${p.name.replace(/^[★🎛▤] /, "")}</option>`).join("")}</select>` : ""}
+      ${role === "dash" ? `<select class="dcp"><option value="0" ${!d.carplay ? "selected" : ""}>🚘 Écran CarPlay : non</option>
+        <option value="1" ${d.carplay ? "selected" : ""}>🚘 Écran CarPlay : oui</option></select>` : ""}
       ${role === "remote" ? `<div style="color:var(--m);font-size:13px;margin-bottom:7px">S'ouvre directement sur la télécommande.</div>` : ""}
       <div style="display:flex;gap:6px"><button class="dc" style="flex:1">📋 Copier l'adresse</button><button class="dan dx">Supprimer</button></div></div>`;
     qr(el.querySelector("canvas"), url);
@@ -662,6 +664,7 @@ function devRender() {
     const dp = el.querySelector(".dp"); if (dp) dp.onchange = e => up({ profile: e.target.value });
     if (d.mode === "pages") devSetWire(el, d, up);
     const ds = el.querySelector(".ds"); if (ds) ds.onchange = e => up({ sync: e.target.value === "1" });
+    const dcp = el.querySelector(".dcp"); if (dcp) dcp.onchange = e => up({ carplay: e.target.value === "1" });
     el.querySelector(".dc").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(url); toast("Adresse copiée"); };
     el.querySelector(".dx").onclick = async () => { if (!confirm("Supprimer « " + (d.name || d.code) + " » ?")) return; await devPost({ action: "delete", code: d.code }); devSig = ""; devLoad(); };
     L.appendChild(el);
