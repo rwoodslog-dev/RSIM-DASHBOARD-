@@ -261,6 +261,34 @@ class StageRoutes:
                 self.busy.discard(key)
         threading.Thread(target=work, daemon=True).start()
 
+    def neighbors(self, game, track, x=None, z=None, cur=None):
+        """Autres speciales du meme endroit (meme carte du jeu) deja connues : pour les dessiner en routes secondaires."""
+        if not re.search(r"rally", game or "", re.I) or re.search(r"dirt|wrc", game or "", re.I) or not cur:
+            return []
+        names = self.names or []
+        ref = self.mem.get(cur)
+        if not ref:
+            return []
+        xs, zs = [p[0] for p in ref], [p[1] for p in ref]
+        bx0, bx1, bz0, bz1 = min(xs) - 4000, max(xs) + 4000, min(zs) - 4000, max(zs) + 4000
+        country = norm(cur).split()[:1]
+        out = []
+        for n in names:
+            if n == cur or norm(n).split()[:1] != country:
+                continue
+            pts = self.mem.get(n)
+            if pts is None and os.path.isfile(self._file(n)):
+                pts = self.route(n)
+            if not pts:
+                continue
+            if any(bx0 < p[0] < bx1 and bz0 < p[1] < bz1 for p in pts[::5]):
+                out.append(pts[::2])
+        if not getattr(self, "_nb_dl", None) == country:       # telecharge en fond les speciales du pays pas encore connues
+            self._nb_dl = country
+            todo = [n for n in names if norm(n).split()[:1] == country and n not in self.mem and not os.path.isfile(self._file(n))]
+            threading.Thread(target=lambda: [self.route(n) for n in todo[:40]], daemon=True).start()
+        return out
+
     def _out(self, name):
         pts = self.mem[name]
         ln = sum(math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) for i in range(1, len(pts)))

@@ -731,7 +731,8 @@ $m("orient").onchange = e => { orientPref = e.target.value; localStorage.setItem
 let SNAP0 = null;
 /* bouton du volant « Dash ⇄ écran Auto » : passe a l'ecran CarPlay quand il s'allume */
 let cpLast;
-function cpEdge(f) { if (EMBED_ || f.carplay === undefined) return; if (cpLast === false && f.carplay) location.href = "carplay.html"; cpLast = !!f.carplay; }
+function cpEdge(f) { if (EMBED_ || f.carplay === undefined) return; const mine = !f.carplayDev || f.carplayDev === DEVC;      // seul l'appareil choisi passe en CarPlay
+  if (cpLast === false && f.carplay && mine) location.href = "carplay.html"; cpLast = !!f.carplay; }
 function capInd(f) {
   const r = f.rec || {}, dot = document.getElementById("recDot"), fl = document.getElementById("shotFlash");
   if (dot) dot.style.display = r.on || f.recOn ? "block" : "none";
@@ -788,7 +789,7 @@ if (!EMBED) {
     $m("pgList").querySelectorAll("[data-u]").forEach(b => b.onclick = () => { const i = +b.dataset.u; [PGS[i - 1], PGS[i]] = [PGS[i], PGS[i - 1]]; pgDraw(); });
     $m("pgList").querySelectorAll("[data-d]").forEach(b => b.onclick = () => { const i = +b.dataset.d; [PGS[i + 1], PGS[i]] = [PGS[i], PGS[i + 1]]; pgDraw(); });
     $m("pgList").querySelectorAll("[data-x]").forEach(b => b.onclick = () => { PGS.splice(+b.dataset.x, 1); pgDraw(); }); };
-  $m("mCar").onclick = async () => { try { await sendAct("carplay_on"); } catch (e) {} location.href = "carplay.html"; };
+  $m("mCar").onclick = async () => { try { if (DEVC) await sendAct("carplay_dev:" + DEVC); await sendAct("carplay_on"); } catch (e) {} location.href = "carplay.html"; };   // cet appareil devient celui du CarPlay
   $m("mPages").onclick = async () => {
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
     const e = G && (G.games || []).find(g => g.game === G.cur);

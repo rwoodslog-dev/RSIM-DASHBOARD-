@@ -311,11 +311,14 @@ function show(v) {
   LS.set("view", v); setTimeout(resize, 0);
 }
 document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { show(b.dataset.v); if (b.dataset.t) { const t = document.querySelector('#mList .tabs [data-t="' + b.dataset.t + '"]'); if (t) t.click(); } });
-const toDash = async () => { try { await fetch("api/action", { method: "POST", body: JSON.stringify({ action: "carplay_off" }) }); } catch (e) {} location.href = "live.html"; };
+const DEVC = (localStorage.getItem("rsimDevSel") || "").replace(/\W/g, "");          // appareil (telephone / tablette) choisi dans le menu du dash
+let cpDev = "";
+const toDash = async () => { try { if (!cpDev || cpDev === DEVC) await fetch("api/action", { method: "POST", body: JSON.stringify({ action: "carplay_off" }) }); } catch (e) {} location.href = "live.html"; };
 $("toDash").onclick = $("toDash2").onclick = toDash;
 /* bouton du volant « Dash ⇄ écran Auto » : retour au dash quand il s'eteint */
 let cpLast;
-function cpEdge(f) { if (f.carplay === undefined) return; if (cpLast === true && !f.carplay) location.href = "live.html"; cpLast = !!f.carplay; }
+function cpEdge(f) { if (f.carplay === undefined) return; cpDev = f.carplayDev || ""; const mine = !cpDev || cpDev === DEVC;
+  if (cpLast === true && !f.carplay && mine) location.href = "live.html"; cpLast = !!f.carplay; }
 $("homeB").onclick = () => show("home");
 $("camApp").onclick = () => camOpen(true);
 $("mediaP").onclick = e => { if (e.target.id === "miniI") R.toggle(); else show("mus"); };
@@ -426,6 +429,48 @@ function findCamera() {
   }
   return best ? { i: best.i % n, p: at(best.i) } : null;
 }
+/* toutes les routes connues du circuit, meme sans internet : plan du jeu (AC map.png), stands, variantes, autres speciales */
+const EX = { key: "", busy: false, lines: null, img: null, cal: null };
+async function exLoad() {
+  if (!TM.raw || EX.busy || EX.key === TM.key) return;
+  EX.busy = true; EX.key = TM.key; EX.lines = null; EX.img = null; EX.cal = null;
+  try {
+    const q = "game=" + encodeURIComponent(F.game || "") + "&track=" + encodeURIComponent(F.track || "") + "&layout=" + encodeURIComponent(TM.raw.layout || "") + "&stage=" + encodeURIComponent(TM.raw.name || "");
+    const j = await (await fetch("api/trackextra?" + q)).json();
+    EX.lines = (j.lines || []).filter(l => l && l.length > 3);
+    if (j.img && j.img.s) {
+      const im = new Image(); im.src = "api/trackmap.png?track=" + encodeURIComponent(F.track || "") + "&layout=" + encodeURIComponent(j.img.layout || "");
+      await im.decode();
+      const W = im.naturalWidth, H = im.naturalHeight, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+      const c = cv.getContext("2d"); c.drawImage(im, 0, 0); const A = c.getImageData(0, 0, W, H).data;
+      const on = (x, y) => { x = Math.round(x); y = Math.round(y); for (let dy = -3; dy <= 3; dy += 3) for (let dx = -3; dx <= 3; dx += 3) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < W && Y < H && A[(Y * W + X) * 4 + 3] > 40) return true; } return false; };
+      const P = TM.raw.pts.filter(Boolean), g = j.img; let best = null;
+      for (const sx of [1, -1]) for (const sz of [1, -1]) {                                           // calage verifie sur le trace du jeu
+        let hit = 0, n = 0; for (let i = 0; i < P.length; i += Math.max(1, Math.floor(P.length / 300))) { n++; if (on((sx * P[i][0] + g.xo) / g.s, (sz * P[i][1] + g.zo) / g.s)) hit++; }
+        if (!best || hit / n > best.r) best = { r: hit / n, sx, sz };
+      }
+      if (best && best.r >= 0.6) {
+        c.globalCompositeOperation = "source-in"; c.fillStyle = "#a7c4c0"; c.fillRect(0, 0, W, H);       // plan du jeu repeint dans les couleurs du GPS
+        EX.img = cv; EX.cal = { sx: best.sx, sz: best.sz, xo: g.xo, zo: g.zo, s: g.s };
+      }
+    }
+  } catch (e) {} finally { EX.busy = false; }
+}
+function drawExtra(c, k, dpr) {
+  if (EX.key !== TM.key) exLoad();
+  const m = MIR() ? -1 : 1, toM = p => [p[0] * m, TM.stage ? p[1] : -p[1]];
+  if (EX.img && EX.cal && !TM.stage) {                                                                 // pixel du plan -> repere carte
+    const e = EX.cal, M = new DOMMatrix([m * e.sx / e.s, 0, 0, -e.sz / e.s, 0, 0]);                    // carte -> pixel : px = (sx*x + xo)/s ; x = m*X, z = -Y
+    M.e = e.xo / e.s; M.f = e.zo / e.s;
+    c.save(); c.setTransform(c.getTransform().multiply(M.inverse())); c.imageSmoothingEnabled = true; c.drawImage(EX.img, 0, 0); c.restore();
+  }
+  if (EX.lines && EX.lines.length) {
+    c.lineJoin = c.lineCap = "round";
+    for (const [lw, col] of [[14, "#6f9995"], [10, "#b4cecb"]]) {
+      c.beginPath(); for (const l of EX.lines) l.forEach((p, i) => { const q = toM(p); i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); });
+      c.lineWidth = lw * dpr / k; c.strokeStyle = col; c.stroke(); }
+  }
+}
 let viewAng = 0, lastPos = null;
 function drawMap(cv, mini) {
   const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
@@ -452,7 +497,8 @@ function drawMap(cv, mini) {
   const road = (lw, col) => { c.beginPath(); TM.pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); if (!TM.stage) c.closePath();
     c.lineWidth = lw / k; c.strokeStyle = col; c.lineCap = c.lineJoin = "round"; c.stroke(); };
   const tiles = drawTiles(c, k);
-  if (tiles === "vec") { road(22 * dpr, "#86ada8"); road(17 * dpr, "#c8dad7"); }                      // plan facon GPS : circuit = route principale, sans bande sombre
+  drawExtra(c, k, dpr);
+  if (tiles === "vec" || (!tiles && (EX.img || (EX.lines && EX.lines.length)))) { road(22 * dpr, "#86ada8"); road(17 * dpr, "#c8dad7"); }                      // plan facon GPS : circuit = route principale, sans bande sombre
   else if (tiles) { road(7 * dpr, "#00000040"); road(4 * dpr, "#ffffffb0"); }                  // vraie carte dessous : le circuit en fin trace
   else { road(60 * dpr, "#3a6a6e"); road(22 * dpr, "#9fbdba"); road(17 * dpr, "#c8dad7"); }          // abords, bords, route
   if (me && info) {                                                                     // trajet devant : bleu Waze

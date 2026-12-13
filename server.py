@@ -378,7 +378,16 @@ class State:
                 p0 = self.devs.pages.get(code, [0, 0])[0]
                 self.devs.pages[code] = [p0 + (1 if up else -1), time.time()]
                 return
-        if act in ("carplay_toggle", "carplay_on", "carplay_off"):   # bouton : dash <-> ecran Auto (CarPlay) sur les telephones
+        if act.startswith("carplay_dev:"):                     # appareil qui affiche le CarPlay (le seul que le bouton fait basculer)
+            code = re.sub(r"\W", "", act.split(":", 1)[1])
+            with self.devs.lock:
+                self.devs.d["carplayDev"] = code
+                try:
+                    self.devs.save()
+                except Exception:
+                    pass
+            return
+        if act in ("carplay_toggle", "carplay_on", "carplay_off"):   # bouton : dash <-> ecran Auto (CarPlay) sur l'appareil choisi
             self.ui["carplay"] = (not self.ui.get("carplay")) if act == "carplay_toggle" else act == "carplay_on"
             return
         if act.startswith("ltshow:"):                          # chrono boitier : afficher ABS / TC / FFB / FPS (voix, bouton)
@@ -569,7 +578,7 @@ class State:
     def publish(self, d):
         if d is None:   # pas de jeu : on garde le dernier dash affiche (le telephone le montre en attente)
             with self.lock:
-                self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "devPages": {k: v[0] for k, v in self.devs.pages.items()}, "liveMain": self.live.get("main"), "liveGame": self.live.get("cur") or "", "carplay": bool(self.ui.get("carplay")),
+                self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "devPages": {k: v[0] for k, v in self.devs.pages.items()}, "liveMain": self.live.get("main"), "liveGame": self.live.get("cur") or "", "carplay": bool(self.ui.get("carplay")), "carplayDev": self.devs.d.get("carplayDev", ""),
                               "dashRev": self.dash_rev, "autoProfile": self.ui.get("lastAuto"),
                               "dashShow": time.time() - self.ui.get("shownAt", 0) < 900,
                               "ingOpen": bool(getattr(self, "ing", None) and getattr(self.ing, "open", False) and self.ing.on),     # dash demande a la voix : visible sans jeu (15 min)
@@ -617,6 +626,7 @@ class State:
         d["liveMain"] = main
         d["liveGame"] = self.live.get("cur") or ""
         d["carplay"] = bool(self.ui.get("carplay"))
+        d["carplayDev"] = self.devs.d.get("carplayDev", "")
         d["fuelPerLap"] = self.fuel_avg(d)
         d["fuelLaps"] = d["fuel"] / d["fuelPerLap"] if d["fuelPerLap"] > 0 else None
         now = time.time()
@@ -1059,6 +1069,25 @@ def make_handler(st):
                 if not hasattr(st, "sims"):
                     st.sims = devices.installed_sims(steam_games())
                 return self.send(200, {"pc": devices.pc_scan(force), "sims": st.sims})
+            if p == "/api/trackextra":                     # GPS : toutes les autres routes connues (plan map.png AC, stands, variantes, autres speciales)
+                q0 = parse_qs(urlparse(self.path).query)
+                g0, t0, l0, n0 = [(q0.get(k) or [""])[0].strip() for k in ("game", "track", "layout", "stage")]
+                fr = st.frame or {}
+                if re.search(r"assetto corsa$", g0 or "", re.I):
+                    acd = (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir()
+                    return self.send(200, actrack.extras(acd, t0, l0) or {"lines": [], "img": None})
+                try:
+                    ln = st.routes.neighbors(g0, t0, fr.get("posX"), fr.get("posZ"), n0)
+                except Exception:
+                    ln = []
+                return self.send(200, {"lines": ln, "img": None})
+            if p == "/api/trackmap.png":                   # plan du circuit dessine par le jeu (AC : map.png), lu sur le PC
+                q0 = parse_qs(urlparse(self.path).query)
+                acd = (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir()
+                b = actrack.map_png(acd, (q0.get("track") or [""])[0].strip(), (q0.get("layout") or [""])[0].strip())
+                if not b:
+                    return self.send(404, {"error": "pas de plan"})
+                return self.send(200, b, "image/png")
             if p == "/api/trackmap":                       # contour du circuit en cours (rallye : vrai trace de la speciale si connu)
                 q0 = parse_qs(urlparse(self.path).query)
                 g0, t0 = (q0.get("game") or [""])[0], (q0.get("track") or [""])[0]
@@ -1072,7 +1101,7 @@ def make_handler(st):
                         acd = (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir()
                         fl = actrack.fast_lane(acd, t0.strip(), "", float(fr.get("trackLen") or 0))
                         if fl and fl.get("pts"):
-                            return self.send(200, {"pts": fl["pts"], "done": 1, "len": fl["len"], "src": "ai"})
+                            return self.send(200, {"pts": fl["pts"], "done": 1, "len": fl["len"], "src": "ai", "layout": fl.get("layout", "")})
                     except Exception:
                         pass
                 return self.send(200, m0)

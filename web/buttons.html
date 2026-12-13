@@ -40,7 +40,7 @@
 if (RSIMAPI.needsSetup) location.href = "settings.html?first=1";
 const $ = id => document.getElementById(id);
 const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 1800); };
-const ACTIONS = [["page_next", "Page suivante"], ["page_prev", "Page précédente"], ["carplay_toggle", "🚘 Dash ⇄ écran Auto (CarPlay)"], ["dash_next", "Dashboard suivant"], ["dash_prev", "Dashboard précédent"],
+const ACTIONS = [["page_next", "Page suivante"], ["page_prev", "Page précédente"], ["carplay_toggle", "🚘 Dash ⇄ écran Auto (CarPlay) — sur l'appareil choisi"], ["dash_next", "Dashboard suivant"], ["dash_prev", "Dashboard précédent"],
   ["dash_auto", "Dashboard auto (voiture)"], ["rec_toggle", "🎥 Vidéo : démarrer / arrêter"], ["clip", "🎥 Sauver le replay (clip)"],
   ["buffer_toggle", "🎥 Replay : activer / couper"], ["ffb_ov", "🎛 FFB · overlay afficher / masquer"], ["ffb_next", "🎛 FFB · sensation suivante"], ["ffb_prev", "🎛 FFB · sensation précédente"], ["ffb_plus", "🎛 FFB · plus"], ["ffb_minus", "🎛 FFB · moins"], ["snap", "📷 Photo de l'écran"], ["key", "Touche clavier → jeu"],
   ...["Dash principal", "Delta", "Voiture", "Circuit", "Classement", "Radar", "", ""].map((n, i) => ["page:" + (i + 1), "📟 Page " + (i + 1) + (n ? " (" + n + " en GT3)" : "") + (i ? " · ré-appui = page 1" : "")])];

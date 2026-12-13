@@ -90,3 +90,77 @@ def geo(ac_dir, tid):
                 out[k] = m.group(1).strip()
         return out
     return None
+
+
+def _read_ai(f):
+    try:
+        with open(f, "rb") as fh:
+            b = fh.read()
+        ver, n = struct.unpack_from("<ii", b, 0)
+        if n < 5 or 16 + n * 20 > len(b):
+            return None
+        pts = [struct.unpack_from("<fff", b, 16 + i * 20) for i in range(n)]
+        step = max(1, n // 800)
+        return [[round(p[0], 1), round(p[2], 1)] for p in pts[::step]]
+    except (OSError, struct.error, ValueError):
+        return None
+
+
+def _ini(f):
+    d = {}
+    try:
+        with open(f, encoding="utf-8", errors="ignore") as fh:
+            for ln in fh:
+                if "=" in ln:
+                    k, v = ln.split("=", 1)
+                    d[k.strip().upper()] = v.split(";")[0].strip()
+    except OSError:
+        pass
+    return d
+
+
+def extras(ac_dir, tid, layout=""):
+    """Tout ce que le jeu sait dessiner du circuit en plus du trace de course :
+    plan map.png (toutes les routes, freeroam compris) + voie des stands + autres variantes."""
+    if not ac_dir or not re.match(r"^[\w.-]+$", tid or "") or (layout and not re.match(r"^[\w.-]+$", layout)):
+        return None
+    base = os.path.join(ac_dir, "content", "tracks", tid)
+    if not os.path.isdir(base):
+        return None
+    lay = os.path.join(base, layout) if layout else base
+    out = {"lines": [], "img": None}
+    for root in ([lay, base] if layout else [base]):
+        ini = _ini(os.path.join(root, "data", "map.ini"))
+        png = os.path.join(root, "map.png")
+        if ini and os.path.isfile(png):
+            try:
+                out["img"] = {"layout": os.path.basename(root) if root != base else "", "w": float(ini.get("WIDTH", 0)), "h": float(ini.get("HEIGHT", 0)),
+                              "xo": float(ini.get("X_OFFSET", 0)), "zo": float(ini.get("Z_OFFSET", 0)), "s": float(ini.get("SCALE_FACTOR", 1)) or 1.0}
+                break
+            except ValueError:
+                pass
+    files = [os.path.join(lay, "ai", "pit_lane.ai")]
+    files += [os.path.join(base, "ai", "fast_lane.ai")] + sorted(glob.glob(os.path.join(base, "*", "ai", "fast_lane.ai")))
+    files += sorted(glob.glob(os.path.join(base, "*", "ai", "pit_lane.ai")))
+    cur = os.path.normcase(os.path.join(lay, "ai", "fast_lane.ai"))
+    seen = set()
+    for f in files:
+        nf = os.path.normcase(f)
+        if nf == cur or nf in seen or not os.path.isfile(f):
+            continue
+        seen.add(nf)
+        p = _read_ai(f)
+        if p:
+            out["lines"].append(p)
+    return out
+
+
+def map_png(ac_dir, tid, layout=""):
+    if not ac_dir or not re.match(r"^[\w.-]+$", tid or "") or (layout and not re.match(r"^[\w.-]+$", layout)):
+        return None
+    f = os.path.join(ac_dir, "content", "tracks", tid, layout, "map.png") if layout else os.path.join(ac_dir, "content", "tracks", tid, "map.png")
+    try:
+        with open(f, "rb") as fh:
+            return fh.read()
+    except OSError:
+        return None
