@@ -262,6 +262,15 @@ class AcFamily:
             except Exception:
                 pass
             d["absActive"] = f32(p, 252) > 0
+        else:                                                    # Assetto Corsa (1) : position du joueur = carCoordinates (graphics +252), cap = heading (physics +208)
+            try:
+                hd = f32(p, 208)
+                d["heading"] = hd if -7 < hd < 7 else None
+                px, py, pz = f32n(g, 252, 3)
+                if (px or pz) and abs(px) < 1e6 and abs(pz) < 1e6:
+                    d["posX"], d["posZ"] = round(px, 2), round(pz, 2)
+            except Exception:
+                pass
         return d
 
     def alive(self):
