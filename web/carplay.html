@@ -561,13 +561,13 @@ function wazeAlert(t, col) { const a = $("wAlert"); a.textContent = t; a.style.b
 let moreT = 0; const moreKeep = () => { clearTimeout(moreT); moreT = setTimeout(() => { $("wMore").classList.remove("on"); $("zMore").classList.remove("on"); }, 6000); };
 $("zMore").onclick = () => { const o = $("wMore").classList.toggle("on"); $("zMore").classList.toggle("on", o); if (o) moreKeep(); else clearTimeout(moreT); };
 $("wMore").addEventListener("click", moreKeep);
-$("zIn").onclick = () => { if (REEL.on) return reelSet({ talt: Math.round(((REEL.cfg || {}).talt || 60) / 1.3) }); zoom = Math.min(4, zoom * 1.3); LS.set("zoom", zoom); };
-$("zOut").onclick = () => { if (REEL.on) return reelSet({ talt: Math.round(((REEL.cfg || {}).talt || 60) * 1.3) }); zoom = Math.max(0.25, zoom / 1.3); LS.set("zoom", zoom); };
+$("zIn").onclick = () => { if (REEL.on) return reelZoom(1 / 1.3); zoom = Math.min(4, zoom * 1.3); LS.set("zoom", zoom); };
+$("zOut").onclick = () => { if (REEL.on) return reelZoom(1.3); zoom = Math.max(0.25, zoom / 1.3); LS.set("zoom", zoom); };
 $("zNorth").onclick = () => { north = !north; LS.set("north", north); $("zNorth").textContent = north ? "N" : "✳"; };
 $("zNorth").textContent = north ? "N" : "✳";
 let d3 = LS.get("d3", true);
 const set3d = () => { $("v-map").classList.toggle("d3", d3 && !overview); $("z3d").style.background = d3 ? "#1a73e8" : ""; };
-$("z3d").onclick = () => { d3 = !d3; LS.set("d3", d3); set3d(); if (REEL.on) reelSet({ ttilt: d3 ? 45 : 0 }); };
+$("z3d").onclick = () => { d3 = !d3; LS.set("d3", d3); set3d(); if (REEL.on) reelMode(); };
 $("zMir").onclick = () => { LS.set("mir:" + (F.game || ""), !MIR()); if (TM.raw) setTrack(TM.key, TM.raw); $("zMir").style.background = MIR() ? "#1a73e8" : ""; };
 set3d();
 $("zAll").onclick = () => { overview = !overview; $("zAll").style.background = overview ? "#1a73e8" : ""; set3d(); };
@@ -767,7 +767,7 @@ function reelTick(map) {
   const want = map && mapSty === "reel" && /assetto corsa$/i.test(F.game || "");
   const im = $("topImg");
   if (want && !REEL.on) { REEL.on = true; REEL.ok = false; REEL.at = performance.now(); im.src = "api/topcam.mjpg?t=" + Date.now();
-    reelSet({ ttilt: (typeof d3 !== "undefined" && d3) ? 45 : 0 }); }
+    reelMode(); }
   if (!want && REEL.on) { REEL.on = false; im.removeAttribute("src"); }
   if (REEL.on && !REEL.ok && im.naturalWidth > 0) REEL.ok = true;
   const show = REEL.on && REEL.ok;
@@ -776,6 +776,11 @@ function reelTick(map) {
   else if (show) $("wAttr").textContent = "Vue réelle · Assetto Corsa";
   else if (map && mapSty === "reel" && !/assetto corsa$/i.test(F.game || "")) $("wAttr").textContent = "Vue réelle : seulement avec Assetto Corsa";
 }
+/* 2D = vue du dessus (hauteur) ; 3D = poursuite : camera basse derriere la voiture, regard vers l'avant */
+const reelMode = () => { const ch = typeof d3 !== "undefined" && d3;
+  reelSet(ch ? { ttilt: 74, talt: LS.get("reelChase", 13), tahead: 0.45, tfov: 62 } : { ttilt: 0, talt: LS.get("reelAlt", 60), tahead: 0.25, tfov: 50 }); };
+const reelZoom = f => { const ch = typeof d3 !== "undefined" && d3, k = ch ? "reelChase" : "reelAlt", v = Math.max(ch ? 5 : 15, Math.min(ch ? 40 : 400, Math.round(LS.get(k, ch ? 13 : 60) * f)));
+  LS.set(k, v); reelSet({ talt: v }); };
 const reelSet = b => fetch("api/topcam", { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).then(j => REEL.cfg = j).catch(() => {});
 let navAt = 0;
 function navTick() {

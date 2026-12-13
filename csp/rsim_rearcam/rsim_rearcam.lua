@@ -50,14 +50,15 @@ local function topUpdate(dt, car)
   if not tshot or tkey ~= key then
     if tshot then tshot:dispose() end
     tshot = ac.GeometryShot(ac.findNodes('sceneRoot:yes'), vec2(T.W, T.H), 1, false, render.AntialiasingMode.CMAA)
-    tshot:setSky(false); tshot:setParticles(true); tshot:setTransparentPass(true)
+    tshot:setSky(true); tshot:setParticles(true); tshot:setTransparentPass(true)   -- ciel : reflets justes sur la carrosserie (sinon voiture blanchatre)
+    pcall(function () tshot:setOriginalLighting(true) end)                            -- eclairage du jeu (vraie couleur de la peinture)
     tshot:setClippingPlanes(1, 3000); tshot:setShadersType(render.ShadersType.Main); tshot:setMaxLayer(3)
     tkey = key
   end
   local fl = vec3(car.look.x, 0, car.look.z)
   if fl:length() < 0.01 then fl = vec3(0, 0, 1) end
   fl = fl:normalize()
-  local t = math.rad(math.max(0, math.min(70, T.TILT)))
+  local t = math.rad(math.max(0, math.min(82, T.TILT)))
   local upW = vec3(0, 1, 0)
   local dir = (fl * math.sin(t) - upW * math.cos(t)):normalize()
   local camUp = (fl * math.cos(t) + upW * math.sin(t)):normalize()

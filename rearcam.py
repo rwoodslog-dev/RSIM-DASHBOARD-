@@ -147,7 +147,7 @@ class RearCam:
 
     def top_set(self, data):
         """Reglages de la vue du dessus (hauteur = zoom, inclinaison = 3D)."""
-        for k, (lo, hi) in {"talt": (8, 400), "ttilt": (0, 70), "tfov": (20, 90), "tfps": (5, 30), "tahead": (0, 0.6), "tw": (320, 1920), "th": (180, 1080)}.items():
+        for k, (lo, hi) in {"talt": (4, 400), "ttilt": (0, 82), "tfov": (20, 90), "tfps": (5, 30), "tahead": (0, 0.6), "tw": (320, 1920), "th": (180, 1080)}.items():
             if k in data:
                 try:
                     self.cfg[k] = max(lo, min(hi, float(data[k]) if k == "tahead" else int(float(data[k]))))
