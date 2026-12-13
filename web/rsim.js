@@ -535,10 +535,20 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     ["flagYellow", "Drapeau jaune (0/1)"], ["flagBlue", "Drapeau bleu (0/1)"], ["fuelPerLap", "Conso / tour"], ["fuelLaps", "Tours d'essence"],
     ["inPit", "Aux stands (0/1)"], ["car", "Nom voiture"], ["game", "Jeu"], ["page", "N° page"],
   ];
+  const ODO = { trip: 0, base: (() => { try { return +localStorage.getItem("rsimOdo") || 0; } catch (e) { return 0; } })(), at: 0, saved: 0, fuel0: null };
+  function odoTick(d) { const n = performance.now(); if (ODO.at && d && d.connected !== false) { const dt = Math.min(0.5, (n - ODO.at) / 1000); ODO.trip += Math.max(0, +d.speed || 0) * dt / 3600; }
+    ODO.at = n; if (d && ODO.fuel0 == null && d.fuel > 0) ODO.fuel0 = d.fuel;
+    if (n - ODO.saved > 10000) { ODO.saved = n; try { localStorage.setItem("rsimOdo", String(ODO.base + ODO.trip)); } catch (e) {} } }
   function val(d, key) {
     if (!key) return null;
     if (key === "rpmPct") return d.maxRpm > 0 ? d.rpm / d.maxRpm * 100 : null;
     if (key === "page") return (d._page || 0) + 1;
+    if (key === "fuelFrac") return d.fuelCap > 0 && !isNaN(+d.fuel) ? d.fuel / d.fuelCap : null;
+    if (key === "trip" || key === "odo" || key === "odoTxt" || key === "tripTxt" || key === "rangeKm") {      // compteur kilometrique (calcule avec la vitesse)
+      const O = ODO; if (key === "trip") return O.trip; if (key === "odo") return O.base + O.trip;
+      if (key === "odoTxt") return String(Math.floor(O.base + O.trip)).padStart(6, "0"); if (key === "tripTxt") return O.trip.toFixed(1).padStart(6, "0");
+      const lpk = d.fuelPerLap > 0 && d.trackLen > 0 ? d.fuelPerLap / (d.trackLen / 1000) : (O.trip > 1 && O.fuel0 > d.fuel ? (O.fuel0 - d.fuel) / O.trip : 0.09);
+      return d.fuel > 0 ? Math.round(d.fuel / lpk) : 0; }
     if (key === "sessionLabel") return d.sessionName || d.session || "";
     if (key === "sessionName") { const x = String(d.session || ""); return /qual/i.test(x) ? "CLASSEMENT · QUALIFICATIONS" : /prac|test|warm|essai/i.test(x) ? "CLASSEMENT · ESSAIS"
       : "CLASSEMENT · COURSE"; }
@@ -1129,7 +1139,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   function draw(c, d, dash, pageIdx, t) {
     const page = (dash.pages || [])[pageIdx] || (dash.pages || [])[0] || { widgets: [] };
     c.fillStyle = page.bg || dash.bg || "#000"; c.fillRect(0, 0, dash.w || W, dash.h || H);
-    d._page = pageIdx;
+    d._page = pageIdx; odoTick(d);
     for (const w of page.widgets) {
       if (!visible(w, d)) continue;
       drawWidget(c, w, d, t);
@@ -1884,9 +1894,11 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   });
   const baseLamp = R.lamp;
   R.lamp = (c, w, d, t) => {
-    if (!w.lens) return baseLamp(c, w, d, t);
+    if (!w.lens && !w.bare) return baseLamp(c, w, d, t);
     const on = lampOn(w, d) && !(w.blink && Math.floor(t * 4) % 2), col = w.onColor || "#ffb000";
     const s = Math.min(w.w, w.h), cx = w.x + w.w / 2, cy = w.y + w.h / 2, r = s / 2 - 2;
+    if (w.bare) { if (on) { c.shadowColor = col; c.shadowBlur = r * 0.5; }                  // voyant de combine : seulement le pictogramme (fantome quand il est eteint)
+      (ICONS[w.icon] || ICONS.warning)(c, cx, cy, s * 0.95, on ? col : (w.offColor || "#26292d")); c.shadowBlur = 0; return; }
     const gb = c.createLinearGradient(cx, cy - r, cx, cy + r); gb.addColorStop(0, "#55585d"); gb.addColorStop(0.5, "#141517"); gb.addColorStop(1, "#3c3f43");
     c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fillStyle = gb; c.fill();                                 // bague
     const gg = c.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 0.84); gg.addColorStop(0, on ? rgba(col, 0.35) : "#121314"); gg.addColorStop(1, on ? rgba(col, 0.08) : "#050506");
@@ -2250,7 +2262,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     const R0 = Math.min(w.w, w.h) / 2 - 3, cx = w.x + w.w / 2, cy = w.y + w.h / 2;
     const bz = w.bezel || "none", bw = bz === "none" ? 0 : R0 * (+w.bezelW || 0.08), rad = R0 - bw;
     const lit = w.backlight && lightsOn(d), ink = lit ? (w.blColor || "#ff8a1a") : (w.ink || "#eeeeee"), tick = lit ? (w.blColor || "#ff8a1a") : (w.tick || w.ink || "#eeeeee");
-    const glow = lit ? rad * 0.07 : 0, ang = x => a0 + sw * Math.max(-0.02, Math.min(1.02, (x - min) / ((max - min) || 1)));
+    const glow = lit ? rad * 0.07 : 0, fr = x => Math.max(-0.02, Math.min(1.02, (x - min) / ((max - min) || 1))), ang = x => w.reverse ? a1 - sw * fr(x) : a0 + sw * fr(x);
     c.save();
     /* lunette */
     if (bw > 0) { const cols = bz === "color" ? [gShade(w.bezelColor || "#c01010", 0.45), gShade(w.bezelColor || "#c01010", -0.35), w.bezelColor || "#c01010", gShade(w.bezelColor || "#c01010", -0.6)] : GBEZ[bz] || GBEZ.black;
@@ -2258,36 +2270,53 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       c.beginPath(); c.arc(cx, cy, R0, 0, Math.PI * 2); c.fillStyle = g; c.fill();
       if (is3d) { c.beginPath(); c.arc(cx, cy, rad + bw * 0.25, 0, Math.PI * 2); c.lineWidth = bw * 0.35; c.strokeStyle = "rgba(0,0,0,.35)"; c.stroke(); } }
     /* fond */
+    const noFace = !w.face || w.face === "transparent";
     c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2);
-    if (w.face2 || is3d) { const g = c.createRadialGradient(cx, cy - rad * 0.25, rad * 0.05, cx, cy, rad); g.addColorStop(0, w.face2 || gShade(w.face || "#111111", 0.18)); g.addColorStop(1, w.face || "#0b0b0b"); c.fillStyle = g; }
+    if (noFace) { /* fond transparent : seulement les graduations */ }
+    else if (w.face2 || is3d) { const g = c.createRadialGradient(cx, cy - rad * 0.25, rad * 0.05, cx, cy, rad); g.addColorStop(0, w.face2 || gShade(w.face || "#111111", 0.18)); g.addColorStop(1, w.face || "#0b0b0b"); c.fillStyle = g; }
     else c.fillStyle = w.face || "#0b0b0b";
-    if (st === "sport") { c.fill(); try { const p = H_.carbon && H_.carbon(c); if (p) { c.fillStyle = p; c.globalAlpha = 0.55; c.fill(); c.globalAlpha = 1; } } catch (e) {} } else c.fill();
-    if (is3d) { const g = c.createRadialGradient(cx, cy, rad * 0.75, cx, cy, rad); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.55)"); c.fillStyle = g; c.fill(); }
+    if (noFace) {} else if (st === "sport") { c.fill(); try { const p = H_.carbon && H_.carbon(c); if (p) { c.fillStyle = p; c.globalAlpha = 0.55; c.fill(); c.globalAlpha = 1; } } catch (e) {} } else c.fill();
+    if (is3d && !noFace) { const g = c.createRadialGradient(cx, cy, rad * 0.75, cx, cy, rad); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.55)"); c.fillStyle = g; c.fill(); }
     /* arc moderne (piste + progression) */
     const arcW = rad * (+w.arcW || 0.07), arcR = rad * 0.9;
     if (modern) { c.beginPath(); c.arc(cx, cy, arcR, a0, a1); c.lineWidth = arcW; c.lineCap = "round"; c.strokeStyle = w.arcColor || "#26292f"; c.stroke();
       if (!isNil(v)) { c.beginPath(); c.arc(cx, cy, arcR, a0, Math.max(a0 + 0.001, ang(v))); c.strokeStyle = w.needle || "#ff5a1f"; c.shadowColor = w.needle || "#ff5a1f"; c.shadowBlur = rad * 0.08; c.stroke(); c.shadowBlur = 0; } }
+    /* anneau fin le long de l'echelle */
+    if (w.ring) { const ex = (+w.ringExt || 0) * Math.PI / 180, rt = w.ringTo !== "" && w.ringTo != null ? ang(+w.ringTo) : (w.reverse ? a0 : a1);
+      const ra = w.reverse ? a1 + ex : a0 - ex, rb = w.reverse ? rt - ex : rt + ex;
+      c.beginPath(); c.arc(cx, cy, rad * (+w.ringR || 1), Math.min(ra, rb), Math.max(ra, rb)); c.lineWidth = Math.max(1.5, rad * (+w.ringW || 0.014)); c.lineCap = "butt";
+      if (glow) { c.shadowColor = w.ringColor || tick; c.shadowBlur = glow; } c.strokeStyle = lit ? tick : (w.ringColor || tick); c.stroke(); c.shadowBlur = 0; }
     /* zone rouge */
-    if (w.redFrom !== "" && w.redFrom != null && +w.redFrom < max) { c.beginPath(); c.arc(cx, cy, modern ? arcR : rad * 0.89, ang(+w.redFrom), a1); c.lineWidth = modern ? arcW : rad * 0.06; c.lineCap = "butt"; c.strokeStyle = w.red || "#e8231b"; c.stroke(); }
-    if (+w.lowZone > 0) { c.beginPath(); c.arc(cx, cy, modern ? arcR : rad * 0.89, a0, a0 + sw * Math.min(1, +w.lowZone)); c.lineWidth = modern ? arcW : rad * 0.06; c.lineCap = "butt"; c.strokeStyle = w.red || "#e8231b"; c.stroke(); }
+    if (w.redStyle === "ladder" && w.redFrom !== "" && w.redFrom != null) {        // barrettes (facon compte-tours allemand)
+      const top = w.ringTo !== "" && w.ringTo != null ? +w.ringTo : max, n = Math.max(2, Math.round((top - +w.redFrom) / ((max - min) / 80)));
+      for (let i = 0; i <= n; i++) { const x = +w.redFrom + (top - +w.redFrom) * i / n, a = ang(x), r1 = rad * 0.93, r2 = rad * (0.93 - 0.05 - 0.07 * i / n);
+        c.beginPath(); c.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); c.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+        c.lineWidth = rad * 0.022; c.lineCap = "butt"; c.strokeStyle = w.red || "#e8231b"; c.stroke(); } }
+    else if (w.redFrom !== "" && w.redFrom != null && +w.redFrom < max) { const ra0 = ang(+w.redFrom), rb0 = ang(w.redTo !== "" && w.redTo != null ? +w.redTo : max); c.beginPath(); c.arc(cx, cy, modern ? arcR : rad * (+w.zoneR || 0.89), Math.min(ra0, rb0), Math.max(ra0, rb0)); c.lineWidth = modern ? arcW : rad * (+w.zoneW || 0.06); c.lineCap = "butt"; c.strokeStyle = w.red || "#e8231b"; c.stroke(); }
+    if (+w.lowZone > 0) { const la = ang(min), lb = ang(min + (max - min) * Math.min(1, +w.lowZone)); c.beginPath(); c.arc(cx, cy, modern ? arcR : rad * (+w.zoneR || 0.89), Math.min(la, lb), Math.max(la, lb)); c.lineWidth = modern ? arcW : rad * (+w.zoneW || 0.06); c.lineCap = "butt"; c.strokeStyle = w.lowColor || w.red || "#e8231b"; c.stroke(); }
     /* graduations + chiffres */
     const step = +w.step || (max - min) / 10, sub = Math.max(1, Math.round(+w.minor || 2)), labs = String(w.labels || "").trim() ? String(w.labels).split(",") : null;
-    const numR = rad * (+w.numR || (modern ? 0.66 : 0.7)), tOut = modern ? arcR - arcW * 0.9 : rad * 0.97;
+    const numR = rad * (+w.numR || (modern ? 0.66 : 0.7)), tOut = modern ? arcR - arcW * 0.9 : rad * (+w.tickR || 0.97), TL = +w.tickL || 0.12;
     if (glow) { c.shadowColor = ink; c.shadowBlur = glow; }
     const nMaj = Math.max(1, Math.round((max - min) / step));
-    const nL = labs ? Math.max(1, labs.length - 1) : nMaj, maxLen = labs ? Math.max(...labs.map(x => x.trim().length), 1) : String(Math.round(Math.max(Math.abs(max), Math.abs(min)) / (+w.div || 1))).length;
+    const nL = labs ? Math.max(1, labs.length - 1) : nMaj, maxLen = labs ? Math.max(...labs.map(x => x.trim().length).filter(n => n <= 3), 1) : String(Math.round(Math.max(Math.abs(max), Math.abs(min)) / (+w.div || 1))).length;
     const nsz = Math.min(rad * 0.15, numR * sw / nL * 0.8 / (0.58 * maxLen)) * (+w.numSize || 1);       // chiffres plus petits quand ils sont nombreux
     for (let i = 0; i <= nMaj * sub; i++) {
-      const x = min + (max - min) * i / (nMaj * sub), a = ang(x), mj = i % sub === 0, L = rad * (mj ? 0.12 : 0.06);
+      const x = min + (max - min) * i / (nMaj * sub), a = ang(x), mj = i % sub === 0, md = !mj && w.midTick && sub % 2 === 0 && i % (sub / 2) === 0;
+      if (w.ringTo !== "" && w.ringTo != null && x > +w.ringTo + 1e-6) continue;
+      if (w.tickFrom !== "" && w.tickFrom != null && x < +w.tickFrom - 1e-6) continue;
+      const L = rad * (mj ? TL : md ? TL * 0.62 : TL * (+w.minorL || 0.5));
       if (w.ticks !== false) { c.beginPath(); c.moveTo(cx + Math.cos(a) * tOut, cy + Math.sin(a) * tOut); c.lineTo(cx + Math.cos(a) * (tOut - L), cy + Math.sin(a) * (tOut - L));
-        c.lineWidth = rad * (mj ? 0.022 : 0.01); c.lineCap = "butt"; c.strokeStyle = tick; c.stroke(); }
+        c.lineWidth = rad * (mj ? 0.022 : md ? 0.017 : 0.01) * (+w.tickW || 1); c.lineCap = "butt"; c.strokeStyle = tick; c.stroke(); }
     }
     if (w.numbers !== false) {
-      if (labs) labs.forEach((s, i) => { s = s.trim(); if (!s) return; const a = ang(min + (max - min) * (labs.length > 1 ? i / (labs.length - 1) : 0.5));
-        txt(c, s, cx + Math.cos(a) * numR, cy + Math.sin(a) * numR, w.font, nsz, ink, "center", w.bold !== false, glow); });
+      const dash = (a, s) => { if (!w.numDash) return; const ww = (String(s).length * 0.3 + 0.35) * nsz, r1 = numR - ww, r2 = r1 - rad * 0.045;   // tiret apres le chiffre (« -60- »)
+        c.beginPath(); c.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); c.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); c.lineWidth = rad * 0.016; c.strokeStyle = tick; c.stroke(); };
+      if (labs) labs.forEach((s, i) => { s = s.trim(); if (!s) return; const a = ang(min + (max - min) * (labs.length > 1 ? i / (labs.length - 1) : 0.5)), big = s.length > 3;
+        txt(c, s, cx + Math.cos(a) * (big ? numR + nsz * 0.2 : numR), cy + Math.sin(a) * (big ? numR + nsz * 0.2 : numR), w.font, big ? nsz * 0.55 : nsz, ink, "center", w.bold !== false, glow); if (!big) dash(a, s); });
       else for (let i = 0; i <= nMaj; i++) { const x = min + step * i; if (x > max + 1e-6) break; const a = ang(x);
         const s = String(+(x / (+w.div || 1)).toFixed(Math.abs(x / (+w.div || 1)) < 10 && (x / (+w.div || 1)) % 1 ? 1 : 0));
-        txt(c, s, cx + Math.cos(a) * numR, cy + Math.sin(a) * numR, w.font, nsz, ink, "center", w.bold !== false, glow); }
+        txt(c, s, cx + Math.cos(a) * numR, cy + Math.sin(a) * numR, w.font, nsz, ink, "center", w.bold !== false, glow); dash(a, s); }
     }
     c.shadowBlur = 0;
     /* titre + valeur numerique */
@@ -2297,12 +2326,14 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     /* aiguille */
     const ns = w.needleStyle || "tapered";
     if (ns !== "none") {
-      const a = ang(isNil(v) ? min : v), L = rad * (+w.needleLen || 0.88), nw = rad * 0.03 * (+w.needleW || 1), col = w.needle || "#ff5a1f";
+      const a = ang(isNil(v) ? min : v), L = rad * (+w.needleLen || 0.88), nw = rad * 0.03 * (+w.needleW || 1), col = w.needle || "#ff5a1f", S0 = rad * (+w.needleStart || 0);
       c.save(); c.translate(cx, cy); c.rotate(a);
       if (is3d || w.shadow) { c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = rad * 0.05; c.shadowOffsetX = rad * 0.025; c.shadowOffsetY = rad * 0.035; }
       else if (lit) { c.shadowColor = col; c.shadowBlur = rad * 0.06; }
       c.fillStyle = col; c.strokeStyle = col; c.lineCap = "round"; c.beginPath();
-      if (ns === "line") { c.moveTo(-rad * 0.15, 0); c.lineTo(L, 0); c.lineWidth = nw * 1.2; c.stroke(); }
+      if (ns === "hollow") { c.moveTo(S0, -nw); c.lineTo(L, -nw * 0.15); c.lineTo(L, nw * 0.15); c.lineTo(S0, nw); c.closePath();   // aiguille creuse : contour clair, centre sombre
+        c.fillStyle = w.needleFill || "#141414"; c.fill(); c.shadowBlur = 0; c.shadowOffsetX = c.shadowOffsetY = 0; c.lineWidth = Math.max(1.2, nw * 0.45); c.lineJoin = "miter"; c.strokeStyle = col; c.stroke(); }
+      else if (ns === "line") { c.moveTo(-rad * 0.15, 0); c.lineTo(L, 0); c.lineWidth = nw * 1.2; c.stroke(); }
       else if (ns === "arrow") { c.moveTo(-rad * 0.12, 0); c.lineTo(L - nw * 5, 0); c.lineWidth = nw; c.stroke(); c.beginPath(); c.moveTo(L, 0); c.lineTo(L - nw * 6, -nw * 2.2); c.lineTo(L - nw * 6, nw * 2.2); c.closePath(); c.fill(); }
       else if (ns === "baton") { c.moveTo(-rad * 0.18, -nw * 1.4); c.lineTo(L * 0.82, -nw * 1.4); c.lineTo(L, 0); c.lineTo(L * 0.82, nw * 1.4); c.lineTo(-rad * 0.18, nw * 1.4); c.closePath(); c.fill();
         c.shadowBlur = 0; c.fillStyle = w.needleTip || "#ffffff"; c.fillRect(L * 0.62, -nw * 0.6, L * 0.25, nw * 1.2); }
@@ -2310,11 +2341,11 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         c.beginPath(); c.moveTo(L * 0.55, 0); c.lineTo(L * 0.66, -nw * 1.6); c.lineTo(L * 0.77, 0); c.lineTo(L * 0.66, nw * 1.6); c.closePath(); c.fill(); }
       else { c.moveTo(-rad * 0.16, -nw * 1.5); c.lineTo(L, -nw * 0.3); c.lineTo(L, nw * 0.3); c.lineTo(-rad * 0.16, nw * 1.5); c.closePath(); c.fill(); }
       c.restore();
-      const hr = rad * (+w.hubSize || 0.09);
-      c.beginPath(); c.arc(cx, cy, hr, 0, Math.PI * 2);
+      const hr = rad * (w.hubSize === 0 ? 0 : (+w.hubSize || 0.09));
+      if (hr > 0) { c.beginPath(); c.arc(cx, cy, hr, 0, Math.PI * 2);
       if (is3d) { const g = c.createRadialGradient(cx - hr * 0.35, cy - hr * 0.35, hr * 0.1, cx, cy, hr); g.addColorStop(0, "#9a9a9a"); g.addColorStop(1, w.hub || "#1a1a1a"); c.fillStyle = g; }
       else c.fillStyle = w.hub || "#1a1a1a";
-      c.fill();
+      c.fill(); }
     }
     /* verre bombe (3D) */
     if (is3d || w.glass) { c.save(); c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.clip();
