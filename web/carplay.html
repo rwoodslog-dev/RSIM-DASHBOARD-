@@ -317,7 +317,20 @@ const toDash = async () => { try { if (!cpDev || cpDev === DEVC) await fetch("ap
 $("toDash").onclick = $("toDash2").onclick = toDash;
 /* bouton du volant « Dash ⇄ écran Auto » : retour au dash quand il s'eteint */
 let cpLast;
+function cpSeqStep(f, onCarplay, mine) {               // bouton CarPlay : chaque appui (compteur cpSeq) bascule l'ecran choisi, meme apres un changement de dash
+  if (f.cpSeq === undefined) return false;
+  let st = NaN; try { st = +localStorage.getItem("rsimCpSeq"); } catch (e) {}
+  const first = !cpSeqStep.seen; cpSeqStep.seen = true;
+  if (first || isNaN(st) || f.cpSeq < st) { try { localStorage.setItem("rsimCpSeq", String(f.cpSeq)); } catch (e) {} return true; }
+  if (f.cpSeq === st) return true;
+  try { localStorage.setItem("rsimCpSeq", String(f.cpSeq)); } catch (e) {}
+  if (!mine) return true;
+  const want = f.cpMode === "on" ? true : f.cpMode === "off" ? false : !onCarplay;
+  if (want !== onCarplay) location.href = want ? "carplay.html" : "live.html";
+  return true;
+}
 function cpEdge(f) { if (f.carplay === undefined) return; cpDev = f.carplayDev || ""; const mine = !cpDev || cpDev === DEVC;
+  if (cpSeqStep(f, true, mine)) return;
   if (cpLast === true && !f.carplay && mine) location.href = "live.html"; cpLast = !!f.carplay; }
 $("homeB").onclick = () => show("home");
 $("camApp").onclick = () => camOpen(true);

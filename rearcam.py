@@ -93,6 +93,42 @@ class RearCam:
             return {"ok": False, "error": str(e)}
         return dict(self.out(), ok=True)
 
+    def sync_app(self):
+        """Met a jour l'appli CSP deja installee si RSIM en a une version plus recente (phares / clignotants pour les dashs)."""
+        src, dst = os.path.join(self.base, "csp", APP), self.app_dir()
+        if not dst or not os.path.isdir(dst) or not os.path.isdir(src):
+            return False
+        ch = False
+        for f in os.listdir(src):
+            a, b = os.path.join(src, f), os.path.join(dst, f)
+            try:
+                if os.path.isfile(a) and (not os.path.isfile(b) or open(a, "rb").read() != open(b, "rb").read()):
+                    shutil.copy2(a, b)
+                    ch = True
+            except OSError:
+                pass
+        return ch
+
+    def car_state(self):
+        """Phares / clignotants lus par l'appli CSP (out/state.txt). None si absent ou trop vieux."""
+        d = self.app_dir()
+        if not d:
+            return None
+        f = os.path.join(d, "out", "state.txt")
+        try:
+            mt = os.path.getmtime(f)
+            if time.time() - mt > 3:
+                return None
+            if getattr(self, "_st_mt", None) != mt:
+                with open(f, encoding="utf-8") as fh:
+                    v = [int(x) for x in fh.read().split()[:6]]
+                self._st_mt, self._st = mt, v
+            hl, hb, bl, br, hz, ph = self._st
+            return {"lights": bool(hl), "lightsStage": 2 if hb else 1 if hl else 0,
+                    "blinkL": bool((bl or hz) and ph), "blinkR": bool((br or hz) and ph), "hazard": bool(hz)}
+        except (OSError, ValueError):
+            return None
+
     def write_csp_cfg(self):
         d = self.app_dir()
         if not d or not os.path.isdir(d):

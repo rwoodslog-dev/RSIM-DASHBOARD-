@@ -32,7 +32,25 @@ end
 local acc, cfgT, seq, wantUntil, lastShot = 0, 10, 0, 0, 0
 local active = false
 
+-- etat de la voiture pour les dashs RSIM (AC n'envoie pas les phares / clignotants dans sa memoire partagee)
+local stT, lastSt = 0, ''
+local function b(f) local ok, v = pcall(f); return (ok and v) and 1 or 0 end
+local function writeState(dt)
+  stT = stT + dt
+  if stT < 0.1 then return end
+  stT = 0
+  local car = ac.getCar(0)
+  if not car then return end
+  local hl = b(function() return car.headlightsActive end)
+  local lb = b(function() return car.lowBeams end)
+  local s = string.format('%d %d %d %d %d %d %d', hl, (hl == 1 and lb == 0) and 1 or 0,
+    b(function() return car.turningLeftLights end), b(function() return car.turningRightLights end),
+    b(function() return car.hazardLights end), b(function() return car.turningLightsActivePhase end), os.time())
+  if s ~= lastSt then lastSt = s; io.save(outDir .. '/state.txt', s) end   -- os.time() change chaque seconde : fichier toujours frais
+end
+
 function script.update(dt)
+  writeState(dt)
   cfgT = cfgT + dt
   if cfgT > 1 then
     cfgT = 0

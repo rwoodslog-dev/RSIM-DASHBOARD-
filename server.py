@@ -389,6 +389,8 @@ class State:
             return
         if act in ("carplay_toggle", "carplay_on", "carplay_off"):   # bouton : dash <-> ecran Auto (CarPlay) sur l'appareil choisi
             self.ui["carplay"] = (not self.ui.get("carplay")) if act == "carplay_toggle" else act == "carplay_on"
+            self.ui["cpSeq"] = int(self.ui.get("cpSeq") or 0) + 1          # chaque appui = un evenement (l'appareil bascule ce qu'il affiche, quel que soit l'etat)
+            self.ui["cpMode"] = {"carplay_toggle": "toggle", "carplay_on": "on", "carplay_off": "off"}[act]
             return
         if act.startswith("ltshow:"):                          # chrono boitier : afficher ABS / TC / FFB / FPS (voix, bouton)
             self.ui["ltShow"] = {"k": act[7:][:10], "t": time.time()}
@@ -578,7 +580,7 @@ class State:
     def publish(self, d):
         if d is None:   # pas de jeu : on garde le dernier dash affiche (le telephone le montre en attente)
             with self.lock:
-                self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "devPages": {k: v[0] for k, v in self.devs.pages.items()}, "liveMain": self.live.get("main"), "liveGame": self.live.get("cur") or "", "carplay": bool(self.ui.get("carplay")), "carplayDev": self.devs.d.get("carplayDev", ""),
+                self.frame = {"connected": False, "ctr": self.ctr, "profile": "custom:__live", "page": self.ui["page"], "devPages": {k: v[0] for k, v in self.devs.pages.items()}, "liveMain": self.live.get("main"), "liveGame": self.live.get("cur") or "", "carplay": bool(self.ui.get("carplay")), "carplayDev": self.devs.d.get("carplayDev", ""), "cpSeq": self.ui.get("cpSeq", 0), "cpMode": self.ui.get("cpMode", ""),
                               "dashRev": self.dash_rev, "autoProfile": self.ui.get("lastAuto"),
                               "dashShow": time.time() - self.ui.get("shownAt", 0) < 900,
                               "ingOpen": bool(getattr(self, "ing", None) and getattr(self.ing, "open", False) and self.ing.on),     # dash demande a la voix : visible sans jeu (15 min)
@@ -627,6 +629,18 @@ class State:
         d["liveGame"] = self.live.get("cur") or ""
         d["carplay"] = bool(self.ui.get("carplay"))
         d["carplayDev"] = self.devs.d.get("carplayDev", "")
+        d["cpSeq"], d["cpMode"] = self.ui.get("cpSeq", 0), self.ui.get("cpMode", "")
+        if re.search(r"^assetto corsa$", d.get("game") or "", re.I) and getattr(self, "rearcam", None):    # AC : phares / clignotants via l'appli CSP de RSIM
+            try:
+                cs = self.rearcam.car_state()
+                if cs:
+                    d["lights"] = d.get("lights") or cs["lights"]
+                    d["lightsStage"] = max(d.get("lightsStage") or 0, cs["lightsStage"])
+                    for k in ("blinkL", "blinkR", "hazard"):
+                        if not d.get(k):
+                            d[k] = cs[k]
+            except Exception:
+                pass
         d["fuelPerLap"] = self.fuel_avg(d)
         d["fuelLaps"] = d["fuel"] / d["fuelPerLap"] if d["fuelPerLap"] > 0 else None
         now = time.time()
@@ -2878,7 +2892,8 @@ def main():
     _t("volant (boutons)")
     st.cap = capture.Capture(BASE, st.ring, lambda: st.frame)          # capture video / photo en jeu (gardee aussi en mode leger)
     st.pcradio = pcradio.PcRadio(BASE, lambda: st.cap.ffmpeg)            # radio du dash Auto, son sur le PC
-    st.rearcam = rearcam.RearCam(BASE, lambda: st.cap.ffmpeg, lambda: (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir())          # camera de recul du dash CarPlay (zone de l'ecran du PC)
+    st.rearcam = rearcam.RearCam(BASE, lambda: st.cap.ffmpeg, lambda: (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir())
+    threading.Thread(target=lambda: st.rearcam.sync_app(), daemon=True).start()   # appli CSP a jour (phares / clignotants pour les dashs)          # camera de recul du dash CarPlay (zone de l'ecran du PC)
     st.mic = capture.Loopback(20, mic=True)                    # micro par defaut de Windows : reco des speciales + ingenieur
     st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None), st.mic)   # jeu ou micro (reco)
     st.voice.clip_of = st.pn.clip_path

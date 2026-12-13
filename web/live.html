@@ -731,7 +731,20 @@ $m("orient").onchange = e => { orientPref = e.target.value; localStorage.setItem
 let SNAP0 = null;
 /* bouton du volant « Dash ⇄ écran Auto » : passe a l'ecran CarPlay quand il s'allume */
 let cpLast;
+function cpSeqStep(f, onCarplay, mine) {               // bouton CarPlay : chaque appui (compteur cpSeq) bascule l'ecran choisi, meme apres un changement de dash
+  if (f.cpSeq === undefined) return false;
+  let st = NaN; try { st = +localStorage.getItem("rsimCpSeq"); } catch (e) {}
+  const first = !cpSeqStep.seen; cpSeqStep.seen = true;
+  if (first || isNaN(st) || f.cpSeq < st) { try { localStorage.setItem("rsimCpSeq", String(f.cpSeq)); } catch (e) {} return true; }
+  if (f.cpSeq === st) return true;
+  try { localStorage.setItem("rsimCpSeq", String(f.cpSeq)); } catch (e) {}
+  if (!mine) return true;
+  const want = f.cpMode === "on" ? true : f.cpMode === "off" ? false : !onCarplay;
+  if (want !== onCarplay) location.href = want ? "carplay.html" : "live.html";
+  return true;
+}
 function cpEdge(f) { if (EMBED_ || f.carplay === undefined) return; const mine = !f.carplayDev || f.carplayDev === DEVC;      // seul l'appareil choisi passe en CarPlay
+  if (cpSeqStep(f, false, mine)) return;
   if (cpLast === false && f.carplay && mine) location.href = "carplay.html"; cpLast = !!f.carplay; }
 function capInd(f) {
   const r = f.rec || {}, dot = document.getElementById("recDot"), fl = document.getElementById("shotFlash");
