@@ -398,6 +398,8 @@ class Capture:
             if self.pc_audio():
                 state["wav"] = self.lb.begin_file(os.path.splitext(path)[0] + ".wav")
             self._rec_part(state)
+        if getattr(self, "webcams", None):           # webcams cochees : enregistrees en meme temps (meme nom + _camN)
+            threading.Thread(target=self.webcams.rec_start, args=(path,), daemon=True).start()
         threading.Thread(target=self._rec_watch, args=(state,), daemon=True).start()
         self.on_event("rec_start", {})
         return True
@@ -443,6 +445,8 @@ class Capture:
         if not st:
             return False
         end = time.time()
+        if getattr(self, "webcams", None):
+            threading.Thread(target=self.webcams.rec_stop, daemon=True).start()
         cur = st["parts"][-1]["st"]
         self.stop_proc(cur["proc"])
         cur.setdefault("end", end)

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060606">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Webcams</title>
+<!-- Webcams : apercu en direct + reglages (qualite, images/s, angle de vision, luminosite, contraste...).
+     Les webcams cochees « Enregistrer avec la vidéo » filment en meme temps que la capture de l'ecran (⏺),
+     chacune dans sa propre video a cote (meme nom + _camN), pour le montage. -->
+<style>
+  :root { --bg:#0b0e12; --p:#11161d; --p2:#161c24; --b:#232c37; --t:#e6edf3; --m:#8fa3b5; --a:#3fd0ff; --r:#ff3b30; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--t); font:14px/1.4 "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:12px 18px; background:var(--p); border-bottom:1px solid var(--b); flex-wrap:wrap; }
+  header a { color:var(--a); text-decoration:none; font-weight:600; } header h1 { margin:0; font-size:18px; }
+  input, select, button { font:inherit; color:var(--t); background:var(--p2); border:1px solid var(--b); border-radius:8px; padding:6px 10px; }
+  button { cursor:pointer; } .pri { background:#1d6fe0; border-color:#1d6fe0; }
+  main { padding:14px 18px; display:grid; grid-template-columns: 260px minmax(0, 1fr); gap:14px; }
+  @media (max-width:900px) { main { grid-template-columns: 1fr; } }
+  .panel { background:var(--p); border:1px solid var(--b); border-radius:10px; padding:12px; }
+  .cam { display:flex; align-items:center; gap:8px; padding:10px; border-radius:8px; border:1px solid var(--b); margin-bottom:8px; cursor:pointer; background:var(--p2); }
+  .cam.sel { border-color:var(--a); } .cam b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .cam .rec { width:10px; height:10px; border-radius:50%; background:#444; flex:none; } .cam .rec.on { background:var(--r); }
+  .cam .on { font-size:11px; padding:2px 7px; border-radius:10px; background:#145c33; color:#9ff0b8; }
+  .hint { color:var(--m); font-size:13px; } .err { color:#ff8a80; font-size:13px; }
+  .view { position:relative; background:#000; border-radius:10px; overflow:hidden; aspect-ratio:16/9; display:grid; place-items:center; }
+  .view img { width:100%; height:100%; object-fit:contain; display:block; }
+  .view .msg { position:absolute; inset:0; display:grid; place-items:center; color:var(--m); text-align:center; padding:20px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap:10px 16px; margin-top:12px; }
+  .grid label { color:var(--m); font-size:12px; display:flex; justify-content:space-between; margin-bottom:2px; }
+  .grid label span { color:var(--t); }
+  .grid input[type=range] { width:100%; padding:0; }
+  .grid select, .grid input[type=text] { width:100%; }
+  .chk { display:flex; gap:8px; align-items:center; color:var(--t); font-size:14px; cursor:pointer; }
+  h3 { margin:14px 0 4px; font-size:14px; color:var(--a); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#1d6fe0; padding:8px 16px; border-radius:8px; display:none; z-index:9; }
+</style>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<header>
+  <a href="videos.html">← Capture vidéo</a><h1>📹 Webcams</h1>
+  <button id="bRef">↻ Chercher les webcams</button>
+  <span class="hint" id="st"></span>
+</header>
+<main>
+  <div class="panel">
+    <div id="list"><div class="hint">Recherche des webcams…</div></div>
+    <p class="hint">Coche <b>« Enregistrer avec la vidéo »</b> sur chaque webcam à filmer : quand tu lances ⏺ Enregistrer, chacune enregistre sa propre vidéo à côté de celle de l'écran (même nom + _cam1, _cam2…).</p>
+  </div>
+  <div class="panel" id="ed" style="display:none">
+    <div class="view"><img id="img" alt=""><div class="msg" id="msg">Aperçu…</div></div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="kOn"> Enregistrer avec la vidéo</label>
+      <input type="text" id="kLabel" placeholder="Nom (ex : Visage, Pédalier, Volant)" style="flex:1;min-width:180px">
+      <button id="bHw">🎛 Réglages de la caméra (exposition, mise au point…)</button>
+      <button id="bReset">Valeurs par défaut</button>
+    </div>
+    <div class="err" id="err"></div>
+    <h3>Qualité</h3>
+    <div class="grid">
+      <div><label>Résolution</label><select id="kMode"></select></div>
+      <div><label>Images / seconde <span id="vFps"></span></label><input type="range" id="kFps" min="5" max="60" step="1"></div>
+      <div><label>Débit vidéo <span id="vMbps"></span></label><input type="range" id="kMbps" min="2" max="40" step="1"></div>
+    </div>
+    <h3>Image</h3>
+    <div class="grid">
+      <div><label>Luminosité <span id="vBright"></span></label><input type="range" id="kBright" min="-0.5" max="0.5" step="0.01"></div>
+      <div><label>Contraste <span id="vContrast"></span></label><input type="range" id="kContrast" min="0.3" max="2.5" step="0.01"></div>
+      <div><label>Saturation (couleurs) <span id="vSat"></span></label><input type="range" id="kSat" min="0" max="3" step="0.01"></div>
+      <div><label>Gamma (tons moyens) <span id="vGamma"></span></label><input type="range" id="kGamma" min="0.3" max="3" step="0.01"></div>
+      <div><label>Teinte <span id="vHue"></span></label><input type="range" id="kHue" min="-180" max="180" step="1"></div>
+      <div><label>Netteté <span id="vSharp"></span></label><input type="range" id="kSharp" min="0" max="2" step="0.05"></div>
+    </div>
+    <h3>Angle de vision et cadrage</h3>
+    <div class="grid">
+      <div><label>Zoom (angle plus serré) <span id="vZoom"></span></label><input type="range" id="kZoom" min="1" max="4" step="0.05"></div>
+      <div><label>Cadrage gauche / droite <span id="vPanx"></span></label><input type="range" id="kPanx" min="-1" max="1" step="0.01"></div>
+      <div><label>Cadrage haut / bas <span id="vPany"></span></label><input type="range" id="kPany" min="-1" max="1" step="0.01"></div>
+      <div><label>Rotation</label><select id="kRot"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></div>
+      <div style="display:grid;gap:6px;align-content:end"><label class="chk"><input type="checkbox" id="kMirror"> Miroir (gauche ↔ droite)</label><label class="chk"><input type="checkbox" id="kFlipv"> Retourner (haut ↔ bas)</label></div>
+    </div>
+    <p class="hint">Les réglages d'image sont appliqués à l'aperçu et à la vidéo. L'angle de vision réel dépend de l'objectif : le zoom resserre le cadre (et le cadrage le déplace). Pendant un enregistrement, l'aperçu est coupé (une webcam ne peut servir qu'à un programme à la fois).</p>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+const $ = id => document.getElementById(id);
+const toast = t => { const e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = "none", 2200); };
+const post = (u, d) => fetch(u, { method: "POST", body: JSON.stringify(d) }).then(r => r.json());
+let S = { devices: [] }, SEL = null, CFG = null, MODES = [];
+const KEYS = { Bright: ["bright", v => (v > 0 ? "+" : "") + Math.round(v * 200) + " %"], Contrast: ["contrast", v => Math.round(v * 100) + " %"], Sat: ["sat", v => Math.round(v * 100) + " %"],
+  Gamma: ["gamma", v => v.toFixed(2)], Hue: ["hue", v => v + "°"], Sharp: ["sharp", v => v.toFixed(2)], Zoom: ["zoom", v => "×" + v.toFixed(2)],
+  Panx: ["panx", v => Math.round(v * 100)], Pany: ["pany", v => Math.round(v * 100)], Fps: ["fps", v => v + " i/s"], Mbps: ["mbps", v => v + " Mb/s"] };
+
+async function load(refresh) {
+  try { S = await (await fetch("api/webcams" + (refresh ? "?refresh=1" : ""), { cache: "no-store" })).json(); } catch (e) { S = { devices: [] }; }
+  $("st").textContent = !S.ok ? "ffmpeg introuvable (voir Capture vidéo)" : S.recording ? "● enregistrement en cours" : S.devices.length + " webcam(s)";
+  const L = $("list"); L.innerHTML = "";
+  if (!S.devices.length) L.innerHTML = '<div class="hint">Aucune webcam trouvée. Branche-la puis « ↻ Chercher les webcams ».</div>';
+  for (const d of S.devices) {
+    const e = document.createElement("div"); e.className = "cam" + (SEL === d.name ? " sel" : "");
+    e.innerHTML = `<i class="rec${d.rec ? " on" : ""}"></i><b title="${d.name}">${d.cfg.label || d.name}</b>${d.cfg.on ? '<span class="on">REC</span>' : ""}`;
+    e.onclick = () => pick(d.name); L.appendChild(e);
+  }
+  if (!SEL && S.devices.length) pick(S.devices[0].name);
+}
+async function pick(name) {
+  SEL = name; const d = S.devices.find(x => x.name === name); if (!d) return;
+  CFG = Object.assign({}, d.cfg); $("ed").style.display = "block";
+  document.querySelectorAll(".cam").forEach(e => e.classList.toggle("sel", e.querySelector("b").title === name));
+  $("err").textContent = d.err || "";
+  try { MODES = await (await fetch("api/webcams/options?n=" + encodeURIComponent(name))).json(); } catch (e) { MODES = []; }
+  const sz = [...new Map(MODES.map(m => [m.w + "x" + m.h, m])).values()];
+  $("kMode").innerHTML = sz.map(m => `<option value="${m.w}x${m.h}">${m.w} × ${m.h}  (jusqu'à ${Math.max(...MODES.filter(o => o.w === m.w && o.h === m.h).map(o => o.fps))} i/s)</option>`).join("")
+    || `<option value="${CFG.w}x${CFG.h}">${CFG.w} × ${CFG.h}</option>`;
+  if (![...$("kMode").options].some(o => o.value === CFG.w + "x" + CFG.h)) { const o = document.createElement("option"); o.value = CFG.w + "x" + CFG.h; o.textContent = CFG.w + " × " + CFG.h; $("kMode").prepend(o); }
+  fill(); preview();
+}
+function maxFps() { const m = MODES.filter(o => o.w === CFG.w && o.h === CFG.h); return m.length ? Math.max(...m.map(o => o.fps)) : 60; }
+function fill() {
+  $("kOn").checked = !!CFG.on; $("kLabel").value = CFG.label || ""; $("kMode").value = CFG.w + "x" + CFG.h;
+  $("kRot").value = String(CFG.rot || 0); $("kMirror").checked = !!CFG.mirror; $("kFlipv").checked = !!CFG.flipv;
+  $("kFps").max = maxFps();
+  for (const [id, [k, f]] of Object.entries(KEYS)) { $("k" + id).value = CFG[k]; $("v" + id).textContent = f(+CFG[k]); }
+}
+let saveT = 0, prevT = 0;
+function save(restart) {
+  clearTimeout(saveT);
+  saveT = setTimeout(async () => { CFG = await post("api/webcams", { name: SEL, cfg: CFG }); const d = S.devices.find(x => x.name === SEL); if (d) d.cfg = CFG;
+    if (restart) { clearTimeout(prevT); prevT = setTimeout(preview, 150); } }, 250);
+}
+function preview() {
+  const d = S.devices.find(x => x.name === SEL);
+  if (d && d.rec) { $("img").removeAttribute("src"); $("msg").style.display = "grid"; $("msg").textContent = "Enregistrement en cours : aperçu coupé"; return; }
+  $("msg").style.display = "grid"; $("msg").textContent = "Ouverture de la webcam…";
+  $("img").src = "api/webcam.mjpg?n=" + encodeURIComponent(SEL) + "&t=" + Date.now();
+}
+$("img").onload = () => $("msg").style.display = "none";
+$("img").onerror = () => { $("msg").style.display = "grid"; $("msg").textContent = "Pas d'image : webcam utilisée par un autre programme (OBS, Discord…) ou débranchée."; setTimeout(() => load(), 1500); };
+for (const [id, [k, f]] of Object.entries(KEYS))
+  $("k" + id).oninput = e => { CFG[k] = +e.target.value; $("v" + id).textContent = f(CFG[k]); save(true); };
+$("kMode").onchange = () => { const [w, h] = $("kMode").value.split("x").map(Number); CFG.w = w; CFG.h = h; CFG.fps = Math.min(CFG.fps, maxFps()); fill(); save(true); };
+$("kRot").onchange = () => { CFG.rot = +$("kRot").value; save(true); };
+$("kMirror").onchange = () => { CFG.mirror = $("kMirror").checked; save(true); };
+$("kFlipv").onchange = () => { CFG.flipv = $("kFlipv").checked; save(true); };
+$("kOn").onchange = () => { CFG.on = $("kOn").checked; save(false); setTimeout(load, 500); toast(CFG.on ? "Sera enregistrée avec la vidéo" : "Ne sera plus enregistrée"); };
+$("kLabel").onchange = () => { CFG.label = $("kLabel").value.trim(); save(false); setTimeout(load, 500); };
+$("bReset").onclick = () => { CFG = Object.assign(CFG, { bright: 0, contrast: 1, sat: 1, gamma: 1, hue: 0, sharp: 0, zoom: 1, panx: 0, pany: 0, rot: 0, mirror: false, flipv: false }); fill(); save(true); };
+$("bHw").onclick = async () => { $("img").removeAttribute("src"); const r = await post("api/webcams/dialog", { name: SEL });
+  toast(r.ok ? "Fenêtre de réglages ouverte sur le PC" : "Impossible : " + (r.error || "?")); setTimeout(preview, 8000); };
+$("bRef").onclick = () => { SEL = null; load(true); };
+load();
+</script>
+</body>
+</html>

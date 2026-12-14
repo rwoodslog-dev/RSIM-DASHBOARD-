@@ -1536,6 +1536,29 @@ def make_handler(st):
                 return self.send(200, st.cap.diag())
             if p == "/api/capture/probe":
                 return self.send(200, st.cap.probe(force=True))
+            if p == "/api/webcams":                        # webcams : liste + reglages
+                wc = getattr(st.cap, "webcams", None)
+                if wc and qv(q, "refresh"):
+                    wc.devices(True)
+                return self.send(200, wc.state() if wc else {"ok": False, "devices": []})
+            if p == "/api/webcams/options":                # resolutions / cadences d'une webcam
+                wc = getattr(st.cap, "webcams", None)
+                return self.send(200, wc.options(qv(q, "n") or "") if wc else [])
+            if p == "/api/webcam.mjpg":                    # apercu en direct d'une webcam avec ses reglages
+                wc = getattr(st.cap, "webcams", None)
+                self.send_response(200)
+                self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+                self.send_header("Cache-Control", "no-store")
+                self.cors()
+                self.end_headers()
+                def w_(b):
+                    try:
+                        self.wfile.write(b); self.wfile.flush(); return True
+                    except Exception:
+                        return False
+                if wc:
+                    wc.preview(qv(q, "n") or "", w_)
+                return
             if p == "/api/videos":
                 return self.send(200, st.cap.list())
             if p == "/api/video":
@@ -2052,6 +2075,12 @@ def make_handler(st):
                 return self.send(200, {"ok": st.laps.delete(data.get("s"), data.get("f"))})
             if p == "/api/tele/import":
                 return self.send(200, {"ok": True, "s": st.laps.import_lap(data.get("lap"), data.get("owner"))})
+            if p == "/api/webcams":                        # {name, cfg: {...}} : reglages d'une webcam
+                wc = getattr(st.cap, "webcams", None)
+                return self.send(200, wc.set(data.get("name") or "", data.get("cfg") or {}) if wc else {})
+            if p == "/api/webcams/dialog":                 # reglages materiels (fenetre Windows de la webcam)
+                wc = getattr(st.cap, "webcams", None)
+                return self.send(200, wc.hw_dialog(data.get("name") or "") if wc else {"ok": False})
             if p == "/api/capture/install":
                 return self.send(200, {"ok": st.cap.install_ffmpeg()})
             if p == "/api/capture/config":
@@ -2914,6 +2943,11 @@ def main():
     st.joy.start()
     _t("volant (boutons)")
     st.cap = capture.Capture(BASE, st.ring, lambda: st.frame)          # capture video / photo en jeu (gardee aussi en mode leger)
+    try:                                                                  # webcams enregistrees avec la video de l'ecran
+        import webcam
+        st.cap.webcams = webcam.Webcams(BASE, st.cap)
+    except Exception as e:
+        print("  ! webcams :", e)
     st.pcradio = pcradio.PcRadio(BASE, lambda: st.cap.ffmpeg)            # radio du dash Auto, son sur le PC
     st.rearcam = rearcam.RearCam(BASE, lambda: st.cap.ffmpeg, lambda: (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir())
     threading.Thread(target=lambda: st.rearcam.sync_app(), daemon=True).start()   # appli CSP a jour (phares / clignotants pour les dashs)          # camera de recul du dash CarPlay (zone de l'ecran du PC)
