@@ -1541,6 +1541,9 @@ def make_handler(st):
                 if wc and qv(q, "refresh"):
                     wc.devices(True)
                 return self.send(200, wc.state() if wc else {"ok": False, "devices": []})
+            if p == "/api/montage":                        # disposition + montages en cours
+                mt = getattr(st.cap, "montage", None)
+                return self.send(200, dict(mt.get(), jobs=mt.status()) if mt else {"ok": False})
             if p == "/api/webcams/options":                # resolutions / cadences d'une webcam
                 wc = getattr(st.cap, "webcams", None)
                 return self.send(200, wc.options(qv(q, "n") or "") if wc else [])
@@ -1557,7 +1560,7 @@ def make_handler(st):
                     except Exception:
                         return False
                 if wc:
-                    wc.preview(qv(q, "n") or "", w_)
+                    wc.preview(qv(q, "n") or "", w_, raw=qv(q, "raw") != "0")
                 return
             if p == "/api/videos":
                 return self.send(200, st.cap.list())
@@ -1834,6 +1837,10 @@ def make_handler(st):
                     return self.send(200, {"ok": True})
                 except Exception as e:
                     return self.send(400, {"ok": False, "error": str(e)})
+            if u.path == "/api/montage/frames":        # images du dash (PNG a la suite) dessinees par dashrender.html
+                mt = getattr(st.cap, "montage", None)
+                ok = bool(mt) and mt.feed((parse_qs(u.query).get("f") or [""])[0], self.rfile.read(n))
+                return self.send(200 if ok else 409, {"ok": ok})
             if u.path == "/api/video/upload":          # montage envoye par l'appli (donnees brutes)
                 name = (parse_qs(u.query).get("name") or ["montage.webm"])[0]
                 return self.send(200, {"ok": True, "file": st.cap.video_save(name, self.rfile.read(n))})
@@ -2099,6 +2106,15 @@ def make_handler(st):
                 return self.send(200, {"ok": st.cap.photo_delete(data.get("f"))})
             if p == "/api/video/delete":
                 return self.send(200, {"ok": st.cap.delete(data.get("f"))})
+            if p in ("/api/montage", "/api/montage/start", "/api/montage/end"):
+                mt = getattr(st.cap, "montage", None)
+                if not mt:
+                    return self.send(503, {"ok": False})
+                if p == "/api/montage/start":                  # {f} : refaire le montage d'une video
+                    return self.send(200, {"ok": mt.start(os.path.basename(data.get("f") or ""))})
+                if p == "/api/montage/end":
+                    return self.send(200, {"ok": mt.end(os.path.basename(data.get("f") or ""))})
+                return self.send(200, mt.set(data))
             if p == "/api/video/offset":
                 return self.send(200, {"ok": st.cap.set_offset(data.get("f"), data.get("offset", 0))})
             if p == "/api/macros/run":                 # {id, count} ou {text} (test sans micro : « tc plus deux »)
@@ -2948,6 +2964,11 @@ def main():
         st.cap.webcams = webcam.Webcams(BASE, st.cap)
     except Exception as e:
         print("  ! webcams :", e)
+    try:                                                                  # disposition : montage auto ecran + webcams + dash
+        import montage
+        st.cap.montage = montage.Montage(BASE, st.cap, lambda: PORT[0])
+    except Exception as e:
+        print("  ! montage :", e)
     st.pcradio = pcradio.PcRadio(BASE, lambda: st.cap.ffmpeg)            # radio du dash Auto, son sur le PC
     st.rearcam = rearcam.RearCam(BASE, lambda: st.cap.ffmpeg, lambda: (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir())
     threading.Thread(target=lambda: st.rearcam.sync_app(), daemon=True).start()   # appli CSP a jour (phares / clignotants pour les dashs)          # camera de recul du dash CarPlay (zone de l'ecran du PC)

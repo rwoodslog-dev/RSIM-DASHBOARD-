@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060606">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Disposition (montage TikTok)</title>
+<!-- Disposition : place l'ecran du jeu, les webcams et le dash auto dans une video portrait 9:16.
+     A l'arret de chaque enregistrement (⏺), RSIM fabrique tout seul la video finale <nom>_tiktok.mp4. -->
+<style>
+  :root { --bg:#0b0e12; --p:#11161d; --p2:#161c24; --b:#232c37; --t:#e6edf3; --m:#8fa3b5; --a:#3fd0ff; --r:#ff3b30; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--t); font:14px/1.4 "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:12px 18px; background:var(--p); border-bottom:1px solid var(--b); flex-wrap:wrap; }
+  header a { color:var(--a); text-decoration:none; font-weight:600; } header h1 { margin:0; font-size:18px; }
+  input, select, button { font:inherit; color:var(--t); background:var(--p2); border:1px solid var(--b); border-radius:8px; padding:6px 10px; }
+  button { cursor:pointer; } .pri { background:#1d6fe0; border-color:#1d6fe0; }
+  main { padding:14px 18px; display:grid; grid-template-columns: 330px auto; gap:18px; justify-content:start; }
+  @media (max-width:800px) { main { grid-template-columns: 1fr; } }
+  .panel { background:var(--p); border:1px solid var(--b); border-radius:10px; padding:12px; }
+  .hint { color:var(--m); font-size:13px; } .err { color:#ff8a80; }
+  h3 { margin:14px 0 6px; font-size:14px; color:var(--a); } h3:first-child { margin-top:0; }
+  .chk { display:flex; gap:8px; align-items:center; cursor:pointer; margin:4px 0; }
+  .lay { display:flex; align-items:center; gap:8px; padding:8px; border-radius:8px; border:1px solid var(--b); margin-bottom:6px; background:var(--p2); cursor:pointer; }
+  .lay.sel { border-color:var(--a); } .lay b { flex:1; } .lay .sw { width:12px; height:12px; border-radius:3px; flex:none; }
+  .lay button { padding:2px 8px; }
+  label.s { color:var(--m); font-size:12px; display:flex; justify-content:space-between; margin-top:6px; } label.s span { color:var(--t); }
+  input[type=range] { width:100%; padding:0; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+  .stage { position:relative; height:min(84vh, 1100px); aspect-ratio:9/16; background:#000; border-radius:12px; overflow:hidden; touch-action:none; box-shadow:0 0 0 1px var(--b); }
+  .stage canvas { width:100%; height:100%; display:block; }
+  .job { font-size:13px; padding:6px 0; border-bottom:1px solid var(--b); } .job a { color:var(--a); }
+  .bar { height:5px; background:#222; border-radius:3px; overflow:hidden; margin-top:3px; } .bar i { display:block; height:100%; background:var(--a); }
+  .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#1d6fe0; padding:8px 16px; border-radius:8px; display:none; z-index:9; }
+</style>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<header>
+  <a href="videos.html">← Capture vidéo</a><h1>🎬 Disposition · vidéo TikTok 9:16</h1>
+  <a href="webcams.html" style="margin-left:auto">📹 Réglages des webcams</a>
+</header>
+<main>
+  <div class="panel">
+    <h3>Montage automatique</h3>
+    <label class="chk"><input type="checkbox" id="kOn"> Fabriquer la vidéo TikTok à chaque arrêt de ⏺</label>
+    <div class="hint">Écran du jeu + webcams cochées + dash auto (redessiné depuis la télémétrie) → <b>&lt;nom&gt;_tiktok.mp4</b> dans tes vidéos. La vidéo d'origine est gardée.</div>
+    <div class="row">
+      <select id="kBg"><option value="blur">Fond : jeu flouté</option><option value="black">Fond : noir</option></select>
+      <select id="kFps"><option value="30">30 i/s</option><option value="60">60 i/s</option></select>
+      <select id="kMbps"><option value="10">Qualité normale</option><option value="14">Haute qualité</option><option value="20">Très haute</option></select>
+    </div>
+    <h3>Éléments <span class="hint">(glisse dans l'aperçu, coin ◢ = taille)</span></h3>
+    <div id="lays"></div>
+    <div id="edit"></div>
+    <h3>Dispositions rapides</h3>
+    <div class="row">
+      <button data-pre="top">Webcam en haut</button><button data-pre="corner">Webcam en coin</button>
+      <button data-pre="full">Jeu plein écran</button><button data-pre="two">2 webcams</button>
+    </div>
+    <h3>Vidéos TikTok</h3>
+    <div class="row"><select id="kVid" style="flex:1;min-width:0"></select><button class="pri" id="bMake">Monter</button></div>
+    <div id="jobs" class="hint"></div>
+  </div>
+  <div class="stage" id="stage"><canvas id="cv"></canvas></div>
+</main>
+<div class="toast" id="toast"></div>
+<script src="api.js"></script>
+<script src="pn-styles.js"></script>
+<script src="rsim.js"></script>
+<script src="rsim_plus.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const OW = 1080, OH = 1920;
+const COL = { screen: "#3fd0ff", cam1: "#ffb020", cam2: "#c070ff", cam3: "#60e080", dash: "#ff4d6d" };
+let CFG = null, CAMS = [], VIDS = [], INFO = null, SEL = "screen";
+const IMG = {};                    // sources d'apercu : jeu (miniature), webcams (apercu en direct)
+const post = (u, b) => fetch(u, { method: "POST", body: JSON.stringify(b) }).then(r => r.json());
+function toast(s) { const t = $("toast"); t.textContent = s; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 1800); }
+const name = id => id === "screen" ? "Écran du jeu" : id === "dash" ? "Dash auto" : (CAMS[+id.slice(3) - 1] ? "Webcam " + id.slice(3) + " · " + (CAMS[+id.slice(3) - 1].cfg.label || CAMS[+id.slice(3) - 1].name) : "Webcam " + id.slice(3) + " (non cochée)");
+const L = id => CFG.layers.find(l => l.id === id);
+
+/* ---------- aperçu ---------- */
+const cv = $("cv"), ctx = cv.getContext("2d"); cv.width = OW / 2; cv.height = OH / 2;
+function srcSize(img) { return img && (img.naturalWidth || img.videoWidth) ? [img.naturalWidth || img.videoWidth, img.naturalHeight || img.videoHeight] : null; }
+function drawCrop(img, l, x, y, w, h) {               // meme decoupe que ffmpeg (zoom + cadrage au format de la zone)
+  const s = srcSize(img); if (!s) return false;
+  const [iw, ih] = s, ar = w / h, z = Math.max(1, l.zoom || 1);
+  const cw = Math.min(iw, ih * ar) / z, ch = Math.min(ih, iw / ar) / z;
+  const sx = (iw - cw) * ((l.panx || 0) + 1) / 2, sy = (ih - ch) * ((l.pany || 0) + 1) / 2;
+  try { ctx.drawImage(img, sx, sy, cw, ch, x, y, w, h); return true; } catch (e) { return false; }
+}
+let dashCv = null, dashKey = "";
+function dashImg(w, h) {                               // le vrai dash auto, dessine avec la telemetrie de la derniere video
+  const key = w + "x" + h + "|" + (INFO && INFO.file);
+  if (key === dashKey && dashCv) return dashCv;
+  if (!INFO || !INFO.tele || !INFO.tele.length || !window.RSIMM) return null;
+  const c = document.createElement("canvas"); c.width = Math.round(w); c.height = Math.round(h);
+  const x = c.getContext("2d"), fr = INFO.tele[Math.floor(INFO.tele.length * 0.4)][1];
+  const d = Object.assign({ connected: true, game: INFO.game, car: INFO.car, page: 0, tyreT: [null, null, null, null], tyreP: [null, null, null, null], brakeT: [null, null, null, null], tyreWear: [null, null, null, null] },
+    fr, { profile: INFO.profile || "universal", autoProfile: INFO.profile || "universal" });
+  const v = RSIMM.resolve(d, getCustom, PROFILES);
+  if (v.kind === "loading") return null;
+  const [vw, vh] = RSIMM.size(v), s = Math.min(c.width / vw, c.height / vh);
+  x.setTransform(s, 0, 0, s, (c.width - vw * s) / 2, (c.height - vh * s) / 2);
+  try { RSIMM.draw(x, v, d, 1); } catch (e) { return null; }
+  dashCv = c; dashKey = key; return c;
+}
+let PROFILES = []; const custom = {};
+function getCustom(id) { if (!(id in custom)) { custom[id] = null; fetch("api/dashboard?id=" + encodeURIComponent(id)).then(r => r.json()).then(j => { if (j && j.pages) { custom[id] = j; dashKey = ""; } }).catch(() => {}); } return custom[id]; }
+
+function draw() {
+  if (!CFG) return requestAnimationFrame(draw);
+  const k = cv.width / OW; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  if (CFG.bg === "blur" && srcSize(IMG.screen)) { ctx.save(); ctx.filter = "blur(18px) brightness(.85)"; drawCrop(IMG.screen, { zoom: 1 }, -40, -40, OW + 80, OH + 80); ctx.restore(); }
+  for (const l of CFG.layers) {
+    if (!l.on) continue;
+    const x = l.x * OW, y = l.y * OH, w = l.w * OW, h = l.h * OH;
+    let ok = false;
+    if (l.id === "screen") ok = drawCrop(IMG.screen, l, x, y, w, h);
+    else if (l.id === "dash") { const d = dashImg(w * k * 2, h * k * 2); if (d) { ctx.drawImage(d, x, y, w, h); ok = true; } }
+    else ok = drawCrop(IMG[l.id], l, x, y, w, h);
+    if (!ok) { ctx.fillStyle = COL[l.id] + "33"; ctx.fillRect(x, y, w, h); }
+    ctx.fillStyle = COL[l.id]; ctx.font = "600 34px Segoe UI, sans-serif"; ctx.textBaseline = "top";
+    if (!ok || l.id === SEL) ctx.fillText(name(l.id), x + 14, y + 12);
+    ctx.lineWidth = l.id === SEL ? 6 : 2; ctx.strokeStyle = l.id === SEL ? COL[l.id] : COL[l.id] + "88"; ctx.strokeRect(x, y, w, h);
+    if (l.id === SEL) { ctx.fillStyle = COL[l.id]; ctx.beginPath(); ctx.moveTo(x + w, y + h - 70); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w - 70, y + h); ctx.fill(); }
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+/* ---------- glisser / redimensionner ---------- */
+let drag = null;
+function pt(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
+cv.addEventListener("pointerdown", e => {
+  const [px, py] = pt(e);
+  const sel = L(SEL), hs = 70 / OW;
+  if (sel && sel.on && Math.abs(px - (sel.x + sel.w)) < hs && Math.abs(py - (sel.y + sel.h)) < hs * OW / OH) drag = { l: sel, mode: "size" };
+  else { const hit = [...CFG.layers].reverse().find(l => l.on && px >= l.x && px <= l.x + l.w && py >= l.y && py <= l.y + l.h);
+    if (!hit) return; SEL = hit.id; drag = { l: hit, mode: "move" }; lays(); }
+  drag.p = [px, py]; drag.o = { x: drag.l.x, y: drag.l.y, w: drag.l.w, h: drag.l.h }; cv.setPointerCapture(e.pointerId);
+});
+const snap = v => { for (const s of [0, 0.5, 1]) if (Math.abs(v - s) < 0.012) return s; return v; };
+cv.addEventListener("pointermove", e => {
+  if (!drag) return; const [px, py] = pt(e), dx = px - drag.p[0], dy = py - drag.p[1], l = drag.l, o = drag.o;
+  if (drag.mode === "move") { l.x = snap(o.x + dx); l.y = snap(o.y + dy); if (snap(l.x + l.w) !== l.x + l.w) l.x = snap(l.x + l.w) - l.w; if (snap(l.y + l.h) !== l.y + l.h) l.y = snap(l.y + l.h) - l.h; }
+  else { l.w = Math.max(0.08, snap(o.x + o.w + dx) - o.x); l.h = Math.max(0.04, snap(o.y + o.h + dy) - o.y); }
+});
+cv.addEventListener("pointerup", () => { if (drag) { drag = null; save(); } });
+
+/* ---------- panneau ---------- */
+function lays() {
+  $("lays").innerHTML = CFG.layers.map((l, i) => `<div class="lay ${l.id === SEL ? "sel" : ""}" data-id="${l.id}"><i class="sw" style="background:${COL[l.id]}"></i>
+    <input type="checkbox" ${l.on ? "checked" : ""} data-on="${l.id}"><b>${name(l.id)}</b>
+    <button data-up="${i}" title="Devant">▲</button><button data-dn="${i}" title="Derrière">▼</button></div>`).join("");
+  const l = L(SEL);
+  $("edit").innerHTML = l && l.id !== "dash" ? `<label class="s">Zoom <span id="vz">${l.zoom.toFixed(2)}×</span></label><input type="range" id="kz" min="1" max="4" step="0.02" value="${l.zoom}">
+    <label class="s">Cadrage gauche / droite</label><input type="range" id="kx" min="-1" max="1" step="0.01" value="${l.panx}">
+    <label class="s">Cadrage haut / bas</label><input type="range" id="ky" min="-1" max="1" step="0.01" value="${l.pany}">` :
+    l ? `<div class="hint">Le dash garde ses proportions dans la zone (fond transparent).</div>` : "";
+  if ($("kz")) { $("kz").oninput = e => { l.zoom = +e.target.value; $("vz").textContent = l.zoom.toFixed(2) + "×"; save(); };
+    $("kx").oninput = e => { l.panx = +e.target.value; save(); }; $("ky").oninput = e => { l.pany = +e.target.value; save(); }; }
+}
+$("lays").onclick = e => {
+  const t = e.target, A = CFG.layers;
+  if (t.dataset.on) { L(t.dataset.on).on = t.checked; save(); return; }
+  if (t.dataset.up) { const i = +t.dataset.up; if (i < A.length - 1) [A[i], A[i + 1]] = [A[i + 1], A[i]]; save(); lays(); return; }
+  if (t.dataset.dn) { const i = +t.dataset.dn; if (i > 0) [A[i], A[i - 1]] = [A[i - 1], A[i]]; save(); lays(); return; }
+  const d = t.closest(".lay"); if (d) { SEL = d.dataset.id; lays(); }
+};
+const PRE = {
+  top: { screen: [0, 0.3, 1, 0.45], cam1: [0, 0, 1, 0.3], dash: [0.03, 0.76, 0.94, 0.21] },
+  corner: { screen: [0, 0, 1, 1], cam1: [0.55, 0.03, 0.42, 0.24], dash: [0.03, 0.76, 0.94, 0.21] },
+  full: { screen: [0, 0, 1, 1], dash: [0.03, 0.78, 0.94, 0.19] },
+  two: { cam1: [0, 0, 0.5, 0.28], cam2: [0.5, 0, 0.5, 0.28], screen: [0, 0.28, 1, 0.48], dash: [0.03, 0.77, 0.94, 0.21] },
+};
+document.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => {
+  const p = PRE[b.dataset.pre];
+  for (const l of CFG.layers) { if (p[l.id]) { [l.x, l.y, l.w, l.h] = p[l.id]; l.on = true; } else if (l.id !== "screen" && l.id !== "dash") l.on = false; }
+  const sc = L("screen"); if (sc) sc.zoom = b.dataset.pre === "corner" || b.dataset.pre === "full" ? 1 : sc.zoom;
+  save(); lays();
+});
+let saveT;
+function save() { clearTimeout(saveT); saveT = setTimeout(async () => {
+  const j = await post("api/montage", { on: CFG.on, bg: CFG.bg, fps: CFG.fps, mbps: CFG.mbps, layers: CFG.layers }); if (j && j.layers) { CFG.on = j.on; } }, 300); }
+$("kOn").onchange = e => { CFG.on = e.target.checked; save(); toast(CFG.on ? "Montage auto activé" : "Montage auto désactivé"); };
+$("kBg").onchange = e => { CFG.bg = e.target.value; save(); };
+$("kFps").onchange = e => { CFG.fps = +e.target.value; save(); };
+$("kMbps").onchange = e => { CFG.mbps = +e.target.value; save(); };
+$("bMake").onclick = async () => { const f = $("kVid").value; if (!f) return; clearTimeout(saveT); await post("api/montage", { on: CFG.on, bg: CFG.bg, fps: CFG.fps, mbps: CFG.mbps, layers: CFG.layers });
+  const r = await post("api/montage/start", { f }); toast(r.ok ? "Montage lancé" : "Montage déjà en cours"); jobs(); };
+$("kVid").onchange = () => useVideo($("kVid").value);
+
+async function useVideo(f) {
+  INFO = null; dashKey = "";
+  if (!f) return;
+  const im = new Image(); im.src = "media/" + encodeURIComponent(f.replace(/\.mp4$/, ".jpg")); IMG.screen = im;
+  try { INFO = await (await fetch("api/video?f=" + encodeURIComponent(f))).json(); } catch (e) {}
+}
+const ST = { run: "montage", dash: "dessin du dash", ok: "terminé", err: "erreur" };
+async function jobs() {
+  let j = {}; try { j = (await (await fetch("api/montage", { cache: "no-store" })).json()).jobs || {}; } catch (e) {}
+  const ks = Object.keys(j).reverse();
+  $("jobs").innerHTML = ks.length ? ks.map(k => { const o = j[k];
+    return `<div class="job">${k.replace(/\.mp4$/, "")} — <b>${ST[o.state] || o.state}</b>${o.state === "ok" ? ` · <a href="media/${encodeURIComponent(o.out)}?dl=1">télécharger</a>` : ""}
+      ${o.err ? `<div class="err">${o.err}</div>` : ""}${o.state === "run" || o.state === "dash" ? `<div class="bar"><i style="width:${o.pct || 0}%"></i></div>` : ""}</div>`; }).join("")
+    : "Aucun montage pour l'instant. Choisis une vidéo et appuie sur Monter pour tester ta disposition.";
+  clearTimeout(jobs.t); jobs.t = setTimeout(jobs, ks.some(k => j[k].state === "run" || j[k].state === "dash") ? 1500 : 6000);
+}
+
+(async () => {
+  RSIMC.loadFonts();
+  try { PROFILES = (await (await fetch("cars.json")).json()).profiles || []; } catch (e) {}
+  CFG = await (await fetch("api/montage", { cache: "no-store" })).json();
+  if (!CFG.layers) { document.body.innerHTML = "<p style='padding:20px'>Montage indisponible : redémarre RSIM.</p>"; return; }
+  $("kOn").checked = CFG.on; $("kBg").value = CFG.bg; $("kFps").value = String(CFG.fps); $("kMbps").value = String(CFG.mbps);
+  try { CAMS = ((await (await fetch("api/webcams")).json()).devices || []).filter(d => d.cfg && d.cfg.on); } catch (e) {}
+  CAMS.forEach((c, i) => { const im = new Image(); im.src = "api/webcam.mjpg?raw=0&n=" + encodeURIComponent(c.name) + "&t=" + Date.now(); IMG["cam" + (i + 1)] = im; });
+  for (const id of ["cam1", "cam2", "cam3"]) if (!L(id) && CAMS.length >= +id.slice(3)) CFG.layers.splice(1, 0, { id, on: true, x: 0.05, y: 0.05, w: 0.4, h: 0.22, zoom: 1, panx: 0, pany: 0 });
+  lays();
+  try { VIDS = (await (await fetch("api/videos")).json()).filter(v => v.kind === "record" && !/_cam\d+_|_tiktok/.test(v.file)); } catch (e) {}
+  $("kVid").innerHTML = VIDS.length ? VIDS.map(v => `<option value="${v.file}">${v.file.replace(/\.mp4$/, "")}</option>`).join("") : "<option value=''>Aucune vidéo enregistrée</option>";
+  if (VIDS.length) useVideo(VIDS[0].file);
+  jobs();
+})();
+addEventListener("beforeunload", () => { for (const k in IMG) if (k !== "screen") IMG[k].src = ""; });
+</script>
+</body>
+</html>

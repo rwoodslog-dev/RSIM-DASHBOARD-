@@ -1,0 +1,308 @@
+"""RSIM - montage automatique (disposition) : a l'arret de l'enregistrement, une seule video finale
+au format TikTok 9:16 avec l'ecran du jeu, la ou les webcams et le dash auto, places dans la page « Disposition ».
+Le dash est redessine depuis la telemetrie enregistree (net, sans rien a afficher sur le PC) par le moteur des
+dashs (web/dashrender.html) ouvert en arriere-plan dans Edge / Chrome sans fenetre ; ses images sont envoyees
+directement a ffmpeg qui assemble tout. Sans navigateur : montage sans le dash."""
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from urllib.parse import quote
+
+WIN = sys.platform == "win32"
+NOWIN = 0x08000000 if WIN else 0
+
+# x, y, w, h : position dans la video finale (0..1) ; zoom / panx / pany : cadrage dans l'image source
+DEF = {"on": True, "W": 1080, "H": 1920, "fps": 30, "mbps": 14, "bg": "blur", "keep": True,
+       "layers": [
+           {"id": "screen", "on": True, "x": 0.0, "y": 0.27, "w": 1.0, "h": 0.46, "zoom": 1.0, "panx": 0.0, "pany": 0.0},
+           {"id": "cam1", "on": True, "x": 0.03, "y": 0.025, "w": 0.94, "h": 0.23, "zoom": 1.0, "panx": 0.0, "pany": 0.0},
+           {"id": "cam2", "on": False, "x": 0.52, "y": 0.025, "w": 0.45, "h": 0.23, "zoom": 1.0, "panx": 0.0, "pany": 0.0},
+           {"id": "dash", "on": True, "x": 0.03, "y": 0.75, "w": 0.94, "h": 0.22},
+       ]}
+BROWSERS = [r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe", r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
+            r"%ProgramFiles%\Google\Chrome\Application\chrome.exe", r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe",
+            r"%LocalAppData%\Google\Chrome\Application\chrome.exe"]
+
+
+def even(v):
+    return max(2, int(round(v / 2.0)) * 2)
+
+
+class Montage:
+    def __init__(self, base, cap, port):
+        self.base, self.cap, self.port = base, cap, port
+        self.path = os.path.join(base, "montage.json")
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                self.cfg = self._clean(json.load(f))
+        except Exception:
+            self.cfg = self._clean({})
+        self.jobs = {}                  # video -> {state, pct, err, out}
+        self.lock = threading.Lock()
+
+    # ------------------------------------------------------------ reglages
+    def _clean(self, c):
+        out = json.loads(json.dumps(DEF))
+        for k in ("on", "keep"):
+            if k in c:
+                out[k] = bool(c[k])
+        if c.get("bg") in ("blur", "black"):
+            out["bg"] = c["bg"]
+        for k, lo, hi in (("fps", 24, 60), ("mbps", 4, 40)):
+            try:
+                out[k] = int(min(hi, max(lo, float(c.get(k, out[k])))))
+            except (TypeError, ValueError):
+                pass
+        if isinstance(c.get("layers"), list):
+            lays = []
+            for l in c["layers"]:
+                if not isinstance(l, dict) or l.get("id") not in ("screen", "cam1", "cam2", "cam3", "dash"):
+                    continue
+                d = next((x for x in DEF["layers"] if x["id"] == l["id"]), DEF["layers"][1])
+                n = dict(d, id=l["id"], on=bool(l.get("on", True)))
+                for k, lo, hi in (("x", -0.5, 1.5), ("y", -0.5, 1.5), ("w", 0.05, 2), ("h", 0.03, 2),
+                                  ("zoom", 1, 4), ("panx", -1, 1), ("pany", -1, 1)):
+                    if k in l or k in d:
+                        try:
+                            n[k] = round(min(hi, max(lo, float(l.get(k, d.get(k, 0))))), 4)
+                        except (TypeError, ValueError):
+                            pass
+                lays.append(n)
+            if lays:
+                out["layers"] = lays
+        return out
+
+    def get(self):
+        return dict(self.cfg, jobs=self.jobs)
+
+    def set(self, data):
+        self.cfg = self._clean(dict(self.cfg, **(data or {})))
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump(self.cfg, f, ensure_ascii=False, indent=1)
+        return self.get()
+
+    # ------------------------------------------------------------ lancement apres l'enregistrement
+    def auto(self, video, cams):
+        if self.cfg["on"]:
+            self.start(video, cams)
+
+    def start(self, video, cams=None):
+        with self.lock:
+            j = self.jobs.get(video)
+            if j and j["state"] in ("dash", "run"):
+                return False
+            self.jobs[video] = {"state": "run", "pct": 0, "err": "", "out": "", "t": time.time()}
+        threading.Thread(target=self._run, args=(video, cams), daemon=True).start()
+        return True
+
+    def browser(self):
+        for p in BROWSERS:
+            p = os.path.expandvars(p)
+            if os.path.isfile(p):
+                return p
+        return ""
+
+    def _run(self, video, cams):
+        job = self.jobs[video]
+        try:
+            ok = self._compose(video, cams, job, with_dash=True)
+            if not ok and job.get("retry"):
+                job.update(state="run", pct=0, err="")
+                ok = self._compose(video, cams, job, with_dash=False)
+            job["state"] = "ok" if ok else "err"
+        except Exception as e:
+            job.update(state="err", err=str(e)[:200])
+        print("  > Montage %s : %s %s" % (video, job["state"], job.get("err") or job.get("out")))
+
+    def _compose(self, video, cams, job, with_dash):
+        src = self.cap.safe(video)
+        if not src or not os.path.isfile(src):
+            job["err"] = "vidéo introuvable"
+            return False
+        root = os.path.splitext(src)[0]
+        try:
+            with open(root + ".json", encoding="utf-8") as f:
+                info = json.load(f)
+        except Exception:
+            info = {}
+        dur = float(info.get("duration") or 0) or 1.0
+        if cams is None:
+            cams = info.get("cams") or []
+        c = self.cfg
+        W, H, fps = c["W"], c["H"], c["fps"]
+        lays = [l for l in c["layers"] if l.get("on", True)]
+        by_cam = {}
+        for i, cm in enumerate(cams):
+            p = os.path.join(os.path.dirname(src), cm.get("file", ""))
+            if os.path.isfile(p):
+                by_cam["cam%d" % (i + 1)] = (p, float(cm.get("off") or 0))
+        lays = [l for l in lays if l["id"] in ("screen", "dash") or l["id"] in by_cam]
+        dash = next((l for l in lays if l["id"] == "dash"), None)
+        br = self.browser() if with_dash and dash and info.get("tele") else ""
+        if not br:
+            lays = [l for l in lays if l["id"] != "dash"]
+            dash = None
+
+        args = [self.cap.ffmpeg, "-hide_banner", "-y", "-loglevel", "error", "-stats", "-stats_period", "1", "-i", src]
+        idx = {"screen": 0}
+        n = 1
+        for l in lays:
+            if l["id"] in by_cam:
+                p, off = by_cam[l["id"]]
+                if off < 0:                              # webcam partie avant l'ecran : on coupe son debut
+                    args += ["-ss", "%.3f" % -off]
+                args += ["-i", p]
+                idx[l["id"]] = (n, max(0.0, off))
+                n += 1
+        if dash:
+            args += ["-f", "image2pipe", "-framerate", str(fps), "-c:v", "png", "-i", "pipe:0"]
+            idx["dash"] = n
+            n += 1
+
+        def box(l):
+            return even(l["w"] * W), even(l["h"] * H), int(round(l["x"] * W)), int(round(l["y"] * H))
+
+        def crop(l, w, h):
+            ar = "%.5f" % (w / float(h))
+            z, px, py = max(1.0, l.get("zoom", 1)), (l.get("panx", 0) + 1) / 2, (l.get("pany", 0) + 1) / 2
+            return (r"crop=w='min(iw\,ih*%s)/%.4f':h='min(ih\,iw/%s)/%.4f':x='(iw-ow)*%.4f':y='(ih-oh)*%.4f',scale=%d:%d,setsar=1"
+                    % (ar, z, ar, z, px, py, w, h))
+
+        g = []
+        uses = sum(1 for l in lays if l["id"] == "screen") + (1 if c["bg"] == "blur" else 0)
+        g.append("[0:v]fps=%d,setpts=PTS-STARTPTS%s" % (fps, ",split=%d" % uses + "".join("[s%d]" % i for i in range(uses)) if uses > 1 else "[s0]" if uses else "[sx]"))
+        si = 0
+        if c["bg"] == "blur":
+            g.append("[s0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,scale=%d:%d,boxblur=12:2,scale=%d:%d,eq=brightness=-0.12[bg]"
+                     % (W // 4, H // 4, W // 4, H // 4, W // 4, H // 4, W, H))
+            si = 1
+        else:
+            g.append("color=c=black:s=%dx%d:r=%d:d=%.3f[bg]" % (W, H, fps, dur))
+            if uses == 0:
+                g.append("[sx]nullsink")
+        cur = "bg"
+        for k, l in enumerate(lays):
+            w, h, x, y = box(l)
+            if l["id"] == "screen":
+                g.append("[s%d]%s[l%d]" % (si, crop(l, w, h), k))
+                si += 1
+                eof = "repeat"
+            elif l["id"] == "dash":
+                g.append("[%d:v]format=rgba,scale=%d:%d,setpts=PTS-STARTPTS[l%d]" % (idx["dash"], w, h, k))
+                eof = "repeat"
+            else:
+                i, off = idx[l["id"]]
+                pad = ",tpad=start_duration=%.3f:start_mode=clone" % off if off > 0.02 else ""
+                g.append("[%d:v]fps=%d,setpts=PTS-STARTPTS%s,%s[l%d]" % (i, fps, pad, crop(l, w, h), k))
+                eof = "pass"
+            g.append("[%s][l%d]overlay=x=%d:y=%d:eof_action=%s:shortest=0[o%d]" % (cur, k, x, y, eof, k))
+            cur = "o%d" % k
+        g.append("[%s]format=yuv420p[vout]" % cur)
+        out = root + "_tiktok.mp4"
+        enc = self.cap.webcams.encoder({"mbps": c["mbps"], "fps": fps}) if getattr(self.cap, "webcams", None) else \
+            ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
+        tmp = root + "_tiktok.tmp.mp4"
+        args += ["-filter_complex", ";".join(g), "-map", "[vout]", "-map", "0:a?", "-c:a", "aac", "-b:a", "192k",
+                 "-t", "%.3f" % dur, "-r", str(fps)] + enc + ["-movflags", "+faststart", tmp]
+        print("  > Montage :", " ".join('"%s"' % a if " " in a else a for a in args))
+        p = subprocess.Popen(args, stdin=subprocess.PIPE if dash else subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.PIPE, creationflags=NOWIN | (0x00004000 if WIN else 0))   # priorite basse : le jeu passe avant
+        job.update(proc=p, frames=0, total=int(dur * fps), last=time.time(), log=[])
+        threading.Thread(target=self._read, args=(p, job, dur), daemon=True).start()
+        bp = None
+        if dash:
+            job["state"] = "dash"
+            w, h, _, _ = box(dash)
+            url = "http://127.0.0.1:%d/dashrender.html?f=%s&w=%d&h=%d&fps=%d" % (self.port(), quote(video), w, h, fps)
+            prof = os.path.join(self.base, "cache", "render_browser")
+            os.makedirs(prof, exist_ok=True)
+            bp = subprocess.Popen([br, "--headless=new", "--disable-gpu", "--mute-audio", "--no-first-run", "--no-default-browser-check",
+                                   "--disable-background-timer-throttling", "--user-data-dir=" + prof, "--window-size=900,700", url],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NOWIN)
+            job["bproc"] = bp
+            while p.poll() is None:                       # le navigateur envoie les images ; on surveille qu'il avance
+                time.sleep(1)
+                if time.time() - job["last"] > (90 if not job["frames"] else 30):
+                    job["err"] = "le dash ne se dessine pas : montage sans le dash"
+                    job["retry"] = True
+                    self._kill(p)
+                    break
+        p.wait()
+        if bp:
+            self._kill(bp)
+        if job.get("retry") and with_dash:
+            return False
+        if p.returncode != 0 or not os.path.isfile(tmp):
+            job["err"] = (" / ".join(job["log"][-2:]) or "code %s" % p.returncode)[:200]
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            return False
+        os.replace(tmp, out)
+        with open(os.path.splitext(out)[0] + ".json", "w", encoding="utf-8") as f:
+            json.dump(dict({k: v for k, v in info.items() if k not in ("tele", "cams")}, kind="montage", tele=[], offset=0.0,
+                           file=os.path.basename(out), source=video), f, ensure_ascii=False)
+        self.cap.run(["-y", "-loglevel", "error", "-ss", "1", "-i", out, "-frames:v", "1", "-vf", "scale=270:-2",
+                      os.path.splitext(out)[0] + ".jpg"], 30)
+        job.update(out=os.path.basename(out), pct=100)
+        return True
+
+    def _read(self, p, job, dur):
+        import re
+        acc = b""
+        while True:
+            ch = p.stderr.read(1)
+            if not ch:
+                break
+            if ch not in b"\r\n":
+                acc += ch
+                continue
+            line, acc = acc.decode("utf-8", "replace").strip(), b""
+            if not line:
+                continue
+            m = re.search(r"time=\s*(\d+):(\d+):([\d.]+)", line)
+            if m:
+                el = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+                job["pct"] = int(min(99, el / max(0.1, dur) * 100))
+            elif "frame=" not in line:
+                job["log"] = (job["log"] + [line])[-10:]
+
+    @staticmethod
+    def _kill(p):
+        try:
+            p.kill()
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------ images du dash envoyees par dashrender.html
+    def feed(self, video, data):
+        job = self.jobs.get(video)
+        p = job and job.get("proc")
+        if not p or p.poll() is not None or job.get("state") != "dash":
+            return False
+        try:
+            p.stdin.write(data)
+            p.stdin.flush()
+        except Exception:
+            return False
+        job["last"] = time.time()
+        job["frames"] = job.get("frames", 0) + 1
+        return True
+
+    def end(self, video):
+        job = self.jobs.get(video)
+        p = job and job.get("proc")
+        if p:
+            job["state"] = "run"
+            try:
+                p.stdin.close()
+            except Exception:
+                pass
+        return True
+
+    def status(self):
+        return {k: {x: v.get(x) for x in ("state", "pct", "err", "out")} for k, v in self.jobs.items()}

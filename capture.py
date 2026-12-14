@@ -351,7 +351,8 @@ class Capture:
 
     def meta(self):
         f = self.get_frame() or {}
-        return {"game": f.get("game", ""), "car": f.get("car", ""), "track": f.get("track", "")}
+        return {"game": f.get("game", ""), "car": f.get("car", ""), "track": f.get("track", ""),
+                "profile": f.get("autoProfile") or f.get("profile") or "", "carClass": f.get("carClass", "")}
 
     # ------------------------------------------------------------ son du jeu (loopback)
     def pc_audio(self):
@@ -445,8 +446,11 @@ class Capture:
         if not st:
             return False
         end = time.time()
+        camres = []
+        camth = None
         if getattr(self, "webcams", None):
-            threading.Thread(target=self.webcams.rec_stop, daemon=True).start()
+            camth = threading.Thread(target=lambda: camres.extend(self.webcams.rec_stop() or []), daemon=True)
+            camth.start()
         cur = st["parts"][-1]["st"]
         self.stop_proc(cur["proc"])
         cur.setdefault("end", end)
@@ -477,7 +481,13 @@ class Capture:
                 if wav:
                     v0 = st["parts"][0]["st"].get("t0") or st["spawned"] + 0.5
                     self.mux_audio(st["path"], wav[0], v0 - wav[1])
-                self.finish(st["path"], st["parts"][0]["st"].get("t0") or st["spawned"], end, st["meta"], "record", tele=tele, dur=off)
+                v0 = st["parts"][0]["st"].get("t0") or st["spawned"]
+                if camth:
+                    camth.join(60)
+                cams = [{"file": c["file"], "off": round(c["first"] - v0, 3), "name": c["name"]} for c in camres]
+                self.finish(st["path"], v0, end, dict(st["meta"], cams=cams), "record", tele=tele, dur=off)
+                if getattr(self, "montage", None):          # disposition : video finale ecran + webcams + dash
+                    self.montage.auto(os.path.basename(st["path"]), cams)
                 if len(parts) > 1:
                     print("  > %d morceaux recolles (la capture s'etait coupee %d fois)" % (len(parts), len(parts) - 1))
             else:

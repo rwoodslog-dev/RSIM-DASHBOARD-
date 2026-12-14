@@ -75,20 +75,38 @@ class Webcams:
                     m = re.search(r'\]\s+"([^"]+)"', line)
                     if m:
                         out.append({"name": m.group(1), "alt": ""})
+        # webcams identiques (meme nom) : chacune a son propre nom « Nom #2 », « Nom #3 » et est ouverte par son
+        # identifiant Windows unique (alternative name) ou, a defaut, par son numero parmi les webcams du meme nom
+        seen = {}
+        for d in out:
+            k = seen.get(d["name"], 0)
+            seen[d["name"]] = k + 1
+            d["dev"], d["num"] = d["name"], k
+            if k:
+                d["name"] = "%s #%d" % (d["name"], k + 1)
         self.devs, self.dev_at = out, time.time()
         return out
 
     def dev_id(self, name):
         for d in self.devs or self.devices():
             if d["name"] == name:
-                return d["alt"] or d["name"]
+                return d["alt"] or d.get("dev", d["name"])
         return name
+
+    def src(self, name):
+        """Arguments d'ouverture de la webcam (bonne webcam meme si plusieurs portent le meme nom)."""
+        for d in self.devs or self.devices():
+            if d["name"] == name:
+                if d["alt"]:
+                    return ["-i", "video=" + d["alt"]]
+                return (["-video_device_number", str(d["num"])] if d.get("num") else []) + ["-i", "video=" + d.get("dev", name)]
+        return ["-i", "video=" + name]
 
     def options(self, name):
         """Resolutions / cadences proposees par la webcam : [{codec, w, h, fps}] (du plus grand au plus petit)."""
         if name in self.modes:
             return self.modes[name]
-        _, err = self.cap.run(["-f", "dshow", "-list_options", "true", "-i", "video=" + self.dev_id(name)], 12)
+        _, err = self.cap.run(["-f", "dshow", "-list_options", "true"] + self.src(name), 12)
         seen, res = set(), []
         for line in err.splitlines():
             m = re.search(r"(?:vcodec=(\w+)|pixel_format=(\w+)).*?max s=(\d+)x(\d+) fps=([\d.]+)", line)
@@ -195,7 +213,7 @@ class Webcams:
                 a += ["-vcodec", "mjpeg"]
         else:
             a += ["-framerate", str(c["fps"])]
-        return a + ["-i", "video=" + self.dev_id(name)]
+        return a + self.src(name)
 
     def encoder(self, c):
         """Encodeur materiel de la carte graphique si la capture d'ecran en utilise un, sinon x264 rapide."""
@@ -270,8 +288,8 @@ class Webcams:
         """Fenetre Windows des reglages materiels de la webcam (exposition, mise au point, balance des blancs...)."""
         self.stop_preview(name)
         try:
-            subprocess.Popen([self.ff(), "-hide_banner", "-loglevel", "error", "-f", "dshow", "-show_video_device_dialog", "true",
-                              "-i", "video=" + self.dev_id(name), "-frames:v", "1", "-f", "null", "-"], creationflags=NOWIN)
+            subprocess.Popen([self.ff(), "-hide_banner", "-loglevel", "error", "-f", "dshow", "-show_video_device_dialog", "true"] +
+                             self.src(name) + ["-frames:v", "1", "-f", "null", "-"], creationflags=NOWIN)
             return {"ok": True}
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -294,7 +312,7 @@ class Webcams:
                 time.sleep(0.3)
                 root = os.path.splitext(base_path)[0] + "_cam%d_%s" % (n, slug(c["label"] or d["name"]))
                 part = root + ".mkv"
-                cmd = [self.ff(), "-hide_banner", "-y", "-loglevel", "error"] + self.input_args(d["name"], c) + \
+                cmd = [self.ff(), "-hide_banner", "-y", "-loglevel", "error", "-stats", "-stats_period", "0.25"] + self.input_args(d["name"], c) + \
                     ["-vf", self.vfilter(c), "-r", str(c["fps"])] + self.encoder(c) + [part]
                 try:
                     p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NOWIN)
@@ -302,9 +320,33 @@ class Webcams:
                     self.err[d["name"]] = str(e)
                     continue
                 self.err.pop(d["name"], None)
-                threading.Thread(target=self._errs, args=(d["name"], p), daemon=True).start()
-                self.recs.append({"name": d["name"], "proc": p, "part": part, "out": root + ".mp4", "t0": time.time()})
+                r = {"name": d["name"], "proc": p, "part": part, "out": root + ".mp4", "t0": time.time(), "first": None, "fps": c["fps"]}
+                threading.Thread(target=self._rec_err, args=(r,), daemon=True).start()
+                self.recs.append(r)
                 print("  > Webcam %d enregistree : %s" % (n, d["name"]))
+
+    def _rec_err(self, r):
+        """Progression ffmpeg : date la 1re image de la webcam (pour la caler sur la video de l'ecran au montage)."""
+        acc, log = b"", []
+        while True:
+            ch = r["proc"].stderr.read(1)
+            if not ch:
+                break
+            if ch not in b"\r\n":
+                acc += ch
+                continue
+            line, acc = acc.decode("utf-8", "replace").strip(), b""
+            m = re.search(r"frame=\s*(\d+)", line)
+            if m:
+                n = int(m.group(1))
+                if n > 0 and r["first"] is None:
+                    tm = re.search(r"time=\s*(\d+):(\d+):([\d.]+)", line)
+                    el = int(tm.group(1)) * 3600 + int(tm.group(2)) * 60 + float(tm.group(3)) if tm else n / float(r["fps"])
+                    r["first"] = time.time() - el
+            elif line:
+                log.append(line)
+        if log:
+            self.err[r["name"]] = log[-1][:200]
 
     def rec_stop(self):
         with self.lock:
@@ -319,6 +361,7 @@ class Webcams:
                     r["proc"].kill()
                 except Exception:
                     pass
+        done = []
         for r in recs:                         # .mkv (sur meme si ffmpeg coupe) -> .mp4 lisible partout
             if os.path.isfile(r["part"]) and os.path.getsize(r["part"]) > 1000:
                 code, err = self.cap.run(["-y", "-loglevel", "error", "-i", r["part"], "-c", "copy", "-movflags", "+faststart", r["out"]], 300)
@@ -327,6 +370,7 @@ class Webcams:
                         os.remove(r["part"])
                     except OSError:
                         pass
+                    done.append({"file": os.path.basename(r["out"]), "first": r["first"] or r["t0"] + 1.0, "name": r["name"]})
             else:
                 self.err[r["name"]] = self.err.get(r["name"]) or "aucune image enregistrée"
-        return len(recs)
+        return done

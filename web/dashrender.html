@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>RSIM - rendu du dash pour le montage</title>
+<style>body{margin:0;background:#222;color:#ddd;font:14px sans-serif}canvas{display:block;background:repeating-conic-gradient(#333 0 25%,#2a2a2a 0 50%) 0 0/20px 20px}#m{padding:8px}</style>
+</head>
+<body>
+<div id="m">Rendu du dash…</div>
+<canvas id="c"></canvas>
+<script src="api.js"></script>
+<script src="pn-styles.js"></script>
+<script src="rsim.js"></script>
+<script src="rsim_plus.js"></script>
+<script>
+"use strict";
+/* Dessine le dash auto image par image d'apres la telemetrie d'une video et envoie les images (PNG transparents)
+   a ffmpeg via le serveur RSIM (montage automatique « Disposition »). Ouvert sans fenetre par Edge / Chrome. */
+const Q = new URLSearchParams(location.search), F = Q.get("f"), OW = +Q.get("w") || 1000, OH = +Q.get("h") || 450, FPS = +Q.get("fps") || 30;
+const cv = document.getElementById("c"), ctx = cv.getContext("2d"), msg = document.getElementById("m");
+cv.width = OW; cv.height = OH;
+const IDLE = { connected: true, game: "", car: "", gear: 0, rpm: 0, maxRpm: 8000, shiftRpm: 0, speed: 0, throttle: 0, brake: 0, clutch: 0, fuel: 0, fuelCap: 0,
+  fuelPerLap: 0, fuelLaps: null, tc: null, abs: null, map: null, bb: null, limiter: false, lights: false, absActive: false, tcActive: false, water: null, oil: null,
+  turbo: null, tyreT: [null, null, null, null], tyreP: [null, null, null, null], brakeT: [null, null, null, null], tyreWear: [null, null, null, null],
+  lap: 0, pos: 0, cur: null, last: null, best: null, delta: null, sessionLeft: null, inPit: false, paused: false, steer: 0, page: 0 };
+const NUM = ["rpm", "speed", "throttle", "brake", "clutch", "steer", "cur", "delta", "fuel", "lapPct", "gLat", "gLon", "turbo"];
+const custom = {};
+function getCustom(id) {
+  if (!(id in custom)) { custom[id] = null; fetch("api/dashboard?id=" + encodeURIComponent(id)).then(r => r.json()).then(j => { if (j && j.pages) custom[id] = j; }).catch(() => {}); }
+  return custom[id];
+}
+function teleAt(T, t) {
+  if (!T.length) return {}; let lo = 0, hi = T.length - 1;
+  if (t <= T[0][0]) return T[0][1]; if (t >= T[hi][0]) return T[hi][1];
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m][0] <= t) lo = m; else hi = m; }
+  const a = T[lo], b = T[hi], f = (t - a[0]) / Math.max(1e-6, b[0] - a[0]), o = Object.assign({}, f < 0.5 ? a[1] : b[1]);
+  for (const k of NUM) if (typeof a[1][k] === "number" && typeof b[1][k] === "number" && !(k === "cur" && b[1][k] < a[1][k])) o[k] = a[1][k] + (b[1][k] - a[1][k]) * f;
+  return o;
+}
+const blob = () => new Promise(r => cv.toBlob(r, "image/png"));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function send(parts) {
+  const r = await fetch("api/montage/frames?f=" + encodeURIComponent(F), { method: "POST", body: new Blob(parts) });
+  if (!r.ok) throw new Error("arrêt demandé");
+}
+(async () => {
+  try {
+    RSIMC.loadFonts();
+    const info = await (await fetch("api/video?f=" + encodeURIComponent(F))).json();
+    const cars = await (await fetch("cars.json")).json().catch(() => ({ profiles: [] }));
+    const T = info.tele || [], off = info.offset || 0, dur = info.duration || (T.length ? T[T.length - 1][0] : 1);
+    const base = Object.assign({}, IDLE, { game: info.game || "", car: info.car || "", carClass: info.carClass || "", profile: info.profile || "universal", autoProfile: info.profile || "universal" });
+    // dash perso : attendre qu'il soit charge ; polices : attendre qu'elles soient pretes
+    for (let i = 0; i < 50; i++) { if (RSIMM.resolve(base, getCustom, cars.profiles).kind !== "loading") break; await sleep(100); }
+    try { await document.fonts.ready; } catch (e) {}
+    await sleep(400);
+    const N = Math.ceil(dur * FPS); let batch = [];
+    for (let i = 0; i < N; i++) {
+      const t = i / FPS, d = Object.assign({}, base, teleAt(T, t + off), { profile: base.profile, page: 0 });
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, OW, OH);
+      const v = RSIMM.resolve(d, getCustom, cars.profiles);
+      if (v.kind !== "loading") {
+        const [vw, vh] = RSIMM.size(v), s = Math.min(OW / vw, OH / vh);
+        ctx.setTransform(s, 0, 0, s, (OW - vw * s) / 2, (OH - vh * s) / 2);
+        try { RSIMM.draw(ctx, v, d, t); } catch (e) { if (!i) console.warn(e); }
+      }
+      batch.push(await blob());
+      if (batch.length >= 15) { await send(batch); batch = []; msg.textContent = "Rendu du dash : " + Math.round(i / N * 100) + " %"; }
+    }
+    if (batch.length) await send(batch);
+    msg.textContent = "Dash terminé";
+  } catch (e) { msg.textContent = "Erreur : " + e.message; }
+  fetch("api/montage/end", { method: "POST", body: JSON.stringify({ f: F }) }).catch(() => {});
+})();
+</script>
+</body>
+</html>
