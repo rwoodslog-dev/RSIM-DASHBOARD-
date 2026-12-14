@@ -169,6 +169,9 @@
   #camMsg { position:absolute; inset:0; display:grid; place-items:center; text-align:center; color:#aaa; padding:30px; font-size:17px; }
   #camTop { position:absolute; right:max(12px, env(safe-area-inset-right)); top:10px; display:flex; flex-direction:column; gap:8px; z-index:2; }
   #camTop button, #camTop span { width:46px; height:46px; border-radius:50%; background:#303134d9; display:grid; place-items:center; font-size:20px; }
+  #cam360, #cam3d { font-size:14px !important; font-weight:700; } #cam360.on, #cam3d.on { background:#1a73e8 !important; } #cam3d { display:none !important; } #cam.v360 #cam3d { display:grid !important; }
+  #camPk { position:absolute; left:50%; top:12px; transform:translateX(-50%); background:#000b; color:#fff; border-radius:14px; padding:6px 16px; font-size:clamp(16px, 4.6vh, 26px); font-weight:500; display:none; z-index:2; }
+  #camPk.on { display:block; }
   #camInfo { position:absolute; left:max(12px, env(safe-area-inset-left)); top:10px; z-index:2; }
   #camSet { position:absolute; right:70px; top:10px; bottom:10px; width:min(360px, 50vw); background:#202124f5; border-radius:16px; padding:12px 14px; display:none; overflow:auto; z-index:3; }
   #camSet.on { display:block; } #camSet label { display:block; font-size:13px; color:#ccc; margin:9px 0 2px; } #camSet input[type=range] { width:100%; accent-color:var(--acc); }
@@ -296,7 +299,8 @@
 
 <div id="cam"><div id="camWrap"><img id="camImg" alt=""><canvas id="camCv"></canvas><div id="camMsg">Caméra de recul</div><div id="camCap">Vérifiez les alentours pour votre sécurité</div></div>
   <span class="pill" id="camInfo">R</span>
-  <div id="camTop"><button id="camClose" title="Fermer">✕</button><button id="camCfg" title="Régler">⚙</button></div>
+  <div id="camTop"><button id="camClose" title="Fermer">✕</button><button id="cam360" title="Vue 360° du dessus / caméra arrière">360°</button><button id="cam3d" title="Vue 360° : 3D / dessus">3D</button><button id="camTouch" title="Calibrer : la voiture touche l'obstacle">📏</button><button id="camCfg" title="Régler">⚙</button></div>
+  <div id="camPk"></div>
   <div id="camSet">
     <b>Caméra de recul</b>
     <label>Image</label><select id="cSrc"><option value="auto">Automatique (qualité native si Assetto Corsa + CSP)</option><option value="csp">Qualité native (Assetto Corsa + CSP)</option><option value="screen">Zone de l'écran du PC (tous les jeux)</option></select>
@@ -379,7 +383,7 @@ function cpEdge(f) { if (CPEMB || f.carplay === undefined) return; cpDev = f.car
   if (cpSeqStep(f, true, mine)) return;
   if (cpLast === true && !f.carplay && mine) location.href = "live.html"; cpLast = !!f.carplay; }
 $("homeB").onclick = () => show("home");
-$("camApp").onclick = () => camOpen(true);
+$("camApp").onclick = () => isAC() ? camOpen(true) : notify("📷", "Caméra de recul", "Disponible seulement avec Assetto Corsa");
 $("mediaP").onclick = e => { if (e.target.id === "miniI") R.toggle(); else show("mus"); };
 
 /* ---------- fond d'ecran de l'accueil (modeles ou photo du telephone) ---------- */
@@ -1102,7 +1106,7 @@ function camUI(j) {                                   // reglages du PC -> panne
     : "Installe l'appli, puis relance Assetto Corsa : l'image sera rendue par le jeu, nette.";
 }
 function camOpen(manual) {
-  if (camOn) return; camOn = true; camManual = manual; $("cam").classList.add("on");
+  if (camOn) return; camOn = true; v360 = false; $("cam").classList.remove("v360"); $("cam360").classList.remove("on"); camManual = manual; $("cam").classList.add("on");
   $("camMsg").textContent = "Connexion à la caméra…"; $("camMsg").style.display = "grid";
   const img = $("camImg"); img.classList.toggle("flip", !!CL.flip); img.onload = () => $("camMsg").style.display = "none";
   img.onerror = () => { $("camMsg").innerHTML = "Pas d'image de la caméra.<br><span style='font-size:14px'>RSIM doit tourner sur le PC. Pour la qualité native : appli CSP installée (⚙) et Assetto Corsa lancé.</span>"; };
@@ -1110,7 +1114,72 @@ function camOpen(manual) {
   fetch("api/rearcam").then(r => r.json()).then(camUI).catch(() => {});
   setTimeout(() => camOn && fetch("api/rearcam").then(r => r.json()).then(camUI).catch(() => {}), 3000);
 }
-function camClose() { camOn = false; $("cam").classList.remove("on"); $("camImg").src = ""; $("camSet").classList.remove("on"); }
+function camClose() { camOn = false; $("cam").classList.remove("on"); $("camImg").src = ""; $("camSet").classList.remove("on"); if (v360) set360(false, true); }
+/* ---- vue 360° (Assetto Corsa) : camera au-dessus de la voiture rendue par CSP, zones du radar dessinees exactement autour ---- */
+const isAC = () => /^assetto corsa$/i.test(F.game || "");
+let v360 = false, v3d = LS.get("cam3d", false);
+const P360 = () => v3d ? { tmode: 1, talt: 10.5, ttilt: 38, tahead: -0.05, tfov: 60 } : { tmode: 1, talt: 9.5, ttilt: 0, tahead: 0, tfov: 60 };
+function set360(on, quiet) {
+  if (on && !isAC()) { notify("📷", "Vue 360°", "Seulement avec Assetto Corsa (appli CSP RSIM)"); on = false; }
+  v360 = on; $("cam").classList.toggle("v360", on); $("cam360").classList.toggle("on", on); $("cam3d").classList.toggle("on", v3d);
+  if (on) { fetch("api/topcam", { method: "POST", body: JSON.stringify(P360()) }).catch(() => {}); }
+  else fetch("api/topcam", { method: "POST", body: JSON.stringify({ tmode: 0 }) }).then(() => { if (typeof REEL !== "undefined" && REEL.on) reelMode(); }).catch(() => {});
+  if (quiet) return;
+  const img = $("camImg"); img.classList.toggle("flip", on ? false : !!CL.flip);
+  $("camMsg").textContent = "Connexion…"; $("camMsg").style.display = "grid";
+  img.src = on ? "api/topcam.mjpg?t=" + Date.now() : camSrc();
+}
+$("cam360").onclick = () => set360(!v360);
+$("cam3d").onclick = () => { v3d = !v3d; LS.set("cam3d", v3d); $("cam3d").classList.toggle("on", v3d); if (v360) fetch("api/topcam", { method: "POST", body: JSON.stringify(P360()) }).catch(() => {}); };
+let touchT = 0;
+$("camTouch").onclick = () => {                         // un appui = « je touche » ; deux appuis rapides = effacer la calibration
+  const now = performance.now(), dbl = now - touchT < 600; touchT = now;
+  if (!isAC()) return notify("📏", "Radar de recul", "Seulement avec Assetto Corsa");
+  fetch("api/park", { method: "POST", body: JSON.stringify({ action: dbl ? "reset" : "touch" }) }).then(r => r.json())
+    .then(j => notify("📏", "Radar de recul", j.ok ? (dbl ? "Calibration effacée" : "Calibré : cette position = 0 cm (deux appuis rapides pour effacer)") : (j.error || "Impossible"))).catch(() => notify("📏", "Radar de recul", "PC injoignable"));
+};
+const PKN = ["RL", "RCL", "RCR", "RR", "FL", "FCL", "FCR", "FR", "SL", "SR"];
+const pkCol = d => d < 0.4 ? "#e53935" : d < 1.0 ? "#fb8c00" : "#43a047";
+/* projection d'un point du sol (repere voiture : x = droite du pilote, z = avant, y = haut, origine du modele) dans l'image 360 */
+function proj360(x, y, z, W, H) {
+  const p = P360(), t = p.ttilt * Math.PI / 180, A = p.talt;
+  const dir = [0, -Math.cos(t), Math.sin(t)], up = [0, Math.sin(t), Math.cos(t)], C = [0 - dir[0] * A, 0 - dir[1] * A, A * p.tahead - dir[2] * A];
+  const v = [x - C[0], y - C[1], z - C[2]], vf = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2], vu = v[0] * up[0] + v[1] * up[1] + v[2] * up[2];
+  if (vf < 0.1) return null; const f = (H / 2) / Math.tan(p.tfov * Math.PI / 360);
+  return [W / 2 + v[0] / vf * f, H / 2 - vu / vf * f];
+}
+function drawPark(c, W, H, dpr) {                      // zones vert / orange / rouge autour de la voiture
+  const pk = F.park; if (!pk) return;
+  const im = $("camImg"), nw = im.naturalWidth || 16, nh = im.naturalHeight || 9, sc = Math.max(W / nw, H / nh), ox = (W - nw * sc) / 2, oy = (H - nh * sc) / 2;
+  const pr = (x, z) => { const q = proj360(x - pk.cx, pk.gy + 0.02, z, nw, nh); return q && [ox + q[0] * sc, oy + q[1] * sc]; };
+  const hw = pk.hw, fr = pk.front, re = pk.rear, segs = [];
+  const xs = [-hw, -hw * 0.5, 0, hw * 0.5, hw];
+  for (let i = 0; i < 4; i++) { segs.push([PKN[i], xs[i], xs[i + 1], re, -1]); segs.push([PKN[4 + i], xs[i], xs[i + 1], fr, 1]); }
+  c.lineJoin = "round";
+  const band = (pts, col, a) => { const q = pts.map(p => pr(p[0], p[1])); if (q.some(v => !v)) return; c.beginPath(); q.forEach((v, i) => i ? c.lineTo(v[0], v[1]) : c.moveTo(v[0], v[1])); c.closePath(); c.globalAlpha = a; c.fillStyle = col; c.fill(); c.globalAlpha = 1; };
+  for (const [k, x0, x1, z0, sg] of segs) {                    // avant / arriere : zones en couronne, la plus proche allumee
+    const d = pk.d[PKN.indexOf(k)], bend = x => 0.18 * (x / hw) ** 2;
+    for (const [r0, r1, col] of [[0, 0.4, "#e53935"], [0.4, 1.0, "#fb8c00"], [1.0, 1.8, "#43a047"]]) {
+      const on = d >= 0 && d < r1 && d >= r0 - 1e-3 ? 0.75 : 0.13, n = 6, pts = [];
+      for (let j = 0; j <= n; j++) { const x = x0 + (x1 - x0) * j / n; pts.push([x, z0 + sg * (r0 + 0.06 - bend(x))]); }
+      for (let j = n; j >= 0; j--) { const x = x0 + (x1 - x0) * j / n; pts.push([x, z0 + sg * (r1 - bend(x))]); }
+      band(pts, col, on);
+    }
+  }
+  for (const [k, sg] of [["SL", -1], ["SR", 1]]) {             // cotes
+    const d = pk.d[PKN.indexOf(k)], z0 = re + (fr - re) * 0.28, z1 = re + (fr - re) * 0.72;
+    for (const [r0, r1, col] of [[0, 0.3, "#e53935"], [0.3, 0.6, "#fb8c00"]]) {
+      const on = d >= 0 && d < r1 && d >= r0 - 1e-3 ? 0.75 : 0.1, x0 = sg * (hw + r0 + 0.05), x1 = sg * (hw + r1);
+      band([[x0, z0], [x0, z1], [x1, z1], [x1, z0]], col, on);
+    }
+  }
+}
+function parkInfo() {                                   // distance la plus proche en gros + barres arriere en vue classique
+  const pk = F.park, b = $("camPk"); if (!pk || !isAC()) { b.classList.remove("on"); return; }
+  let best = -1, bk = ""; pk.d.forEach((d, i) => { if (d >= 0 && (best < 0 || d < best)) { best = d; bk = PKN[i]; } });
+  b.classList.toggle("on", best >= 0 && best < 2.5);
+  if (best >= 0) { b.textContent = (best < 0.3 ? "STOP · " : "") + Math.round(best * 100) + " cm · " + ({ R: "arrière", F: "avant", S: "côté" })[bk[0]]; b.style.background = pkCol(best) + "e0"; }
+}
 $("camClose").onclick = camClose;
 $("camCfg").onclick = () => $("camSet").classList.toggle("on");
 const bindR = (id, k, f) => { $(id).value = CL[k]; $(id).oninput = e => { CL[k] = +e.target.value; LS.set("camLines", CL); if (f) f(); }; };
@@ -1133,6 +1202,8 @@ function camLines() {                                 // lignes de guidage facon
   const cv = $("camCv"), r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
   if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
   const c = cv.getContext("2d"), W = cv.width, H = cv.height; c.clearRect(0, 0, W, H);
+  parkInfo();
+  if (v360) { drawPark(c, W, H, dpr); $("camInfo").textContent = "360° · " + Math.round(Math.abs(F.speed || 0)) + " km/h"; return; }
   const bx = W / 2 + CL.x * W, hy = H * (1 - CL.h), half = W * CL.w / 2, topHalf = half * 0.42;
   const st = -(F.steer || 0) * CL.c * (CL.flip ? -1 : 1);                      // trajectoire qui suit le volant
   const P = (side, t) => { const y = H - (H - hy) * t, w = half + (topHalf - half) * t; const bend = st * W * 0.18 * t * t; return [bx + side * w + bend, y]; };
@@ -1177,7 +1248,7 @@ function loop() {
   try {
     navTick();
     const r = F.connected && F.gear != null && F.gear < 0;                     // marche arriere -> camera
-    if (r && !rev && CL.auto) camOpen(false);
+    if (r && !rev && CL.auto && isAC()) camOpen(false);                             // camera de recul : Assetto Corsa seulement
     if (!r && rev && camOn && !camManual) setTimeout(() => { if (!(F.gear < 0) && !camManual) camClose(); }, 1200);
     rev = r;
     if (camOn) camLines();

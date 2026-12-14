@@ -51,10 +51,16 @@ function start() {
 }
 img.onload = () => { alive = true; $("msg").style.display = "none"; };
 img.onerror = () => {
+  if (!isAC) return;
   $("msg").style.display = "grid";
   $("msg").innerHTML = "Pas d'image de la caméra arrière<small>RSIM doit tourner sur le PC.<br>Qualité native : appli CSP « rsim_rearcam » installée (CarPlay › Caméra de recul › ⚙) et Assetto Corsa lancé.</small>";
   clearTimeout(retry); retry = setTimeout(start, 3000);
 };
+/* Assetto Corsa seulement : sur un autre jeu, pas de flux */
+let isAC = true;
+try { const es = new EventSource("api/stream"); es.onmessage = e => { try { const f = JSON.parse(e.data); if (!f.game) return;
+  const ac = /^assetto corsa$/i.test(f.game);
+  if (ac !== isAC) { isAC = ac; if (ac) start(); else { img.removeAttribute("src"); $("msg").style.display = "grid"; $("msg").innerHTML = "Caméra arrière<small>Disponible seulement avec Assetto Corsa</small>"; } } } catch (x) {} }; } catch (e) {}
 start();
 /* etiquette REAR CAM : visible 3 s puis s'efface */
 setTimeout(() => $("tag").classList.add("off"), 3000);

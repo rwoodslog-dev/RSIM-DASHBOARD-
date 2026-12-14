@@ -20,8 +20,8 @@ DEFAULT = {"x": 760, "y": 40, "w": 400, "h": 130, "mon": 0, "fps": 20, "q": 6, "
 CSP_KEYS = {"cw": "W", "ch": "H", "cfps": "FPS", "fov": "FOV", "back": "BACK", "height": "HEIGHT", "pitch": "PITCH", "cq": "QUALITY", "lod": "LOD"}
 FLOATS = ("back", "height", "pitch")
 APP = "rsim_rearcam"
-TOP_KEYS = {"tw": "W", "th": "H", "tfps": "FPS", "tfov": "FOV", "talt": "ALT", "ttilt": "TILT", "tahead": "AHEAD"}     # vue du dessus (GPS « vue reelle »)
-TOP_DEF = {"tw": 1280, "th": 720, "tfps": 15, "tfov": 50, "talt": 60, "ttilt": 0, "tahead": 0.25}
+TOP_KEYS = {"tw": "W", "th": "H", "tfps": "FPS", "tfov": "FOV", "talt": "ALT", "ttilt": "TILT", "tahead": "AHEAD", "tmode": "MODE"}     # vue du dessus (GPS « vue reelle »)
+TOP_DEF = {"tw": 1280, "th": 720, "tfps": 15, "tfov": 50, "talt": 60, "ttilt": 0, "tahead": 0.25, "tmode": 0}     # tmode 1 = vue 360° de la camera de recul
 
 
 class RearCam:
@@ -131,6 +131,36 @@ class RearCam:
         except (OSError, ValueError):
             return None
 
+    def park(self):
+        """Radar de recul lu par l'appli CSP (out/park.txt) : distances des 10 capteurs + gabarit de la voiture. None si inactif."""
+        d = self.app_dir()
+        if not d:
+            return None
+        f = os.path.join(d, "out", "park.txt")
+        try:
+            if time.time() - os.path.getmtime(f) > 2:
+                return None
+            with open(f, encoding="utf-8") as fh:
+                v = fh.read().split()
+            if not v or v[0] != "1" or len(v) < 17:
+                return None
+            n = [float(x) for x in v[2:17]]
+            return {"d": n[:10], "hw": n[10], "front": n[11], "rear": n[12], "cx": n[13], "gy": n[14]}
+        except (OSError, ValueError):
+            return None
+
+    def calib(self, action):
+        """« Je touche » / effacer : transmis a l'appli CSP (calib.txt), qui mesure et garde la correction par voiture."""
+        d = self.app_dir()
+        if not d or not os.path.isdir(d):
+            return {"ok": False, "error": "Appli CSP RSIM introuvable"}
+        try:
+            with open(os.path.join(d, "calib.txt"), "w", encoding="utf-8") as f:
+                f.write("%d %s" % (int(time.time() * 1000), "reset" if action == "reset" else "touch"))
+            return {"ok": True}
+        except OSError as e:
+            return {"ok": False, "error": str(e)}
+
     def write_csp_cfg(self):
         d = self.app_dir()
         if not d or not os.path.isdir(d):
@@ -147,7 +177,7 @@ class RearCam:
 
     def top_set(self, data):
         """Reglages de la vue du dessus (hauteur = zoom, inclinaison = 3D)."""
-        for k, (lo, hi) in {"talt": (4, 400), "ttilt": (0, 82), "tfov": (20, 90), "tfps": (5, 30), "tahead": (0, 0.6), "tw": (320, 1920), "th": (180, 1080)}.items():
+        for k, (lo, hi) in {"talt": (4, 400), "ttilt": (0, 82), "tfov": (20, 90), "tfps": (5, 30), "tahead": (-0.3, 0.6), "tw": (320, 1920), "th": (180, 1080), "tmode": (0, 1)}.items():
             if k in data:
                 try:
                     self.cfg[k] = max(lo, min(hi, float(data[k]) if k == "tahead" else int(float(data[k]))))

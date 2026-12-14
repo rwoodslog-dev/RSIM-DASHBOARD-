@@ -632,6 +632,7 @@ class State:
         d["cpSeq"], d["cpMode"] = self.ui.get("cpSeq", 0), self.ui.get("cpMode", "")
         if re.search(r"^assetto corsa$", d.get("game") or "", re.I) and getattr(self, "rearcam", None):    # AC : phares / clignotants via l'appli CSP de RSIM
             try:
+                d["park"] = self.rearcam.park()                    # radar de recul (capteurs + gabarit) pour le CarPlay
                 cs = self.rearcam.car_state()
                 if cs:
                     d["lights"] = d.get("lights") or cs["lights"]
@@ -2016,6 +2017,8 @@ def make_handler(st):
                 return self.send(200, st.pcradio.set(data))
             if p == "/api/topcam":
                 return self.send(200, st.rearcam.top_set(data))
+            if p == "/api/park":                           # radar de recul : {action: "touch" | "reset"} (calibration « je touche »)
+                return self.send(200, st.rearcam.calib(data.get("action") or "touch"))
             if p == "/api/rearcam":                        # {x, y, w, h, mon, fps, q, flip, width, src, cw, ch, cfps, fov, back, height, pitch, cq, lod} | {install: 1}
                 if data.get("install"):
                     return self.send(200, st.rearcam.install())
