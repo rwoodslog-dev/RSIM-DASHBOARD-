@@ -18,7 +18,8 @@ NOWIN = 0x08000000 if WIN else 0
 
 DEF = {"on": False, "label": "", "w": 1280, "h": 720, "fps": 30, "codec": "auto",
        "bright": 0.0, "contrast": 1.0, "sat": 1.0, "gamma": 1.0, "hue": 0, "sharp": 0.0,
-       "zoom": 1.0, "panx": 0.0, "pany": 0.0, "rot": 0, "mirror": False, "flipv": False, "mbps": 8}
+       "zoom": 1.0, "panx": 0.0, "pany": 0.0, "rot": 0, "mirror": False, "flipv": False, "mbps": 8,
+       "fmt": "land"}                       # fmt : land = paysage tel quel, port = portrait 9:16 recadre, sq = carre
 LIM = {"w": (160, 3840), "h": (120, 2160), "fps": (5, 120), "bright": (-0.5, 0.5), "contrast": (0.3, 2.5), "sat": (0, 3),
        "gamma": (0.3, 3), "hue": (-180, 180), "sharp": (0, 2), "zoom": (1, 4), "panx": (-1, 1), "pany": (-1, 1), "mbps": (2, 40)}
 
@@ -145,12 +146,28 @@ class Webcams:
                 "recording": bool(self.recs)}
 
     # ------------------------------------------------------------ commande ffmpeg
+    @staticmethod
+    def out_size(c):
+        """Taille de la video : paysage = resolution choisie ; portrait 9:16 / carre = recadre dans la hauteur de l'image."""
+        w, h = int(c["w"]), int(c["h"])
+        fmt = c.get("fmt", "land")
+        if fmt == "port":
+            return int(round(h * 9 / 16 / 2)) * 2, h
+        if fmt == "sq":
+            return h, h
+        return w, h
+
     def vfilter(self, c):
         f = []
         z = max(1.0, float(c["zoom"]))
-        if z > 1.001:                         # zoom + cadrage = angle de vision plus serre, deplacable
-            f.append("crop=iw/%.4f:ih/%.4f:(iw-iw/%.4f)*%.4f:(ih-ih/%.4f)*%.4f" % (z, z, z, (c["panx"] + 1) / 2, z, (c["pany"] + 1) / 2))
-        f.append("scale=%d:%d:flags=lanczos" % (c["w"], c["h"]))
+        ow, oh = self.out_size(c)
+        ar = ow / float(oh)                   # proportion voulue (portrait, carre ou celle de la webcam)
+        # zoom + cadrage (angle de vision plus serre, deplacable) et recadrage au format, en une seule decoupe
+        cw = r"min(iw\,ih*%.5f)/%.4f" % (ar, z)
+        ch = r"min(ih\,iw/%.5f)/%.4f" % (ar, z)
+        if z > 1.001 or c.get("fmt", "land") != "land":
+            f.append("crop=%s:%s:(iw-ow)*%.4f:(ih-oh)*%.4f" % (cw, ch, (c["panx"] + 1) / 2, (c["pany"] + 1) / 2))
+        f.append("scale=%d:%d:flags=lanczos" % (ow, oh))
         if any(abs(c[k] - DEF[k]) > 1e-3 for k in ("bright", "contrast", "sat", "gamma")):
             f.append("eq=brightness=%.3f:contrast=%.3f:saturation=%.3f:gamma=%.3f" % (c["bright"], c["contrast"], c["sat"], c["gamma"]))
         if abs(c["hue"]) > 0.5:
@@ -197,8 +214,8 @@ class Webcams:
             return False
         self.stop_preview(name)
         c = self.get(name)
-        pw = min(c["w"], 960)
-        pc = dict(c, w=pw, h=int(round(c["h"] * pw / c["w"] / 2)) * 2)              # apercu leger, meme cadrage que la video
+        k = min(1.0, 720.0 / max(1, c["h"]))
+        pc = dict(c, w=int(c["w"] * k / 2) * 2, h=int(c["h"] * k / 2) * 2)          # apercu leger (720 px de haut maxi), meme cadrage que la video
         flt = self.vfilter(pc).replace(",format=yuv420p", "")
         cmd = [self.ff(), "-hide_banner", "-loglevel", "error"] + self.input_args(name, c) + \
             ["-vf", flt + ",fps=%d" % min(30, c["fps"]), "-f", "mpjpeg", "-q:v", "5", "-boundary_tag", "frame", "pipe:1"]
