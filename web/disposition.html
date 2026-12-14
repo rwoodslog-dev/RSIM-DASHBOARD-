@@ -62,7 +62,7 @@
     <div class="row">
       <button data-pre="top">Webcam en haut</button><button data-pre="corner">Webcam en coin</button>
       <button data-pre="full">Jeu plein écran</button><button data-pre="two">2 webcams</button>
-      <button data-pre="car">🏎 Dans la voiture</button><button data-pre="cockpit" class="pri">🏁 Cockpit 16:9 natif</button>
+      <button data-pre="car">🏎 Dans la voiture</button><button data-pre="cockpit" class="pri">🏁 Cockpit 16:9 natif</button><button data-pre="wind">🪟 Pare-brise (webcam pleine largeur)</button>
     </div>
     <h3>Vidéos TikTok</h3>
     <div class="row"><select id="kVid" style="flex:1;min-width:0"></select><button class="pri" id="bMake">Monter</button></div>
@@ -77,6 +77,7 @@
   <div class="row">
     <button id="pKeep" class="on">🖌 Garder</button><button id="pErase">🧽 Effacer</button>
     <label class="hint">Pinceau <input type="range" id="pSize" min="5" max="120" value="40" style="width:120px"></label>
+    <button id="pLine" title="Clique sur le bord haut de ton tableau de bord : tout ce qui est dessous est gardé">📏 Ligne du tableau de bord</button>
     <button id="pAll">Tout garder</button><button id="pNone">Tout effacer</button>
     <button id="pCancel">Annuler</button><button class="pri" id="pSave">Enregistrer</button>
   </div>
@@ -225,15 +226,16 @@ const PRE = {
   full: { screen: [0, 0, 1, 1], dash: [0.03, 0.78, 0.94, 0.19] },
   two: { cam1: [0, 0, 0.5, 0.28], cam2: [0.5, 0, 0.5, 0.28], screen: [0, 0.28, 1, 0.48], dash: [0.03, 0.77, 0.94, 0.21] },
   car: { screen: [0, 0, 1, 1], cam1: [0, 0, 1, 1] },
+  wind: { screen: [0, 0, 1, 1], cam1: [0, 0.2, 1, 1], cam2: [0.8, 0.78, 0.19, 0.2] },   // vrai cockpit en bas sur toute la largeur, jeu au-dessus de la ligne
   cockpit: { screen: [0, 0, 1, 1], cam1: [0.1, 0.62, 0.8, 0.8], cam2: [0.8, 0.78, 0.19, 0.2] },   // cockpit reel en bas : la route reste visible
 };
 document.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => {
   const p = PRE[b.dataset.pre];
   for (const l of CFG.layers) { if (p[l.id]) { [l.x, l.y, l.w, l.h] = p[l.id]; l.on = true; } else if (l.id !== "screen" && l.id !== "dash") l.on = false; }
   const sc = L("screen"); if (sc) sc.zoom = b.dataset.pre === "corner" || b.dataset.pre === "full" ? 1 : sc.zoom;
-  if (b.dataset.pre === "cockpit") { CFG.fmt = "land"; CFG.mbps = 40; $("kMbps").value = "40"; setFmt(); }
-  if (b.dataset.pre === "cockpit") { const p2 = L("cam2"); if (p2) p2.cut = false; }
-  if (b.dataset.pre === "car" || b.dataset.pre === "cockpit") { const d = L("dash"); if (d) d.on = false; const c = L("cam1"); if (c) { c.cut = true; c.feather = c.feather || 8; SEL = "cam1";
+  if (b.dataset.pre === "cockpit" || b.dataset.pre === "wind") { CFG.fmt = "land"; CFG.mbps = 40; $("kMbps").value = "40"; setFmt(); }
+  if (b.dataset.pre === "cockpit" || b.dataset.pre === "wind") { const p2 = L("cam2"); if (p2) p2.cut = false; }
+  if (b.dataset.pre === "car" || b.dataset.pre === "cockpit" || b.dataset.pre === "wind") { const d = L("dash"); if (d) d.on = false; const c = L("cam1"); if (c) { c.cut = true; c.feather = c.feather || 8; SEL = "cam1";
       if (!MASK.cam1) setTimeout(() => paint("cam1"), 300); } }
   save(); lays();
 });
@@ -264,11 +266,17 @@ function pdot(e) {
   if (P.last) { P.mx.lineCap = "round"; P.mx.lineWidth = sz; P.mx.strokeStyle = P.mx.fillStyle; P.mx.moveTo(P.last[0], P.last[1]); P.mx.lineTo(x, y); P.mx.stroke(); }
   P.mx.beginPath(); P.mx.arc(x, y, sz / 2, 0, 7); P.mx.fill(); P.mx.globalCompositeOperation = "source-over"; P.last = [x, y]; pshow();
 }
-pc.addEventListener("pointerdown", e => { if (!P) return; P.down = true; P.last = null; pc.setPointerCapture(e.pointerId); pdot(e); });
+pc.addEventListener("pointerdown", e => { if (!P) return;
+  if (P.line) {                                       // ligne droite : tout ce qui est sous le clic est garde (comme un vrai tableau de bord)
+    const r = pc.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * pc.height;
+    P.mx.clearRect(0, 0, pc.width, y); P.mx.fillStyle = "#fff"; P.mx.fillRect(0, y, pc.width, pc.height - y);
+    P.line = false; $("pLine").classList.remove("on"); $("pKeep").onclick(); pshow(); toast("Ligne posée : repeins le volant s'il dépasse au-dessus"); return; }
+  P.down = true; P.last = null; pc.setPointerCapture(e.pointerId); pdot(e); });
 pc.addEventListener("pointermove", e => { if (P && P.down) pdot(e); });
 pc.addEventListener("pointerup", () => { if (P) { P.down = false; P.last = null; } });
 $("pKeep").onclick = () => { P.keep = true; $("pKeep").classList.add("on"); $("pErase").classList.remove("on"); };
 $("pErase").onclick = () => { P.keep = false; $("pErase").classList.add("on"); $("pKeep").classList.remove("on"); };
+$("pLine").onclick = () => { P.line = true; $("pLine").classList.add("on"); toast("Clique sur le haut de ton tableau de bord"); };
 $("pAll").onclick = () => { P.mx.fillStyle = "#fff"; P.mx.fillRect(0, 0, pc.width, pc.height); pshow(); };
 $("pNone").onclick = () => { P.mx.clearRect(0, 0, pc.width, pc.height); pshow(); };
 $("pCancel").onclick = () => { $("pnt").style.display = "none"; P = null; };
