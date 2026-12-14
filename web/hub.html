@@ -375,7 +375,7 @@ let LIBMODE = "add", lthumbs = [];
 const PICK = new URLSearchParams(location.search).get("pick") === "live";      /* ouvert depuis le dash (⋮ › Ajouter une page) : bibliotheque seule, retour au dash */
 function openLib(m) { LIBMODE = m; $("libT").textContent = m === "main" ? "DASH DE LA PAGE 1" : m.startsWith("car:") ? "DASH POUR " + m.split("|")[1].toUpperCase() : m.startsWith("dev:") ? "PAGE " + (+m.split(":")[2] + 1) + " · " + devName(m.split(":")[1]).toUpperCase() : "AJOUTER UNE PAGE";
   const sp = $("libSp"); sp.style.display = m.startsWith("dev:") ? "flex" : "none";
-  if (m.startsWith("dev:")) { sp.innerHTML = `<button class="big pri" data-spc="auto">🚗 DASH AUTO<br><small>selon la voiture</small></button><button class="big pri" data-spc="carplay" style="background:#1a73e8">🚘 ÉCRAN AUTO (CARPLAY)<br><small>GPS, radio, caméra…</small></button>`;
+  if (m.startsWith("dev:")) { sp.innerHTML = `<button class="big pri" data-spc="auto">🚗 DASH AUTO<br><small>selon la voiture</small></button><button class="big pri" data-spc="carplay" style="background:#1a73e8">🚘 ÉCRAN AUTO (CARPLAY)<br><small>GPS, radio, caméra…</small></button><button class="big pri" data-spc="camgt3" style="background:#3a0d0d;border:2px solid #e10600">📷 CAM GT3<br><small>vue arrière en continu</small></button>`;
     sp.querySelectorAll("[data-spc]").forEach(b => b.onclick = () => devPick(b.dataset.spc)); } render(); $("libM").classList.add("on"); $("libM").scrollTop = 0; document.body.style.overflow = "hidden"; }
 function closeLib() { if (PICK) { location.href = "live.html"; return; } $("libM").classList.remove("on"); document.body.style.overflow = ""; }
 $("libX").onclick = closeLib;
@@ -402,14 +402,14 @@ let DEVPICK = null;
 async function devPick(ref) {
   const [, code, i] = LIBMODE.split(":"), d = devOf(code); if (!d) return closeLib();
   const sets = devSets(d), L = sets[HUBG] = sets[HUBG] || []; L[+i] = ref;
-  await devSave(code, sets); closeLib(); toast("Page " + (+i + 1) + " : " + (ref === "carplay" ? "écran Auto (CarPlay)" : ref === "auto" ? "dash auto" : nameOf(ref)));
+  await devSave(code, sets); closeLib(); toast("Page " + (+i + 1) + " : " + (ref === "carplay" ? "écran Auto (CarPlay)" : ref === "camgt3" ? "caméra arrière GT3" : ref === "auto" ? "dash auto" : nameOf(ref)));
 }
 function renderDevPages(mp) {
   const d = devOf(HUBDEV); if (!d) { HUBDEV = ""; return false; }
   const sets = devSets(d), games = ["*"].concat((DEV.games || []).filter(x => x !== "*"));
   if (!games.includes(HUBG)) HUBG = "*";
   const L = sets[HUBG] || [], own = d.mode === "pages" && Object.values(sets).some(v => v && v.length);
-  const label = r => r === "carplay" ? "🚘 Écran Auto (CarPlay)" : r === "auto" ? "🚗 Dash auto (selon la voiture)" : nameOf(r);
+  const label = r => r === "carplay" ? "🚘 Écran Auto (CarPlay)" : r === "camgt3" ? "📷 Cam GT3 (vue arrière)" : r === "auto" ? "🚗 Dash auto (selon la voiture)" : nameOf(r);
   mp.innerHTML = `<a href="live.html" class="go2">▶ LANCER LE DASH</a>` + devChips() + `
     <div class="hh">Pages de « ${esc(d.name || "Appareil " + d.code)} » <b>· glisse ← → ou boutons volume / volant pour passer de l'une à l'autre</b></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px">
@@ -427,8 +427,9 @@ function renderDevPages(mp) {
     ${own ? `<button class="addp" id="hReset" style="margin-top:8px;background:#2a1414">↺ Revenir aux pages communes</button>` : ""}`;
   lthumbs = [];
   L.forEach((r, i) => { const cv = $("dc" + i); if (!cv) return;
-    if (r === "carplay" || r === "auto") { const c = cv.getContext("2d"); c.fillStyle = r === "carplay" ? "#0f2236" : "#000"; c.fillRect(0, 0, 1000, 450);
-      c.fillStyle = r === "carplay" ? "#8ab4f8" : "#21e05d"; c.font = "italic 900 110px Titillium Web, sans-serif"; c.textAlign = "center"; c.fillText(r === "carplay" ? "CARPLAY" : "AUTO", 500, 265); return; }
+    if (r === "carplay" || r === "auto" || r === "camgt3") { const c = cv.getContext("2d"); c.fillStyle = r === "carplay" ? "#0f2236" : r === "camgt3" ? "#111" : "#000"; c.fillRect(0, 0, 1000, 450);
+      if (r === "camgt3") { c.strokeStyle = "#e10600"; c.lineWidth = 8; c.strokeRect(20, 20, 960, 410); }
+      c.fillStyle = r === "carplay" ? "#8ab4f8" : r === "camgt3" ? "#fff" : "#21e05d"; c.font = "italic 900 110px Titillium Web, sans-serif"; c.textAlign = "center"; c.fillText(r === "carplay" ? "CARPLAY" : r === "camgt3" ? "CAM GT3" : "AUTO", 500, 265); return; }
     const p = profiles.find(x => x.id === r) || (/^custom:/.test(r) && customs[r.slice(7)] ? { id: r, family: "custom", name: customs[r.slice(7)].name } : null);
     if (!p) return; const asp = p.family === "custom" && customs[p.id.slice(7)] && customs[p.id.slice(7)].w ? [customs[p.id.slice(7)].w, customs[p.id.slice(7)].h] : RSIM.ASPECT && RSIM.ASPECT[p.family];
     if (asp) { cv.width = asp[0]; cv.height = asp[1]; cv.style.aspectRatio = asp[0] + "/" + asp[1]; } lthumbs.push([cv, p]); });

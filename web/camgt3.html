@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>RSIM · Cam GT3</title>
+<!-- Ecran « camera arriere » facon GT3 : la vue arriere en continu, sans lignes de marche arriere.
+     Meme source que la camera de recul du CarPlay (api/rearcam.mjpg : appli CSP rsim_rearcam, sinon zone de l'ecran du PC).
+     Page du dash : se choisit comme page d'un appareil (Hub > appareil > ＋ > « CAM GT3 »). Toucher l'image = page suivante,
+     bouton ⇆ = image en miroir ou non (reglage garde sur ce telephone). -->
+<style>
+  html, body { margin:0; height:100%; background:#000; overflow:hidden; font-family:"Titillium Web", system-ui, sans-serif; color:#fff;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  #scr { position:fixed; inset:0; background:#050506; }
+  #img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  #img.flip { transform:scaleX(-1); }
+  /* cadre d'ecran embarque : leger vignettage + coins arrondis */
+  #bez { position:absolute; inset:0; pointer-events:none; box-shadow:inset 0 0 0 3px #141416, inset 0 0 60px #000c; border-radius:6px; }
+  #tag { position:absolute; left:max(12px, env(safe-area-inset-left)); top:10px; font-weight:700; font-size:13px; letter-spacing:2px;
+    background:#000a; padding:3px 9px; border-radius:4px; border-left:3px solid #e10600; transition:opacity .8s; }
+  #tag.off { opacity:0; }
+  #msg { position:absolute; inset:0; display:grid; place-items:center; text-align:center; color:#9a9aa0; padding:30px; font-size:17px; }
+  #msg small { display:block; font-size:13px; color:#77777d; margin-top:8px; }
+  #btn { position:absolute; right:max(10px, env(safe-area-inset-right)); bottom:10px; width:42px; height:42px; border-radius:50%;
+    background:#000a; border:1px solid #333; color:#ddd; font-size:18px; display:grid; place-items:center; opacity:.35; }
+  #btn:active { opacity:1; }
+</style>
+</head>
+<body>
+<div id="scr">
+  <img id="img" alt="">
+  <div id="msg">Caméra arrière…</div>
+  <div id="bez"></div>
+  <div id="tag">REAR CAM</div>
+  <button id="btn" title="Miroir">⇆</button>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const EMB = new URLSearchParams(location.search).get("embed") === "1";
+let flip = true;
+try { const v = localStorage.getItem("camgt3Flip"); if (v !== null) flip = v === "1"; } catch (e) {}
+const img = $("img");
+img.classList.toggle("flip", flip);
+
+/* flux : relance tout seul si le PC ou le jeu coupe */
+let retry = 0, alive = false;
+function start() {
+  alive = false;
+  img.src = "api/rearcam.mjpg?t=" + Date.now();
+}
+img.onload = () => { alive = true; $("msg").style.display = "none"; };
+img.onerror = () => {
+  $("msg").style.display = "grid";
+  $("msg").innerHTML = "Pas d'image de la caméra arrière<small>RSIM doit tourner sur le PC.<br>Qualité native : appli CSP « rsim_rearcam » installée (CarPlay › Caméra de recul › ⚙) et Assetto Corsa lancé.</small>";
+  clearTimeout(retry); retry = setTimeout(start, 3000);
+};
+start();
+/* etiquette REAR CAM : visible 3 s puis s'efface */
+setTimeout(() => $("tag").classList.add("off"), 3000);
+
+$("btn").onclick = e => {
+  e.stopPropagation();
+  flip = !flip; img.classList.toggle("flip", flip);
+  try { localStorage.setItem("camgt3Flip", flip ? "1" : "0"); } catch (x) {}
+};
+/* toucher l'ecran = page suivante (dans les pages de l'appareil), sinon retour au dash */
+$("scr").onclick = () => {
+  if (EMB) { try { parent.rsimDevTurn(1); } catch (e) {} return; }
+  location.href = "live.html";
+};
+/* le telephone sort de veille : on relance le flux */
+document.addEventListener("visibilitychange", () => { if (!document.hidden) start(); });
+</script>
+</body>
+</html>

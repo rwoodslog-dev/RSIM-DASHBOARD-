@@ -311,7 +311,7 @@ function loop(ts) {
         && performance.now() - devLocalAt > 1500) devPage = frame.devPages[DEVC];       // bouton du volant pour cet appareil
     let cpPage = false;
     if (devSet) { const n = devSet.length, ref = devSet[((devPage % n) + n) % n];            // pages perso de cet appareil
-      cpPage = ref === "carplay";
+      cpPage = ref === "carplay" ? "carplay" : ref === "camgt3" ? "camgt3" : false;      // pages plein ecran : CarPlay ou camera arriere GT3
       d = Object.assign({}, d, { profile: ref === "auto" || cpPage ? (d.autoProfile || d.profile || "universal") : ref, page: 0 }); }
     else if (devLock) d = Object.assign({}, d, { profile: devLock, page: devPage });   // appareil reserve a un dash / une box
     else if (DEVC && !devSync) {                                                   // meme dash que le volant, mais ses propres pages
@@ -737,8 +737,9 @@ let SNAP0 = null;
 let cpLast;
 /* page « ecran Auto (CarPlay) » dans les pages de l'appareil : la page CarPlay s'affiche par-dessus le dash */
 let cpIf = null;
-function cpEmbed(on) {
-  if (on && !cpIf) { cpIf = document.createElement("iframe"); cpIf.src = "carplay.html?embed=1"; cpIf.allow = "autoplay; geolocation";
+function cpEmbed(on) {                                 // on = "carplay" | "camgt3" | false
+  if (on && cpIf && cpIf.dataset.pg !== on) { cpIf.remove(); cpIf = null; }
+  if (on && !cpIf) { cpIf = document.createElement("iframe"); cpIf.dataset.pg = on; cpIf.src = on + ".html?embed=1"; cpIf.allow = "autoplay; geolocation";
     cpIf.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;z-index:50;background:#000"; document.body.appendChild(cpIf); }
   else if (!on && cpIf) { cpIf.remove(); cpIf = null; }
 }
