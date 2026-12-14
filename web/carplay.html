@@ -333,6 +333,7 @@
 <div id="zone"><img id="zImg" alt=""><div id="zBox"><i></i></div>
   <div id="zBar"><span class="pill" id="zInfo">Glisse le cadre jaune sur le rétroviseur, coin = taille</span><button class="pill" id="zNo">Annuler</button><button class="pill pri" id="zOk">Valider</button></div></div>
 
+<script src="clap.js"></script>
 <script src="api.js"></script>
 <script>
 /* ======================================================================================
@@ -348,7 +349,7 @@ let VIEW = "home";
 try { if (window.RSIMNative && RSIMNative.orient) setTimeout(() => RSIMNative.orient(localStorage.getItem("orient") || "landscape-primary"), 60); } catch (e) {}
 
 /* ---------- telemetrie ---------- */
-try { const es = new EventSource("api/stream"); es.onmessage = e => { try { F = JSON.parse(e.data); cpEdge(F); } catch (x) {} }; } catch (e) {}
+try { const es = new EventSource("api/stream"); es.onmessage = e => { try { F = JSON.parse(e.data); cpEdge(F); if (window.RSIMClap) RSIMClap(F); } catch (x) {} }; } catch (e) {}
 
 /* ---------- navigation entre les vues ---------- */
 function show(v) {

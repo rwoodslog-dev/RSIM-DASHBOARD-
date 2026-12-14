@@ -50,11 +50,24 @@
     <label class="chk"><input type="checkbox" id="kOn"> Fabriquer la vidéo TikTok à chaque arrêt de ⏺</label>
     <div class="hint">Écran du jeu + webcams cochées + dash auto (redessiné depuis la télémétrie) → <b>&lt;nom&gt;_tiktok.mp4</b> (9:16) ou <b>&lt;nom&gt;_cockpit.mp4</b> (16:9 natif) dans tes vidéos. La vidéo d'origine est gardée.</div>
     <div class="row">
-      <select id="kFmt"><option value="port">TikTok 9:16 (1080×1920)</option><option value="land">16:9 natif (jeu pixel pour pixel)</option></select>
+      <select id="kFmt"><option value="port">TikTok 9:16 (1080×1920)</option><option value="land">16:9 natif (jeu pixel pour pixel)</option><option value="phone">📱 Vue téléphone (écran remplacé par le jeu)</option></select>
       <select id="kBg"><option value="blur">Fond : jeu flouté</option><option value="black">Fond : noir</option></select>
       <select id="kFps"><option value="30">30 i/s</option><option value="60">60 i/s</option></select>
       <select id="kMbps"><option value="10">Qualité normale</option><option value="14">Haute qualité</option><option value="20">Très haute</option><option value="40">Maximale (quasi sans perte)</option></select>
     </div>
+    <div id="phoneUi" style="display:none">
+      <h3>📱 Vue filmée au téléphone</h3>
+      <div class="hint">1. Pose le téléphone derrière toi et lance sa caméra (4K si possible).<br>2. Appuie sur ⏺ : la tablette ou le téléphone du dash fait <b>3 bips + un flash</b> au début et à la fin → le téléphone les entend, RSIM cale les vidéos dessus.<br>3. Choisis l'enregistrement en bas, importe la vidéo du téléphone.</div>
+      <div class="row"><label class="pri" style="padding:6px 12px;border-radius:8px;cursor:pointer;background:#1d6fe0">📱 Importer la vidéo du téléphone<input type="file" id="kPhone" accept="video/*" style="display:none"></label></div>
+      <div class="bar" id="upBar" style="display:none"><i></i></div>
+      <div id="phSt" class="hint" style="margin-top:6px"></div>
+      <label class="s">Décalage téléphone <span id="vOff">0.00 s</span></label>
+      <div class="row" style="margin-top:2px"><button id="oM">−1 image</button><input type="range" id="kOff" min="-5" max="5" step="0.01" style="flex:1"><button id="oP">+1 image</button></div>
+      <div class="row"><button id="bResync">↻ Recaler sur les bips</button><button id="bFg">🖌 Ce qui est devant l'écran</button></div>
+      <label class="s">Zoom du jeu dans l'écran <span id="vIz">1.00×</span></label><input type="range" id="kIz" min="1" max="1.6" step="0.01">
+      <div class="row"><button id="bPrev" class="pri">👁 Aperçu réel</button><span class="hint">Glisse les 4 coins sur les coins de ton écran.</span></div>
+    </div>
+    <div id="layUi">
     <h3>Éléments <span class="hint">(glisse dans l'aperçu, coin ◢ = taille)</span></h3>
     <div id="lays"></div>
     <div id="edit"></div>
@@ -64,7 +77,8 @@
       <button data-pre="full">Jeu plein écran</button><button data-pre="two">2 webcams</button>
       <button data-pre="car">🏎 Dans la voiture</button><button data-pre="cockpit" class="pri">🏁 Cockpit 16:9 natif</button><button data-pre="wind">🪟 Pare-brise (webcam pleine largeur)</button>
     </div>
-    <h3>Vidéos TikTok</h3>
+    </div>
+    <h3>Vidéos</h3>
     <div class="row"><select id="kVid" style="flex:1;min-width:0"></select><button class="pri" id="bMake">Monter</button></div>
     <div id="jobs" class="hint"></div>
   </div>
@@ -102,7 +116,11 @@ const L = id => CFG.layers.find(l => l.id === id);
 
 /* ---------- aperçu ---------- */
 const cv = $("cv"), ctx = cv.getContext("2d"); cv.width = OW / 2; cv.height = OH / 2;
-function setFmt() {                                  // 9:16 TikTok ou 16:9 natif
+function setFmt() {                                  // 9:16 TikTok, 16:9 natif ou vue telephone
+  const phone = CFG.fmt === "phone"; $("phoneUi").style.display = phone ? "" : "none"; $("layUi").style.display = phone ? "none" : "";
+  if (phone) { const s = srcSize(PH.img) || [1080, 1920]; OW = s[0]; OH = s[1]; cv.width = Math.min(1280, OW); cv.height = Math.round(cv.width * OH / OW);
+    $("stage").style.aspectRatio = OW + "/" + OH; $("stage").style.height = OW > OH ? "auto" : ""; $("stage").style.width = OW > OH ? "min(calc(100vw - 400px), 1280px)" : "";
+    document.querySelector("h1").textContent = "🎬 Disposition · vue téléphone"; $("kFmt").value = "phone"; return; }
   const land = CFG.fmt === "land"; OW = land ? 1920 : 1080; OH = land ? 1080 : 1920;
   cv.width = OW / 2; cv.height = OH / 2; $("stage").style.aspectRatio = land ? "16/9" : "9/16";
   $("stage").style.height = land ? "auto" : ""; $("stage").style.width = land ? "min(calc(100vw - 400px), 1280px)" : "";
@@ -148,8 +166,24 @@ function dashImg(w, h) {                               // le vrai dash auto, des
 let PROFILES = []; const custom = {};
 function getCustom(id) { if (!(id in custom)) { custom[id] = null; fetch("api/dashboard?id=" + encodeURIComponent(id)).then(r => r.json()).then(j => { if (j && j.pages) { custom[id] = j; dashKey = ""; } }).catch(() => {}); } return custom[id]; }
 
+const PH = { img: null, prev: null, showPrev: false, info: null, drag: -1 };
+function drawPhone() {
+  const W = cv.width, H = cv.height; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  if (PH.showPrev && PH.prev && PH.prev.naturalWidth) { ctx.drawImage(PH.prev, 0, 0, W, H); return; }
+  if (!srcSize(PH.img)) { ctx.fillStyle = "#8fa3b5"; ctx.font = "20px Segoe UI"; ctx.textAlign = "center"; ctx.fillText("Importe la vidéo du téléphone de cet enregistrement", W / 2, H / 2); ctx.textAlign = "left"; return; }
+  ctx.drawImage(PH.img, 0, 0, W, H);
+  const P = CFG.insert.pts.map(p => [p[0] * W, p[1] * H]);
+  ctx.save(); ctx.beginPath(); ctx.moveTo(...P[0]); ctx.lineTo(...P[1]); ctx.lineTo(...P[3]); ctx.lineTo(...P[2]); ctx.closePath();
+  ctx.fillStyle = "rgba(63,208,255,.28)"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#3fd0ff"; ctx.stroke(); ctx.restore();
+  if (MASK.phonefg) { ctx.save(); ctx.globalAlpha = 0.45; const t = cutCv(W, H), tx = t.getContext("2d"); tx.clearRect(0, 0, W, H); tx.drawImage(MASK.phonefg, 0, 0, W, H);
+    tx.globalCompositeOperation = "source-in"; tx.fillStyle = "#28dc5a"; tx.fillRect(0, 0, W, H); tx.globalCompositeOperation = "source-over"; ctx.drawImage(t, 0, 0); ctx.restore(); }
+  ["HG", "HD", "BG", "BD"].forEach((n, i) => { ctx.fillStyle = PH.drag === i ? "#fff" : "#3fd0ff"; ctx.beginPath(); ctx.arc(P[i][0], P[i][1], 9, 0, 7); ctx.fill();
+    ctx.fillStyle = "#000"; ctx.font = "bold 9px Segoe UI"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(n, P[i][0], P[i][1]); });
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+}
 function draw() {
   if (!CFG) return requestAnimationFrame(draw);
+  if (CFG.fmt === "phone") { drawPhone(); return requestAnimationFrame(draw); }
   const k = cv.width / OW; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(k, 0, 0, k, 0, 0);
   if (CFG.bg === "blur" && srcSize(IMG.screen)) { ctx.save(); ctx.filter = "blur(18px) brightness(.85)"; drawCrop(IMG.screen, { zoom: 1 }, -40, -40, OW + 80, OH + 80); ctx.restore(); }
@@ -182,6 +216,9 @@ requestAnimationFrame(draw);
 let drag = null;
 function pt(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
 cv.addEventListener("pointerdown", e => {
+  if (CFG && CFG.fmt === "phone") { const [px, py] = pt(e); PH.showPrev = false;
+    let best = -1, bd = 0.04; CFG.insert.pts.forEach((p, i) => { const d = Math.hypot((p[0] - px) * OW / OH, p[1] - py); if (d < bd) { bd = d; best = i; } });
+    if (best >= 0) { PH.drag = best; cv.setPointerCapture(e.pointerId); } return; }
   const [px, py] = pt(e);
   const sel = L(SEL), hs = 70 / OW;
   if (sel && sel.on && Math.abs(px - (sel.x + sel.w)) < hs && Math.abs(py - (sel.y + sel.h)) < hs * OW / OH) drag = { l: sel, mode: "size" };
@@ -191,11 +228,12 @@ cv.addEventListener("pointerdown", e => {
 });
 const snap = v => { for (const s of [0, 0.5, 1]) if (Math.abs(v - s) < 0.012) return s; return v; };
 cv.addEventListener("pointermove", e => {
+  if (CFG && CFG.fmt === "phone") { if (PH.drag >= 0) { const [px, py] = pt(e); CFG.insert.pts[PH.drag] = [+px.toFixed(4), +py.toFixed(4)]; } return; }
   if (!drag) return; const [px, py] = pt(e), dx = px - drag.p[0], dy = py - drag.p[1], l = drag.l, o = drag.o;
   if (drag.mode === "move") { l.x = snap(o.x + dx); l.y = snap(o.y + dy); if (snap(l.x + l.w) !== l.x + l.w) l.x = snap(l.x + l.w) - l.w; if (snap(l.y + l.h) !== l.y + l.h) l.y = snap(l.y + l.h) - l.h; }
   else { l.w = Math.max(0.08, snap(o.x + o.w + dx) - o.x); l.h = Math.max(0.04, snap(o.y + o.h + dy) - o.y); }
 });
-cv.addEventListener("pointerup", () => { if (drag) { drag = null; save(); } });
+cv.addEventListener("pointerup", () => { if (PH.drag >= 0) { PH.drag = -1; save(); } if (drag) { drag = null; save(); } });
 
 /* ---------- panneau ---------- */
 function lays() {
@@ -254,6 +292,8 @@ document.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => {
 /* ---------- peinture de la zone a garder ---------- */
 const pc = $("pc"), px = pc.getContext("2d"); let P = null;
 function paint(id) {
+  document.querySelector("#pnt .hint").innerHTML = id === "phonefg" ? "<b>Peins en vert ce qui passe DEVANT l'écran</b> : volant, tes mains, palettes, levier. Là, on garde la vidéo du téléphone ; le reste de l'écran est remplacé par le jeu."
+    : "<b>Peins en vert ce qu'il faut garder de la webcam</b> : volant (tout le cercle où il tourne), tes mains, tes dashs. Tout le reste (pièce, bureau, écran filmé) sera remplacé par le jeu.";
   const img = IMG[id], s = srcSize(img);
   if (!s) { toast("Pas d'image de cette webcam (coche-la dans Réglages des webcams)"); return; }
   const k = Math.min(1, 640 / Math.max(s[0], s[1])), mw = Math.round(s[0] * k), mh = Math.round(s[1] * k);
@@ -302,13 +342,13 @@ $("pSave").onclick = async () => {
 };
 let saveT;
 function save() { clearTimeout(saveT); saveT = setTimeout(async () => {
-  const j = await post("api/montage", { on: CFG.on, fmt: CFG.fmt, bg: CFG.bg, fps: CFG.fps, mbps: CFG.mbps, layers: CFG.layers }); if (j && j.layers) { CFG.on = j.on; } }, 300); }
+  const j = await post("api/montage", { on: CFG.on, fmt: CFG.fmt, bg: CFG.bg, fps: CFG.fps, mbps: CFG.mbps, layers: CFG.layers, insert: CFG.insert }); if (j && j.layers) { CFG.on = j.on; } }, 300); }
 $("kOn").onchange = e => { CFG.on = e.target.checked; save(); toast(CFG.on ? "Montage auto activé" : "Montage auto désactivé"); };
 $("kBg").onchange = e => { CFG.bg = e.target.value; save(); };
 $("kFmt").onchange = e => { CFG.fmt = e.target.value; setFmt(); save(); };
 $("kFps").onchange = e => { CFG.fps = +e.target.value; save(); };
 $("kMbps").onchange = e => { CFG.mbps = +e.target.value; save(); };
-$("bMake").onclick = async () => { const f = $("kVid").value; if (!f) return; clearTimeout(saveT); await post("api/montage", { on: CFG.on, fmt: CFG.fmt, bg: CFG.bg, fps: CFG.fps, mbps: CFG.mbps, layers: CFG.layers });
+$("bMake").onclick = async () => { const f = $("kVid").value; if (!f) return; clearTimeout(saveT); await post("api/montage", { on: CFG.on, fmt: CFG.fmt, bg: CFG.bg, fps: CFG.fps, mbps: CFG.mbps, layers: CFG.layers, insert: CFG.insert });
   const r = await post("api/montage/start", { f }); toast(r.ok ? "Montage lancé" : "Montage déjà en cours"); jobs(); };
 $("kVid").onchange = () => useVideo($("kVid").value);
 
@@ -317,7 +357,50 @@ async function useVideo(f) {
   if (!f) return;
   const im = new Image(); im.src = "media/" + encodeURIComponent(f.replace(/\.mp4$/, ".jpg")); IMG.screen = im;
   try { INFO = await (await fetch("api/video?f=" + encodeURIComponent(f))).json(); } catch (e) {}
+  phoneLoad();
 }
+/* ---------- vue telephone ---------- */
+const curVid = () => $("kVid").value;
+function phoneShow(ph) {
+  PH.info = ph || {};
+  const o = +(PH.info.off || 0); $("kOff").value = o; $("vOff").textContent = (o >= 0 ? "+" : "") + o.toFixed(2) + " s";
+  $("phSt").innerHTML = !PH.info.file ? "Pas encore de vidéo du téléphone pour cet enregistrement."
+    : PH.info.auto ? "✅ Calée automatiquement sur les bips (" + PH.info.found + " série" + (PH.info.found > 1 ? "s" : "") + " trouvée" + (PH.info.found > 1 ? "s" : "") + ")."
+    : PH.info.found === 0 ? "⚠ Bips non trouvés : règle le décalage à la main (Aperçu réel pour vérifier)." : "Décalage réglé à la main.";
+}
+async function phoneLoad() {
+  PH.img = null; PH.prev = null; PH.showPrev = false; const f = curVid(); if (!f) return phoneShow({});
+  let ph = {}; try { ph = await (await fetch("api/montage/phone?f=" + encodeURIComponent(f), { cache: "no-store" })).json(); } catch (e) {}
+  phoneShow(ph);
+  if (ph.file) { const im = new Image(); im.onload = () => { PH.img = im; IMG.phonefg = im; if (CFG.fmt === "phone") setFmt(); }; im.src = "media/" + encodeURIComponent(f.replace(/\.mp4$/, "_phone.jpg")) + "?t=" + Date.now(); }
+}
+$("kPhone").onchange = e => {
+  const file = e.target.files[0], f = curVid(); if (!file || !f) return;
+  const x = new XMLHttpRequest(), ext = (file.name.split(".").pop() || "mp4").toLowerCase();
+  x.open("POST", "api/montage/phone?f=" + encodeURIComponent(f) + "&ext=" + ext);
+  $("upBar").style.display = "block"; $("phSt").textContent = "Envoi de la vidéo (" + (file.size / 1e9).toFixed(2) + " Go)…";
+  x.upload.onprogress = ev => { if (ev.lengthComputable) { $("upBar").firstChild.style.width = (ev.loaded / ev.total * 100) + "%"; if (ev.loaded === ev.total) $("phSt").textContent = "Recherche des bips de synchro…"; } };
+  x.onload = () => { $("upBar").style.display = "none"; let j = {}; try { j = JSON.parse(x.responseText); } catch (er) {}
+    if (!j.ok) { $("phSt").textContent = "Échec : " + (j.error || x.status); return; } toast("Vidéo du téléphone importée"); phoneLoad(); jobs(); };
+  x.onerror = () => { $("upBar").style.display = "none"; $("phSt").textContent = "Échec de l'envoi"; };
+  x.send(file); e.target.value = "";
+};
+let offT;
+function setOff(v) { v = Math.round(v * 1000) / 1000; $("kOff").value = v; $("vOff").textContent = (v >= 0 ? "+" : "") + v.toFixed(2) + " s";
+  clearTimeout(offT); offT = setTimeout(async () => phoneShow(await post("api/montage/phoneoff", { f: curVid(), off: v })), 400); }
+$("kOff").oninput = e => setOff(+e.target.value);
+$("oM").onclick = () => setOff(+$("kOff").value - 1 / 60); $("oP").onclick = () => setOff(+$("kOff").value + 1 / 60);
+$("bResync").onclick = async () => { $("phSt").textContent = "Recherche des bips…"; phoneShow(await post("api/montage/phoneoff", { f: curVid(), sync: true })); };
+$("bFg").onclick = () => { if (!PH.img) return toast("Importe d'abord la vidéo du téléphone"); paint("phonefg"); };
+$("kIz").oninput = e => { CFG.insert.zoom = +e.target.value; $("vIz").textContent = CFG.insert.zoom.toFixed(2) + "×"; save(); };
+$("bPrev").onclick = async () => {
+  if (!PH.info || !PH.info.file) return toast("Importe d'abord la vidéo du téléphone");
+  clearTimeout(saveT); await post("api/montage", { on: CFG.on, fmt: CFG.fmt, bg: CFG.bg, fps: CFG.fps, mbps: CFG.mbps, layers: CFG.layers, insert: CFG.insert });
+  $("bPrev").textContent = "⏳ Aperçu…"; const im = new Image();
+  im.onload = () => { PH.prev = im; PH.showPrev = true; $("bPrev").textContent = "👁 Aperçu réel"; };
+  im.onerror = () => { $("bPrev").textContent = "👁 Aperçu réel"; toast("Aperçu impossible"); };
+  im.src = "api/montage/preview?f=" + encodeURIComponent(curVid()) + "&t=" + Date.now();
+};
 const ST = { run: "montage", dash: "dessin du dash", ok: "terminé", err: "erreur" };
 async function jobs() {
   let j = {}; try { j = (await (await fetch("api/montage", { cache: "no-store" })).json()).jobs || {}; } catch (e) {}
@@ -335,14 +418,15 @@ async function jobs() {
   try { PROFILES = (await (await fetch("cars.json")).json()).profiles || []; } catch (e) {}
   CFG = await (await fetch("api/montage", { cache: "no-store" })).json();
   if (!CFG.layers) { document.body.innerHTML = "<p style='padding:20px'>Montage indisponible : redémarre RSIM.</p>"; return; }
+  $("kIz").value = CFG.insert ? CFG.insert.zoom : 1; $("vIz").textContent = (+$("kIz").value).toFixed(2) + "×";
   setFmt(); $("kOn").checked = CFG.on; $("kBg").value = CFG.bg; $("kFps").value = String(CFG.fps); $("kMbps").value = String(CFG.mbps);
   try { CAMS = ((await (await fetch("api/webcams")).json()).devices || []).filter(d => d.cfg && d.cfg.on); } catch (e) {}
-  ["cam1", "cam2", "cam3"].forEach(id => { const m = new Image(); m.onload = () => { MASK[id] = toAlpha(m); }; m.src = "api/montage/mask?id=" + id + "&t=" + Date.now(); });
+  ["cam1", "cam2", "cam3", "phonefg"].forEach(id => { const m = new Image(); m.onload = () => { MASK[id] = toAlpha(m); }; m.src = "api/montage/mask?id=" + id + "&t=" + Date.now(); });
   CAMS.forEach((c, i) => { const im = new Image(); im.src = "api/webcam.mjpg?raw=0&n=" + encodeURIComponent(c.name) + "&t=" + Date.now(); IMG["cam" + (i + 1)] = im; });
   if (!L("frame")) CFG.layers.push({ id: "frame", on: false, x: 0, y: 0, w: 1, h: 1, src: "rallye_rouge" });
   for (const id of ["cam1", "cam2", "cam3"]) if (!L(id) && CAMS.length >= +id.slice(3)) CFG.layers.splice(1, 0, { id, on: true, x: 0.05, y: 0.05, w: 0.4, h: 0.22, zoom: 1, panx: 0, pany: 0 });
   lays();
-  try { VIDS = (await (await fetch("api/videos")).json()).filter(v => v.kind === "record" && !/_cam\d+_|_tiktok|_cockpit/.test(v.file)); } catch (e) {}
+  try { VIDS = (await (await fetch("api/videos")).json()).filter(v => v.kind === "record" && !/_cam\d+_|_tiktok|_cockpit|_phone|_vue/.test(v.file)); } catch (e) {}
   $("kVid").innerHTML = VIDS.length ? VIDS.map(v => `<option value="${v.file}">${v.file.replace(/\.mp4$/, "")}</option>`).join("") : "<option value=''>Aucune vidéo enregistrée</option>";
   if (VIDS.length) useVideo(VIDS[0].file);
   jobs();

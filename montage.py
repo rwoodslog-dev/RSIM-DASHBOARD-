@@ -51,9 +51,18 @@ class Montage:
                 out[k] = bool(c[k])
         if c.get("bg") in ("blur", "black"):
             out["bg"] = c["bg"]
-        if c.get("fmt") in ("port", "land"):         # port = TikTok 9:16 ; land = 16:9 a la resolution native de l'ecran
+        if c.get("fmt") in ("port", "land", "phone"):  # phone = video du telephone, ecran du PC remplace par le jeu         # port = TikTok 9:16 ; land = 16:9 a la resolution native de l'ecran
             out["fmt"] = c["fmt"]
         out["W"], out["H"] = (1920, 1080) if out["fmt"] == "land" else (1080, 1920)
+        ins = c.get("insert") if isinstance(c.get("insert"), dict) else {}
+        pts = ins.get("pts")
+        if not (isinstance(pts, list) and len(pts) == 4):
+            pts = [[0.3, 0.2], [0.8, 0.22], [0.3, 0.6], [0.8, 0.62]]     # haut-gauche, haut-droite, bas-gauche, bas-droite
+        try:
+            pts = [[round(min(1.5, max(-0.5, float(p[0]))), 4), round(min(1.5, max(-0.5, float(p[1]))), 4)] for p in pts]
+        except (TypeError, ValueError, IndexError):
+            pts = [[0.3, 0.2], [0.8, 0.22], [0.3, 0.6], [0.8, 0.62]]
+        out["insert"] = {"pts": pts, "zoom": max(1.0, min(2.0, float(ins.get("zoom", 1) or 1)))}
         for k, lo, hi in (("fps", 24, 60), ("mbps", 4, 60)):
             try:
                 out[k] = int(min(hi, max(lo, float(c.get(k, out[k])))))
@@ -91,7 +100,7 @@ class Montage:
         return os.path.join(self.base, "web", "img", "cadres", "%s.png" % (l.get("src") or "rallye_rouge"))
 
     def mask_path(self, lid):
-        return os.path.join(self.base, "montage_mask_%s.png" % (lid if lid in ("cam1", "cam2", "cam3") else "x"))
+        return os.path.join(self.base, "montage_mask_%s.png" % (lid if lid in ("cam1", "cam2", "cam3", "phonefg") else "x"))
 
     def save_mask(self, lid, data_url):
         """Zone a garder peinte sur l'image de la webcam (blanc = garde, noir = remplace par le jeu)."""
@@ -114,7 +123,7 @@ class Montage:
 
     # ------------------------------------------------------------ lancement apres l'enregistrement
     def auto(self, video, cams):
-        if self.cfg["on"]:
+        if self.cfg["on"] and self.cfg["fmt"] != "phone":      # vue telephone : lance a l'import de sa video
             self.start(video, cams)
 
     def start(self, video, cams=None):
@@ -145,7 +154,204 @@ class Montage:
             job.update(state="err", err=str(e)[:200])
         print("  > Montage %s : %s %s" % (video, job["state"], job.get("err") or job.get("out")))
 
+    # ------------------------------------------------------------ video du telephone (vue de derriere)
+    def phone_info(self, video):
+        src = self.cap.safe(video)
+        if not src:
+            return {}
+        try:
+            with open(os.path.splitext(src)[0] + ".json", encoding="utf-8") as f:
+                return json.load(f).get("phone") or {}
+        except Exception:
+            return {}
+
+    def _set_info(self, video, **kv):
+        src = self.cap.safe(video)
+        jp = os.path.splitext(src)[0] + ".json"
+        try:
+            with open(jp, encoding="utf-8") as f:
+                info = json.load(f)
+        except Exception:
+            info = {}
+        info.update(kv)
+        with open(jp, "w", encoding="utf-8") as f:
+            json.dump(info, f, ensure_ascii=False, separators=(",", ":"))
+        return info
+
+    def phone_upload(self, video, ext, rfile, n):
+        """Recoit la video du telephone (envoi direct, par morceaux), la range a cote de la video de l'ecran puis la cale."""
+        src = self.cap.safe(video)
+        if not src or not os.path.isfile(src):
+            return {"ok": False, "error": "vidéo de l'écran introuvable"}
+        ext = ext.lower() if ext.lower() in ("mp4", "mov", "mkv", "m4v") else "mp4"
+        dst = os.path.splitext(src)[0] + "_phone." + ext
+        left = n
+        with open(dst + ".part", "wb") as f:
+            while left > 0:
+                b = rfile.read(min(4 << 20, left))
+                if not b:
+                    break
+                f.write(b)
+                left -= len(b)
+        if left > 0:
+            os.remove(dst + ".part")
+            return {"ok": False, "error": "envoi interrompu"}
+        os.replace(dst + ".part", dst)
+        self.phone_sync(video, os.path.basename(dst))
+        if self.cfg["fmt"] == "phone" and self.cfg["on"]:
+            self.start(video)
+        return dict(self.phone_info(video), ok=True)
+
+    def _envelope(self, path, ss, t):
+        """Energie autour de 3 kHz (les bips) par tranches de 10 ms."""
+        import array
+        p = subprocess.Popen([self.cap.ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", "%.2f" % ss, "-t", "%.2f" % t, "-i", path,
+                              "-vn", "-af", "highpass=f=2500,lowpass=f=3500,highpass=f=2700,lowpass=f=3300", "-ac", "1", "-ar", "8000",
+                              "-f", "s16le", "pipe:1"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=NOWIN)
+        raw = p.stdout.read()
+        p.wait()
+        a = array.array("h")
+        a.frombytes(raw[:len(raw) // 2 * 2])
+        return [sum(v * v for v in a[i:i + 80]) / 80.0 for i in range(0, len(a) - 80, 80)]
+
+    @staticmethod
+    def _beeps(env):
+        """Trouve les series de 3 bips (80 ms, toutes les 160 ms) : [(temps en s, force)]"""
+        if len(env) < 60:
+            return []
+        srt = sorted(env)
+        noise = max(1.0, srt[len(srt) // 2])
+        out = []
+        for k in range(0, len(env) - 40):
+            on = [sum(env[k + j * 16 + 1:k + j * 16 + 7]) / 6.0 for j in range(3)]
+            off = [sum(env[k + j * 16 + 9:k + j * 16 + 15]) / 6.0 for j in range(2)]
+            sc = min(on) / (max(off) + noise)
+            if sc > 6:
+                out.append((k * 0.01, sc))
+        res = []                                       # garde le meilleur de chaque groupe
+        for t, sc in out:
+            if res and t - res[-1][0] < 1.0:
+                if sc > res[-1][1]:
+                    res[-1] = (t, sc)
+            else:
+                res.append((t, sc))
+        return res
+
+    def phone_sync(self, video, pfile=None):
+        src = self.cap.safe(video)
+        root = os.path.splitext(src)[0]
+        try:
+            with open(root + ".json", encoding="utf-8") as f:
+                info = json.load(f)
+        except Exception:
+            info = {}
+        ph = dict(info.get("phone") or {})
+        if pfile:
+            ph["file"] = pfile
+        path = os.path.join(os.path.dirname(src), ph.get("file", ""))
+        if not os.path.isfile(path):
+            return {}
+        _, _, _, pdur = self.probe(path, True)
+        found = []
+        for ss in (0.0, max(0.0, pdur - 240)) if pdur > 300 else (0.0,):
+            found += [(ss + t, sc) for t, sc in self._beeps(self._envelope(path, ss, min(pdur or 600, 240 if pdur > 300 else 600)))]
+        found = sorted({round(t, 2): (t, sc) for t, sc in found}.values())
+        claps = info.get("claps") or []
+        off = None
+        if found and claps:
+            if len(found) >= 2 and len(claps) >= 2:      # debut et fin : on prend la moyenne
+                off = ((claps[0] - found[0][0]) + (claps[-1] - found[-1][0])) / 2.0
+            else:
+                p0 = found[0][0]
+                off = claps[0] - p0 if abs(claps[0] - p0) <= abs(claps[-1] - p0) or len(claps) == 1 else claps[-1] - p0
+        ph.update(auto=off is not None, found=len(found))
+        if off is not None:
+            ph["off"] = round(off, 3)
+        ph.setdefault("off", 0.0)
+        self.cap.run(["-y", "-loglevel", "error", "-ss", "%.2f" % max(0.0, min(pdur - 1, 3.0 - ph["off"])) if pdur else "1", "-i", path,
+                      "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", root + "_phone.jpg"], 60)
+        self._set_info(video, phone=ph)
+        return ph
+
+    def phone_offset(self, video, off):
+        ph = self.phone_info(video)
+        if not ph:
+            return {}
+        ph.update(off=round(float(off), 3), auto=False)
+        self._set_info(video, phone=ph)
+        return ph
+
+    def _phone_args(self, src, info, at=None):
+        """Commande ffmpeg du mode « vue telephone » : la video du telephone en fond, l'image du jeu deformee dans
+        le contour de l'ecran du PC, et ce qui est devant l'ecran (volant, mains) garde."""
+        c = self.cfg
+        ph = info.get("phone") or {}
+        ppath = os.path.join(os.path.dirname(src), ph.get("file", ""))
+        if not os.path.isfile(ppath):
+            return None, "importe d'abord la vidéo du téléphone"
+        PW, PH, pf, _ = self.probe(ppath, True)
+        if not PW:
+            return None, "vidéo du téléphone illisible"
+        fps = int(round(min(60, pf or 30)))
+        off = float(ph.get("off") or 0)
+        dur = float(info.get("duration") or 1)
+        args = [self.cap.ffmpeg, "-hide_banner", "-y", "-loglevel", "error", "-stats", "-stats_period", "1"]
+        if at is not None:
+            args += ["-ss", "%.3f" % at]
+        args += ["-i", src]
+        ps = (at or 0) - off                             # instant du telephone qui correspond au debut
+        if ps > 0:
+            args += ["-ss", "%.3f" % ps]
+        args += ["-i", ppath]
+        pad = -ps if ps < -0.02 else 0
+        fg = self.mask_path("phonefg")
+        has_fg = os.path.isfile(fg)
+        if has_fg:
+            args += ["-loop", "1", "-framerate", str(fps), "-i", fg]
+        P = [(p[0] * PW, p[1] * PH) for p in c["insert"]["pts"]]
+        z = c["insert"].get("zoom", 1)
+        g = ["[1:v]fps=%d,setpts=PTS-STARTPTS%s,scale=%d:%d,setsar=1[base]" % (fps, ",tpad=start_duration=%.3f:start_mode=clone" % pad if pad else "", PW, PH)]
+        persp = "perspective=%s:sense=destination:interpolation=cubic" % ":".join("%.1f:%.1f" % q for q in P)
+        g.append("[0:v]fps=%d,setpts=PTS-STARTPTS,crop=iw/%.3f:ih/%.3f,scale=%d:%d:flags=lanczos,%s,format=rgba[gw]" % (fps, z, z, PW, PH, persp))
+        # contour de l'ecran : image blanche bordee de noir, deformee pareil -> masque exact du quadrilatere
+        g.append("color=c=white:s=%dx%d:r=%d,trim=duration=%.3f,format=gray,pad=%d:%d:3:3:black,%s,lut=y='clip((val-20)*255/210\\,0\\,255)',gblur=sigma=1.2[q]"
+                 % (PW - 6, PH - 6, fps, dur + 1 if at is None else 1, PW, PH, persp))
+        if has_fg:
+            g.append("[%d:v]format=gray,scale=%d:%d,gblur=sigma=2,negate[f]" % (2, PW, PH))
+            g.append("[q][f]blend=all_mode=multiply[m]")
+        else:
+            g.append("[q]null[m]")
+        g.append("[gw][m]alphamerge[gi]")
+        g.append("[base][gi]overlay=0:0:shortest=0:eof_action=repeat,format=yuv420p%s[vout]" % (",scale='min(1280,iw)':-2" if at is not None else ""))
+        args += ["-filter_complex", ";".join(g), "-map", "[vout]"]
+        return args, (PW, PH, fps, dur)
+
+    def preview(self, video):
+        """Image d'apercu du mode telephone (milieu de la video) -> octets JPEG"""
+        src = self.cap.safe(video)
+        try:
+            with open(os.path.splitext(src)[0] + ".json", encoding="utf-8") as f:
+                info = json.load(f)
+        except Exception:
+            return None, "vidéo introuvable"
+        at = max(0.0, min(float(info.get("duration") or 10) - 1, float(info.get("duration") or 10) * 0.4))
+        args, r = self._phone_args(src, info, at)
+        if not args:
+            return None, r
+        out = os.path.join(self.base, "cache", "montage_preview.jpg")
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        args = [a for a in args if a not in ("-stats",)]
+        args = args[:args.index("-stats_period")] + args[args.index("-stats_period") + 2:]
+        code = subprocess.run(args + ["-frames:v", "1", "-q:v", "3", out],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NOWIN, timeout=120)
+        if code.returncode != 0 or not os.path.isfile(out):
+            return None, (code.stderr or b"").decode("utf-8", "replace").strip()[-200:]
+        with open(out, "rb") as f:
+            return f.read(), ""
+
     def _compose(self, video, cams, job, with_dash):
+        if self.cfg["fmt"] == "phone":
+            return self._compose_phone(video, job)
         src = self.cap.safe(video)
         if not src or not os.path.isfile(src):
             job["err"] = "vidéo introuvable"
@@ -308,12 +514,56 @@ class Montage:
         job.update(out=os.path.basename(out), pct=100)
         return True
 
-    def probe(self, path):
+    def probe(self, path, full=False):
+        """Taille (apres rotation du telephone), cadence et duree d'une video."""
         import re
         _, err = self.cap.run(["-hide_banner", "-i", path], 20)
-        m = re.search(r"Video:.*?(\d{3,5})x(\d{3,5})", err or "")
-        f = re.search(r"([\d.]+) fps", err or "")
-        return (int(m.group(1)), int(m.group(2)), float(f.group(1)) if f else 0) if m else (0, 0, 0)
+        err = err or ""
+        m = re.search(r"Video:.*?(\d{3,5})x(\d{3,5})", err)
+        f = re.search(r"([\d.]+) fps", err)
+        d = re.search(r"Duration:\s*(\d+):(\d+):([\d.]+)", err)
+        rot = re.search(r"rotat\w*[^\d-]*(-?\d+)", err)
+        w, h = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+        if rot and abs(int(rot.group(1))) % 180 == 90:
+            w, h = h, w
+        dur = int(d.group(1)) * 3600 + int(d.group(2)) * 60 + float(d.group(3)) if d else 0
+        r = (w - w % 2, h - h % 2, float(f.group(1)) if f else 0)
+        return r + (dur,) if full else r
+
+    def _compose_phone(self, video, job):
+        src = self.cap.safe(video)
+        root = os.path.splitext(src)[0]
+        try:
+            with open(root + ".json", encoding="utf-8") as f:
+                info = json.load(f)
+        except Exception:
+            info = {}
+        args, r = self._phone_args(src, info)
+        if not args:
+            job["err"] = r
+            return False
+        PW, PH, fps, dur = r
+        c = self.cfg
+        enc = ["-c:v", "libx264", "-preset", "faster", "-crf", "15" if c["mbps"] >= 40 else "19", "-g", str(fps * 2)]
+        out = root + "_vue.mp4"
+        tmp = root + "_vue.tmp.mp4"
+        args += ["-map", "0:a?", "-c:a", "aac", "-b:a", "256k", "-t", "%.3f" % dur, "-r", str(fps)] + enc + ["-movflags", "+faststart", tmp]
+        print("  > Montage telephone :", " ".join('"%s"' % a if " " in a else a for a in args))
+        p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                             creationflags=NOWIN | (0x00004000 if WIN else 0))
+        job.update(proc=p, log=[])
+        threading.Thread(target=self._read, args=(p, job, dur), daemon=True).start()
+        p.wait()
+        if p.returncode != 0 or not os.path.isfile(tmp):
+            job["err"] = (" / ".join(job["log"][-2:]) or "code %s" % p.returncode)[:200]
+            return False
+        os.replace(tmp, out)
+        with open(root + "_vue.json", "w", encoding="utf-8") as f:
+            json.dump(dict({k: v for k, v in info.items() if k not in ("tele", "cams", "phone")}, kind="montage", tele=[], offset=0.0,
+                           file=os.path.basename(out), source=video), f, ensure_ascii=False)
+        self.cap.run(["-y", "-loglevel", "error", "-ss", "1", "-i", out, "-frames:v", "1", "-vf", "scale=320:-2", root + "_vue.jpg"], 30)
+        job.update(out=os.path.basename(out), pct=100)
+        return True
 
     def _read(self, p, job, dur):
         import re

@@ -402,6 +402,7 @@ class Capture:
         if getattr(self, "webcams", None):           # webcams cochees : enregistrees en meme temps (meme nom + _camN)
             threading.Thread(target=self.webcams.rec_start, args=(path,), daemon=True).start()
         threading.Thread(target=self._rec_watch, args=(state,), daemon=True).start()
+        threading.Timer(2.0, lambda: self.rec is state and self.clap()).start()     # bips de synchro du telephone qui filme
         self.on_event("rec_start", {})
         return True
 
@@ -440,6 +441,9 @@ class Capture:
             time.sleep(0.5)
 
     def rec_stop(self):
+        if self.rec and self.rec.get("claps"):          # 2e serie de bips juste avant l'arret (calage plus sur)
+            self.clap(0.6)
+            time.sleep(1.4)
         with self.lock:
             st = self.rec
             self.rec = None
@@ -485,7 +489,8 @@ class Capture:
                 if camth:
                     camth.join(60)
                 cams = [{"file": c["file"], "off": round(c["first"] - v0, 3), "name": c["name"]} for c in camres]
-                self.finish(st["path"], v0, end, dict(st["meta"], cams=cams), "record", tele=tele, dur=off)
+                claps = [round(c - v0, 3) for c in st.get("claps", [])]
+                self.finish(st["path"], v0, end, dict(st["meta"], cams=cams, claps=claps), "record", tele=tele, dur=off)
                 if getattr(self, "montage", None):          # disposition : video finale ecran + webcams + dash
                     self.montage.auto(os.path.basename(st["path"]), cams)
                 if len(parts) > 1:
@@ -792,9 +797,19 @@ class Capture:
                 "lastClipAt": self.last_clip_at, "cfg": self.cfg, "log": self.log[-8:],
                 "pipes": [{"id": p[0], "label": p[1]} for p in PIPES if (p[2] == "test") != WIN], "probe": self.probe_cache}
 
+    def clap(self, delay=1.0):
+        """Bip de synchro : les ecrans du dash (telephone / tablette) font 3 bips + un flash a cette heure-la.
+        Le telephone qui filme le setup les entend : le montage cale sa video dessus."""
+        t = time.time() + delay
+        self.clap_at = t
+        if self.rec:
+            self.rec.setdefault("claps", []).append(t)
+        return t
+
     def small(self):
         st = (self.rec["parts"][-1]["st"] if self.rec and self.rec.get("parts") else self.rec) or self.buf or {}
         return {"snapAt": self.last_snap_at, "on": bool(self.rec), "buf": bool(self.buf), "fps": st.get("fpsNow"), "clipAt": self.last_clip_at,
+                "clap": getattr(self, "clap_at", 0), "srvT": round(time.time(), 3),
                 "t": round(time.time() - self.rec["spawned"]) if self.rec else 0}
 
     def shutdown(self):

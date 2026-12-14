@@ -1541,6 +1541,13 @@ def make_handler(st):
                 if wc and qv(q, "refresh"):
                     wc.devices(True)
                 return self.send(200, wc.state() if wc else {"ok": False, "devices": []})
+            if p == "/api/montage/preview":                # vue telephone : image d'apercu du montage
+                mt = getattr(st.cap, "montage", None)
+                img, err = mt.preview(os.path.basename(qv(q, "f") or "")) if mt else (None, "?")
+                return self.send(200, img, "image/jpeg") if img else self.send(400, {"error": err})
+            if p == "/api/montage/phone":                  # infos de la video du telephone d'un enregistrement
+                mt = getattr(st.cap, "montage", None)
+                return self.send(200, mt.phone_info(os.path.basename(qv(q, "f") or "")) if mt else {})
             if p == "/api/montage/mask":                   # zone peinte d'une webcam (cockpit reel)
                 mt = getattr(st.cap, "montage", None)
                 mp = mt.mask_path(qv(q, "id") or "") if mt else ""
@@ -1844,6 +1851,12 @@ def make_handler(st):
                     return self.send(200, {"ok": True})
                 except Exception as e:
                     return self.send(400, {"ok": False, "error": str(e)})
+            if u.path == "/api/montage/phone":         # video du telephone envoyee telle quelle (gros fichier, par morceaux)
+                mt = getattr(st.cap, "montage", None)
+                qq = parse_qs(u.query)
+                if not mt:
+                    return self.send(503, {"ok": False})
+                return self.send(200, mt.phone_upload(os.path.basename((qq.get("f") or [""])[0]), (qq.get("ext") or ["mp4"])[0], self.rfile, n))
             if u.path == "/api/montage/frames":        # images du dash (PNG a la suite) dessinees par dashrender.html
                 mt = getattr(st.cap, "montage", None)
                 ok = bool(mt) and mt.feed((parse_qs(u.query).get("f") or [""])[0], self.rfile.read(n))
@@ -2113,12 +2126,15 @@ def make_handler(st):
                 return self.send(200, {"ok": st.cap.photo_delete(data.get("f"))})
             if p == "/api/video/delete":
                 return self.send(200, {"ok": st.cap.delete(data.get("f"))})
-            if p in ("/api/montage", "/api/montage/start", "/api/montage/end", "/api/montage/mask"):
+            if p in ("/api/montage", "/api/montage/start", "/api/montage/end", "/api/montage/mask", "/api/montage/phoneoff"):
                 mt = getattr(st.cap, "montage", None)
                 if not mt:
                     return self.send(503, {"ok": False})
                 if p == "/api/montage/start":                  # {f} : refaire le montage d'une video
                     return self.send(200, {"ok": mt.start(os.path.basename(data.get("f") or ""))})
+                if p == "/api/montage/phoneoff":               # {f, off} : decalage regle a la main / {f, sync: true} : recalage auto
+                    f_ = os.path.basename(data.get("f") or "")
+                    return self.send(200, mt.phone_sync(f_) if data.get("sync") else mt.phone_offset(f_, data.get("off", 0)))
                 if p == "/api/montage/mask":                   # {id, png: dataURL}
                     return self.send(200, {"ok": mt.save_mask(data.get("id"), data.get("png"))})
                 if p == "/api/montage/end":

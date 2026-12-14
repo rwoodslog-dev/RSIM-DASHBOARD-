@@ -148,6 +148,7 @@
 <script src="pn-styles.js"></script>
 <script src="rsim.js"></script>
 <script src="rsim_plus.js"></script>
+<script src="clap.js"></script>
 <script>
 "use strict";
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
@@ -275,7 +276,7 @@ fetch("cars.json").then(r => r.json()).then(fillProfiles).catch(() => {});
 if (RSIMAPI.needsSetup) location.href = "settings.html?from=live";
 function connect() {
   const es = new EventSource("api/stream");
-  es.onmessage = e => { frame = JSON.parse(e.data); lastMsg = performance.now(); if (frame.ctr && window.RSIMC && RSIMC.ctr) RSIMC.ctr.sync(frame.ctr); capInd(frame); cpEdge(frame); };
+  es.onmessage = e => { frame = JSON.parse(e.data); lastMsg = performance.now(); if (frame.ctr && window.RSIMC && RSIMC.ctr) RSIMC.ctr.sync(frame.ctr); capInd(frame); cpEdge(frame); if (window.RSIMClap) RSIMClap(frame); };
   es.onerror = () => { es.close(); frame = { connected: false }; setTimeout(connect, 1500); };
 }
 connect();
