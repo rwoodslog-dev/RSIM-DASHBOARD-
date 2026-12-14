@@ -15,7 +15,7 @@ WIN = sys.platform == "win32"
 NOWIN = 0x08000000 if WIN else 0
 
 # x, y, w, h : position dans la video finale (0..1) ; zoom / panx / pany : cadrage dans l'image source
-DEF = {"on": True, "W": 1080, "H": 1920, "fps": 30, "mbps": 14, "bg": "blur", "keep": True,
+DEF = {"on": True, "fmt": "port", "W": 1080, "H": 1920, "fps": 30, "mbps": 14, "bg": "blur", "keep": True,
        "layers": [
            {"id": "screen", "on": True, "x": 0.0, "y": 0.27, "w": 1.0, "h": 0.46, "zoom": 1.0, "panx": 0.0, "pany": 0.0},
            {"id": "cam1", "on": True, "x": 0.03, "y": 0.025, "w": 0.94, "h": 0.23, "zoom": 1.0, "panx": 0.0, "pany": 0.0},
@@ -51,7 +51,10 @@ class Montage:
                 out[k] = bool(c[k])
         if c.get("bg") in ("blur", "black"):
             out["bg"] = c["bg"]
-        for k, lo, hi in (("fps", 24, 60), ("mbps", 4, 40)):
+        if c.get("fmt") in ("port", "land"):         # port = TikTok 9:16 ; land = 16:9 a la resolution native de l'ecran
+            out["fmt"] = c["fmt"]
+        out["W"], out["H"] = (1920, 1080) if out["fmt"] == "land" else (1080, 1920)
+        for k, lo, hi in (("fps", 24, 60), ("mbps", 4, 60)):
             try:
                 out[k] = int(min(hi, max(lo, float(c.get(k, out[k])))))
             except (TypeError, ValueError):
@@ -152,6 +155,12 @@ class Montage:
             cams = info.get("cams") or []
         c = self.cfg
         W, H, fps = c["W"], c["H"], c["fps"]
+        if c["fmt"] == "land":                           # 16:9 natif : meme taille et meme cadence que la video de l'ecran
+            sw, sh, sf = self.probe(src)
+            if sw:
+                W, H = even(sw), even(sh)
+            if sf:
+                fps = int(round(min(60, sf)))
         lays = [l for l in c["layers"] if l.get("on", True)]
         by_cam = {}
         for i, cm in enumerate(cams):
@@ -191,7 +200,7 @@ class Montage:
         def crop(l, w, h):
             ar = "%.5f" % (w / float(h))
             z, px, py = max(1.0, l.get("zoom", 1)), (l.get("panx", 0) + 1) / 2, (l.get("pany", 0) + 1) / 2
-            return (r"crop=w='min(iw\,ih*%s)/%.4f':h='min(ih\,iw/%s)/%.4f':x='(iw-ow)*%.4f':y='(ih-oh)*%.4f',scale=%d:%d,setsar=1"
+            return (r"crop=w='min(iw\,ih*%s)/%.4f':h='min(ih\,iw/%s)/%.4f':x='(iw-ow)*%.4f':y='(ih-oh)*%.4f',scale=%d:%d:flags=lanczos,setsar=1"
                     % (ar, z, ar, z, px, py, w, h))
 
         g = []
@@ -230,11 +239,15 @@ class Montage:
             g.append("[%s][l%d]overlay=x=%d:y=%d:eof_action=%s:shortest=0[o%d]" % (cur, k, x, y, eof, k))
             cur = "o%d" % k
         g.append("[%s]format=yuv420p[vout]" % cur)
-        out = root + "_tiktok.mp4"
-        enc = self.cap.webcams.encoder({"mbps": c["mbps"], "fps": fps}) if getattr(self.cap, "webcams", None) else \
-            ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
-        tmp = root + "_tiktok.tmp.mp4"
-        args += ["-filter_complex", ";".join(g), "-map", "[vout]", "-map", "0:a?", "-c:a", "aac", "-b:a", "192k",
+        out = root + ("_tiktok.mp4" if c["fmt"] == "port" else "_cockpit.mp4")
+        if c["mbps"] >= 40:                              # qualite maximale : x264 quasi sans perte (plus lent, en tache de fond)
+            enc = ["-c:v", "libx264", "-preset", "faster", "-crf", "14", "-g", str(fps * 2)]
+        elif getattr(self.cap, "webcams", None):
+            enc = self.cap.webcams.encoder({"mbps": c["mbps"], "fps": fps})
+        else:
+            enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
+        tmp = os.path.splitext(out)[0] + ".tmp.mp4"
+        args += ["-filter_complex", ";".join(g), "-map", "[vout]", "-map", "0:a?", "-c:a", "aac", "-b:a", "256k",
                  "-t", "%.3f" % dur, "-r", str(fps)] + enc + ["-movflags", "+faststart", tmp]
         print("  > Montage :", " ".join('"%s"' % a if " " in a else a for a in args))
         p = subprocess.Popen(args, stdin=subprocess.PIPE if dash else subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -279,6 +292,13 @@ class Montage:
                       os.path.splitext(out)[0] + ".jpg"], 30)
         job.update(out=os.path.basename(out), pct=100)
         return True
+
+    def probe(self, path):
+        import re
+        _, err = self.cap.run(["-hide_banner", "-i", path], 20)
+        m = re.search(r"Video:.*?(\d{3,5})x(\d{3,5})", err or "")
+        f = re.search(r"([\d.]+) fps", err or "")
+        return (int(m.group(1)), int(m.group(2)), float(f.group(1)) if f else 0) if m else (0, 0, 0)
 
     def _read(self, p, job, dur):
         import re

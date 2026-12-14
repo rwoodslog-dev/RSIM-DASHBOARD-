@@ -48,11 +48,12 @@
   <div class="panel">
     <h3>Montage automatique</h3>
     <label class="chk"><input type="checkbox" id="kOn"> Fabriquer la vidéo TikTok à chaque arrêt de ⏺</label>
-    <div class="hint">Écran du jeu + webcams cochées + dash auto (redessiné depuis la télémétrie) → <b>&lt;nom&gt;_tiktok.mp4</b> dans tes vidéos. La vidéo d'origine est gardée.</div>
+    <div class="hint">Écran du jeu + webcams cochées + dash auto (redessiné depuis la télémétrie) → <b>&lt;nom&gt;_tiktok.mp4</b> (9:16) ou <b>&lt;nom&gt;_cockpit.mp4</b> (16:9 natif) dans tes vidéos. La vidéo d'origine est gardée.</div>
     <div class="row">
+      <select id="kFmt"><option value="port">TikTok 9:16 (1080×1920)</option><option value="land">16:9 natif (jeu pixel pour pixel)</option></select>
       <select id="kBg"><option value="blur">Fond : jeu flouté</option><option value="black">Fond : noir</option></select>
       <select id="kFps"><option value="30">30 i/s</option><option value="60">60 i/s</option></select>
-      <select id="kMbps"><option value="10">Qualité normale</option><option value="14">Haute qualité</option><option value="20">Très haute</option></select>
+      <select id="kMbps"><option value="10">Qualité normale</option><option value="14">Haute qualité</option><option value="20">Très haute</option><option value="40">Maximale (quasi sans perte)</option></select>
     </div>
     <h3>Éléments <span class="hint">(glisse dans l'aperçu, coin ◢ = taille)</span></h3>
     <div id="lays"></div>
@@ -61,7 +62,7 @@
     <div class="row">
       <button data-pre="top">Webcam en haut</button><button data-pre="corner">Webcam en coin</button>
       <button data-pre="full">Jeu plein écran</button><button data-pre="two">2 webcams</button>
-      <button data-pre="car">🏎 Dans la voiture</button>
+      <button data-pre="car">🏎 Dans la voiture</button><button data-pre="cockpit" class="pri">🏁 Cockpit 16:9 natif</button>
     </div>
     <h3>Vidéos TikTok</h3>
     <div class="row"><select id="kVid" style="flex:1;min-width:0"></select><button class="pri" id="bMake">Monter</button></div>
@@ -88,7 +89,7 @@
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const OW = 1080, OH = 1920;
+let OW = 1080, OH = 1920;
 const COL = { screen: "#3fd0ff", cam1: "#ffb020", cam2: "#c070ff", cam3: "#60e080", dash: "#ff4d6d" };
 let CFG = null, CAMS = [], VIDS = [], INFO = null, SEL = "screen";
 const IMG = {};                    // sources d'apercu : jeu (miniature), webcams (apercu en direct)
@@ -99,6 +100,13 @@ const L = id => CFG.layers.find(l => l.id === id);
 
 /* ---------- aperçu ---------- */
 const cv = $("cv"), ctx = cv.getContext("2d"); cv.width = OW / 2; cv.height = OH / 2;
+function setFmt() {                                  // 9:16 TikTok ou 16:9 natif
+  const land = CFG.fmt === "land"; OW = land ? 1920 : 1080; OH = land ? 1080 : 1920;
+  cv.width = OW / 2; cv.height = OH / 2; $("stage").style.aspectRatio = land ? "16/9" : "9/16";
+  $("stage").style.height = land ? "auto" : ""; $("stage").style.width = land ? "min(calc(100vw - 400px), 1280px)" : "";
+  document.querySelector("h1").textContent = land ? "🎬 Disposition · cockpit 16:9 natif" : "🎬 Disposition · vidéo TikTok 9:16";
+  $("kFmt").value = CFG.fmt; dashKey = "";
+}
 function srcSize(img) { if (img instanceof HTMLCanvasElement) return img.width ? [img.width, img.height] : null;
   return img && (img.naturalWidth || img.videoWidth) ? [img.naturalWidth || img.videoWidth, img.naturalHeight || img.videoHeight] : null; }
 function toAlpha(img, w, h) {        // masque noir / blanc -> calque transparent (blanc = garde)
@@ -217,12 +225,14 @@ const PRE = {
   full: { screen: [0, 0, 1, 1], dash: [0.03, 0.78, 0.94, 0.19] },
   two: { cam1: [0, 0, 0.5, 0.28], cam2: [0.5, 0, 0.5, 0.28], screen: [0, 0.28, 1, 0.48], dash: [0.03, 0.77, 0.94, 0.21] },
   car: { screen: [0, 0, 1, 1], cam1: [0, 0, 1, 1] },
+  cockpit: { screen: [0, 0, 1, 1], cam1: [-0.05, 0.38, 1.1, 1.1] },
 };
 document.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => {
   const p = PRE[b.dataset.pre];
   for (const l of CFG.layers) { if (p[l.id]) { [l.x, l.y, l.w, l.h] = p[l.id]; l.on = true; } else if (l.id !== "screen" && l.id !== "dash") l.on = false; }
   const sc = L("screen"); if (sc) sc.zoom = b.dataset.pre === "corner" || b.dataset.pre === "full" ? 1 : sc.zoom;
-  if (b.dataset.pre === "car") { const d = L("dash"); if (d) d.on = false; const c = L("cam1"); if (c) { c.cut = true; c.feather = c.feather || 8; SEL = "cam1";
+  if (b.dataset.pre === "cockpit") { CFG.fmt = "land"; CFG.mbps = 40; $("kMbps").value = "40"; setFmt(); }
+  if (b.dataset.pre === "car" || b.dataset.pre === "cockpit") { const d = L("dash"); if (d) d.on = false; const c = L("cam1"); if (c) { c.cut = true; c.feather = c.feather || 8; SEL = "cam1";
       if (!MASK.cam1) setTimeout(() => paint("cam1"), 300); } }
   save(); lays();
 });
@@ -271,12 +281,13 @@ $("pSave").onclick = async () => {
 };
 let saveT;
 function save() { clearTimeout(saveT); saveT = setTimeout(async () => {
-  const j = await post("api/montage", { on: CFG.on, bg: CFG.bg, fps: CFG.fps, mbps: CFG.mbps, layers: CFG.layers }); if (j && j.layers) { CFG.on = j.on; } }, 300); }
+  const j = await post("api/montage", { on: CFG.on, fmt: CFG.fmt, bg: CFG.bg, fps: CFG.fps, mbps: CFG.mbps, layers: CFG.layers }); if (j && j.layers) { CFG.on = j.on; } }, 300); }
 $("kOn").onchange = e => { CFG.on = e.target.checked; save(); toast(CFG.on ? "Montage auto activé" : "Montage auto désactivé"); };
 $("kBg").onchange = e => { CFG.bg = e.target.value; save(); };
+$("kFmt").onchange = e => { CFG.fmt = e.target.value; setFmt(); save(); };
 $("kFps").onchange = e => { CFG.fps = +e.target.value; save(); };
 $("kMbps").onchange = e => { CFG.mbps = +e.target.value; save(); };
-$("bMake").onclick = async () => { const f = $("kVid").value; if (!f) return; clearTimeout(saveT); await post("api/montage", { on: CFG.on, bg: CFG.bg, fps: CFG.fps, mbps: CFG.mbps, layers: CFG.layers });
+$("bMake").onclick = async () => { const f = $("kVid").value; if (!f) return; clearTimeout(saveT); await post("api/montage", { on: CFG.on, fmt: CFG.fmt, bg: CFG.bg, fps: CFG.fps, mbps: CFG.mbps, layers: CFG.layers });
   const r = await post("api/montage/start", { f }); toast(r.ok ? "Montage lancé" : "Montage déjà en cours"); jobs(); };
 $("kVid").onchange = () => useVideo($("kVid").value);
 
@@ -290,6 +301,7 @@ const ST = { run: "montage", dash: "dessin du dash", ok: "terminé", err: "erreu
 async function jobs() {
   let j = {}; try { j = (await (await fetch("api/montage", { cache: "no-store" })).json()).jobs || {}; } catch (e) {}
   const ks = Object.keys(j).reverse();
+  $("bMake").textContent = "Monter";
   $("jobs").innerHTML = ks.length ? ks.map(k => { const o = j[k];
     return `<div class="job">${k.replace(/\.mp4$/, "")} — <b>${ST[o.state] || o.state}</b>${o.state === "ok" ? ` · <a href="media/${encodeURIComponent(o.out)}?dl=1">télécharger</a>` : ""}
       ${o.err ? `<div class="err">${o.err}</div>` : ""}${o.state === "run" || o.state === "dash" ? `<div class="bar"><i style="width:${o.pct || 0}%"></i></div>` : ""}</div>`; }).join("")
@@ -302,13 +314,13 @@ async function jobs() {
   try { PROFILES = (await (await fetch("cars.json")).json()).profiles || []; } catch (e) {}
   CFG = await (await fetch("api/montage", { cache: "no-store" })).json();
   if (!CFG.layers) { document.body.innerHTML = "<p style='padding:20px'>Montage indisponible : redémarre RSIM.</p>"; return; }
-  $("kOn").checked = CFG.on; $("kBg").value = CFG.bg; $("kFps").value = String(CFG.fps); $("kMbps").value = String(CFG.mbps);
+  setFmt(); $("kOn").checked = CFG.on; $("kBg").value = CFG.bg; $("kFps").value = String(CFG.fps); $("kMbps").value = String(CFG.mbps);
   try { CAMS = ((await (await fetch("api/webcams")).json()).devices || []).filter(d => d.cfg && d.cfg.on); } catch (e) {}
   ["cam1", "cam2", "cam3"].forEach(id => { const m = new Image(); m.onload = () => { MASK[id] = toAlpha(m); }; m.src = "api/montage/mask?id=" + id + "&t=" + Date.now(); });
   CAMS.forEach((c, i) => { const im = new Image(); im.src = "api/webcam.mjpg?raw=0&n=" + encodeURIComponent(c.name) + "&t=" + Date.now(); IMG["cam" + (i + 1)] = im; });
   for (const id of ["cam1", "cam2", "cam3"]) if (!L(id) && CAMS.length >= +id.slice(3)) CFG.layers.splice(1, 0, { id, on: true, x: 0.05, y: 0.05, w: 0.4, h: 0.22, zoom: 1, panx: 0, pany: 0 });
   lays();
-  try { VIDS = (await (await fetch("api/videos")).json()).filter(v => v.kind === "record" && !/_cam\d+_|_tiktok/.test(v.file)); } catch (e) {}
+  try { VIDS = (await (await fetch("api/videos")).json()).filter(v => v.kind === "record" && !/_cam\d+_|_tiktok|_cockpit/.test(v.file)); } catch (e) {}
   $("kVid").innerHTML = VIDS.length ? VIDS.map(v => `<option value="${v.file}">${v.file.replace(/\.mp4$/, "")}</option>`).join("") : "<option value=''>Aucune vidéo enregistrée</option>";
   if (VIDS.length) useVideo(VIDS[0].file);
   jobs();
