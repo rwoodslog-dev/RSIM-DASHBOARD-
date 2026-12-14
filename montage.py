@@ -62,17 +62,20 @@ class Montage:
         if isinstance(c.get("layers"), list):
             lays = []
             for l in c["layers"]:
-                if not isinstance(l, dict) or l.get("id") not in ("screen", "cam1", "cam2", "cam3", "dash"):
+                if not isinstance(l, dict) or l.get("id") not in ("screen", "cam1", "cam2", "cam3", "dash", "frame"):
                     continue
                 d = next((x for x in DEF["layers"] if x["id"] == l["id"]), DEF["layers"][1])
                 n = dict(d, id=l["id"], on=bool(l.get("on", True)))
+                if l["id"] == "frame":                       # cadre d'habitacle (pare-brise transparent) : image de web/img/cadres
+                    n = {"id": "frame", "on": bool(l.get("on", True)), "x": 0, "y": 0, "w": 1, "h": 1,
+                         "src": l.get("src") if str(l.get("src", "")).replace("_", "").isalnum() else "rallye_rouge"}
                 if l["id"].startswith("cam"):                # cockpit reel : on ne garde que la zone peinte (volant, mains, dashs)
                     n["cut"] = bool(l.get("cut", False))
                     try:
                         n["feather"] = int(min(40, max(0, float(l.get("feather", 8)))))
                     except (TypeError, ValueError):
                         n["feather"] = 8
-                for k, lo, hi in (("x", -0.5, 1.5), ("y", -0.5, 1.5), ("w", 0.05, 2), ("h", 0.03, 2),
+                for k, lo, hi in [] if l["id"] == "frame" else (("x", -0.5, 1.5), ("y", -0.5, 1.5), ("w", 0.05, 2), ("h", 0.03, 2),
                                   ("zoom", 1, 4), ("panx", -1, 1), ("pany", -1, 1)):
                     if k in l or k in d:
                         try:
@@ -83,6 +86,9 @@ class Montage:
             if lays:
                 out["layers"] = lays
         return out
+
+    def frame_path(self, l):
+        return os.path.join(self.base, "web", "img", "cadres", "%s.png" % (l.get("src") or "rallye_rouge"))
 
     def mask_path(self, lid):
         return os.path.join(self.base, "montage_mask_%s.png" % (lid if lid in ("cam1", "cam2", "cam3") else "x"))
@@ -167,7 +173,8 @@ class Montage:
             p = os.path.join(os.path.dirname(src), cm.get("file", ""))
             if os.path.isfile(p):
                 by_cam["cam%d" % (i + 1)] = (p, float(cm.get("off") or 0))
-        lays = [l for l in lays if l["id"] in ("screen", "dash") or l["id"] in by_cam]
+        lays = [l for l in lays if l["id"] in ("screen", "dash") or l["id"] in by_cam
+                or (l["id"] == "frame" and os.path.isfile(self.frame_path(l)))]
         dash = next((l for l in lays if l["id"] == "dash"), None)
         br = self.browser() if with_dash and dash and info.get("tele") else ""
         if not br:
@@ -189,6 +196,11 @@ class Montage:
                     args += ["-framerate", str(fps), "-loop", "1", "-t", "%.3f" % (dur + 1), "-i", self.mask_path(l["id"])]
                     idx[l["id"] + "m"] = n
                     n += 1
+        for l in lays:
+            if l["id"] == "frame":
+                args += ["-framerate", str(fps), "-loop", "1", "-t", "%.3f" % (dur + 1), "-i", self.frame_path(l)]
+                idx["frame"] = n
+                n += 1
         if dash:
             args += ["-f", "image2pipe", "-framerate", str(fps), "-c:v", "png", "-i", "pipe:0"]
             idx["dash"] = n
@@ -221,6 +233,9 @@ class Montage:
             if l["id"] == "screen":
                 g.append("[s%d]%s[l%d]" % (si, crop(l, w, h), k))
                 si += 1
+                eof = "repeat"
+            elif l["id"] == "frame":
+                g.append("[%d:v]format=rgba,scale=%d:%d:flags=lanczos[l%d]" % (idx["frame"], w, h, k))
                 eof = "repeat"
             elif l["id"] == "dash":
                 g.append("[%d:v]format=rgba,scale=%d:%d,setpts=PTS-STARTPTS[l%d]" % (idx["dash"], w, h, k))

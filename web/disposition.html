@@ -91,12 +91,13 @@
 "use strict";
 const $ = id => document.getElementById(id);
 let OW = 1080, OH = 1920;
-const COL = { screen: "#3fd0ff", cam1: "#ffb020", cam2: "#c070ff", cam3: "#60e080", dash: "#ff4d6d" };
+const COL = { screen: "#3fd0ff", cam1: "#ffb020", cam2: "#c070ff", cam3: "#60e080", dash: "#ff4d6d", frame: "#e0e0e0" };
+const FRAMES = { rallye_rouge: "Rallye rouge", rallye_bleu: "Rallye bleu", rallye_jaune: "Rallye jaune" };
 let CFG = null, CAMS = [], VIDS = [], INFO = null, SEL = "screen";
 const IMG = {};                    // sources d'apercu : jeu (miniature), webcams (apercu en direct)
 const post = (u, b) => fetch(u, { method: "POST", body: JSON.stringify(b) }).then(r => r.json());
 function toast(s) { const t = $("toast"); t.textContent = s; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 1800); }
-const name = id => id === "screen" ? "Écran du jeu" : id === "dash" ? "Dash auto" : (CAMS[+id.slice(3) - 1] ? "Webcam " + id.slice(3) + " · " + (CAMS[+id.slice(3) - 1].cfg.label || CAMS[+id.slice(3) - 1].name) : "Webcam " + id.slice(3) + " (non cochée)");
+const name = id => id === "screen" ? "Écran du jeu" : id === "dash" ? "Dash auto" : id === "frame" ? "Cadre habitacle" : (CAMS[+id.slice(3) - 1] ? "Webcam " + id.slice(3) + " · " + (CAMS[+id.slice(3) - 1].cfg.label || CAMS[+id.slice(3) - 1].name) : "Webcam " + id.slice(3) + " (non cochée)");
 const L = id => CFG.layers.find(l => l.id === id);
 
 /* ---------- aperçu ---------- */
@@ -116,7 +117,8 @@ function toAlpha(img, w, h) {        // masque noir / blanc -> calque transparen
   for (let i = 0; i < a.length; i += 4) { const v = a[i]; a[i] = a[i + 1] = a[i + 2] = 255; a[i + 3] = v; }
   x.putImageData(d, 0, 0); return c;
 }
-const MASK = {};
+const MASK = {}, FIMG = {};
+function frameImg(src) { src = src || "rallye_rouge"; if (!FIMG[src]) { FIMG[src] = new Image(); FIMG[src].src = "img/cadres/" + src + ".png"; } return FIMG[src]; }
 const cuts = {}; function cutCv(w, h) { const k = Math.round(w) + "x" + Math.round(h); if (!cuts[k]) { const c = document.createElement("canvas"); c.width = Math.max(2, Math.round(w)); c.height = Math.max(2, Math.round(h)); cuts[k] = c; } return cuts[k]; }
 let ctxCur = null;
 function ctxSwap(c, fn) { const o = ctxCur; ctxCur = c; try { fn(); } finally { ctxCur = o; } }
@@ -156,6 +158,7 @@ function draw() {
     const x = l.x * OW, y = l.y * OH, w = l.w * OW, h = l.h * OH;
     let ok = false;
     if (l.id === "screen") ok = drawCrop(IMG.screen, l, x, y, w, h);
+    else if (l.id === "frame") { const f = frameImg(l.src); if (f && f.naturalWidth) { ctx.drawImage(f, x, y, w, h); ok = true; } }
     else if (l.id === "dash") { const d = dashImg(w * k * 2, h * k * 2); if (d) { ctx.drawImage(d, x, y, w, h); ok = true; } }
     else if (l.cut && MASK[l.id] && srcSize(IMG[l.id])) {     // cockpit reel : webcam decoupee par la zone peinte
       const tc = cutCv(w * k, h * k), tx = tc.getContext("2d"), sv = ctx; tx.clearRect(0, 0, tc.width, tc.height);
@@ -166,6 +169,7 @@ function draw() {
     else ok = drawCrop(IMG[l.id], l, x, y, w, h);
     if (!ok) { ctx.fillStyle = COL[l.id] + "33"; ctx.fillRect(x, y, w, h); }
     ctx.fillStyle = COL[l.id]; ctx.font = "600 34px Segoe UI, sans-serif"; ctx.textBaseline = "top";
+    if (l.id === "frame" && ok) continue;
     if (!ok || l.id === SEL) ctx.fillText(name(l.id), x + 14, y + 12);
     ctx.lineWidth = l.id === SEL ? 6 : 2; ctx.strokeStyle = l.id === SEL ? COL[l.id] : COL[l.id] + "88"; ctx.strokeRect(x, y, w, h);
     if (l.id === SEL) { ctx.fillStyle = COL[l.id]; ctx.beginPath(); ctx.moveTo(x + w, y + h - 70); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w - 70, y + h); ctx.fill(); }
@@ -182,7 +186,7 @@ cv.addEventListener("pointerdown", e => {
   const sel = L(SEL), hs = 70 / OW;
   if (sel && sel.on && Math.abs(px - (sel.x + sel.w)) < hs && Math.abs(py - (sel.y + sel.h)) < hs * OW / OH) drag = { l: sel, mode: "size" };
   else { const hit = [...CFG.layers].reverse().find(l => l.on && px >= l.x && px <= l.x + l.w && py >= l.y && py <= l.y + l.h);
-    if (!hit) return; SEL = hit.id; drag = { l: hit, mode: "move" }; lays(); }
+    if (!hit) return; SEL = hit.id; lays(); if (hit.id === "frame") return; drag = { l: hit, mode: "move" }; }
   drag.p = [px, py]; drag.o = { x: drag.l.x, y: drag.l.y, w: drag.l.w, h: drag.l.h }; cv.setPointerCapture(e.pointerId);
 });
 const snap = v => { for (const s of [0, 0.5, 1]) if (Math.abs(v - s) < 0.012) return s; return v; };
@@ -199,7 +203,8 @@ function lays() {
     <input type="checkbox" ${l.on ? "checked" : ""} data-on="${l.id}"><b>${name(l.id)}</b>
     <button data-up="${i}" title="Devant">▲</button><button data-dn="${i}" title="Derrière">▼</button></div>`).join("");
   const l = L(SEL);
-  $("edit").innerHTML = l && l.id !== "dash" ? `<label class="s">Zoom <span id="vz">${l.zoom.toFixed(2)}×</span></label><input type="range" id="kz" min="1" max="4" step="0.02" value="${l.zoom}">
+  $("edit").innerHTML = l && l.id === "frame" ? `<label class="s">Couleur du cadre</label><select id="kFr" style="width:100%">${Object.entries(FRAMES).map(([k, v]) => `<option value="${k}" ${l.src === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+    <div class="hint">Pare-brise transparent : le jeu apparaît dedans. Sous le tableau de bord, c'est ta webcam.</div>` : l && l.id !== "dash" ? `<label class="s">Zoom <span id="vz">${l.zoom.toFixed(2)}×</span></label><input type="range" id="kz" min="1" max="4" step="0.02" value="${l.zoom}">
     <label class="s">Cadrage gauche / droite</label><input type="range" id="kx" min="-1" max="1" step="0.01" value="${l.panx}">
     <label class="s">Cadrage haut / bas</label><input type="range" id="ky" min="-1" max="1" step="0.01" value="${l.pany}">` +
     (l.id.startsWith("cam") ? `<label class="chk" style="margin-top:10px"><input type="checkbox" id="kCut" ${l.cut ? "checked" : ""}> 🏎 Dans la voiture : garder seulement volant, mains et dashs</label>
@@ -209,6 +214,7 @@ function lays() {
     l ? `<div class="hint">Le dash garde ses proportions dans la zone (fond transparent).</div>` : "";
   if ($("kz")) { $("kz").oninput = e => { l.zoom = +e.target.value; $("vz").textContent = l.zoom.toFixed(2) + "×"; save(); };
     $("kx").oninput = e => { l.panx = +e.target.value; save(); }; $("ky").oninput = e => { l.pany = +e.target.value; save(); }; }
+  if ($("kFr")) $("kFr").onchange = e => { l.src = e.target.value; save(); };
   if ($("kCut")) { $("kCut").onchange = e => { l.cut = e.target.checked; save(); if (l.cut && !MASK[l.id]) paint(l.id); };
     $("kF").oninput = e => { l.feather = +e.target.value; $("vf").textContent = l.feather; save(); };
     $("bPaint").onclick = () => paint(l.id); }
@@ -226,7 +232,7 @@ const PRE = {
   full: { screen: [0, 0, 1, 1], dash: [0.03, 0.78, 0.94, 0.19] },
   two: { cam1: [0, 0, 0.5, 0.28], cam2: [0.5, 0, 0.5, 0.28], screen: [0, 0.28, 1, 0.48], dash: [0.03, 0.77, 0.94, 0.21] },
   car: { screen: [0, 0, 1, 1], cam1: [0, 0, 1, 1] },
-  wind: { screen: [0, 0, 1, 1], cam1: [0, 0.2, 1, 1], cam2: [0.8, 0.78, 0.19, 0.2] },   // vrai cockpit en bas sur toute la largeur, jeu au-dessus de la ligne
+  wind: { screen: [0, -0.1, 1, 1], cam1: [0, 0.25, 1, 1], cam2: [0.79, 0.76, 0.18, 0.19] },   // vrai cockpit en bas sur toute la largeur, jeu au-dessus de la ligne
   cockpit: { screen: [0, 0, 1, 1], cam1: [0.1, 0.62, 0.8, 0.8], cam2: [0.8, 0.78, 0.19, 0.2] },   // cockpit reel en bas : la route reste visible
 };
 document.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => {
@@ -235,6 +241,8 @@ document.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => {
   const sc = L("screen"); if (sc) sc.zoom = b.dataset.pre === "corner" || b.dataset.pre === "full" ? 1 : sc.zoom;
   if (b.dataset.pre === "cockpit" || b.dataset.pre === "wind") { CFG.fmt = "land"; CFG.mbps = 40; $("kMbps").value = "40"; setFmt(); }
   if (b.dataset.pre === "cockpit" || b.dataset.pre === "wind") { const p2 = L("cam2"); if (p2) p2.cut = false; }
+  const fr = L("frame"); if (fr) fr.on = b.dataset.pre === "wind";
+  if (b.dataset.pre === "wind") { const ord = ["screen", "cam1", "frame", "cam2", "cam3", "dash"]; CFG.layers.sort((a, c) => ord.indexOf(a.id) - ord.indexOf(c.id)); }
   if (b.dataset.pre === "car" || b.dataset.pre === "cockpit" || b.dataset.pre === "wind") { const d = L("dash"); if (d) d.on = false; const c = L("cam1"); if (c) { c.cut = true; c.feather = c.feather || 8; SEL = "cam1";
       if (!MASK.cam1) setTimeout(() => paint("cam1"), 300); } }
   save(); lays();
@@ -327,6 +335,7 @@ async function jobs() {
   try { CAMS = ((await (await fetch("api/webcams")).json()).devices || []).filter(d => d.cfg && d.cfg.on); } catch (e) {}
   ["cam1", "cam2", "cam3"].forEach(id => { const m = new Image(); m.onload = () => { MASK[id] = toAlpha(m); }; m.src = "api/montage/mask?id=" + id + "&t=" + Date.now(); });
   CAMS.forEach((c, i) => { const im = new Image(); im.src = "api/webcam.mjpg?raw=0&n=" + encodeURIComponent(c.name) + "&t=" + Date.now(); IMG["cam" + (i + 1)] = im; });
+  if (!L("frame")) CFG.layers.push({ id: "frame", on: false, x: 0, y: 0, w: 1, h: 1, src: "rallye_rouge" });
   for (const id of ["cam1", "cam2", "cam3"]) if (!L(id) && CAMS.length >= +id.slice(3)) CFG.layers.splice(1, 0, { id, on: true, x: 0.05, y: 0.05, w: 0.4, h: 0.22, zoom: 1, panx: 0, pany: 0 });
   lays();
   try { VIDS = (await (await fetch("api/videos")).json()).filter(v => v.kind === "record" && !/_cam\d+_|_tiktok|_cockpit/.test(v.file)); } catch (e) {}
