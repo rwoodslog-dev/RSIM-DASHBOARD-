@@ -232,7 +232,7 @@ const PRE = {
   full: { screen: [0, 0, 1, 1], dash: [0.03, 0.78, 0.94, 0.19] },
   two: { cam1: [0, 0, 0.5, 0.28], cam2: [0.5, 0, 0.5, 0.28], screen: [0, 0.28, 1, 0.48], dash: [0.03, 0.77, 0.94, 0.21] },
   car: { screen: [0, 0, 1, 1], cam1: [0, 0, 1, 1] },
-  wind: { screen: [0, -0.1, 1, 1], cam1: [0, 0.25, 1, 1], cam2: [0.79, 0.76, 0.18, 0.19] },   // vrai cockpit en bas sur toute la largeur, jeu au-dessus de la ligne
+  wind: { screen: [0, -0.22, 1, 1], cam1: [0, 0.25, 1, 1], cam2: [0.79, 0.76, 0.18, 0.19] },   // vrai cockpit en bas sur toute la largeur, jeu au-dessus de la ligne
   cockpit: { screen: [0, 0, 1, 1], cam1: [0.1, 0.62, 0.8, 0.8], cam2: [0.8, 0.78, 0.19, 0.2] },   // cockpit reel en bas : la route reste visible
 };
 document.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => {
@@ -242,9 +242,13 @@ document.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => {
   if (b.dataset.pre === "cockpit" || b.dataset.pre === "wind") { CFG.fmt = "land"; CFG.mbps = 40; $("kMbps").value = "40"; setFmt(); }
   if (b.dataset.pre === "cockpit" || b.dataset.pre === "wind") { const p2 = L("cam2"); if (p2) p2.cut = false; }
   const fr = L("frame"); if (fr) fr.on = b.dataset.pre === "wind";
-  if (b.dataset.pre === "wind") { const ord = ["screen", "cam1", "frame", "cam2", "cam3", "dash"]; CFG.layers.sort((a, c) => ord.indexOf(a.id) - ord.indexOf(c.id)); }
+  if (b.dataset.pre === "wind") {                     // zone gardee = tout ce qui est sous une ligne droite (sous le tableau de bord du cadre)
+    const m = document.createElement("canvas"); m.width = 640; m.height = 360; const mx = m.getContext("2d"); mx.fillStyle = "#fff"; mx.fillRect(0, 108, 640, 252);
+    const bw = document.createElement("canvas"); bw.width = 640; bw.height = 360; const bx = bw.getContext("2d"); bx.fillStyle = "#000"; bx.fillRect(0, 0, 640, 360); bx.drawImage(m, 0, 0);
+    MASK.cam1 = m; post("api/montage/mask", { id: "cam1", png: bw.toDataURL("image/png") });
+    const ord = ["screen", "cam1", "frame", "cam2", "cam3", "dash"]; CFG.layers.sort((a, c) => ord.indexOf(a.id) - ord.indexOf(c.id)); }
   if (b.dataset.pre === "car" || b.dataset.pre === "cockpit" || b.dataset.pre === "wind") { const d = L("dash"); if (d) d.on = false; const c = L("cam1"); if (c) { c.cut = true; c.feather = c.feather || 8; SEL = "cam1";
-      if (!MASK.cam1) setTimeout(() => paint("cam1"), 300); } }
+      if (!MASK.cam1 && b.dataset.pre !== "wind") setTimeout(() => paint("cam1"), 300); } }
   save(); lays();
 });
 /* ---------- peinture de la zone a garder ---------- */
