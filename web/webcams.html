@@ -26,8 +26,9 @@
   .cam .on { font-size:11px; padding:2px 7px; border-radius:10px; background:#145c33; color:#9ff0b8; }
   .hint { color:var(--m); font-size:13px; } .err { color:#ff8a80; font-size:13px; }
   .view { position:relative; background:#000; border-radius:10px; overflow:hidden; aspect-ratio:16/9; display:grid; place-items:center; max-height:62vh; margin:0 auto; }
-  .view.port { aspect-ratio:9/16; width:auto; height:62vh; } .view.sq { aspect-ratio:1/1; width:auto; height:62vh; }
-  .view img { width:100%; height:100%; object-fit:contain; display:block; }
+  
+  .view img { position:absolute; left:50%; top:50%; display:block; transform-origin:50% 50%; }
+  .view .fr { position:absolute; inset:0; overflow:hidden; }
   .view .msg { position:absolute; inset:0; display:grid; place-items:center; color:var(--m); text-align:center; padding:20px; }
   .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap:10px 16px; margin-top:12px; }
   .grid label { color:var(--m); font-size:12px; display:flex; justify-content:space-between; margin-bottom:2px; }
@@ -53,7 +54,7 @@
     <p class="hint">Coche <b>« Enregistrer avec la vidéo »</b> sur chaque webcam à filmer : quand tu lances ⏺ Enregistrer, chacune enregistre sa propre vidéo à côté de celle de l'écran (même nom + _cam1, _cam2…).</p>
   </div>
   <div class="panel" id="ed" style="display:none">
-    <div class="view" id="view"><img id="img" alt=""><div class="msg" id="msg">Aperçu…</div></div>
+    <div class="view" id="view"><div class="fr"><img id="img" alt=""></div><div class="msg" id="msg">Aperçu…</div></div>
     <div class="row">
       <label class="chk"><input type="checkbox" id="kOn"> Enregistrer avec la vidéo</label>
       <input type="text" id="kLabel" placeholder="Nom (ex : Visage, Pédalier, Volant)" style="flex:1;min-width:180px">
@@ -124,9 +125,29 @@ async function pick(name) {
   fill(); preview();
 }
 function maxFps() { const m = MODES.filter(o => o.w === CFG.w && o.h === CFG.h); return m.length ? Math.max(...m.map(o => o.fps)) : 60; }
+/* apercu : meme rendu que la video (zoom, cadrage, format, rotation, miroir, couleurs), calcule ici sans rouvrir la webcam */
+function look() {
+  const im = $("img"), v = $("view"), iw = im.naturalWidth, ih = im.naturalHeight;
+  const rot = (CFG.rot || 0) % 360, side = rot === 90 || rot === 270;
+  const ar = CFG.fmt === "port" ? 9 / 16 : CFG.fmt === "sq" ? 1 : CFG.w / CFG.h;       // proportion de la video
+  const A = side ? 1 / ar : ar, maxW = v.parentElement.clientWidth, maxH = innerHeight * 0.62;   // cadre de l'apercu au format de la video
+  let W = maxW, H = W / A; if (H > maxH) { H = maxH; W = H * A; }
+  v.style.width = W + "px"; v.style.height = H + "px";
+  if (!iw) return;
+  const z = Math.max(1, CFG.zoom || 1);
+  const cw = Math.min(iw, ih * ar) / z, ch = Math.min(ih, iw / ar) / z;                  // decoupe dans l'image (pixels source)
+  const cx = (iw - cw) * ((CFG.panx || 0) + 1) / 2 + cw / 2, cy = (ih - ch) * ((CFG.pany || 0) + 1) / 2 + ch / 2;
+  const boxW = side ? H : W, boxH = side ? W : H, s = Math.min(boxW / cw, boxH / ch);
+  im.style.width = iw * s + "px"; im.style.height = ih * s + "px";
+  const sx = (CFG.mirror ? -1 : 1), sy = (CFG.flipv ? -1 : 1);
+  im.style.transform = `translate(-50%,-50%) rotate(${rot}deg) scale(${sx},${sy}) translate(${(iw / 2 - cx) * s}px,${(ih / 2 - cy) * s}px)`;
+  const g = CFG.gamma || 1;
+  im.style.filter = `brightness(${(1 + (CFG.bright || 0) * 1.6) * Math.pow(0.5, (1 / g - 1) * 0.6)}) contrast(${CFG.contrast || 1}) saturate(${CFG.sat == null ? 1 : CFG.sat}) hue-rotate(${CFG.hue || 0}deg)` + (CFG.sharp > 0.05 ? ` contrast(${1 + CFG.sharp * 0.08})` : "");
+}
+addEventListener("resize", look);
 function fill() {
   $("kOn").checked = !!CFG.on; $("kLabel").value = CFG.label || ""; $("kMode").value = CFG.w + "x" + CFG.h;
-  $("kFmt").value = CFG.fmt || "land"; $("view").className = "view " + (CFG.fmt || "land");
+  $("kFmt").value = CFG.fmt || "land"; $("view").className = "view";
   const oh = CFG.h, ow = CFG.fmt === "port" ? Math.round(oh * 9 / 16 / 2) * 2 : CFG.fmt === "sq" ? oh : CFG.w;
   $("outSz").textContent = "Vidéo enregistrée : " + ow + " × " + oh + (CFG.fmt && CFG.fmt !== "land" ? " (recadrée : déplace le cadre avec gauche / droite)" : "");
   $("kRot").value = String(CFG.rot || 0); $("kMirror").checked = !!CFG.mirror; $("kFlipv").checked = !!CFG.flipv;
@@ -145,18 +166,18 @@ function preview() {
   $("msg").style.display = "grid"; $("msg").textContent = "Ouverture de la webcam…";
   $("img").src = "api/webcam.mjpg?n=" + encodeURIComponent(SEL) + "&t=" + Date.now();
 }
-$("img").onload = () => $("msg").style.display = "none";
-$("img").onerror = () => { $("msg").style.display = "grid"; $("msg").textContent = "Pas d'image : webcam utilisée par un autre programme (OBS, Discord…) ou débranchée."; setTimeout(() => load(), 1500); };
+$("img").onload = () => { $("msg").style.display = "none"; look(); };
+$("img").onerror = () => { $("msg").style.display = "grid"; $("msg").innerHTML = "Pas d'image : webcam utilisée par un autre programme (OBS, Discord…) ou débranchée.<br><button onclick='preview()'>Réessayer</button>"; };
 for (const [id, [k, f]] of Object.entries(KEYS))
-  $("k" + id).oninput = e => { CFG[k] = +e.target.value; $("v" + id).textContent = f(CFG[k]); save(true); };
+  $("k" + id).oninput = e => { CFG[k] = +e.target.value; $("v" + id).textContent = f(CFG[k]); look(); save(k === "fps"); };
 $("kMode").onchange = () => { const [w, h] = $("kMode").value.split("x").map(Number); CFG.w = w; CFG.h = h; CFG.fps = Math.min(CFG.fps, maxFps()); fill(); save(true); };
-$("kFmt").onchange = () => { CFG.fmt = $("kFmt").value; fill(); save(true); };
-$("kRot").onchange = () => { CFG.rot = +$("kRot").value; save(true); };
-$("kMirror").onchange = () => { CFG.mirror = $("kMirror").checked; save(true); };
-$("kFlipv").onchange = () => { CFG.flipv = $("kFlipv").checked; save(true); };
+$("kFmt").onchange = () => { CFG.fmt = $("kFmt").value; fill(); look(); save(false); };
+$("kRot").onchange = () => { CFG.rot = +$("kRot").value; look(); save(false); };
+$("kMirror").onchange = () => { CFG.mirror = $("kMirror").checked; look(); save(false); };
+$("kFlipv").onchange = () => { CFG.flipv = $("kFlipv").checked; look(); save(false); };
 $("kOn").onchange = () => { CFG.on = $("kOn").checked; save(false); setTimeout(load, 500); toast(CFG.on ? "Sera enregistrée avec la vidéo" : "Ne sera plus enregistrée"); };
 $("kLabel").onchange = () => { CFG.label = $("kLabel").value.trim(); save(false); setTimeout(load, 500); };
-$("bReset").onclick = () => { CFG = Object.assign(CFG, { fmt: "land", bright: 0, contrast: 1, sat: 1, gamma: 1, hue: 0, sharp: 0, zoom: 1, panx: 0, pany: 0, rot: 0, mirror: false, flipv: false }); fill(); save(true); };
+$("bReset").onclick = () => { CFG = Object.assign(CFG, { fmt: "land", bright: 0, contrast: 1, sat: 1, gamma: 1, hue: 0, sharp: 0, zoom: 1, panx: 0, pany: 0, rot: 0, mirror: false, flipv: false }); fill(); look(); save(false); };
 $("bHw").onclick = async () => { $("img").removeAttribute("src"); const r = await post("api/webcams/dialog", { name: SEL });
   toast(r.ok ? "Fenêtre de réglages ouverte sur le PC" : "Impossible : " + (r.error || "?")); setTimeout(preview, 8000); };
 $("bRef").onclick = () => { SEL = null; load(true); };

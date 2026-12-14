@@ -209,34 +209,43 @@ class Webcams:
         return ["-c:v", "libx264", "-preset", "veryfast", "-b:v", br, "-maxrate", br, "-bufsize", "%dM" % (c["mbps"] * 2)] + g
 
     # ------------------------------------------------------------ apercu (MJPEG pour la page de reglage)
-    def preview(self, name, write):
+    def preview(self, name, write, raw=True):
+        """Apercu MJPEG. raw=True : image brute de la webcam (les reglages d'image sont appliques en direct par la page,
+        sans rouvrir la webcam a chaque curseur). Reessaie si la webcam n'est pas encore liberee par l'apercu precedent."""
         if any(r["name"] == name for r in self.recs):
             return False
-        self.stop_preview(name)
         c = self.get(name)
         k = min(1.0, 720.0 / max(1, c["h"]))
-        pc = dict(c, w=int(c["w"] * k / 2) * 2, h=int(c["h"] * k / 2) * 2)          # apercu leger (720 px de haut maxi), meme cadrage que la video
-        flt = self.vfilter(pc).replace(",format=yuv420p", "")
-        cmd = [self.ff(), "-hide_banner", "-loglevel", "error"] + self.input_args(name, c) + \
-            ["-vf", flt + ",fps=%d" % min(30, c["fps"]), "-f", "mpjpeg", "-q:v", "5", "-boundary_tag", "frame", "pipe:1"]
-        try:
-            p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NOWIN)
-        except Exception as e:
-            self.err[name] = str(e)
-            return False
-        self.prev[name] = p
-        threading.Thread(target=self._errs, args=(name, p), daemon=True).start()
+        pw, ph = int(c["w"] * k / 2) * 2, int(c["h"] * k / 2) * 2
+        flt = ("scale=%d:%d" % (pw, ph)) if raw else self.vfilter(dict(c, w=pw, h=ph)).replace(",format=yuv420p", "")
         got = False
-        try:
-            while True:
-                b = p.stdout.read(16384)
-                if not b:
-                    break
-                got = True
-                if not write(b):
-                    break
-        finally:
-            self.stop_preview(name, p)
+        for attempt in range(4):
+            self.stop_preview(name)
+            if attempt:
+                time.sleep(0.8)                  # Windows libere la webcam avec un petit delai
+            cmd = [self.ff(), "-hide_banner", "-loglevel", "error"] + self.input_args(name, c) + \
+                ["-vf", flt + ",fps=%d" % min(30, c["fps"]), "-f", "mpjpeg", "-q:v", "5", "-boundary_tag", "frame", "pipe:1"]
+            try:
+                p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NOWIN)
+            except Exception as e:
+                self.err[name] = str(e)
+                return False
+            self.prev[name] = p
+            threading.Thread(target=self._errs, args=(name, p), daemon=True).start()
+            try:
+                while True:
+                    b = p.stdout.read(16384)
+                    if not b:
+                        break
+                    if not got:
+                        self.err.pop(name, None)
+                    got = True
+                    if not write(b):
+                        return True
+            finally:
+                self.stop_preview(name, p)
+            if got:
+                return True
         return got
 
     def _errs(self, name, p):
