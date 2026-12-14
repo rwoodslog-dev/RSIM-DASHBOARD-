@@ -1541,6 +1541,13 @@ def make_handler(st):
                 if wc and qv(q, "refresh"):
                     wc.devices(True)
                 return self.send(200, wc.state() if wc else {"ok": False, "devices": []})
+            if p == "/api/montage/mask":                   # zone peinte d'une webcam (cockpit reel)
+                mt = getattr(st.cap, "montage", None)
+                mp = mt.mask_path(qv(q, "id") or "") if mt else ""
+                if not mp or not os.path.isfile(mp):
+                    return self.send(404, {"error": "?"})
+                with open(mp, "rb") as f:
+                    return self.send(200, f.read(), "image/png")
             if p == "/api/montage":                        # disposition + montages en cours
                 mt = getattr(st.cap, "montage", None)
                 return self.send(200, dict(mt.get(), jobs=mt.status()) if mt else {"ok": False})
@@ -2106,12 +2113,14 @@ def make_handler(st):
                 return self.send(200, {"ok": st.cap.photo_delete(data.get("f"))})
             if p == "/api/video/delete":
                 return self.send(200, {"ok": st.cap.delete(data.get("f"))})
-            if p in ("/api/montage", "/api/montage/start", "/api/montage/end"):
+            if p in ("/api/montage", "/api/montage/start", "/api/montage/end", "/api/montage/mask"):
                 mt = getattr(st.cap, "montage", None)
                 if not mt:
                     return self.send(503, {"ok": False})
                 if p == "/api/montage/start":                  # {f} : refaire le montage d'une video
                     return self.send(200, {"ok": mt.start(os.path.basename(data.get("f") or ""))})
+                if p == "/api/montage/mask":                   # {id, png: dataURL}
+                    return self.send(200, {"ok": mt.save_mask(data.get("id"), data.get("png"))})
                 if p == "/api/montage/end":
                     return self.send(200, {"ok": mt.end(os.path.basename(data.get("f") or ""))})
                 return self.send(200, mt.set(data))

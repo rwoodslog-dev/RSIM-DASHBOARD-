@@ -63,6 +63,12 @@ class Montage:
                     continue
                 d = next((x for x in DEF["layers"] if x["id"] == l["id"]), DEF["layers"][1])
                 n = dict(d, id=l["id"], on=bool(l.get("on", True)))
+                if l["id"].startswith("cam"):                # cockpit reel : on ne garde que la zone peinte (volant, mains, dashs)
+                    n["cut"] = bool(l.get("cut", False))
+                    try:
+                        n["feather"] = int(min(40, max(0, float(l.get("feather", 8)))))
+                    except (TypeError, ValueError):
+                        n["feather"] = 8
                 for k, lo, hi in (("x", -0.5, 1.5), ("y", -0.5, 1.5), ("w", 0.05, 2), ("h", 0.03, 2),
                                   ("zoom", 1, 4), ("panx", -1, 1), ("pany", -1, 1)):
                     if k in l or k in d:
@@ -74,6 +80,19 @@ class Montage:
             if lays:
                 out["layers"] = lays
         return out
+
+    def mask_path(self, lid):
+        return os.path.join(self.base, "montage_mask_%s.png" % (lid if lid in ("cam1", "cam2", "cam3") else "x"))
+
+    def save_mask(self, lid, data_url):
+        """Zone a garder peinte sur l'image de la webcam (blanc = garde, noir = remplace par le jeu)."""
+        import base64
+        b = base64.b64decode((data_url or "").split(",", 1)[-1])
+        if not b.startswith(b"\x89PNG"):
+            return False
+        with open(self.mask_path(lid), "wb") as f:
+            f.write(b)
+        return True
 
     def get(self):
         return dict(self.cfg, jobs=self.jobs)
@@ -157,6 +176,10 @@ class Montage:
                 args += ["-i", p]
                 idx[l["id"]] = (n, max(0.0, off))
                 n += 1
+                if l.get("cut") and os.path.isfile(self.mask_path(l["id"])):
+                    args += ["-framerate", str(fps), "-loop", "1", "-t", "%.3f" % (dur + 1), "-i", self.mask_path(l["id"])]
+                    idx[l["id"] + "m"] = n
+                    n += 1
         if dash:
             args += ["-f", "image2pipe", "-framerate", str(fps), "-c:v", "png", "-i", "pipe:0"]
             idx["dash"] = n
@@ -196,7 +219,13 @@ class Montage:
             else:
                 i, off = idx[l["id"]]
                 pad = ",tpad=start_duration=%.3f:start_mode=clone" % off if off > 0.02 else ""
-                g.append("[%d:v]fps=%d,setpts=PTS-STARTPTS%s,%s[l%d]" % (i, fps, pad, crop(l, w, h), k))
+                mi = idx.get(l["id"] + "m")
+                if mi is not None:                       # decoupe : la zone peinte (adoucie) devient la transparence
+                    g.append("[%d:v]format=gray,%s,gblur=sigma=%.1f[m%d]" % (mi, crop(l, w, h), max(0.1, l.get("feather", 8) * w / 640.0), k))
+                    g.append("[%d:v]fps=%d,setpts=PTS-STARTPTS%s,%s,format=rgba[c%d]" % (i, fps, pad, crop(l, w, h), k))
+                    g.append("[c%d][m%d]alphamerge[l%d]" % (k, k, k))
+                else:
+                    g.append("[%d:v]fps=%d,setpts=PTS-STARTPTS%s,%s[l%d]" % (i, fps, pad, crop(l, w, h), k))
                 eof = "pass"
             g.append("[%s][l%d]overlay=x=%d:y=%d:eof_action=%s:shortest=0[o%d]" % (cur, k, x, y, eof, k))
             cur = "o%d" % k

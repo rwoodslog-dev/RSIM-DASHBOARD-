@@ -32,6 +32,9 @@
   .stage canvas { width:100%; height:100%; display:block; }
   .job { font-size:13px; padding:6px 0; border-bottom:1px solid var(--b); } .job a { color:var(--a); }
   .bar { height:5px; background:#222; border-radius:3px; overflow:hidden; margin-top:3px; } .bar i { display:block; height:100%; background:var(--a); }
+  .pnt { position:fixed; inset:0; background:rgba(0,0,0,.88); z-index:8; display:none; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:14px; }
+  .pnt canvas { max-width:94vw; max-height:74vh; touch-action:none; cursor:crosshair; border-radius:8px; background:#000; }
+  .pnt .row { justify-content:center; } .pnt .on { background:#1d6fe0; border-color:#1d6fe0; }
   .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#1d6fe0; padding:8px 16px; border-radius:8px; display:none; z-index:9; }
 </style>
 <link rel="stylesheet" href="theme.css">
@@ -58,6 +61,7 @@
     <div class="row">
       <button data-pre="top">Webcam en haut</button><button data-pre="corner">Webcam en coin</button>
       <button data-pre="full">Jeu plein écran</button><button data-pre="two">2 webcams</button>
+      <button data-pre="car">🏎 Dans la voiture</button>
     </div>
     <h3>Vidéos TikTok</h3>
     <div class="row"><select id="kVid" style="flex:1;min-width:0"></select><button class="pri" id="bMake">Monter</button></div>
@@ -65,6 +69,17 @@
   </div>
   <div class="stage" id="stage"><canvas id="cv"></canvas></div>
 </main>
+<div class="pnt" id="pnt">
+  <div class="hint" style="max-width:720px;text-align:center"><b>Peins en vert ce qu'il faut garder de la webcam</b> : volant (tout le cercle où il tourne), tes mains, tes dashs.
+    Tout le reste (pièce, bureau, écran filmé) sera remplacé par le jeu.</div>
+  <canvas id="pc"></canvas>
+  <div class="row">
+    <button id="pKeep" class="on">🖌 Garder</button><button id="pErase">🧽 Effacer</button>
+    <label class="hint">Pinceau <input type="range" id="pSize" min="5" max="120" value="40" style="width:120px"></label>
+    <button id="pAll">Tout garder</button><button id="pNone">Tout effacer</button>
+    <button id="pCancel">Annuler</button><button class="pri" id="pSave">Enregistrer</button>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <script src="api.js"></script>
 <script src="pn-styles.js"></script>
@@ -84,13 +99,24 @@ const L = id => CFG.layers.find(l => l.id === id);
 
 /* ---------- aperçu ---------- */
 const cv = $("cv"), ctx = cv.getContext("2d"); cv.width = OW / 2; cv.height = OH / 2;
-function srcSize(img) { return img && (img.naturalWidth || img.videoWidth) ? [img.naturalWidth || img.videoWidth, img.naturalHeight || img.videoHeight] : null; }
+function srcSize(img) { if (img instanceof HTMLCanvasElement) return img.width ? [img.width, img.height] : null;
+  return img && (img.naturalWidth || img.videoWidth) ? [img.naturalWidth || img.videoWidth, img.naturalHeight || img.videoHeight] : null; }
+function toAlpha(img, w, h) {        // masque noir / blanc -> calque transparent (blanc = garde)
+  const c = document.createElement("canvas"); c.width = w || img.naturalWidth || img.width; c.height = h || img.naturalHeight || img.height;
+  const x = c.getContext("2d"); x.drawImage(img, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height), a = d.data;
+  for (let i = 0; i < a.length; i += 4) { const v = a[i]; a[i] = a[i + 1] = a[i + 2] = 255; a[i + 3] = v; }
+  x.putImageData(d, 0, 0); return c;
+}
+const MASK = {};
+const cuts = {}; function cutCv(w, h) { const k = Math.round(w) + "x" + Math.round(h); if (!cuts[k]) { const c = document.createElement("canvas"); c.width = Math.max(2, Math.round(w)); c.height = Math.max(2, Math.round(h)); cuts[k] = c; } return cuts[k]; }
+let ctxCur = null;
+function ctxSwap(c, fn) { const o = ctxCur; ctxCur = c; try { fn(); } finally { ctxCur = o; } }
 function drawCrop(img, l, x, y, w, h) {               // meme decoupe que ffmpeg (zoom + cadrage au format de la zone)
   const s = srcSize(img); if (!s) return false;
   const [iw, ih] = s, ar = w / h, z = Math.max(1, l.zoom || 1);
   const cw = Math.min(iw, ih * ar) / z, ch = Math.min(ih, iw / ar) / z;
   const sx = (iw - cw) * ((l.panx || 0) + 1) / 2, sy = (ih - ch) * ((l.pany || 0) + 1) / 2;
-  try { ctx.drawImage(img, sx, sy, cw, ch, x, y, w, h); return true; } catch (e) { return false; }
+  try { (ctxCur || ctx).drawImage(img, sx, sy, cw, ch, x, y, w, h); return true; } catch (e) { return false; }
 }
 let dashCv = null, dashKey = "";
 function dashImg(w, h) {                               // le vrai dash auto, dessine avec la telemetrie de la derniere video
@@ -122,6 +148,12 @@ function draw() {
     let ok = false;
     if (l.id === "screen") ok = drawCrop(IMG.screen, l, x, y, w, h);
     else if (l.id === "dash") { const d = dashImg(w * k * 2, h * k * 2); if (d) { ctx.drawImage(d, x, y, w, h); ok = true; } }
+    else if (l.cut && MASK[l.id] && srcSize(IMG[l.id])) {     // cockpit reel : webcam decoupee par la zone peinte
+      const tc = cutCv(w * k, h * k), tx = tc.getContext("2d"), sv = ctx; tx.clearRect(0, 0, tc.width, tc.height);
+      ctxSwap(tx, () => { drawCrop(IMG[l.id], l, 0, 0, tc.width, tc.height); tx.globalCompositeOperation = "destination-in";
+        tx.filter = "blur(" + Math.max(0, (l.feather || 0) * tc.width / 640) + "px)"; drawCrop(MASK[l.id], l, 0, 0, tc.width, tc.height); tx.filter = "none"; tx.globalCompositeOperation = "source-over"; });
+      sv.drawImage(tc, x, y, w, h); ok = true;
+    }
     else ok = drawCrop(IMG[l.id], l, x, y, w, h);
     if (!ok) { ctx.fillStyle = COL[l.id] + "33"; ctx.fillRect(x, y, w, h); }
     ctx.fillStyle = COL[l.id]; ctx.font = "600 34px Segoe UI, sans-serif"; ctx.textBaseline = "top";
@@ -160,10 +192,17 @@ function lays() {
   const l = L(SEL);
   $("edit").innerHTML = l && l.id !== "dash" ? `<label class="s">Zoom <span id="vz">${l.zoom.toFixed(2)}×</span></label><input type="range" id="kz" min="1" max="4" step="0.02" value="${l.zoom}">
     <label class="s">Cadrage gauche / droite</label><input type="range" id="kx" min="-1" max="1" step="0.01" value="${l.panx}">
-    <label class="s">Cadrage haut / bas</label><input type="range" id="ky" min="-1" max="1" step="0.01" value="${l.pany}">` :
+    <label class="s">Cadrage haut / bas</label><input type="range" id="ky" min="-1" max="1" step="0.01" value="${l.pany}">` +
+    (l.id.startsWith("cam") ? `<label class="chk" style="margin-top:10px"><input type="checkbox" id="kCut" ${l.cut ? "checked" : ""}> 🏎 Dans la voiture : garder seulement volant, mains et dashs</label>
+    <div class="row"><button id="bPaint">🖌 Peindre la zone à garder</button></div>
+    <label class="s">Bords adoucis <span id="vf">${l.feather || 0}</span></label><input type="range" id="kF" min="0" max="40" step="1" value="${l.feather || 0}">
+    <div class="hint">Mets cette webcam par-dessus le jeu, à la même place que l'écran qu'elle filme. Dans le jeu, cache le volant et les bras virtuels (réglage d'affichage du jeu) pour ne pas avoir deux volants.</div>` : "") :
     l ? `<div class="hint">Le dash garde ses proportions dans la zone (fond transparent).</div>` : "";
   if ($("kz")) { $("kz").oninput = e => { l.zoom = +e.target.value; $("vz").textContent = l.zoom.toFixed(2) + "×"; save(); };
     $("kx").oninput = e => { l.panx = +e.target.value; save(); }; $("ky").oninput = e => { l.pany = +e.target.value; save(); }; }
+  if ($("kCut")) { $("kCut").onchange = e => { l.cut = e.target.checked; save(); if (l.cut && !MASK[l.id]) paint(l.id); };
+    $("kF").oninput = e => { l.feather = +e.target.value; $("vf").textContent = l.feather; save(); };
+    $("bPaint").onclick = () => paint(l.id); }
 }
 $("lays").onclick = e => {
   const t = e.target, A = CFG.layers;
@@ -177,13 +216,59 @@ const PRE = {
   corner: { screen: [0, 0, 1, 1], cam1: [0.55, 0.03, 0.42, 0.24], dash: [0.03, 0.76, 0.94, 0.21] },
   full: { screen: [0, 0, 1, 1], dash: [0.03, 0.78, 0.94, 0.19] },
   two: { cam1: [0, 0, 0.5, 0.28], cam2: [0.5, 0, 0.5, 0.28], screen: [0, 0.28, 1, 0.48], dash: [0.03, 0.77, 0.94, 0.21] },
+  car: { screen: [0, 0, 1, 1], cam1: [0, 0, 1, 1] },
 };
 document.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => {
   const p = PRE[b.dataset.pre];
   for (const l of CFG.layers) { if (p[l.id]) { [l.x, l.y, l.w, l.h] = p[l.id]; l.on = true; } else if (l.id !== "screen" && l.id !== "dash") l.on = false; }
   const sc = L("screen"); if (sc) sc.zoom = b.dataset.pre === "corner" || b.dataset.pre === "full" ? 1 : sc.zoom;
+  if (b.dataset.pre === "car") { const d = L("dash"); if (d) d.on = false; const c = L("cam1"); if (c) { c.cut = true; c.feather = c.feather || 8; SEL = "cam1";
+      if (!MASK.cam1) setTimeout(() => paint("cam1"), 300); } }
   save(); lays();
 });
+/* ---------- peinture de la zone a garder ---------- */
+const pc = $("pc"), px = pc.getContext("2d"); let P = null;
+function paint(id) {
+  const img = IMG[id], s = srcSize(img);
+  if (!s) { toast("Pas d'image de cette webcam (coche-la dans Réglages des webcams)"); return; }
+  const k = Math.min(1, 640 / Math.max(s[0], s[1])), mw = Math.round(s[0] * k), mh = Math.round(s[1] * k);
+  const m = document.createElement("canvas"); m.width = mw; m.height = mh; const mx = m.getContext("2d");
+  if (MASK[id]) mx.drawImage(MASK[id], 0, 0, mw, mh);
+  const still = document.createElement("canvas"); still.width = mw; still.height = mh; still.getContext("2d").drawImage(img, 0, 0, mw, mh);
+  P = { id, m, mx, still, keep: true, down: false };
+  pc.width = mw; pc.height = mh; $("pnt").style.display = "flex"; pshow();
+}
+function pshow() {
+  if (!P) return; px.globalCompositeOperation = "source-over"; px.drawImage(P.still, 0, 0);
+  const t = document.createElement("canvas"); t.width = pc.width; t.height = pc.height; const tx = t.getContext("2d");
+  tx.drawImage(P.m, 0, 0); tx.globalCompositeOperation = "source-in"; tx.fillStyle = "rgba(40,220,90,.45)"; tx.fillRect(0, 0, t.width, t.height);
+  const r = document.createElement("canvas"); r.width = pc.width; r.height = pc.height; const rx = r.getContext("2d");
+  rx.fillStyle = "rgba(0,0,0,.55)"; rx.fillRect(0, 0, r.width, r.height); rx.globalCompositeOperation = "destination-out"; rx.drawImage(P.m, 0, 0);
+  px.drawImage(r, 0, 0); px.drawImage(t, 0, 0);
+}
+function pdot(e) {
+  const r = pc.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * pc.width, y = (e.clientY - r.top) / r.height * pc.height;
+  const sz = +$("pSize").value * pc.width / 640;
+  P.mx.globalCompositeOperation = P.keep ? "source-over" : "destination-out"; P.mx.fillStyle = "#fff"; P.mx.beginPath();
+  if (P.last) { P.mx.lineCap = "round"; P.mx.lineWidth = sz; P.mx.strokeStyle = P.mx.fillStyle; P.mx.moveTo(P.last[0], P.last[1]); P.mx.lineTo(x, y); P.mx.stroke(); }
+  P.mx.beginPath(); P.mx.arc(x, y, sz / 2, 0, 7); P.mx.fill(); P.mx.globalCompositeOperation = "source-over"; P.last = [x, y]; pshow();
+}
+pc.addEventListener("pointerdown", e => { if (!P) return; P.down = true; P.last = null; pc.setPointerCapture(e.pointerId); pdot(e); });
+pc.addEventListener("pointermove", e => { if (P && P.down) pdot(e); });
+pc.addEventListener("pointerup", () => { if (P) { P.down = false; P.last = null; } });
+$("pKeep").onclick = () => { P.keep = true; $("pKeep").classList.add("on"); $("pErase").classList.remove("on"); };
+$("pErase").onclick = () => { P.keep = false; $("pErase").classList.add("on"); $("pKeep").classList.remove("on"); };
+$("pAll").onclick = () => { P.mx.fillStyle = "#fff"; P.mx.fillRect(0, 0, pc.width, pc.height); pshow(); };
+$("pNone").onclick = () => { P.mx.clearRect(0, 0, pc.width, pc.height); pshow(); };
+$("pCancel").onclick = () => { $("pnt").style.display = "none"; P = null; };
+$("pSave").onclick = async () => {
+  const id = P.id, alpha = P.m, bw = document.createElement("canvas"); bw.width = alpha.width; bw.height = alpha.height;
+  const bx = bw.getContext("2d"); bx.fillStyle = "#000"; bx.fillRect(0, 0, bw.width, bw.height); bx.drawImage(alpha, 0, 0);   // fichier : blanc = garde, noir = jeu
+  const url = bw.toDataURL("image/png"); $("pnt").style.display = "none"; P = null;
+  const r = await post("api/montage/mask", { id, png: url });
+  if (r.ok) { MASK[id] = alpha; const l = L(id); if (l && !l.cut) { l.cut = true; save(); lays(); } toast("Zone enregistrée"); }
+  else toast("Enregistrement impossible");
+};
 let saveT;
 function save() { clearTimeout(saveT); saveT = setTimeout(async () => {
   const j = await post("api/montage", { on: CFG.on, bg: CFG.bg, fps: CFG.fps, mbps: CFG.mbps, layers: CFG.layers }); if (j && j.layers) { CFG.on = j.on; } }, 300); }
@@ -219,6 +304,7 @@ async function jobs() {
   if (!CFG.layers) { document.body.innerHTML = "<p style='padding:20px'>Montage indisponible : redémarre RSIM.</p>"; return; }
   $("kOn").checked = CFG.on; $("kBg").value = CFG.bg; $("kFps").value = String(CFG.fps); $("kMbps").value = String(CFG.mbps);
   try { CAMS = ((await (await fetch("api/webcams")).json()).devices || []).filter(d => d.cfg && d.cfg.on); } catch (e) {}
+  ["cam1", "cam2", "cam3"].forEach(id => { const m = new Image(); m.onload = () => { MASK[id] = toAlpha(m); }; m.src = "api/montage/mask?id=" + id + "&t=" + Date.now(); });
   CAMS.forEach((c, i) => { const im = new Image(); im.src = "api/webcam.mjpg?raw=0&n=" + encodeURIComponent(c.name) + "&t=" + Date.now(); IMG["cam" + (i + 1)] = im; });
   for (const id of ["cam1", "cam2", "cam3"]) if (!L(id) && CAMS.length >= +id.slice(3)) CFG.layers.splice(1, 0, { id, on: true, x: 0.05, y: 0.05, w: 0.4, h: 0.22, zoom: 1, panx: 0, pany: 0 });
   lays();
