@@ -92,6 +92,8 @@
     </div>
 
     <div class="tab" id="t_rec">
+      <label class="chk"><input type="checkbox" id="kSep"> <b>Enregistrer séparément puis assembler</b> (conseillé : aucune latence en jeu)</label>
+      <div class="hint">L'écran et la caméra sont enregistrés à part par RSIM pendant que tu roules ; la vidéo finale (caméra + écran incrusté + éléments) est fabriquée à l'arrêt, avec exactement les réglages de cette page. Résultat : <b>…_studio.mp4</b>.</div>
       <div class="row"><select id="kOut"><option value="1080x1920">Portrait 1080×1920</option><option value="720x1280">Portrait 720×1280</option><option value="1920x1080">Paysage 1920×1080</option></select></div>
       <div class="row"><select id="kOfps"><option value="30">30 i/s (conseillé)</option><option value="60">60 i/s (PC puissant)</option></select>
         <select id="kMbps"><option value="8">8 Mb/s</option><option value="16">16 Mb/s</option><option value="30">30 Mb/s</option><option value="50">50 Mb/s</option></select></div>
@@ -115,7 +117,7 @@ addEventListener("error", e => LOG("erreur : " + e.message + " (" + (e.lineno ||
 addEventListener("unhandledrejection", e => LOG("erreur : " + (e.reason && e.reason.message || e.reason)));
 const toast = s => { const t = $("toast"); t.textContent = s; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 2200); };
 const DEF = { dev: "", res: "1920x1080", cfps: "30", rot: 0, mir: false, bri: 0, con: 1, sat: 1, gam: 1, temp: 0, sharp: 0.3, zoom: 1, px: 0, py: 0,
-  stab: true, out: "1080x1920", ofps: "30", mbps: "16", scrOn: true, sb: 0.9, sz: 1, sf: 1.5, follow: true, mic: "",
+  stab: true, sep: true, camName: "", out: "1080x1920", ofps: "30", mbps: "16", scrOn: true, sb: 0.9, sz: 1, sf: 1.5, follow: true, mic: "",
   pts: [[0.25, 0.25], [0.8, 0.27], [0.8, 0.55], [0.25, 0.52]], els: [] };
 let S; try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem("rsimStudio") || "{}")); } catch (e) { S = Object.assign({}, DEF); }
 let MASKURL = "";
@@ -125,7 +127,7 @@ const FMT = { zoom: v => (+v).toFixed(2) + "×", bri: v => (v > 0 ? "+" : "") + 
   gam: v => (+v).toFixed(2), temp: v => (v > 0 ? "+" : "") + Math.round(v * 100), sharp: v => (+v).toFixed(2) };
 function fillUi() {
   for (const k in FMT) { $("k_" + k).value = S[k]; $("v_" + k).textContent = FMT[k](S[k]); }
-  $("kRes").value = S.res; $("kCfps").value = S.cfps; $("kRot").value = S.rot; $("kMir").checked = S.mir; $("kStab").checked = S.stab;
+  $("kRes").value = S.res; $("kCfps").value = S.cfps; $("kRot").value = S.rot; $("kMir").checked = S.mir; $("kStab").checked = S.stab; $("kSep").checked = S.sep !== false;
   $("kOut").value = S.out; $("kOfps").value = S.ofps; $("kMbps").value = S.mbps; $("kScrOn").checked = S.scrOn; $("kFollow").checked = S.follow;
   $("kSb").value = S.sb; $("vSb").textContent = Math.round(S.sb * 100) + " %"; $("kSz").value = S.sz; $("vSz").textContent = (+S.sz).toFixed(2) + "×";
   $("kSf").value = S.sf; $("vSf").textContent = (+S.sf).toFixed(1);
@@ -134,6 +136,7 @@ for (const k in FMT) $("k_" + k).oninput = e => { S[k] = +e.target.value; $("v_"
 $("bResetImg").onclick = () => { for (const k of ["bri", "con", "sat", "gam", "temp", "sharp"]) S[k] = DEF[k]; fillUi(); save(); };
 $("bCenter").onclick = () => { S.px = 0; S.py = 0; save(); };
 $("kStab").onchange = e => { S.stab = e.target.checked; save(); };
+$("kSep").onchange = e => { S.sep = e.target.checked; save(); if (S.sep) camForRsim(); };
 $("kRot").onchange = e => { S.rot = +e.target.value; save(); };
 $("kMir").onchange = e => { S.mir = e.target.checked; save(); };
 $("kRes").onchange = e => { S.res = e.target.value; save(); if (CAM.srcObject) startCam(); };
@@ -171,6 +174,9 @@ async function startCam() {
   try {
     CAM.srcObject = await navigator.mediaDevices.getUserMedia({ video: { deviceId: S.dev ? { exact: S.dev } : undefined, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: +S.cfps } }, audio: false });
     await CAM.play(); const st = CAM.srcObject.getVideoTracks()[0].getSettings();
+    const lb = (CAM.srcObject.getVideoTracks()[0].label || "").replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "");
+    if (lb && lb !== S.camName) { S.camName = lb; save(); }
+    if (S.sep) camForRsim();
     $("info").textContent = `Caméra ${st.width}×${st.height} · ${Math.round(st.frameRate || 0)} i/s`;
     listDevs();
   } catch (e) { toast("Caméra impossible : " + e.message); }
@@ -262,6 +268,9 @@ addEventListener("resize", sizeOv);
 let camK = 1, camFx = 0, camFy = 0;
 let lastF = 0, frozen = 0, fpsN = 0, fpsT = 0, fpsV = 0, costT = 0;
 function frame() {
+  if (PAUSED) { if (!frame.p) { frame.p = 1; oxc.fillStyle = "rgba(0,0,0,.6)"; oxc.fillRect(0, 0, OW, OH); oxc.fillStyle = "#fff"; oxc.font = `bold ${OW / 20}px Segoe UI`;
+      oxc.textAlign = "center"; oxc.fillText("⏺ Enregistrement en cours", OW / 2, OH / 2); oxc.textAlign = "left"; } return; }
+  frame.p = 0;
   const t0 = performance.now(); fpsN++;
   if (t0 - fpsT > 2000) { fpsV = Math.round(fpsN * 1000 / (t0 - fpsT)); fpsN = 0; fpsT = t0;
     const low = fpsV < (+S.ofps || 30) * 0.75;
@@ -407,7 +416,8 @@ function elEdit() {
 }
 function connect() { const es = new EventSource("api/stream"); let on0 = null;
   es.onmessage = ev => { try { F = JSON.parse(ev.data); const on = !!(F.rec && F.rec.on);
-    if (on0 !== null && on !== on0 && S.follow) on ? recStart() : recStop(); on0 = on; } catch (x) {} };
+    if (on0 !== null && on !== on0) { if (S.sep) on ? sepStart(true) : (SEP && sepStop(true)); else if (S.follow) on ? recStart() : recStop(); }
+    on0 = on; } catch (x) {} };
   es.onerror = () => { es.close(); setTimeout(connect, 1500); }; }
 connect();
 
@@ -546,9 +556,52 @@ async function recStart2(attempt = 0) {
   r.start(2000); REC = { r, ac }; recT0 = Date.now(); $("rec").classList.add("on"); $("rec").textContent = "⏹ Arrêter"; $("recDot").style.display = "block";
   $("recSt").textContent = "Enregistrement " + (ext === "mp4" ? "MP4" : "WebM") + " · " + S.mbps + " Mb/s" + (audio ? " · avec son" : " · sans son") + (attempt === 2 ? " (le son a été refusé par l'encodeur)" : "");
 }
-function recStop() { if (!REC) return; REC.r.stop(); REC = null; $("recDot").style.display = "none"; $("rec").classList.remove("on"); $("rec").textContent = "⏺ Enregistrer"; $("tm").textContent = ""; }
-$("rec").onclick = () => REC ? recStop() : recStart();
-setInterval(() => { if (REC) { const s = (Date.now() - recT0) / 1000 | 0; $("tm").textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, "0")}`; } }, 500);
+/* ---------- enregistrement separe : RSIM enregistre l'ecran (comme ⏺) + la camera du telephone (module webcams),
+   puis assemble tout a l'arret. La page ne calcule plus rien pendant que tu roules. ---------- */
+let SEP = null, PAUSED = false;
+async function camForRsim() {                         // la camera choisie ici est enregistree par RSIM, image brute (les reglages sont appliques a l'assemblage)
+  try {
+    const j = await (await fetch("api/webcams", { cache: "no-store" })).json(), want = (S.camName || "").toLowerCase();
+    const d = (j.devices || []).find(x => want && (x.name.toLowerCase() === want || want.includes(x.name.toLowerCase()) || x.name.toLowerCase().includes(want)))
+      || (j.devices || []).find(x => /iriun|droidcam|ivcam|camo/i.test(x.name));
+    if (!d) { $("recSt").innerHTML = "⚠ RSIM ne trouve pas la caméra « " + (S.camName || "?") + " » (Webcams)."; return null; }
+    const [w, h] = S.res.split("x").map(Number);
+    await fetch("api/webcams", { method: "POST", body: JSON.stringify({ name: d.name, cfg: { on: true, label: "studio", w, h, fps: +S.cfps, rot: 0, mirror: false, flipv: false,
+      zoom: 1, panx: 0, pany: 0, fmt: "land", bright: 0, contrast: 1, sat: 1, gamma: 1, hue: 0, sharp: 0 } }) });
+    return d.name;
+  } catch (e) { LOG("camForRsim " + e.message); return null; }
+}
+function sepUi(on) {
+  PAUSED = on; $("recDot").style.display = on ? "block" : "none"; $("rec").classList.toggle("on", on); $("rec").textContent = on ? "⏹ Arrêter" : "⏺ Enregistrer";
+  if (on) { recT0 = Date.now(); $("recSt").innerHTML = "⏺ RSIM enregistre l'écran et la caméra.<br>Aperçu en pause pour ne pas ralentir le jeu."; }
+}
+async function sepStart(fromRsim) {
+  if (SEP) return; SEP = { t: Date.now() };
+  if (!fromRsim) { await camForRsim(); }
+  if (CAM.srcObject) { CAM.srcObject.getTracks().forEach(t => t.stop()); CAM.srcObject = null; }      // libere la camera pour RSIM
+  sepUi(true);
+  if (!fromRsim) { await new Promise(r => setTimeout(r, 600)); fetch("api/action", { method: "POST", body: JSON.stringify({ action: "rec_toggle" }) }); }
+}
+async function sepStop(fromRsim) {
+  if (!SEP) return; SEP = null; sepUi(false); $("tm").textContent = "";
+  if (!fromRsim) fetch("api/action", { method: "POST", body: JSON.stringify({ action: "rec_toggle" }) });
+  $("recSt").innerHTML = "⏳ Arrêt… l'assemblage démarre dans quelques secondes.";
+  setTimeout(() => { startCam(); jobWatch(Date.now()); }, 2500);
+}
+function jobWatch(t0) {
+  fetch("api/montage", { cache: "no-store" }).then(r => r.json()).then(j => {
+    const js = Object.entries(j.jobs || {}), last = js[js.length - 1];
+    if (!last) { if (Date.now() - t0 < 60000) setTimeout(() => jobWatch(t0), 2000); return; }
+    const [k, v] = last;
+    $("recSt").innerHTML = v.state === "ok" ? "✅ Vidéo prête : <b>" + v.out + "</b> (Capture vidéo)"
+      : v.state === "err" ? "⚠ Assemblage impossible : " + (v.err || "?")
+      : "⏳ Assemblage de " + k.replace(/\.mp4$/, "") + " : " + (v.pct || 0) + " %" + (v.state === "dash" ? " (éléments)" : "");
+    if (v.state !== "ok" && v.state !== "err") setTimeout(() => jobWatch(t0), 2000);
+  }).catch(() => setTimeout(() => jobWatch(t0), 3000));
+}
+function recStop() { if (SEP) return sepStop(false); if (!REC) return; REC.r.stop(); REC = null; $("recDot").style.display = "none"; $("rec").classList.remove("on"); $("rec").textContent = "⏺ Enregistrer"; $("tm").textContent = ""; }
+$("rec").onclick = () => (REC || SEP) ? recStop() : (S.sep ? sepStart(false) : recStart());
+setInterval(() => { if (REC || SEP) { const s = (Date.now() - recT0) / 1000 | 0; $("tm").textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, "0")}`; } }, 500);
 $("bFull").onclick = () => { document.body.classList.add("full"); document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); };
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) document.body.classList.remove("full"); });
 addEventListener("keydown", e => { if (e.key === "Escape") document.body.classList.remove("full"); });

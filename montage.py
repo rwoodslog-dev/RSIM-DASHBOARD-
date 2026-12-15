@@ -122,16 +122,26 @@ class Montage:
         return self.get()
 
     # ------------------------------------------------------------ lancement apres l'enregistrement
+    def studio_cfg(self):
+        try:
+            with open(os.path.join(self.base, "studio.json"), encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+
     def auto(self, video, cams):
-        if self.cfg["on"] and self.cfg["fmt"] != "phone":      # vue telephone : lance a l'import de sa video
+        if self.studio_cfg().get("sep"):                       # Studio « enregistre separement » : assemblage camera + ecran + elements
+            self.start(video, cams, kind="studio")
+        elif self.cfg["on"] and self.cfg["fmt"] != "phone":    # vue telephone : lance a l'import de sa video
             self.start(video, cams)
 
-    def start(self, video, cams=None):
+    def start(self, video, cams=None, kind=None):
         with self.lock:
             j = self.jobs.get(video)
             if j and j["state"] in ("dash", "run"):
                 return False
             self.jobs[video] = {"state": "run", "pct": 0, "err": "", "out": "", "t": time.time()}
+        self.jobs[video]["kind"] = kind or ""
         threading.Thread(target=self._run, args=(video, cams), daemon=True).start()
         return True
 
@@ -145,6 +155,14 @@ class Montage:
     def _run(self, video, cams):
         job = self.jobs[video]
         try:
+            if job.get("kind") == "studio":
+                ok = self._compose_studio(video, job, True)
+                if not ok and job.get("retry"):
+                    job.update(state="run", pct=0, err="")
+                    ok = self._compose_studio(video, job, False)
+                job["state"] = "ok" if ok else "err"
+                print("  > Studio assemblage %s : %s %s" % (video, job["state"], job.get("err") or job.get("out")))
+                return
             ok = self._compose(video, cams, job, with_dash=True)
             if not ok and job.get("retry"):
                 job.update(state="run", pct=0, err="")
@@ -348,6 +366,148 @@ class Montage:
             return None, (code.stderr or b"").decode("utf-8", "replace").strip()[-200:]
         with open(out, "rb") as f:
             return f.read(), ""
+
+    # ------------------------------------------------------------ Studio enregistre separement : assemblage a la fin
+    def _compose_studio(self, video, job, with_els):
+        """Meme rendu que la page Studio, mais calcule apres coup : camera (rotation, cadrage, zoom, couleurs),
+        ecran du jeu deforme dans les 4 coins (sauf ce qui est devant), puis les elements (dashs, carte...) redessines
+        depuis la telemetrie enregistree. Aucune charge pendant que tu roules."""
+        import base64
+        S = self.studio_cfg()
+        src = self.cap.safe(video)
+        if not src or not os.path.isfile(src):
+            job["err"] = "vidéo introuvable"
+            return False
+        root = os.path.splitext(src)[0]
+        try:
+            with open(root + ".json", encoding="utf-8") as f:
+                info = json.load(f)
+        except Exception:
+            info = {}
+        dur = float(info.get("duration") or 0) or 1.0
+        cams = info.get("cams") or []
+        want = (S.get("camName") or "").lower()
+        cam = next((c for c in cams if want and (c.get("name") or "").lower() == want), None) or \
+            next((c for c in cams if any(k in (c.get("name") or "").lower() for k in ("iriun", "droidcam", "ivcam", "camo"))), None) or \
+            (cams[0] if cams else None)
+        cpath = os.path.join(os.path.dirname(src), cam["file"]) if cam else ""
+        if not cam or not os.path.isfile(cpath):
+            job["err"] = "pas de vidéo de la caméra du téléphone avec cet enregistrement (coche-la dans Webcams)"
+            return False
+        off = float(cam.get("off") or 0)
+        OW, OH = [int(x) for x in str(S.get("out") or "1080x1920").split("x")]
+        fps = int(S.get("ofps") or 30)
+        VW, VH, _, _ = self.probe(cpath, True)
+        if not VW:
+            job["err"] = "vidéo de la caméra illisible"
+            return False
+        rot = int(S.get("rot") or 0) % 360
+        EW, EH = (VH, VW) if rot in (90, 270) else (VW, VH)
+        zoom = max(1.0, float(S.get("zoom") or 1))
+        k = max(OW / float(EW), OH / float(EH)) * zoom
+        cw, ch = min(EW, OW / k), min(EH, OH / k)
+        fx, fy = max(0.0, (EW - cw) / 2), max(0.0, (EH - ch) / 2)
+        cx = (EW - cw) / 2 + float(S.get("px") or 0) * fx
+        cy = (EH - ch) / 2 + float(S.get("py") or 0) * fy
+        tr = {90: "transpose=1,", 180: "hflip,vflip,", 270: "transpose=2,"}.get(rot, "")
+        g = []
+        args = [self.cap.ffmpeg, "-hide_banner", "-y", "-loglevel", "error", "-stats", "-stats_period", "1", "-i", src]
+        if off < 0:
+            args += ["-ss", "%.3f" % -off]
+        args += ["-i", cpath]
+        pad = ",tpad=start_duration=%.3f:start_mode=clone" % off if off > 0.02 else ""
+        temp = float(S.get("temp") or 0) * 15
+        grade = "eq=contrast=%.3f:brightness=%.3f:saturation=%.3f:gamma=%.3f" % (float(S.get("con", 1)), float(S.get("bri", 0)), float(S.get("sat", 1)), float(S.get("gam", 1)))
+        if abs(temp) > 0.5:
+            grade += ",lutrgb=r='clip(val+%.1f,0,255)':b='clip(val-%.1f,0,255)'" % (temp, temp)
+        if float(S.get("sharp") or 0) > 0.05:
+            grade += ",unsharp=5:5:%.2f" % min(2.0, float(S["sharp"]))
+        if S.get("stab", True):
+            grade += ",deflicker=size=9:mode=am"
+        g.append("[1:v]fps=%d,setpts=PTS-STARTPTS%s,%s%scrop=%d:%d:%d:%d,scale=%d:%d:flags=lanczos,setsar=1,%s,format=yuv420p[cam]"
+                 % (fps, pad, tr, "hflip," if S.get("mir") else "", int(cw) // 2 * 2, int(ch) // 2 * 2, int(cx), int(cy), OW, OH, grade))
+        cur = "cam"
+        n = 2
+        if S.get("scrOn", True):
+            pts = S.get("pts") or [[0.25, 0.25], [0.8, 0.27], [0.8, 0.55], [0.25, 0.52]]      # HG, HD, BD, BG
+            q = [pts[0], pts[1], pts[3], pts[2]]                                                     # ordre ffmpeg : HG, HD, BG, BD
+            persp = "perspective=%s:sense=destination:interpolation=cubic" % ":".join("%.1f:%.1f" % (p[0] * OW, p[1] * OH) for p in q)
+            sz, sb = max(1.0, float(S.get("sz") or 1)), float(S.get("sb") or 0.9)
+            g.append("[0:v]fps=%d,setpts=PTS-STARTPTS,crop=iw/%.3f:ih/%.3f,scale=%d:%d,colorchannelmixer=rr=%.3f:gg=%.3f:bb=%.3f,%s,format=rgba[sw]"
+                     % (fps, sz, sz, OW, OH, sb, sb, sb, persp))
+            g.append("color=c=white:s=%dx%d:r=%d,trim=duration=%.3f,format=gray,pad=%d:%d:3:3:black,%s,lut=y='clip((val-20)*255/210\\,0\\,255)',gblur=sigma=%.1f[q]"
+                     % (OW - 6, OH - 6, fps, dur + 1, OW, OH, persp, 0.6 + float(S.get("sf") or 1.5) * 0.8))
+            mk = ""
+            if S.get("mask"):
+                try:
+                    mp = os.path.join(self.base, "cache", "studio_mask.png")
+                    os.makedirs(os.path.dirname(mp), exist_ok=True)
+                    with open(mp, "wb") as f:
+                        f.write(base64.b64decode(S["mask"].split(",", 1)[-1]))
+                    args += ["-loop", "1", "-framerate", str(fps), "-t", "%.3f" % (dur + 1), "-i", mp]
+                    mk = "[%d:v]alphaextract,scale=%d:%d,gblur=sigma=1.5,negate[f];[q][f]blend=all_mode=multiply[m]" % (n, OW, OH)
+                    n += 1
+                except Exception:
+                    mk = ""
+            g.append(mk or "[q]null[m]")
+            g.append("[sw][m]alphamerge[si]")
+            g.append("[cam][si]overlay=0:0:eof_action=repeat[v1]")
+            cur = "v1"
+        els = [e for e in (S.get("els") or []) if e.get("on") is not False]
+        br = self.browser() if with_els and els else ""
+        if br:
+            args += ["-f", "image2pipe", "-framerate", str(fps), "-c:v", "png", "-i", "pipe:0"]
+            g.append("[%d:v]format=rgba,setpts=PTS-STARTPTS[els]" % n)
+            g.append("[%s][els]overlay=0:0:eof_action=repeat[v2]" % cur)
+            cur = "v2"
+            n += 1
+        g.append("[%s]format=yuv420p[vout]" % cur)
+        out = root + "_studio.mp4"
+        tmp = root + "_studio.tmp.mp4"
+        mb = int(S.get("mbps") or 16)
+        enc = ["-c:v", "libx264", "-preset", "faster", "-crf", "16" if mb >= 30 else "19", "-g", str(fps * 2)]
+        args += ["-filter_complex", ";".join(g), "-map", "[vout]", "-map", "0:a?", "-c:a", "aac", "-b:a", "192k", "-ac", "2",
+                 "-t", "%.3f" % dur, "-r", str(fps)] + enc + ["-movflags", "+faststart", tmp]
+        print("  > Studio assemblage :", " ".join('"%s"' % a if " " in a else a for a in args)[:3000])
+        p = subprocess.Popen(args, stdin=subprocess.PIPE if br else subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                             creationflags=NOWIN | (0x00004000 if WIN else 0))
+        job.update(proc=p, frames=0, total=int(dur * fps), last=time.time(), log=[])
+        threading.Thread(target=self._read, args=(p, job, dur), daemon=True).start()
+        bp = None
+        if br:
+            job["state"] = "dash"
+            url = "http://127.0.0.1:%d/studioels.html?f=%s&w=%d&h=%d&fps=%d" % (self.port(), quote(video), OW, OH, fps)
+            prof = os.path.join(self.base, "cache", "render_browser")
+            os.makedirs(prof, exist_ok=True)
+            bp = subprocess.Popen([br, "--headless=new", "--disable-gpu", "--mute-audio", "--no-first-run", "--no-default-browser-check",
+                                   "--disable-background-timer-throttling", "--user-data-dir=" + prof, "--window-size=900,700", url],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NOWIN)
+            while p.poll() is None:
+                time.sleep(1)
+                if time.time() - job["last"] > (90 if not job["frames"] else 30):
+                    job["err"] = "les éléments ne se dessinent pas : assemblage sans eux"
+                    job["retry"] = True
+                    self._kill(p)
+                    break
+        p.wait()
+        if bp:
+            self._kill(bp)
+        if job.get("retry") and with_els:
+            return False
+        if p.returncode != 0 or not os.path.isfile(tmp):
+            job["err"] = (" / ".join(job["log"][-2:]) or "code %s" % p.returncode)[:200]
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            return False
+        os.replace(tmp, out)
+        with open(root + "_studio.json", "w", encoding="utf-8") as f:
+            json.dump(dict({k: v for k, v in info.items() if k not in ("tele", "cams", "phone")}, kind="studio", tele=[], offset=0.0,
+                           file=os.path.basename(out), source=video), f, ensure_ascii=False)
+        self.cap.run(["-y", "-loglevel", "error", "-ss", "1", "-i", out, "-frames:v", "1", "-vf", "scale=320:-2", root + "_studio.jpg"], 30)
+        job.update(out=os.path.basename(out), pct=100)
+        return True
 
     def _compose(self, video, cams, job, with_dash):
         if self.cfg["fmt"] == "phone":
