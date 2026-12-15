@@ -511,28 +511,40 @@ async function recStart() {
   if (REC) return;
   try { await recStart2(); } catch (e) { $("recSt").innerHTML = "⚠ Enregistrement impossible : " + e.message; LOG("enregistrement impossible : " + e.message); toast("Enregistrement impossible"); }
 }
-async function recStart2() {
+async function recStart2(attempt = 0) {
   if (!CAM.srcObject) await startCam();
   const st = OUT.captureStream(+S.ofps), tracks = [...st.getVideoTracks()];
-  const ac = new AudioContext(), dst = ac.createMediaStreamDestination(); let audio = false;
-  if (SCR.srcObject && SCR.srcObject.getAudioTracks().length) { ac.createMediaStreamSource(new MediaStream(SCR.srcObject.getAudioTracks())).connect(dst); audio = true; }
-  if (S.mic) { try { const m = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: S.mic }, echoCancellation: false } }); ac.createMediaStreamSource(m).connect(dst); audio = true; } catch (e) { toast("Micro indisponible"); } }
+  // son ramene en stereo 48 kHz : un casque « 7.1 virtuel » donne 8 canaux, que l'encodeur AAC refuse
+  const ac = new AudioContext({ sampleRate: 48000 }), dst = ac.createMediaStreamDestination(); let audio = false;
+  dst.channelCount = 2; dst.channelCountMode = "explicit"; dst.channelInterpretation = "speakers";
+  const withSound = attempt < 2;
+  if (withSound && SCR.srcObject && SCR.srcObject.getAudioTracks().length) { ac.createMediaStreamSource(new MediaStream(SCR.srcObject.getAudioTracks())).connect(dst); audio = true; }
+  if (withSound && S.mic) { try { const m = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: S.mic }, echoCancellation: false } }); ac.createMediaStreamSource(m).connect(dst); audio = true; } catch (e) { toast("Micro indisponible"); } }
   if (audio) tracks.push(...dst.stream.getAudioTracks());
-  const mt = mime(), id = Date.now().toString(36), ext = mt.includes("mp4") ? "mp4" : "webm";
+  const pickT = l => l.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
+  const mt = attempt === 1 ? pickT(["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"])
+    : attempt === 2 ? pickT(["video/mp4;codecs=avc1.640033", "video/mp4", "video/webm"]) : mime();
+  const id = Date.now().toString(36), ext = mt.includes("mp4") ? "mp4" : "webm";
   const r = new MediaRecorder(new MediaStream(tracks), { mimeType: mt, videoBitsPerSecond: +S.mbps * 1e6, audioBitsPerSecond: 192000 });
-  let chain = Promise.resolve(), fail = !SRV_OK; const all = [];
-  r.ondataavailable = e => { if (!e.data.size) return; all.push(e.data); if (fail) return;
+  let chain = Promise.resolve(), fail = !SRV_OK, retry = false; const all = [];
+  r.ondataavailable = e => { if (!e.data.size || retry) return; all.push(e.data); if (fail) return;
     chain = chain.then(() => fetch(`api/studio/chunk?id=${id}&ext=${ext}`, { method: "POST", body: e.data }).then(x => { if (!x.ok) { fail = true; LOG("envoi refuse " + x.status); } })).catch(er => { fail = true; LOG("envoi impossible " + er.message); }); };
   r.onstop = async () => { await chain; ac.close();
+    if (retry) return;
+    if (!all.length) { $("recSt").textContent = "⚠ Aucune image enregistrée."; return; }
     if (!fail) { const x = await fetch(`api/studio/end?id=${id}`, { method: "POST", body: "" }).then(x => x.json()).catch(() => ({})); if (!x.ok) fail = true;
       else { $("recSt").innerHTML = "✅ Vidéo envoyée : <b>" + x.file + "</b><br>Dossier : " + (SRV_FOLDER || "videos") + " — dans Capture vidéo d'ici quelques secondes."; return; } }
     const a = document.createElement("a"), nm = "RSIM_studio_" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + "." + ext;
     a.href = URL.createObjectURL(new Blob(all, { type: mt.split(";")[0] })); a.download = nm; document.body.appendChild(a); a.click();
     $("recSt").innerHTML = "⚠ RSIM n'a pas reçu la vidéo (redémarre RSIM Dash). Elle a été <b>téléchargée</b> : dossier Téléchargements, " + nm + "."; };
-  r.onerror = ev => { LOG("MediaRecorder : " + (ev.error && ev.error.message)); $("recSt").textContent = "⚠ Erreur d'enregistrement : " + (ev.error && ev.error.message); };
+  r.onerror = ev => { LOG("MediaRecorder (essai " + (attempt + 1) + ", " + mt + ") : " + (ev.error && ev.error.message));
+    if (!all.length && attempt < 2) {                    // reglage refuse par l'encodeur : on relance tout seul avec le suivant
+      retry = true; REC = null; try { r.state !== "inactive" && r.stop(); } catch (e) {} ac.close();
+      recStart2(attempt + 1).catch(e => { $("recSt").textContent = "⚠ Enregistrement impossible : " + e.message; }); return; }
+    $("recSt").textContent = "⚠ Erreur d'enregistrement : " + (ev.error && ev.error.message); };
   LOG("debut " + mt + " " + OW + "x" + OH + " " + S.ofps + " i/s " + S.mbps + " Mb/s, son " + audio + ", rendu " + fpsV + " i/s");
   r.start(2000); REC = { r, ac }; recT0 = Date.now(); $("rec").classList.add("on"); $("rec").textContent = "⏹ Arrêter"; $("recDot").style.display = "block";
-  $("recSt").textContent = "Enregistrement " + (ext === "mp4" ? "MP4" : "WebM") + " · " + S.mbps + " Mb/s" + (audio ? " · avec son" : " · sans son");
+  $("recSt").textContent = "Enregistrement " + (ext === "mp4" ? "MP4" : "WebM") + " · " + S.mbps + " Mb/s" + (audio ? " · avec son" : " · sans son") + (attempt === 2 ? " (le son a été refusé par l'encodeur)" : "");
 }
 function recStop() { if (!REC) return; REC.r.stop(); REC = null; $("recDot").style.display = "none"; $("rec").classList.remove("on"); $("rec").textContent = "⏺ Enregistrer"; $("tm").textContent = ""; }
 $("rec").onclick = () => REC ? recStop() : recStart();
