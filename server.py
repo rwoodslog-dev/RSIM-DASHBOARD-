@@ -1860,6 +1860,12 @@ def make_handler(st):
                     return self.send(200, {"ok": True})
                 except Exception as e:
                     return self.send(400, {"ok": False, "error": str(e)})
+            if u.path == "/api/studio/log":               # messages de la page Studio (erreurs, cadence) -> rsim.log pour le diagnostic
+                try:
+                    print("  > Studio (page) :", self.rfile.read(min(n, 2000)).decode("utf-8", "replace").strip()[:500])
+                except Exception:
+                    pass
+                return self.send(200, {"ok": True})
             if u.path == "/api/studio/cfg":               # reglages du Studio (communs a toutes les fenetres / navigateurs)
                 b = self.rfile.read(n)
                 try:

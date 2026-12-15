@@ -75,7 +75,10 @@ function connect() {
   es.onmessage = e => { try { frame = JSON.parse(e.data); } catch (x) {} };
   es.onerror = () => { es.close(); setTimeout(connect, 1500); };
 }
+const INSTUDIO = window.parent !== window; let lastDraw = 0;
 function loop(ts) {
+  if (INSTUDIO && ts - lastDraw < 30) { requestAnimationFrame(loop); return; }   // dans le Studio : 30 images/s suffisent
+  lastDraw = ts;
   const dpr = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height);

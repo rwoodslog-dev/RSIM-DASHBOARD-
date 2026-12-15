@@ -66,7 +66,7 @@
         <label class="s">Gamma (ombres) <span id="v_gam"></span></label><input type="range" id="k_gam" min="0.5" max="2" step="0.01">
         <label class="s">Température <span id="v_temp"></span></label><input type="range" id="k_temp" min="-1" max="1" step="0.01">
         <label class="s">Netteté <span id="v_sharp"></span></label><input type="range" id="k_sharp" min="0" max="2" step="0.01">
-        <div class="row"><select id="kRes"><option value="1280x720">720p</option><option value="1920x1080">1080p</option><option value="2560x1440">1440p</option><option value="3840x2160">4K</option></select>
+        <div class="row"><select id="kRes"><option value="1280x720">720p</option><option value="1920x1080">1080p</option><option value="2560x1440">1440p</option></select>
           <select id="kCfps"><option value="30">30 i/s</option><option value="60">60 i/s</option></select></div>
         <div class="row"><button id="bResetImg">Image d'origine</button></div>
       </details>
@@ -92,8 +92,8 @@
     </div>
 
     <div class="tab" id="t_rec">
-      <div class="row"><select id="kOut"><option value="1080x1920">Portrait 1080×1920</option><option value="720x1280">Portrait 720×1280</option><option value="2160x3840">Portrait 4K</option><option value="1920x1080">Paysage 1920×1080</option></select></div>
-      <div class="row"><select id="kOfps"><option value="30">30 i/s</option><option value="60">60 i/s</option></select>
+      <div class="row"><select id="kOut"><option value="1080x1920">Portrait 1080×1920</option><option value="720x1280">Portrait 720×1280</option><option value="1920x1080">Paysage 1920×1080</option></select></div>
+      <div class="row"><select id="kOfps"><option value="30">30 i/s (conseillé)</option><option value="60">60 i/s (PC puissant)</option></select>
         <select id="kMbps"><option value="8">8 Mb/s</option><option value="16">16 Mb/s</option><option value="30">30 Mb/s</option><option value="50">50 Mb/s</option></select></div>
       <label class="chk"><input type="checkbox" id="kFollow"> Démarrer / arrêter avec ⏺ de RSIM</label>
       <div class="row"><select id="kMic"><option value="">Pas de micro</option></select></div>
@@ -110,6 +110,9 @@
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+const LOG = m => { try { fetch("api/studio/log", { method: "POST", body: String(m).slice(0, 500) }); } catch (e) {} };
+addEventListener("error", e => LOG("erreur : " + e.message + " (" + (e.lineno || "") + ")"));
+addEventListener("unhandledrejection", e => LOG("erreur : " + (e.reason && e.reason.message || e.reason)));
 const toast = s => { const t = $("toast"); t.textContent = s; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 2200); };
 const DEF = { dev: "", res: "1920x1080", cfps: "30", rot: 0, mir: false, bri: 0, con: 1, sat: 1, gam: 1, temp: 0, sharp: 0.3, zoom: 1, px: 0, py: 0,
   stab: true, out: "1080x1920", ofps: "30", mbps: "16", scrOn: true, sb: 0.9, sz: 1, sf: 1.5, follow: true, mic: "",
@@ -257,8 +260,13 @@ function layout() {
 }
 addEventListener("resize", sizeOv);
 let camK = 1, camFx = 0, camFy = 0;
-let lastF = 0, frozen = 0;
+let lastF = 0, frozen = 0, fpsN = 0, fpsT = 0, fpsV = 0, costT = 0;
 function frame() {
+  const t0 = performance.now(); fpsN++;
+  if (t0 - fpsT > 2000) { fpsV = Math.round(fpsN * 1000 / (t0 - fpsT)); fpsN = 0; fpsT = t0;
+    const low = fpsV < (+S.ofps || 30) * 0.75;
+    $("info").textContent = (CAM.videoWidth ? `Caméra ${CAM.videoWidth}×${CAM.videoHeight}` : "Pas de caméra") + ` · rendu ${fpsV} i/s` + (low ? " ⚠ PC trop chargé : baisse les i/s ou la caméra" : "");
+    $("info").style.color = low ? "#ffb020" : ""; if (low && REC) LOG("rendu lent " + fpsV + " i/s, cout " + costT.toFixed(0) + " ms"); }
   const nowF = performance.now(); if (REC && lastF && nowF - lastF > 1200) frozen = nowF; lastF = nowF;
   $("pauseWarn").style.display = frozen && nowF - frozen < 15000 ? "block" : "none";
   gl.viewport(0, 0, OW, OH);
@@ -278,7 +286,7 @@ function frame() {
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   oxc.globalAlpha = 1; oxc.drawImage($("gl"), 0, 0);          // image finale = camera + ecran, puis les elements par-dessus
   drawEls(nowF);
-  overlay();
+  overlay(); costT = performance.now() - t0;
 }
 /* ---------- stabilisation de la luminosite : la luminosite moyenne de la camera est mesuree en continu ;
    les sauts rapides (exposition auto du telephone) sont compenses, les vrais changements lents sont suivis ---------- */
@@ -501,6 +509,9 @@ function mime() { for (const m of ["video/mp4;codecs=avc1.640033,mp4a.40.2", "vi
   if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m; return ""; }
 async function recStart() {
   if (REC) return;
+  try { await recStart2(); } catch (e) { $("recSt").innerHTML = "⚠ Enregistrement impossible : " + e.message; LOG("enregistrement impossible : " + e.message); toast("Enregistrement impossible"); }
+}
+async function recStart2() {
   if (!CAM.srcObject) await startCam();
   const st = OUT.captureStream(+S.ofps), tracks = [...st.getVideoTracks()];
   const ac = new AudioContext(), dst = ac.createMediaStreamDestination(); let audio = false;
@@ -511,13 +522,15 @@ async function recStart() {
   const r = new MediaRecorder(new MediaStream(tracks), { mimeType: mt, videoBitsPerSecond: +S.mbps * 1e6, audioBitsPerSecond: 192000 });
   let chain = Promise.resolve(), fail = !SRV_OK; const all = [];
   r.ondataavailable = e => { if (!e.data.size) return; all.push(e.data); if (fail) return;
-    chain = chain.then(() => fetch(`api/studio/chunk?id=${id}&ext=${ext}`, { method: "POST", body: e.data }).then(x => { if (!x.ok) fail = true; })).catch(() => { fail = true; }); };
+    chain = chain.then(() => fetch(`api/studio/chunk?id=${id}&ext=${ext}`, { method: "POST", body: e.data }).then(x => { if (!x.ok) { fail = true; LOG("envoi refuse " + x.status); } })).catch(er => { fail = true; LOG("envoi impossible " + er.message); }); };
   r.onstop = async () => { await chain; ac.close();
     if (!fail) { const x = await fetch(`api/studio/end?id=${id}`, { method: "POST", body: "" }).then(x => x.json()).catch(() => ({})); if (!x.ok) fail = true;
       else { $("recSt").innerHTML = "✅ Vidéo envoyée : <b>" + x.file + "</b><br>Dossier : " + (SRV_FOLDER || "videos") + " — dans Capture vidéo d'ici quelques secondes."; return; } }
     const a = document.createElement("a"), nm = "RSIM_studio_" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + "." + ext;
     a.href = URL.createObjectURL(new Blob(all, { type: mt.split(";")[0] })); a.download = nm; document.body.appendChild(a); a.click();
     $("recSt").innerHTML = "⚠ RSIM n'a pas reçu la vidéo (redémarre RSIM Dash). Elle a été <b>téléchargée</b> : dossier Téléchargements, " + nm + "."; };
+  r.onerror = ev => { LOG("MediaRecorder : " + (ev.error && ev.error.message)); $("recSt").textContent = "⚠ Erreur d'enregistrement : " + (ev.error && ev.error.message); };
+  LOG("debut " + mt + " " + OW + "x" + OH + " " + S.ofps + " i/s " + S.mbps + " Mb/s, son " + audio + ", rendu " + fpsV + " i/s");
   r.start(2000); REC = { r, ac }; recT0 = Date.now(); $("rec").classList.add("on"); $("rec").textContent = "⏹ Arrêter"; $("recDot").style.display = "block";
   $("recSt").textContent = "Enregistrement " + (ext === "mp4" ? "MP4" : "WebM") + " · " + S.mbps + " Mb/s" + (audio ? " · avec son" : " · sans son");
 }
@@ -534,6 +547,8 @@ addEventListener("keydown", e => { if (e.key === "Escape") document.body.classLi
   try { const c = await (await fetch("api/studio/cfg", { cache: "no-store" })).json();
     if (c && c.pts) { const m = c.mask; delete c.mask; S = Object.assign({}, DEF, c); if (m) MASKURL = m; } } catch (e) {}
   if (!Array.isArray(S.els)) S.els = [];
+  if (S.out === "2160x3840") { S.out = "1080x1920"; save(); }
+  if (S.res === "3840x2160") { S.res = "1920x1080"; save(); }
   fillUi(); layout(); setMode("corner"); syncEls(); loadLists(); startTicks();
   try { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop()); } catch (e) {}
   await listDevs(); if (S.dev) startCam();
