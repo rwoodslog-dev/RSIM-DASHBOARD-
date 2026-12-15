@@ -98,7 +98,7 @@
       <label class="chk"><input type="checkbox" id="kAuto"> Assembler tout seul à l'arrêt (sans passer par l'étape de réglage)</label>
       <div class="row"><button id="bReasm">🎬 Assembler la dernière vidéo</button></div>
       <div class="row"><select id="kOut"><option value="1080x1920">Portrait 1080×1920</option><option value="720x1280">Portrait 720×1280</option><option value="1920x1080">Paysage 1920×1080</option></select></div>
-      <div class="row"><select id="kOfps"><option value="30">30 i/s (conseillé)</option><option value="60">60 i/s (PC puissant)</option></select>
+      <div class="row"><select id="kOfps"><option value="native">i/s de l'écran du jeu (natif)</option><option value="60">60 i/s</option><option value="30">30 i/s</option></select>
         <select id="kMbps"><option value="8">8 Mb/s</option><option value="16">16 Mb/s</option><option value="30">30 Mb/s</option><option value="50">50 Mb/s</option></select></div>
       <label class="chk"><input type="checkbox" id="kFollow"> Démarrer / arrêter avec ⏺ de RSIM</label>
       <div class="row"><select id="kMic"><option value="">Pas de micro</option></select></div>
@@ -125,7 +125,7 @@ addEventListener("error", e => LOG("erreur : " + e.message + " (" + (e.lineno ||
 addEventListener("unhandledrejection", e => LOG("erreur : " + (e.reason && e.reason.message || e.reason)));
 const toast = s => { const t = $("toast"); t.textContent = s; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 2200); };
 const DEF = { dev: "", res: "1920x1080", cfps: "30", rot: 0, mir: false, bri: 0, con: 1, sat: 1, gam: 1, temp: 0, sharp: 0.3, zoom: 1, px: 0, py: 0,
-  stab: true, sep: true, autoAsm: false, camName: "", out: "1080x1920", ofps: "30", mbps: "16", scrOn: true, sb: 0.9, sz: 1, sf: 1.5, follow: true, mic: "",
+  stab: true, sep: true, autoAsm: false, camName: "", out: "1080x1920", ofps: "native", mbps: "16", scrOn: true, sb: 0.9, sz: 1, sf: 1.5, follow: true, mic: "",
   pts: [[0.25, 0.25], [0.8, 0.27], [0.8, 0.55], [0.25, 0.52]], els: [] };
 let S; try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem("rsimStudio") || "{}")); } catch (e) { S = Object.assign({}, DEF); }
 let MASKURL = "";
@@ -319,7 +319,7 @@ function frame() {
   frame.p = 0;
   const t0 = performance.now(); fpsN++;
   if (t0 - fpsT > 2000) { fpsV = Math.round(fpsN * 1000 / (t0 - fpsT)); fpsN = 0; fpsT = t0;
-    const low = !EDIT && fpsV < (+S.ofps || 30) * 0.75;
+    const low = !EDIT && fpsV < (S.ofps === "native" ? 60 : +S.ofps || 30) * 0.75;
     if (!EDIT) $("info").textContent = (CAM.videoWidth ? `Caméra ${CAM.videoWidth}×${CAM.videoHeight}` : "Pas de caméra") + ` · rendu ${fpsV} i/s` + (low ? " ⚠ PC trop chargé : baisse les i/s ou la caméra" : "");
     $("info").style.color = low ? "#ffb020" : ""; if (low && REC) LOG("rendu lent " + fpsV + " i/s, cout " + costT.toFixed(0) + " ms"); }
   const nowF = performance.now(); if (REC && lastF && nowF - lastF > 1200) frozen = nowF; lastF = nowF;
@@ -554,10 +554,10 @@ function startTicks() {                             // ping-pong : l'image suiva
     const src = "let iv=33;onmessage=e=>{if(e.data.iv){iv=e.data.iv;postMessage(0);return}setTimeout(()=>postMessage(0),Math.max(4,iv-e.data.took))}";
     TICK = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
     TICK.onmessage = () => { const a = performance.now(); try { frame(); } catch (e) {} TICK.postMessage({ took: performance.now() - a }); };
-    TICK.postMessage({ iv: Math.round(1000 / (+S.ofps || 30)) });
+    TICK.postMessage({ iv: Math.round(1000 / (S.ofps === "native" ? 60 : +S.ofps || 30)) });
   } catch (e) { const loop = () => { frame(); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
 }
-$("kOfps").addEventListener("change", () => TICK && TICK.postMessage({ iv: Math.round(1000 / (+S.ofps || 30)) }));
+$("kOfps").addEventListener("change", () => TICK && TICK.postMessage({ iv: Math.round(1000 / (S.ofps === "native" ? 60 : +S.ofps || 30)) }));
 
 /* ---------- enregistrement : image finale -> RSIM par morceaux (copie de secours telechargee si RSIM ne repond pas) ---------- */
 let REC = null, recT0 = 0, SRV_OK = false, SRV_FOLDER = "";
@@ -569,7 +569,7 @@ async function recStart() {
 }
 async function recStart2(attempt = 0) {
   if (!CAM.srcObject) await startCam();
-  const st = OUT.captureStream(+S.ofps), tracks = [...st.getVideoTracks()];
+  const st = OUT.captureStream(S.ofps === "native" ? 60 : +S.ofps), tracks = [...st.getVideoTracks()];
   // son ramene en stereo 48 kHz : un casque « 7.1 virtuel » donne 8 canaux, que l'encodeur AAC refuse
   const ac = new AudioContext({ sampleRate: 48000 }), dst = ac.createMediaStreamDestination(); let audio = false;
   dst.channelCount = 2; dst.channelCountMode = "explicit"; dst.channelInterpretation = "speakers";
@@ -677,6 +677,7 @@ if (EDIT) {
   try { const c = await (await fetch("api/studio/cfg", { cache: "no-store" })).json();
     if (c && c.pts) { const m = c.mask; delete c.mask; S = Object.assign({}, DEF, c); if (m) MASKURL = m; } } catch (e) {}
   if (!Array.isArray(S.els)) S.els = [];
+  if (!S.fpsNat) { S.ofps = "native"; S.fpsNat = 1; save(); }     // cadence de l'ecran du jeu par defaut
   if (S.out === "2160x3840") { S.out = "1080x1920"; save(); }
   if (S.res === "3840x2160") { S.res = "1920x1080"; save(); }
   fillUi(); layout(); setMode("corner"); syncEls(); loadLists(); startTicks();

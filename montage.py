@@ -398,7 +398,11 @@ class Montage:
             return False
         off = float(cam.get("off") or 0)
         OW, OH = [int(x) for x in str(S.get("out") or "1080x1920").split("x")]
-        fps = int(S.get("ofps") or 30)
+        if str(S.get("ofps") or "native") == "native":    # meme cadence que la capture de l'ecran du jeu (60 i/s le plus souvent)
+            _, _, sf, _ = self.probe(src, True)
+            fps = int(round(min(60, sf or 60)))
+        else:
+            fps = int(S.get("ofps") or 30)
         VW, VH, _, _ = self.probe(cpath, True)
         if not VW:
             job["err"] = "vidéo de la caméra illisible"
@@ -433,7 +437,7 @@ class Montage:
         if S.get("scrOn", True):
             pts = S.get("pts") or [[0.25, 0.25], [0.8, 0.27], [0.8, 0.55], [0.25, 0.52]]      # HG, HD, BD, BG
             q = [pts[0], pts[1], pts[3], pts[2]]                                                     # ordre ffmpeg : HG, HD, BG, BD
-            persp = "perspective=%s:sense=destination:interpolation=linear" % ":".join("%.1f:%.1f" % (p[0] * OW, p[1] * OH) for p in q)
+            persp = "perspective=%s:sense=destination:interpolation=cubic" % ":".join("%.1f:%.1f" % (p[0] * OW, p[1] * OH) for p in q)
             sz, sb = max(1.0, float(S.get("sz") or 1)), float(S.get("sb") or 0.9)
             g.append("[0:v]fps=%d,setpts=PTS-STARTPTS,crop=iw/%.3f:ih/%.3f,scale=%d:%d,colorchannelmixer=rr=%.3f:gg=%.3f:bb=%.3f,%s,format=rgba[sw]"
                      % (fps, sz, sz, OW, OH, sb, sb, sb, persp))
