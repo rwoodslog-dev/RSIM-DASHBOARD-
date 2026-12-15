@@ -2316,8 +2316,8 @@ def dirt_udp_fix():
                 with open(f, encoding="utf-8", errors="replace") as fh:
                     x = fh.read()
                 m = re.search(r"<udp\s[^>]*/>", x)
-                want = '<udp enabled="true" extradata="3" ip="127.0.0.1" port="20777" delay="1" />'
-                if m and re.search(r'enabled="true"', m.group(0)) and re.search(r'extradata="3"', m.group(0)) and 'port="20777"' in m.group(0):
+                want = '<udp enabled="true" extradata="3" ip="127.0.0.1" port="20787" delay="1" />'      # port reserve a RSIM (relaye sur 20777)
+                if m and re.search(r'enabled="true"', m.group(0)) and re.search(r'extradata="3"', m.group(0)) and 'port="20787"' in m.group(0):
                     continue
                 if not os.path.isfile(f + ".avant_rsim"):
                     shutil.copy2(f, f + ".avant_rsim")
@@ -2330,7 +2330,7 @@ def dirt_udp_fix():
                 with open(f, "w", encoding="utf-8") as fh:
                     fh.write(x)
                 done.append(g)
-                print("  > %s : telemetrie UDP activee dans le jeu (port 20777) -> relance le jeu" % g)
+                print("  > %s : telemetrie UDP activee dans le jeu (port 20787, relaye sur 20777) -> relance le jeu" % g)
             except Exception as e:
                 print("  ! %s : activation UDP impossible : %s" % (g, e))
     return done

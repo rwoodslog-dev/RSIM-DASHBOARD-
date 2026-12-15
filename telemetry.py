@@ -1187,11 +1187,65 @@ class EAWRC(UdpGame):
 
 
 class DirtRally(UdpGame):
-    """DiRT Rally 1 / 2.0 : format Codemasters 'extradata=3' (66 floats) sur le port 20777."""
-    PORT, LABEL = 20777, "DiRT Rally 2.0"
+    """DiRT Rally 1 / 2.0 : format Codemasters 'extradata=3' (66 floats).
+    Le jeu envoie a RSIM sur le port 20787 (port reserve, regle tout seul dans le jeu) : aucune autre appli ne peut
+    « voler » les paquets. RSIM les renvoie ensuite sur 20777 pour les autres applis (Pacenote Pal, SimHub...).
+    L'ancien port 20777 reste ecoute aussi, au cas ou le jeu n'est pas encore regle."""
+    PORT, LABEL = 20787, "DiRT Rally 2.0"
+    FWD = ("127.0.0.1", 20777)
+
+    def __init__(self):
+        super().__init__()
+        self.sock2, self.fwd = None, None
+
+    def _bind(self):
+        ok = super()._bind()
+        if self.sock2 is None:
+            try:
+                s2 = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM)
+                s2.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
+                s2.bind(("0.0.0.0", 20777))
+                s2.setblocking(False)
+                self.sock2 = s2
+            except OSError:
+                self.sock2 = False
+        return ok or bool(self.sock2)
+
+    def _drain(self):
+        got = None
+        if self.sock:
+            while True:
+                try:
+                    b, _ = self.sock.recvfrom(4096)
+                except (BlockingIOError, OSError):
+                    break
+                try:                                   # relais pour les autres applis qui ecoutent 20777
+                    if self.fwd is None:
+                        self.fwd = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM)
+                    self.fwd.sendto(b, self.FWD)
+                except OSError:
+                    pass
+                if self.accept(b):
+                    got = b
+        if got is not None and self.sock2:             # le jeu envoie bien sur le port reserve : 20777 est laisse aux autres applis
+            try:
+                self.sock2.close()
+            except OSError:
+                pass
+            self.sock2 = False
+        if self.sock2:
+            while True:
+                try:
+                    b, _ = self.sock2.recvfrom(4096)
+                except (BlockingIOError, OSError):
+                    break
+                if self.accept(b):
+                    got = b
+        if got is not None:
+            self.pkt, self.last_pkt = got, time.time()
 
     def accept(self, b):
-        return len(b) >= 256
+        return len(b) in (264, 268) or 256 <= len(b) <= 280
 
     def open(self):
         ok = super().open()
