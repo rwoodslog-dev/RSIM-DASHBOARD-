@@ -1851,6 +1851,16 @@ def make_handler(st):
                     return self.send(200, {"ok": True})
                 except Exception as e:
                     return self.send(400, {"ok": False, "error": str(e)})
+            if u.path in ("/api/studio/chunk", "/api/studio/end"):   # video du Studio en direct envoyee par morceaux
+                sd = getattr(st.cap, "studio", None)
+                qq = parse_qs(u.query)
+                sid = (qq.get("id") or [""])[0]
+                if not sd:
+                    return self.send(503, {"ok": False})
+                if u.path == "/api/studio/end":
+                    self.rfile.read(n)
+                    return self.send(200, sd.end(sid))
+                return self.send(200, {"ok": sd.chunk(sid, (qq.get("ext") or ["webm"])[0], self.rfile.read(n))})
             if u.path == "/api/montage/phone":         # video du telephone envoyee telle quelle (gros fichier, par morceaux)
                 mt = getattr(st.cap, "montage", None)
                 qq = parse_qs(u.query)
@@ -2989,6 +2999,11 @@ def main():
         st.cap.webcams = webcam.Webcams(BASE, st.cap)
     except Exception as e:
         print("  ! webcams :", e)
+    try:                                                                  # studio en direct (camera du telephone + ecran du jeu incruste)
+        import studio
+        st.cap.studio = studio.Studio(st.cap)
+    except Exception as e:
+        print("  ! studio :", e)
     try:                                                                  # disposition : montage auto ecran + webcams + dash
         import montage
         st.cap.montage = montage.Montage(BASE, st.cap, lambda: PORT[0])

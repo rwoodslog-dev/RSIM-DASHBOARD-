@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Studio en direct</title>
+<!-- Studio en direct : camera du telephone (branche en webcam : Iriun, DroidCam, Lien avec Windows...) en portrait,
+     reglages d'image, et l'ecran du jeu incruste EN TEMPS REEL dans le contour de l'ecran filme (4 coins),
+     ce qui passe devant l'ecran (volant, mains) garde. Enregistrement direct dans les videos RSIM. -->
+<style>
+  :root { --bg:#0b0e12; --p:#11161d; --p2:#161c24; --b:#232c37; --t:#e6edf3; --m:#8fa3b5; --a:#3fd0ff; --r:#ff3b30; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--t); font:14px/1.4 "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:10px 16px; background:var(--p); border-bottom:1px solid var(--b); flex-wrap:wrap; }
+  header a { color:var(--a); text-decoration:none; font-weight:600; } header h1 { margin:0; font-size:18px; }
+  input, select, button { font:inherit; color:var(--t); background:var(--p2); border:1px solid var(--b); border-radius:8px; padding:5px 9px; }
+  button { cursor:pointer; } button.on, .pri { background:#1d6fe0; border-color:#1d6fe0; }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:14px; padding:12px 16px; }
+  .panel { background:var(--p); border:1px solid var(--b); border-radius:10px; padding:10px 12px; max-height:calc(100vh - 80px); overflow:auto; }
+  h3 { margin:12px 0 4px; font-size:14px; color:var(--a); } h3:first-child { margin-top:0; }
+  .hint { color:var(--m); font-size:12.5px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px; } .row > select { flex:1; min-width:0; }
+  label.s { color:var(--m); font-size:12px; display:flex; justify-content:space-between; margin-top:5px; } label.s span { color:var(--t); }
+  input[type=range] { width:100%; padding:0; }
+  .chk { display:flex; gap:7px; align-items:center; margin-top:6px; cursor:pointer; }
+  .stage { position:relative; justify-self:center; height:calc(100vh - 90px); background:#000; border-radius:10px; overflow:hidden; box-shadow:0 0 0 1px var(--b); }
+  .stage canvas { position:absolute; inset:0; width:100%; height:100%; }
+  #ov { touch-action:none; }
+  #rec { background:#2a1214; border-color:var(--r); font-weight:700; } #rec.on { background:var(--r); }
+  #tm { font-variant-numeric:tabular-nums; font-weight:700; }
+  .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#1d6fe0; padding:8px 16px; border-radius:8px; display:none; z-index:9; }
+  body.full header, body.full .panel { display:none; } body.full main { display:block; padding:0; } body.full .stage { height:100vh; border-radius:0; margin:auto; }
+</style>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<header>
+  <a href="videos.html">← Capture vidéo</a><h1>📡 Studio en direct</h1>
+  <span class="hint" id="info" style="margin-left:auto"></span>
+</header>
+<main>
+  <div class="panel">
+    <h3>1 · Caméra (téléphone)</h3>
+    <div class="hint">Branche ton téléphone comme webcam avec <b>Iriun Webcam</b> ou <b>DroidCam</b> (appli sur le téléphone + logiciel sur le PC, même Wi-Fi ou câble USB). Exposition, mise au point et flash se règlent dans l'appli du téléphone.</div>
+    <div class="row"><select id="kDev"></select><button id="bCam" class="pri">▶ Caméra</button></div>
+    <div class="row">
+      <select id="kRes"><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="2560x1440">1440p</option><option value="3840x2160">4K</option></select>
+      <select id="kCfps"><option value="30">30 i/s</option><option value="60">60 i/s</option></select>
+    </div>
+    <div class="row">
+      <select id="kRot"><option value="0">Rotation 0°</option><option value="90">Rotation 90°</option><option value="180">Rotation 180°</option><option value="270">Rotation 270°</option></select>
+      <label class="chk" style="margin:0"><input type="checkbox" id="kMir"> Miroir</label>
+    </div>
+    <h3>Image de la caméra</h3>
+    <div id="sl"></div>
+    <div class="row"><button id="bResetImg">Image d'origine</button></div>
+
+    <h3>2 · Vidéo finale</h3>
+    <div class="row">
+      <select id="kOut"><option value="1080x1920">Portrait 1080×1920</option><option value="720x1280">Portrait 720×1280</option><option value="1920x1080">Paysage 1920×1080</option><option value="2160x3840">Portrait 4K</option></select>
+      <select id="kOfps"><option value="30">30 i/s</option><option value="60">60 i/s</option></select>
+      <select id="kMbps"><option value="8">Qualité 8 Mb/s</option><option value="16" selected>16 Mb/s</option><option value="30">30 Mb/s</option><option value="50">50 Mb/s</option></select>
+    </div>
+
+    <h3>3 · Écran du jeu incrusté</h3>
+    <div class="row"><button id="bScr" class="pri">🖥 Choisir l'écran du jeu</button><label class="chk" style="margin:0"><input type="checkbox" id="kScrOn" checked> Incruster</label></div>
+    <div class="hint">Coche « Partager l'audio du système » pour avoir le son du jeu dans la vidéo.</div>
+    <div class="row"><button id="mCorner" class="on">⬚ Placer les 4 coins</button><button id="mPaint">🖌 Ce qui est devant</button></div>
+    <div class="row" id="paintRow" style="display:none"><button id="pKeep" class="on">Garder</button><button id="pErase">Effacer</button>
+      <input type="range" id="pSize" min="5" max="150" value="45" style="flex:1"><button id="pClear">Tout effacer</button></div>
+    <label class="s">Luminosité de l'écran <span id="vSb"></span></label><input type="range" id="kSb" min="0.4" max="1.4" step="0.01">
+    <label class="s">Zoom dans l'écran <span id="vSz"></span></label><input type="range" id="kSz" min="1" max="1.6" step="0.01">
+    <label class="s">Bords adoucis <span id="vSf"></span></label><input type="range" id="kSf" min="0" max="6" step="0.1">
+
+    <h3>4 · Enregistrer</h3>
+    <label class="chk"><input type="checkbox" id="kFollow" checked> Démarrer / arrêter avec ⏺ de RSIM</label>
+    <div class="row"><select id="kMic"><option value="">Pas de micro</option></select></div>
+    <div class="row"><button id="rec">⏺ Enregistrer</button><span id="tm"></span><button id="bFull" style="margin-left:auto">⛶ Plein écran</button></div>
+    <div class="hint" id="recSt">La vidéo arrive dans Capture vidéo (nom terminé par _studio). Plein écran : pour la filmer avec OBS (capture de fenêtre).</div>
+  </div>
+  <div class="stage" id="stage"><canvas id="gl"></canvas><canvas id="ov"></canvas></div>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const toast = s => { const t = $("toast"); t.textContent = s; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 2200); };
+const DEF = { dev: "", res: "1920x1080", cfps: "30", rot: 0, mir: false, bri: 0, con: 1, sat: 1, gam: 1, temp: 0, sharp: 0.3, zoom: 1, px: 0, py: 0,
+  out: "1080x1920", ofps: "30", mbps: "16", scrOn: true, sb: 0.9, sz: 1, sf: 1.5, follow: true, mic: "",
+  pts: [[0.25, 0.25], [0.8, 0.27], [0.8, 0.55], [0.25, 0.52]] };       // HG, HD, BD, BG (proportions de la video finale)
+let S; try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem("rsimStudio") || "{}")); } catch (e) { S = Object.assign({}, DEF); }
+let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem("rsimStudio", JSON.stringify(S)); } catch (e) {} }, 300); };
+const SL = [["bri", "Luminosité", -0.5, 0.5, 0.01, v => (v > 0 ? "+" : "") + Math.round(v * 100)], ["con", "Contraste", 0.5, 2, 0.01, v => v.toFixed(2)],
+  ["sat", "Saturation", 0, 2, 0.01, v => v.toFixed(2)], ["gam", "Gamma (ombres)", 0.5, 2, 0.01, v => v.toFixed(2)], ["temp", "Température (froid / chaud)", -1, 1, 0.01, v => (v > 0 ? "+" : "") + Math.round(v * 100)],
+  ["sharp", "Netteté", 0, 2, 0.01, v => v.toFixed(2)], ["zoom", "Zoom", 1, 3, 0.01, v => v.toFixed(2) + "×"], ["px", "Cadrage gauche / droite", -1, 1, 0.01, v => v.toFixed(2)], ["py", "Cadrage haut / bas", -1, 1, 0.01, v => v.toFixed(2)]];
+$("sl").innerHTML = SL.map(([k, n, a, b, st]) => `<label class="s">${n} <span id="v_${k}"></span></label><input type="range" id="k_${k}" min="${a}" max="${b}" step="${st}">`).join("");
+function fillUi() {
+  for (const [k, , , , , f] of SL) { $("k_" + k).value = S[k]; $("v_" + k).textContent = f(+S[k]); }
+  $("kRes").value = S.res; $("kCfps").value = S.cfps; $("kRot").value = S.rot; $("kMir").checked = S.mir; $("kOut").value = S.out; $("kOfps").value = S.ofps;
+  $("kMbps").value = S.mbps; $("kScrOn").checked = S.scrOn; $("kFollow").checked = S.follow;
+  $("kSb").value = S.sb; $("vSb").textContent = Math.round(S.sb * 100) + " %"; $("kSz").value = S.sz; $("vSz").textContent = (+S.sz).toFixed(2) + "×";
+  $("kSf").value = S.sf; $("vSf").textContent = (+S.sf).toFixed(1);
+}
+for (const [k, , , , , f] of SL) $("k_" + k).oninput = e => { S[k] = +e.target.value; $("v_" + k).textContent = f(S[k]); save(); };
+$("bResetImg").onclick = () => { for (const k of ["bri", "con", "sat", "gam", "temp", "sharp", "zoom", "px", "py"]) S[k] = DEF[k]; fillUi(); save(); };
+$("kRot").onchange = e => { S.rot = +e.target.value; save(); };
+$("kMir").onchange = e => { S.mir = e.target.checked; save(); };
+$("kRes").onchange = e => { S.res = e.target.value; save(); if (CAM.srcObject) startCam(); };
+$("kCfps").onchange = e => { S.cfps = e.target.value; save(); if (CAM.srcObject) startCam(); };
+$("kOut").onchange = e => { S.out = e.target.value; save(); layout(); };
+$("kOfps").onchange = e => { S.ofps = e.target.value; save(); };
+$("kMbps").onchange = e => { S.mbps = e.target.value; save(); };
+$("kScrOn").onchange = e => { S.scrOn = e.target.checked; save(); };
+$("kFollow").onchange = e => { S.follow = e.target.checked; save(); };
+$("kSb").oninput = e => { S.sb = +e.target.value; $("vSb").textContent = Math.round(S.sb * 100) + " %"; save(); };
+$("kSz").oninput = e => { S.sz = +e.target.value; $("vSz").textContent = S.sz.toFixed(2) + "×"; save(); };
+$("kSf").oninput = e => { S.sf = +e.target.value; $("vSf").textContent = S.sf.toFixed(1); save(); };
+$("kMic").onchange = e => { S.mic = e.target.value; save(); };
+
+/* ---------- sources ---------- */
+const CAM = document.createElement("video"), SCR = document.createElement("video");
+for (const v of [CAM, SCR]) { v.muted = true; v.playsInline = true; v.autoplay = true; }
+async function listDevs() {
+  const d = await navigator.mediaDevices.enumerateDevices();
+  const cams = d.filter(x => x.kind === "videoinput"), mics = d.filter(x => x.kind === "audioinput");
+  $("kDev").innerHTML = cams.length ? cams.map((c, i) => `<option value="${c.deviceId}">${c.label || "Caméra " + (i + 1)}</option>`).join("") : "<option value=''>Aucune caméra</option>";
+  const pick = cams.find(c => c.deviceId === S.dev) || cams.find(c => /iriun|droidcam|virtual|phone|camo/i.test(c.label)) || cams[0];
+  if (pick) $("kDev").value = pick.deviceId;
+  $("kMic").innerHTML = "<option value=''>Pas de micro</option>" + mics.map((m, i) => `<option value="${m.deviceId}">🎤 ${m.label || "Micro " + (i + 1)}</option>`).join("");
+  $("kMic").value = mics.some(m => m.deviceId === S.mic) ? S.mic : "";
+}
+async function startCam() {
+  if (CAM.srcObject) CAM.srcObject.getTracks().forEach(t => t.stop());
+  const [w, h] = S.res.split("x").map(Number);
+  S.dev = $("kDev").value; save();
+  try {
+    CAM.srcObject = await navigator.mediaDevices.getUserMedia({ video: { deviceId: S.dev ? { exact: S.dev } : undefined, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: +S.cfps } }, audio: false });
+    await CAM.play(); const st = CAM.srcObject.getVideoTracks()[0].getSettings();
+    $("info").textContent = `Caméra ${st.width}×${st.height} · ${Math.round(st.frameRate || 0)} i/s`;
+    listDevs();
+  } catch (e) { toast("Caméra impossible : " + e.message); }
+}
+$("bCam").onclick = startCam;
+$("kDev").onchange = startCam;
+$("bScr").onclick = async () => {
+  try {
+    if (SCR.srcObject) SCR.srcObject.getTracks().forEach(t => t.stop());
+    SCR.srcObject = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60, cursor: "never" }, audio: true, selfBrowserSurface: "exclude", systemAudio: "include" });
+    await SCR.play(); toast(SCR.srcObject.getAudioTracks().length ? "Écran + son du jeu" : "Écran (sans le son)");
+  } catch (e) { toast("Écran non partagé"); }
+};
+
+/* ---------- rendu WebGL ---------- */
+const gl = $("gl").getContext("webgl2", { preserveDrawingBuffer: false, antialias: false });
+const VS = `#version 300 es
+in vec2 a; out vec2 v; void main(){ v = vec2(a.x*.5+.5, .5-a.y*.5); gl_Position = vec4(a,0,1); }`;
+const FS = `#version 300 es
+precision highp float; in vec2 v; out vec4 o;
+uniform sampler2D cam, scr, msk; uniform vec2 O, V, pan; uniform float k; uniform int rot; uniform bool mir, hasCam, hasScr;
+uniform float bri, con, sat, gam, temp, sharp, sb, sz, sf; uniform mat3 H;
+vec2 camUv(vec2 p){                       // pixel de sortie -> coordonnees dans l'image brute de la camera
+  vec2 d = (p*O - O*.5)/k + pan;
+  if (mir) d.x = -d.x;
+  if (rot==90) d = vec2(d.y, -d.x); else if (rot==180) d = -d; else if (rot==270) d = vec2(-d.y, d.x);
+  return (d + V*.5)/V; }
+vec3 grade(vec3 c){
+  c = pow(max(c, 0.), vec3(1./gam));
+  c = (c - .5)*con + .5 + bri;
+  float l = dot(c, vec3(.299,.587,.114)); c = mix(vec3(l), c, sat);
+  c += vec3(.06,.0,-.06)*temp; return clamp(c, 0., 1.); }
+void main(){
+  vec3 c = vec3(0);
+  if (hasCam) {
+    vec2 u = camUv(v), t = 1./V;
+    c = texture(cam, u).rgb;
+    if (sharp > .01) { vec3 b = (texture(cam, u+vec2(t.x,0)).rgb + texture(cam, u-vec2(t.x,0)).rgb + texture(cam, u+vec2(0,t.y)).rgb + texture(cam, u-vec2(0,t.y)).rgb)*.25; c += (c-b)*sharp; }
+    c = grade(c);
+  }
+  if (hasScr) {
+    vec3 h = H*vec3(v,1.); vec2 s = h.xy/h.z;                 // point de l'image du jeu qui tombe ici
+    vec2 px = fwidth(s)*(1.+sf);
+    float inside = smoothstep(0., px.x, s.x)*smoothstep(0., px.x, 1.-s.x)*smoothstep(0., px.y, s.y)*smoothstep(0., px.y, 1.-s.y);
+    float a = inside*(1. - texture(msk, v).r);
+    vec2 q = .5 + (clamp(s,0.,1.) - .5)/sz;
+    c = mix(c, texture(scr, q).rgb*sb, a);
+  }
+  o = vec4(c, 1.); }`;
+function sh(t, s) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(x); return x; }
+const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const al = gl.getAttribLocation(pr, "a"); gl.enableVertexAttribArray(al); gl.vertexAttribPointer(al, 2, gl.FLOAT, false, 0, 0);
+const U = n => gl.getUniformLocation(pr, n);
+function tex(unit) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, v);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255])); return t; }
+const tCam = tex(0), tScr = tex(1), tMsk = tex(2);
+gl.uniform1i(U("cam"), 0); gl.uniform1i(U("scr"), 1); gl.uniform1i(U("msk"), 2);
+
+/* zone « devant l'ecran » : masque peint (blanc = garde la camera) */
+const MK = document.createElement("canvas"), mx = MK.getContext("2d");
+let mskDirty = true;
+function loadMask() { const d = localStorage.getItem("rsimStudioMask"); if (!d) return; const im = new Image(); im.onload = () => { mx.drawImage(im, 0, 0, MK.width, MK.height); mskDirty = true; }; im.src = d; }
+let mskT; const saveMask = () => { clearTimeout(mskT); mskT = setTimeout(() => { try { localStorage.setItem("rsimStudioMask", MK.toDataURL("image/png")); } catch (e) {} }, 500); };
+
+/* homographie : coin du jeu (0..1) -> point de la video finale, puis inverse */
+function sq2quad(p) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = p;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1, g = (dx3 * dy2 - dx2 * dy3) / den, h = (dx1 * dy3 - dx3 * dy1) / den;
+  return [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h, 1];
+}
+function inv3(m) {
+  const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+  return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
+}
+let OW = 1080, OH = 1920;
+function layout() {
+  [OW, OH] = S.out.split("x").map(Number);
+  $("gl").width = OW; $("gl").height = OH; MK.width = Math.round(OW / 2); MK.height = Math.round(OH / 2); loadMask();
+  const st = $("stage"); st.style.aspectRatio = OW + "/" + OH;
+  st.style.height = OW > OH ? "auto" : ""; st.style.width = OW > OH ? "100%" : "";
+  $("ov").width = st.clientWidth * devicePixelRatio; $("ov").height = st.clientHeight * devicePixelRatio;
+}
+addEventListener("resize", () => { $("ov").width = $("stage").clientWidth * devicePixelRatio; $("ov").height = $("stage").clientHeight * devicePixelRatio; });
+function frame() {
+  gl.viewport(0, 0, OW, OH);
+  const hasCam = CAM.readyState >= 2 && CAM.videoWidth, hasScr = S.scrOn && SCR.readyState >= 2 && SCR.videoWidth;
+  if (hasCam) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tCam); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, CAM); }
+  if (hasScr) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tScr); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, SCR); }
+  if (mskDirty) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tMsk); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, MK); mskDirty = false; }
+  const VW = CAM.videoWidth || 1, VH = CAM.videoHeight || 1, side = S.rot === 90 || S.rot === 270, EW = side ? VH : VW, EH = side ? VW : VH;
+  const k = Math.max(OW / EW, OH / EH) * S.zoom, fx = Math.max(0, (EW - OW / k) / 2), fy = Math.max(0, (EH - OH / k) / 2);
+  gl.uniform2f(U("O"), OW, OH); gl.uniform2f(U("V"), VW, VH); gl.uniform1f(U("k"), k); gl.uniform2f(U("pan"), S.px * fx, S.py * fy);
+  gl.uniform1i(U("rot"), S.rot); gl.uniform1i(U("mir"), S.mir ? 1 : 0); gl.uniform1i(U("hasCam"), hasCam ? 1 : 0); gl.uniform1i(U("hasScr"), hasScr ? 1 : 0);
+  for (const n of ["bri", "con", "sat", "gam", "temp", "sharp", "sb", "sz", "sf"]) gl.uniform1f(U(n), +S[n]);
+  const P = S.pts, Hm = inv3(sq2quad([P[0], P[1], P[2], P[3]]));
+  gl.uniformMatrix3fv(U("H"), true, new Float32Array(Hm));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  overlay(); requestAnimationFrame(frame);
+}
+
+/* ---------- reglage a la souris : coins / pinceau (rien de cela n'est enregistre) ---------- */
+const ov = $("ov"), oc = ov.getContext("2d");
+let MODE = "corner", keep = true, dragI = -1, last = null, hover = null;
+function overlay() {
+  const W = ov.width, H = ov.height; oc.clearRect(0, 0, W, H);
+  if (document.body.classList.contains("full") || REC) return;
+  if (MODE === "corner") {
+    const P = S.pts.map(p => [p[0] * W, p[1] * H]);
+    oc.strokeStyle = "#3fd0ff"; oc.lineWidth = 2 * devicePixelRatio; oc.beginPath(); P.forEach((p, i) => i ? oc.lineTo(...p) : oc.moveTo(...p)); oc.closePath(); oc.stroke();
+    ["HG", "HD", "BD", "BG"].forEach((n, i) => { oc.fillStyle = dragI === i ? "#fff" : "#3fd0ff"; oc.beginPath(); oc.arc(P[i][0], P[i][1], 11 * devicePixelRatio, 0, 7); oc.fill();
+      oc.fillStyle = "#000"; oc.font = `bold ${9 * devicePixelRatio}px Segoe UI`; oc.textAlign = "center"; oc.textBaseline = "middle"; oc.fillText(n, P[i][0], P[i][1]); });
+  } else {
+    oc.globalAlpha = 0.4; oc.drawImage(MK, 0, 0, W, H); oc.globalCompositeOperation = "source-in"; oc.fillStyle = "#28dc5a"; oc.fillRect(0, 0, W, H);
+    oc.globalCompositeOperation = "source-over"; oc.globalAlpha = 1;
+    if (hover) { oc.strokeStyle = keep ? "#28dc5a" : "#ff6060"; oc.lineWidth = 2; oc.beginPath(); oc.arc(hover[0] * W, hover[1] * H, +$("pSize").value / MK.width * W / 2, 0, 7); oc.stroke(); }
+  }
+}
+const pos = e => { const r = ov.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+function dab(p) {
+  const x = p[0] * MK.width, y = p[1] * MK.height, s = +$("pSize").value;
+  mx.globalCompositeOperation = keep ? "source-over" : "destination-out"; mx.fillStyle = "#fff"; mx.strokeStyle = "#fff"; mx.lineCap = "round"; mx.lineWidth = s;
+  if (last) { mx.beginPath(); mx.moveTo(last[0] * MK.width, last[1] * MK.height); mx.lineTo(x, y); mx.stroke(); }
+  mx.beginPath(); mx.arc(x, y, s / 2, 0, 7); mx.fill(); mx.globalCompositeOperation = "source-over"; last = p; mskDirty = true;
+}
+ov.addEventListener("pointerdown", e => {
+  const p = pos(e); ov.setPointerCapture(e.pointerId);
+  if (MODE === "corner") { let b = -1, bd = 0.05; S.pts.forEach((q, i) => { const d = Math.hypot((q[0] - p[0]) * OW / OH, q[1] - p[1]); if (d < bd) { bd = d; b = i; } }); dragI = b; }
+  else { last = null; dab(p); }
+});
+ov.addEventListener("pointermove", e => {
+  const p = pos(e); hover = p;
+  if (MODE === "corner" && dragI >= 0) S.pts[dragI] = [+p[0].toFixed(4), +p[1].toFixed(4)];
+  else if (MODE === "paint" && e.buttons) dab(p);
+});
+ov.addEventListener("pointerup", () => { if (dragI >= 0) { dragI = -1; save(); } if (MODE === "paint") { last = null; saveMask(); } });
+ov.addEventListener("pointerleave", () => hover = null);
+function setMode(m) { MODE = m; $("mCorner").classList.toggle("on", m === "corner"); $("mPaint").classList.toggle("on", m === "paint"); $("paintRow").style.display = m === "paint" ? "" : "none"; }
+$("mCorner").onclick = () => setMode("corner"); $("mPaint").onclick = () => setMode("paint");
+$("pKeep").onclick = () => { keep = true; $("pKeep").classList.add("on"); $("pErase").classList.remove("on"); };
+$("pErase").onclick = () => { keep = false; $("pErase").classList.add("on"); $("pKeep").classList.remove("on"); };
+$("pClear").onclick = () => { mx.clearRect(0, 0, MK.width, MK.height); mskDirty = true; saveMask(); };
+
+/* ---------- enregistrement : flux de la video finale -> serveur RSIM par morceaux ---------- */
+let REC = null, recT0 = 0;
+function mime() { for (const m of ["video/mp4;codecs=avc1.640033,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"])
+  if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m; return ""; }
+async function recStart() {
+  if (REC) return;
+  if (!CAM.srcObject) await startCam();
+  const st = $("gl").captureStream(+S.ofps), tracks = [...st.getVideoTracks()];
+  const ac = new AudioContext(), dst = ac.createMediaStreamDestination(); let audio = false;
+  if (SCR.srcObject && SCR.srcObject.getAudioTracks().length) { ac.createMediaStreamSource(new MediaStream(SCR.srcObject.getAudioTracks())).connect(dst); audio = true; }
+  if (S.mic) { try { const m = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: S.mic }, echoCancellation: false } }); ac.createMediaStreamSource(m).connect(dst); audio = true; } catch (e) { toast("Micro indisponible"); } }
+  if (audio) tracks.push(...dst.stream.getAudioTracks());
+  const mt = mime(), id = Date.now().toString(36), ext = mt.includes("mp4") ? "mp4" : "webm";
+  const r = new MediaRecorder(new MediaStream(tracks), { mimeType: mt, videoBitsPerSecond: +S.mbps * 1e6, audioBitsPerSecond: 192000 });
+  let chain = Promise.resolve(), fail = false;
+  r.ondataavailable = e => { if (!e.data.size) return; chain = chain.then(() => fetch(`api/studio/chunk?id=${id}&ext=${ext}`, { method: "POST", body: e.data })).catch(() => { fail = true; }); };
+  r.onstop = async () => { await chain; await fetch(`api/studio/end?id=${id}`, { method: "POST", body: "" }).catch(() => {}); ac.close();
+    $("recSt").textContent = fail ? "⚠ Une partie de la vidéo n'a pas pu être envoyée à RSIM." : "✅ Vidéo envoyée : elle sera dans Capture vidéo d'ici quelques secondes."; };
+  r.start(2000); REC = { r, ac }; recT0 = Date.now(); $("rec").classList.add("on"); $("rec").textContent = "⏹ Arrêter";
+  $("recSt").textContent = "Enregistrement en " + (ext === "mp4" ? "MP4" : "WebM") + " · " + S.mbps + " Mb/s" + (audio ? " · avec son" : " · sans son");
+}
+function recStop() { if (!REC) return; REC.r.stop(); REC = null; $("rec").classList.remove("on"); $("rec").textContent = "⏺ Enregistrer"; $("tm").textContent = ""; }
+$("rec").onclick = () => REC ? recStop() : recStart();
+setInterval(() => { if (REC) { const s = (Date.now() - recT0) / 1000 | 0; $("tm").textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, "0")}`; } }, 500);
+// suit le ⏺ de RSIM (bouton du volant, macro...)
+let rsimOn = null;
+try { const es = new EventSource("api/stream"); es.onmessage = e => { try { const f = JSON.parse(e.data), on = !!(f.rec && f.rec.on);
+  if (rsimOn !== null && on !== rsimOn && S.follow) on ? recStart() : recStop(); rsimOn = on; } catch (x) {} }; } catch (e) {}
+
+$("bFull").onclick = () => { document.body.classList.add("full"); document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); };
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) document.body.classList.remove("full"); });
+addEventListener("keydown", e => { if (e.key === "Escape") document.body.classList.remove("full"); });
+
+fillUi(); layout(); setMode("corner");
+(async () => { try { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop()); } catch (e) {} await listDevs(); if (S.dev) startCam(); })();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
