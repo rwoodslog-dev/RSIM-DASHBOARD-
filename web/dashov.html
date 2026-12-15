@@ -26,7 +26,11 @@ const ID = new URLSearchParams(location.search).get("id") || "";
 const cv = document.getElementById("cv"), cx = cv.getContext("2d");
 let O = null, DSH = null, frame = { connected: false }, sig = "";
 RSIMC.loadFonts && RSIMC.loadFonts();
+const DASHID = new URLSearchParams(location.search).get("dash") || "";      // Studio : un dash precis, fond transparent
 async function load() {
+  if (DASHID) { try { const d = await (await fetch("api/dashboard?id=" + encodeURIComponent(DASHID), { cache: "no-store" })).json();
+      if (d && d.pages && JSON.stringify(d).length !== sig.length) { sig = JSON.stringify(d); DSH = JSON.parse(sig); DSH.bg = "rgba(0,0,0,0)"; (DSH.pages || []).forEach(p => { if (p.bg) p.bg = "rgba(0,0,0,0)"; }); } } catch (e) {}
+    setTimeout(load, 5000); return; }
   try {
     const j = await (await fetch("api/overlays/one?id=" + encodeURIComponent(ID), { cache: "no-store" })).json();
     O = j.o || null; document.body.classList.toggle("place", !!j.place);

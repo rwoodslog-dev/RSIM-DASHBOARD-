@@ -5,110 +5,131 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="icon-192.png">
 <title>RSIM · Studio en direct</title>
-<!-- Studio en direct : camera du telephone (branche en webcam : Iriun, DroidCam, Lien avec Windows...) en portrait,
-     reglages d'image, et l'ecran du jeu incruste EN TEMPS REEL dans le contour de l'ecran filme (4 coins),
-     ce qui passe devant l'ecran (volant, mains) garde. Enregistrement direct dans les videos RSIM. -->
+<!-- Studio en direct : camera du telephone (webcam Iriun / DroidCam...) + ecran du jeu incruste en temps reel
+     dans l'ecran filme + elements par-dessus (dashs, overlays, trace de la carte). Enregistre directement dans RSIM. -->
 <style>
   :root { --bg:#0b0e12; --p:#11161d; --p2:#161c24; --b:#232c37; --t:#e6edf3; --m:#8fa3b5; --a:#3fd0ff; --r:#ff3b30; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--t); font:14px/1.4 "Segoe UI", Roboto, sans-serif; }
-  header { display:flex; align-items:center; gap:10px; padding:10px 16px; background:var(--p); border-bottom:1px solid var(--b); flex-wrap:wrap; }
+  header { display:flex; align-items:center; gap:8px; padding:8px 14px; background:var(--p); border-bottom:1px solid var(--b); flex-wrap:wrap; }
   header a { color:var(--a); text-decoration:none; font-weight:600; } header h1 { margin:0; font-size:18px; }
   input, select, button { font:inherit; color:var(--t); background:var(--p2); border:1px solid var(--b); border-radius:8px; padding:5px 9px; }
   button { cursor:pointer; } button.on, .pri { background:#1d6fe0; border-color:#1d6fe0; }
-  main { display:grid; grid-template-columns: 340px 1fr; gap:14px; padding:12px 16px; }
-  .panel { background:var(--p); border:1px solid var(--b); border-radius:10px; padding:10px 12px; max-height:calc(100vh - 80px); overflow:auto; }
-  h3 { margin:12px 0 4px; font-size:14px; color:var(--a); } h3:first-child { margin-top:0; }
-  .hint { color:var(--m); font-size:12.5px; }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:14px; padding:12px 14px; }
+  .panel { background:var(--p); border:1px solid var(--b); border-radius:10px; padding:10px 12px; max-height:calc(100vh - 76px); overflow:auto; }
+  .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-bottom:10px; } .tabs button { padding:7px 2px; font-size:13px; }
+  .tab { display:none; } .tab.on { display:block; }
+  .hint { color:var(--m); font-size:12.5px; margin:4px 0; }
   .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px; } .row > select { flex:1; min-width:0; }
-  label.s { color:var(--m); font-size:12px; display:flex; justify-content:space-between; margin-top:5px; } label.s span { color:var(--t); }
+  label.s { color:var(--m); font-size:12px; display:flex; justify-content:space-between; margin-top:6px; } label.s span { color:var(--t); }
   input[type=range] { width:100%; padding:0; }
   .chk { display:flex; gap:7px; align-items:center; margin-top:6px; cursor:pointer; }
-  .stage { position:relative; justify-self:center; height:calc(100vh - 90px); background:#000; border-radius:10px; overflow:hidden; box-shadow:0 0 0 1px var(--b); }
+  details { margin-top:8px; } summary { cursor:pointer; color:var(--a); font-size:13px; }
+  .el { display:flex; align-items:center; gap:6px; padding:6px 8px; border:1px solid var(--b); border-radius:8px; margin-top:5px; background:var(--p2); }
+  .el.sel { border-color:var(--a); } .el b { flex:1; font-weight:600; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .el button { padding:2px 8px; }
+  .stage { position:relative; justify-self:center; height:calc(100vh - 86px); background:#000; border-radius:10px; overflow:hidden; box-shadow:0 0 0 1px var(--b); }
   .stage canvas { position:absolute; inset:0; width:100%; height:100%; }
   #ov { touch-action:none; }
-  #rec { background:#3a1416; border-color:var(--r); font-weight:700; } #tm { color:var(--r); font-size:16px; }
-  .stage .recdot { position:absolute; top:12px; left:12px; background:var(--r); color:#fff; font-weight:700; padding:3px 10px; border-radius:6px; display:none; z-index:2; } #rec.on { background:var(--r); }
-  #tm { font-variant-numeric:tabular-nums; font-weight:700; }
+  #rec { background:#3a1416; border-color:var(--r); font-weight:700; font-size:16px; padding:7px 16px; } #rec.on { background:var(--r); }
+  #tm { color:var(--r); font-weight:700; font-variant-numeric:tabular-nums; }
+  .recdot { position:absolute; top:12px; left:12px; background:var(--r); color:#fff; font-weight:700; padding:3px 10px; border-radius:6px; display:none; z-index:2; }
   .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#1d6fe0; padding:8px 16px; border-radius:8px; display:none; z-index:9; }
-  body.full header, body.full .panel { display:none; } body.full main { display:block; padding:0; } body.full .recdot { display:none !important; } body.full .stage { height:100vh; border-radius:0; margin:auto; }
+  .frames { position:fixed; left:-30000px; top:0; } .frames iframe { border:0; background:transparent; display:block; }
+  body.full header, body.full .panel { display:none; } body.full main { display:block; padding:0; } body.full .stage { height:100vh; border-radius:0; margin:auto; }
+  body.full .recdot { display:none !important; }
 </style>
 <link rel="stylesheet" href="theme.css">
 </head>
 <body>
 <header>
-  <a href="videos.html">← Capture vidéo</a><h1>📡 Studio en direct</h1>
+  <a href="videos.html">← Capture vidéo</a><h1>📡 Studio</h1>
   <span class="hint" id="info" style="margin-left:auto"></span>
   <button id="bWin" title="Fenêtre qui continue de filmer quand le jeu est par-dessus">🪟 Fenêtre Studio</button>
-  <span id="tm"></span><button id="rec" style="font-size:16px;padding:8px 18px">⏺ Enregistrer</button><button id="bFull">⛶ Plein écran</button>
+  <button id="bFull">⛶ Plein écran</button>
+  <span id="tm"></span><button id="rec">⏺ Enregistrer</button>
 </header>
 <main>
   <div class="panel">
-    <h3>1 · Caméra (téléphone)</h3>
-    <div class="hint">Branche ton téléphone comme webcam avec <b>Iriun Webcam</b> ou <b>DroidCam</b> (appli sur le téléphone + logiciel sur le PC, même Wi-Fi ou câble USB). Exposition, mise au point et flash se règlent dans l'appli du téléphone.</div>
-    <div class="row"><select id="kDev"></select><button id="bCam" class="pri">▶ Caméra</button></div>
-    <div class="row">
-      <select id="kRes"><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="2560x1440">1440p</option><option value="3840x2160">4K</option></select>
-      <select id="kCfps"><option value="30">30 i/s</option><option value="60">60 i/s</option></select>
-    </div>
-    <div class="row">
-      <select id="kRot"><option value="0">Rotation 0°</option><option value="90">Rotation 90°</option><option value="180">Rotation 180°</option><option value="270">Rotation 270°</option></select>
-      <label class="chk" style="margin:0"><input type="checkbox" id="kMir"> Miroir</label>
-    </div>
-    <h3>Image de la caméra</h3>
-    <div id="sl"></div>
-    <label class="chk"><input type="checkbox" id="kStab"> Stabiliser la luminosité (corrige les changements d'exposition du téléphone)</label>
-    <div class="row"><button id="bResetImg">Image d'origine</button></div>
+    <div class="tabs"><button data-t="cam" class="on">📱 Caméra</button><button data-t="scr">🖥 Écran</button><button data-t="els">➕ Éléments</button><button data-t="rec">⚙ Vidéo</button></div>
 
-    <h3>2 · Vidéo finale</h3>
-    <div class="row">
-      <select id="kOut"><option value="1080x1920">Portrait 1080×1920</option><option value="720x1280">Portrait 720×1280</option><option value="1920x1080">Paysage 1920×1080</option><option value="2160x3840">Portrait 4K</option></select>
-      <select id="kOfps"><option value="30">30 i/s</option><option value="60">60 i/s</option></select>
-      <select id="kMbps"><option value="8">Qualité 8 Mb/s</option><option value="16" selected>16 Mb/s</option><option value="30">30 Mb/s</option><option value="50">50 Mb/s</option></select>
+    <div class="tab on" id="t_cam">
+      <div class="row"><select id="kDev"></select><button id="bCam" class="pri">▶</button></div>
+      <div class="row"><select id="kRot"><option value="0">Rotation 0°</option><option value="90">Rotation 90°</option><option value="180">Rotation 180°</option><option value="270">Rotation 270°</option></select>
+        <label class="chk" style="margin:0"><input type="checkbox" id="kMir"> Miroir</label></div>
+      <div class="hint">🖱 Dans l'aperçu : <b>glisse</b> pour déplacer l'image, <b>molette</b> pour zoomer.</div>
+      <label class="s">Zoom <span id="v_zoom"></span></label><input type="range" id="k_zoom" min="1" max="4" step="0.01">
+      <div class="row"><button id="bCenter">⌖ Recentrer</button></div>
+      <label class="chk"><input type="checkbox" id="kStab"> Stabiliser la luminosité</label>
+      <label class="s">Luminosité <span id="v_bri"></span></label><input type="range" id="k_bri" min="-0.5" max="0.5" step="0.01">
+      <label class="s">Contraste <span id="v_con"></span></label><input type="range" id="k_con" min="0.5" max="2" step="0.01">
+      <details><summary>Plus de réglages d'image</summary>
+        <label class="s">Saturation <span id="v_sat"></span></label><input type="range" id="k_sat" min="0" max="2" step="0.01">
+        <label class="s">Gamma (ombres) <span id="v_gam"></span></label><input type="range" id="k_gam" min="0.5" max="2" step="0.01">
+        <label class="s">Température <span id="v_temp"></span></label><input type="range" id="k_temp" min="-1" max="1" step="0.01">
+        <label class="s">Netteté <span id="v_sharp"></span></label><input type="range" id="k_sharp" min="0" max="2" step="0.01">
+        <div class="row"><select id="kRes"><option value="1280x720">720p</option><option value="1920x1080">1080p</option><option value="2560x1440">1440p</option><option value="3840x2160">4K</option></select>
+          <select id="kCfps"><option value="30">30 i/s</option><option value="60">60 i/s</option></select></div>
+        <div class="row"><button id="bResetImg">Image d'origine</button></div>
+      </details>
+      <div class="hint" style="margin-top:10px">Téléphone en webcam : appli <b>Iriun Webcam</b> (téléphone + PC). Mise au point et exposition se bloquent dans l'appli du téléphone.</div>
     </div>
 
-    <h3>3 · Écran du jeu incrusté</h3>
-    <div class="row"><button id="bScr" class="pri">🖥 Choisir l'écran du jeu</button><label class="chk" style="margin:0"><input type="checkbox" id="kScrOn" checked> Incruster</label></div>
-    <div class="hint">Coche « Partager l'audio du système » pour avoir le son du jeu dans la vidéo.</div>
-    <div class="row"><button id="mCorner" class="on">⬚ Placer les 4 coins</button><button id="mPaint">🖌 Ce qui est devant</button></div>
-    <div class="row" id="paintRow" style="display:none"><button id="pKeep" class="on">Garder</button><button id="pErase">Effacer</button>
-      <input type="range" id="pSize" min="5" max="150" value="45" style="flex:1"><button id="pClear">Tout effacer</button></div>
-    <label class="s">Luminosité de l'écran <span id="vSb"></span></label><input type="range" id="kSb" min="0.4" max="1.4" step="0.01">
-    <label class="s">Zoom dans l'écran <span id="vSz"></span></label><input type="range" id="kSz" min="1" max="1.6" step="0.01">
-    <label class="s">Bords adoucis <span id="vSf"></span></label><input type="range" id="kSf" min="0" max="6" step="0.1">
+    <div class="tab" id="t_scr">
+      <div class="row"><button id="bScr" class="pri">🖥 Choisir l'écran du jeu</button><label class="chk" style="margin:0"><input type="checkbox" id="kScrOn"> Afficher</label></div>
+      <div class="hint">Prends l'onglet « Écran entier » et coche « Partager l'audio du système ». Jeu en <b>plein écran fenêtré</b>.</div>
+      <div class="row"><button id="mCorner" class="on">⬚ 4 coins</button><button id="mPaint">🖌 Ce qui est devant</button></div>
+      <div class="row" id="paintRow" style="display:none"><button id="pKeep" class="on">Garder</button><button id="pErase">Effacer</button>
+        <input type="range" id="pSize" min="5" max="150" value="45" style="flex:1"><button id="pClear">Tout effacer</button></div>
+      <label class="s">Luminosité de l'écran <span id="vSb"></span></label><input type="range" id="kSb" min="0.4" max="1.4" step="0.01">
+      <label class="s">Zoom dans l'écran <span id="vSz"></span></label><input type="range" id="kSz" min="1" max="1.6" step="0.01">
+      <label class="s">Bords adoucis <span id="vSf"></span></label><input type="range" id="kSf" min="0" max="6" step="0.1">
+    </div>
 
-    <h3>4 · Enregistrer <span class="hint">(bouton ⏺ en haut à droite)</span></h3>
-    <label class="chk"><input type="checkbox" id="kFollow" checked> Démarrer / arrêter avec ⏺ de RSIM</label>
-    <div class="row"><select id="kMic"><option value="">Pas de micro</option></select></div>
-    <div class="hint" id="recSt">La vidéo arrive dans Capture vidéo (nom terminé par _studio). Plein écran : pour la filmer avec OBS (capture de fenêtre).</div>
+    <div class="tab" id="t_els">
+      <div class="hint">Glisse les éléments dans l'aperçu, coin ◢ pour la taille.</div>
+      <div class="row"><select id="kAdd"></select><button id="bAdd" class="pri">➕ Ajouter</button></div>
+      <div id="elList"></div>
+      <div id="elEdit"></div>
+    </div>
+
+    <div class="tab" id="t_rec">
+      <div class="row"><select id="kOut"><option value="1080x1920">Portrait 1080×1920</option><option value="720x1280">Portrait 720×1280</option><option value="2160x3840">Portrait 4K</option><option value="1920x1080">Paysage 1920×1080</option></select></div>
+      <div class="row"><select id="kOfps"><option value="30">30 i/s</option><option value="60">60 i/s</option></select>
+        <select id="kMbps"><option value="8">8 Mb/s</option><option value="16">16 Mb/s</option><option value="30">30 Mb/s</option><option value="50">50 Mb/s</option></select></div>
+      <label class="chk"><input type="checkbox" id="kFollow"> Démarrer / arrêter avec ⏺ de RSIM</label>
+      <div class="row"><select id="kMic"><option value="">Pas de micro</option></select></div>
+    </div>
+    <div class="hint" id="recSt" style="margin-top:12px"></div>
   </div>
-  <div class="stage" id="stage"><canvas id="gl"></canvas><canvas id="ov"></canvas><div class="recdot" id="recDot">● REC</div><div class="recdot" id="pauseWarn" style="top:44px;background:#b36b00">⚠ Image figée par le navigateur : utilise 🪟 Fenêtre Studio</div></div>
+  <div class="stage" id="stage"><canvas id="out"></canvas><canvas id="ov"></canvas><div class="recdot" id="recDot">● REC</div>
+    <div class="recdot" id="pauseWarn" style="top:44px;background:#b36b00">⚠ Image figée par le navigateur : utilise 🪟 Fenêtre Studio</div></div>
 </main>
+<div class="frames" id="frames"></div>
 <div class="toast" id="toast"></div>
+<canvas id="gl" style="display:none"></canvas>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
 const toast = s => { const t = $("toast"); t.textContent = s; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 2200); };
 const DEF = { dev: "", res: "1920x1080", cfps: "30", rot: 0, mir: false, bri: 0, con: 1, sat: 1, gam: 1, temp: 0, sharp: 0.3, zoom: 1, px: 0, py: 0,
   stab: true, out: "1080x1920", ofps: "30", mbps: "16", scrOn: true, sb: 0.9, sz: 1, sf: 1.5, follow: true, mic: "",
-  pts: [[0.25, 0.25], [0.8, 0.27], [0.8, 0.55], [0.25, 0.52]] };       // HG, HD, BD, BG (proportions de la video finale)
+  pts: [[0.25, 0.25], [0.8, 0.27], [0.8, 0.55], [0.25, 0.52]], els: [] };
 let S; try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem("rsimStudio") || "{}")); } catch (e) { S = Object.assign({}, DEF); }
+let MASKURL = "";
 let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem("rsimStudio", JSON.stringify(S)); } catch (e) {}
   fetch("api/studio/cfg", { method: "POST", body: JSON.stringify(Object.assign({}, S, { mask: MASKURL })) }).catch(() => {}); }, 600); };
-let MASKURL = "";
-const SL = [["bri", "Luminosité", -0.5, 0.5, 0.01, v => (v > 0 ? "+" : "") + Math.round(v * 100)], ["con", "Contraste", 0.5, 2, 0.01, v => v.toFixed(2)],
-  ["sat", "Saturation", 0, 2, 0.01, v => v.toFixed(2)], ["gam", "Gamma (ombres)", 0.5, 2, 0.01, v => v.toFixed(2)], ["temp", "Température (froid / chaud)", -1, 1, 0.01, v => (v > 0 ? "+" : "") + Math.round(v * 100)],
-  ["sharp", "Netteté", 0, 2, 0.01, v => v.toFixed(2)], ["zoom", "Zoom", 1, 3, 0.01, v => v.toFixed(2) + "×"], ["px", "Cadrage gauche / droite", -1, 1, 0.01, v => v.toFixed(2)], ["py", "Cadrage haut / bas", -1, 1, 0.01, v => v.toFixed(2)]];
-$("sl").innerHTML = SL.map(([k, n, a, b, st]) => `<label class="s">${n} <span id="v_${k}"></span></label><input type="range" id="k_${k}" min="${a}" max="${b}" step="${st}">`).join("");
+const FMT = { zoom: v => (+v).toFixed(2) + "×", bri: v => (v > 0 ? "+" : "") + Math.round(v * 100), con: v => (+v).toFixed(2), sat: v => (+v).toFixed(2),
+  gam: v => (+v).toFixed(2), temp: v => (v > 0 ? "+" : "") + Math.round(v * 100), sharp: v => (+v).toFixed(2) };
 function fillUi() {
-  for (const [k, , , , , f] of SL) { $("k_" + k).value = S[k]; $("v_" + k).textContent = f(+S[k]); }
-  $("kRes").value = S.res; $("kCfps").value = S.cfps; $("kRot").value = S.rot; $("kMir").checked = S.mir; $("kOut").value = S.out; $("kOfps").value = S.ofps;
-  $("kStab").checked = S.stab; $("kMbps").value = S.mbps; $("kScrOn").checked = S.scrOn; $("kFollow").checked = S.follow;
+  for (const k in FMT) { $("k_" + k).value = S[k]; $("v_" + k).textContent = FMT[k](S[k]); }
+  $("kRes").value = S.res; $("kCfps").value = S.cfps; $("kRot").value = S.rot; $("kMir").checked = S.mir; $("kStab").checked = S.stab;
+  $("kOut").value = S.out; $("kOfps").value = S.ofps; $("kMbps").value = S.mbps; $("kScrOn").checked = S.scrOn; $("kFollow").checked = S.follow;
   $("kSb").value = S.sb; $("vSb").textContent = Math.round(S.sb * 100) + " %"; $("kSz").value = S.sz; $("vSz").textContent = (+S.sz).toFixed(2) + "×";
   $("kSf").value = S.sf; $("vSf").textContent = (+S.sf).toFixed(1);
 }
-for (const [k, , , , , f] of SL) $("k_" + k).oninput = e => { S[k] = +e.target.value; $("v_" + k).textContent = f(S[k]); save(); };
-$("bResetImg").onclick = () => { for (const k of ["bri", "con", "sat", "gam", "temp", "sharp", "zoom", "px", "py"]) S[k] = DEF[k]; fillUi(); save(); };
+for (const k in FMT) $("k_" + k).oninput = e => { S[k] = +e.target.value; $("v_" + k).textContent = FMT[k](S[k]); save(); };
+$("bResetImg").onclick = () => { for (const k of ["bri", "con", "sat", "gam", "temp", "sharp"]) S[k] = DEF[k]; fillUi(); save(); };
+$("bCenter").onclick = () => { S.px = 0; S.py = 0; save(); };
 $("kStab").onchange = e => { S.stab = e.target.checked; save(); };
 $("kRot").onchange = e => { S.rot = +e.target.value; save(); };
 $("kMir").onchange = e => { S.mir = e.target.checked; save(); };
@@ -123,6 +144,10 @@ $("kSb").oninput = e => { S.sb = +e.target.value; $("vSb").textContent = Math.ro
 $("kSz").oninput = e => { S.sz = +e.target.value; $("vSz").textContent = S.sz.toFixed(2) + "×"; save(); };
 $("kSf").oninput = e => { S.sf = +e.target.value; $("vSf").textContent = S.sf.toFixed(1); save(); };
 $("kMic").onchange = e => { S.mic = e.target.value; save(); };
+let TAB = "cam";
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { TAB = b.dataset.t;
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x.id === "t_" + TAB)); });
 
 /* ---------- sources ---------- */
 const CAM = document.createElement("video"), SCR = document.createElement("video");
@@ -131,7 +156,7 @@ async function listDevs() {
   const d = await navigator.mediaDevices.enumerateDevices();
   const cams = d.filter(x => x.kind === "videoinput"), mics = d.filter(x => x.kind === "audioinput");
   $("kDev").innerHTML = cams.length ? cams.map((c, i) => `<option value="${c.deviceId}">${c.label || "Caméra " + (i + 1)}</option>`).join("") : "<option value=''>Aucune caméra</option>";
-  const pick = cams.find(c => c.deviceId === S.dev) || cams.find(c => /iriun|droidcam|virtual|phone|camo/i.test(c.label)) || cams[0];
+  const pick = cams.find(c => c.deviceId === S.dev) || cams.find(c => /iriun|droidcam|ivcam|virtual|phone|camo/i.test(c.label)) || cams[0];
   if (pick) $("kDev").value = pick.deviceId;
   $("kMic").innerHTML = "<option value=''>Pas de micro</option>" + mics.map((m, i) => `<option value="${m.deviceId}">🎤 ${m.label || "Micro " + (i + 1)}</option>`).join("");
   $("kMic").value = mics.some(m => m.deviceId === S.mic) ? S.mic : "";
@@ -158,7 +183,7 @@ $("bScr").onclick = async () => {
 };
 
 /* ---------- rendu WebGL ---------- */
-const gl = $("gl").getContext("webgl2", { preserveDrawingBuffer: false, antialias: false });
+const gl = $("gl").getContext("webgl2", { preserveDrawingBuffer: true, antialias: false });
 const VS = `#version 300 es
 in vec2 a; out vec2 v; void main(){ v = vec2(a.x*.5+.5, .5-a.y*.5); gl_Position = vec4(a,0,1); }`;
 const FS = `#version 300 es
@@ -206,7 +231,7 @@ gl.uniform1i(U("cam"), 0); gl.uniform1i(U("scr"), 1); gl.uniform1i(U("msk"), 2);
 /* zone « devant l'ecran » : masque peint (blanc = garde la camera) */
 const MK = document.createElement("canvas"), mx = MK.getContext("2d");
 let mskDirty = true;
-function loadMask() { const d = MASKURL || localStorage.getItem("rsimStudioMask"); if (!d) return; MASKURL = d; const im = new Image(); im.onload = () => { mx.drawImage(im, 0, 0, MK.width, MK.height); mskDirty = true; }; im.src = d; }
+function loadMask() { const d = MASKURL || localStorage.getItem("rsimStudioMask"); if (!d) return; MASKURL = d; const im = new Image(); im.onload = () => { mx.clearRect(0, 0, MK.width, MK.height); mx.drawImage(im, 0, 0, MK.width, MK.height); mskDirty = true; }; im.src = d; }
 let mskT; const saveMask = () => { clearTimeout(mskT); mskT = setTimeout(() => { MASKURL = MK.toDataURL("image/png"); try { localStorage.setItem("rsimStudioMask", MASKURL); } catch (e) {} save(); }, 500); };
 
 /* homographie : coin du jeu (0..1) -> point de la video finale, puis inverse */
@@ -220,15 +245,18 @@ function inv3(m) {
   const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
   return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
 }
+const OUT = $("out"), oxc = OUT.getContext("2d");
 let OW = 1080, OH = 1920;
+function sizeOv() { $("ov").width = $("stage").clientWidth * devicePixelRatio; $("ov").height = $("stage").clientHeight * devicePixelRatio; }
 function layout() {
   [OW, OH] = S.out.split("x").map(Number);
-  $("gl").width = OW; $("gl").height = OH; MK.width = Math.round(OW / 2); MK.height = Math.round(OH / 2); loadMask();
+  $("gl").width = OW; $("gl").height = OH; OUT.width = OW; OUT.height = OH; MK.width = Math.round(OW / 2); MK.height = Math.round(OH / 2); loadMask();
   const st = $("stage"); st.style.aspectRatio = OW + "/" + OH;
   st.style.height = OW > OH ? "auto" : ""; st.style.width = OW > OH ? "100%" : "";
-  $("ov").width = st.clientWidth * devicePixelRatio; $("ov").height = st.clientHeight * devicePixelRatio;
+  sizeOv(); ELS.forEach(e => e.fr && sizeFrame(e));
 }
-addEventListener("resize", () => { $("ov").width = $("stage").clientWidth * devicePixelRatio; $("ov").height = $("stage").clientHeight * devicePixelRatio; });
+addEventListener("resize", sizeOv);
+let camK = 1, camFx = 0, camFy = 0;
 let lastF = 0, frozen = 0;
 function frame() {
   const nowF = performance.now(); if (REC && lastF && nowF - lastF > 400) frozen = nowF; lastF = nowF;
@@ -240,6 +268,7 @@ function frame() {
   if (mskDirty) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tMsk); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, MK); mskDirty = false; }
   const VW = CAM.videoWidth || 1, VH = CAM.videoHeight || 1, side = S.rot === 90 || S.rot === 270, EW = side ? VH : VW, EH = side ? VW : VH;
   const k = Math.max(OW / EW, OH / EH) * S.zoom, fx = Math.max(0, (EW - OW / k) / 2), fy = Math.max(0, (EH - OH / k) / 2);
+  camK = k; camFx = fx; camFy = fy;
   gl.uniform2f(U("O"), OW, OH); gl.uniform2f(U("V"), VW, VH); gl.uniform1f(U("k"), k); gl.uniform2f(U("pan"), S.px * fx, S.py * fy);
   gl.uniform1i(U("rot"), S.rot); gl.uniform1i(U("mir"), S.mir ? 1 : 0); gl.uniform1i(U("hasCam"), hasCam ? 1 : 0); gl.uniform1i(U("hasScr"), hasScr ? 1 : 0);
   for (const n of ["bri", "con", "sat", "gam", "temp", "sharp", "sb", "sz", "sf"]) gl.uniform1f(U(n), +S[n]);
@@ -247,9 +276,10 @@ function frame() {
   const P = S.pts, Hm = inv3(sq2quad([P[0], P[1], P[2], P[3]]));
   gl.uniformMatrix3fv(U("H"), true, new Float32Array(Hm));
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  oxc.globalAlpha = 1; oxc.drawImage($("gl"), 0, 0);          // image finale = camera + ecran, puis les elements par-dessus
+  drawEls(nowF);
   overlay(); requestAnimationFrame(frame);
 }
-
 /* ---------- stabilisation de la luminosite : la luminosite moyenne de la camera est mesuree en continu ;
    les sauts rapides (exposition auto du telephone) sont compenses, les vrais changements lents sont suivis ---------- */
 const LM = document.createElement("canvas"); LM.width = 32; LM.height = 18; const lx = LM.getContext("2d", { willReadFrequently: true });
@@ -269,21 +299,126 @@ function stabGain() {
   return Math.min(1.8, Math.max(0.55, lumRef / lumCur));
 }
 
-/* ---------- reglage a la souris : coins / pinceau (rien de cela n'est enregistre) ---------- */
+/* ---------- elements par-dessus : dashs, overlays (dessines par le moteur des dashs dans un cadre cache), trace de la carte ---------- */
+let F = {};                                      // telemetrie en direct
+let ELS = [], SELE = null, OVLIST = [], DASHES = [];
+const nid = () => Math.random().toString(36).slice(2, 9);
+function sizeFrame(e) { e.fr.style.width = Math.max(40, Math.round(e.w * OW)) + "px"; e.fr.style.height = Math.max(30, Math.round(e.h * OH)) + "px"; }
+function syncEls() {                             // S.els (reglages) -> elements vivants (cadres caches)
+  const keep = new Set(S.els.map(e => e.id));
+  ELS.filter(e => !keep.has(e.id)).forEach(e => e.fr && e.fr.remove());
+  ELS = S.els.map(e => { let r = ELS.find(x => x.id === e.id); if (!r) r = { id: e.id }; Object.assign(r, e);
+    if (e.kind !== "map" && !r.fr) { r.fr = document.createElement("iframe");
+      r.fr.src = "dashov.html?" + (e.kind === "dash" ? "dash=" : "id=") + encodeURIComponent(e.ref); $("frames").appendChild(r.fr); }
+    if (r.fr) sizeFrame(r); return r; });
+  elList();
+}
+const MAPC = { blanc: "#ffffff", rouge: "#ff3b30", bleu: "#3fd0ff", jaune: "#ffd60a" };
+const MAP = { key: "", pts: null, busy: false, at: 0, sx: null, sz: null };
+function mapData() {
+  const key = (F.game || "") + "|" + (F.track || "");
+  if (!F.track || MAP.busy || (key === MAP.key && MAP.pts) || performance.now() - MAP.at < 4000) return;
+  MAP.busy = true; MAP.at = performance.now();
+  fetch("api/trackmap?game=" + encodeURIComponent(F.game || "") + "&track=" + encodeURIComponent(F.track)).then(r => r.json()).then(j => {
+    const p = (j.pts || []).filter(Boolean); MAP.key = key; MAP.pts = p.length > 20 ? p : null; MAP.loop = !j.stage;
+    if (MAP.pts) { let a = 1e18, b = -1e18, c = 1e18, d = -1e18; for (const q of p) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[1]); d = Math.max(d, q[1]); } MAP.bb = [a, b, c, d]; }
+  }).catch(() => {}).finally(() => { MAP.busy = false; });
+}
+function drawMap(c, e, x, y, w, h) {
+  mapData();
+  if (!MAP.pts) { if (!REC) { c.fillStyle = "rgba(255,255,255,.5)"; c.font = `${Math.max(14, h * 0.07)}px Segoe UI`; c.textAlign = "center";
+      c.fillText(F.track ? "Tracé en chargement…" : "Tracé : en attente du jeu", x + w / 2, y + h / 2); c.textAlign = "left"; } return; }
+  const [a, b, cz, d] = MAP.bb, m = Math.max(w, h) * 0.06, k = Math.min((w - 2 * m) / ((b - a) || 1), (h - 2 * m) / ((d - cz) || 1));
+  const ox = x + (w - (b - a) * k) / 2, oy = y + (h - (d - cz) * k) / 2, fl = !!e.flip;
+  const P = q => [ox + (q[0] - a) * k, fl ? oy + (d - q[1]) * k : oy + (q[1] - cz) * k];
+  const lw = Math.max(2, (e.lw || 6) * OW / 1080), col = MAPC[e.col] || "#fff";
+  c.lineJoin = "round"; c.lineCap = "round"; c.beginPath();
+  MAP.pts.forEach((q, i) => { const p = P(q); i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); }); if (MAP.loop) c.closePath();
+  c.strokeStyle = "rgba(0,0,0,.55)"; c.lineWidth = lw * 2.2; c.stroke(); c.strokeStyle = col; c.lineWidth = lw; c.stroke();
+  if (F.posX != null) {                                       // voiture : position lissee
+    if (MAP.sx == null || Math.hypot(F.posX - MAP.sx, F.posZ - MAP.sz) > 40) { MAP.sx = F.posX; MAP.sz = F.posZ; }
+    else { MAP.sx += (F.posX - MAP.sx) * 0.25; MAP.sz += (F.posZ - MAP.sz) * 0.25; }
+    const p = P([MAP.sx, MAP.sz]); c.fillStyle = "#000"; c.beginPath(); c.arc(p[0], p[1], lw * 1.9, 0, 7); c.fill();
+    c.fillStyle = e.col === "rouge" ? "#fff" : "#ff3b30"; c.beginPath(); c.arc(p[0], p[1], lw * 1.35, 0, 7); c.fill();
+  }
+}
+function drawEls() {
+  for (const e of ELS) {
+    if (e.on === false) continue;
+    const x = e.x * OW, y = e.y * OH, w = e.w * OW, h = e.h * OH;
+    oxc.globalAlpha = e.op == null ? 1 : e.op;
+    if (e.kind === "map") drawMap(oxc, e, x, y, w, h);
+    else { try { const cv = e.fr.contentDocument && e.fr.contentDocument.getElementById("cv"); if (cv && cv.width) oxc.drawImage(cv, x, y, w, h); } catch (er) {} }
+  }
+  oxc.globalAlpha = 1;
+}
+async function loadLists() {
+  try { const j = await (await fetch("api/overlays", { cache: "no-store" })).json(); OVLIST = j.list || []; DASHES = j.dashes || []; } catch (e) {}
+  $("kAdd").innerHTML = `<option value="map:">🗺 Tracé de la carte (GPS, fond transparent)</option>` +
+    (OVLIST.length ? `<optgroup label="Mes overlays">${OVLIST.map(o => `<option value="ov:${o.id}">🧩 ${o.name || o.id}</option>`).join("")}</optgroup>` : "") +
+    (DASHES.length ? `<optgroup label="Dashs">${DASHES.map(d => `<option value="dash:${d.id}">📟 ${d.name || d.id}</option>`).join("")}</optgroup>` : "");
+}
+$("bAdd").onclick = () => {
+  const [kind, ref] = $("kAdd").value.split(/:(.*)/s); if (!kind) return;
+  const d = DASHES.find(x => x.id === ref), ar = d && d.w && d.h ? d.h / d.w : 0.45;
+  const nm = kind === "map" ? "Tracé de la carte" : kind === "ov" ? ((OVLIST.find(o => o.id === ref) || {}).name || "Overlay") : (d ? d.name : ref);
+  const w = kind === "map" ? 0.38 : 0.9, h = kind === "map" ? 0.38 * OW / OH : Math.min(0.4, w * ar * OW / OH);
+  const e = { id: nid(), kind, ref, name: nm, x: kind === "map" ? 0.58 : 0.05, y: kind === "map" ? 0.03 : 0.7, w, h, op: 1, on: true, col: "blanc", lw: 6, flip: false };
+  S.els.push(e); SELE = e.id; save(); syncEls(); elEdit();
+};
+function elList() {
+  $("elList").innerHTML = S.els.length ? S.els.map((e, i) => `<div class="el ${e.id === SELE ? "sel" : ""}" data-id="${e.id}">
+    <input type="checkbox" data-on="${e.id}" ${e.on !== false ? "checked" : ""}><b>${e.kind === "map" ? "🗺" : e.kind === "ov" ? "🧩" : "📟"} ${e.name}</b>
+    <button data-up="${i}" title="Devant">▲</button><button data-del="${e.id}" title="Retirer">✕</button></div>`).join("") : `<div class="hint">Aucun élément pour l'instant.</div>`;
+}
+$("elList").onclick = ev => {
+  const t = ev.target, A = S.els;
+  if (t.dataset.on) { A.find(e => e.id === t.dataset.on).on = t.checked; save(); syncEls(); return; }
+  if (t.dataset.up) { const i = +t.dataset.up; if (i < A.length - 1) [A[i], A[i + 1]] = [A[i + 1], A[i]]; save(); syncEls(); return; }
+  if (t.dataset.del) { S.els = A.filter(e => e.id !== t.dataset.del); if (SELE === t.dataset.del) SELE = null; save(); syncEls(); elEdit(); return; }
+  const d = t.closest(".el"); if (d) { SELE = d.dataset.id; elList(); elEdit(); }
+};
+function elEdit() {
+  const e = S.els.find(x => x.id === SELE);
+  if (!e) { $("elEdit").innerHTML = ""; return; }
+  $("elEdit").innerHTML = `<label class="s">Opacité <span id="vEo">${Math.round((e.op ?? 1) * 100)} %</span></label><input type="range" id="kEo" min="0.2" max="1" step="0.01" value="${e.op ?? 1}">` +
+    (e.kind === "map" ? `<div class="row"><select id="kEc">${Object.keys(MAPC).map(c => `<option ${e.col === c ? "selected" : ""}>${c}</option>`).join("")}</select>
+      <label class="chk" style="margin:0"><input type="checkbox" id="kEf" ${e.flip ? "checked" : ""}> Retourner</label></div>
+      <label class="s">Épaisseur du trait <span id="vEl">${e.lw}</span></label><input type="range" id="kEl" min="2" max="16" step="1" value="${e.lw}">` : "");
+  $("kEo").oninput = ev => { e.op = +ev.target.value; $("vEo").textContent = Math.round(e.op * 100) + " %"; save(); syncEls(); };
+  if ($("kEc")) { $("kEc").onchange = ev => { e.col = ev.target.value; save(); syncEls(); }; $("kEf").onchange = ev => { e.flip = ev.target.checked; save(); syncEls(); };
+    $("kEl").oninput = ev => { e.lw = +ev.target.value; $("vEl").textContent = e.lw; save(); syncEls(); }; }
+}
+function connect() { const es = new EventSource("api/stream"); let on0 = null;
+  es.onmessage = ev => { try { F = JSON.parse(ev.data); const on = !!(F.rec && F.rec.on);
+    if (on0 !== null && on !== on0 && S.follow) on ? recStart() : recStop(); on0 = on; } catch (x) {} };
+  es.onerror = () => { es.close(); setTimeout(connect, 1500); }; }
+connect();
+
+/* ---------- souris dans l'apercu : selon l'onglet -> deplacer la camera / coins + pinceau / elements ---------- */
 const ov = $("ov"), oc = ov.getContext("2d");
-let MODE = "corner", keep = true, dragI = -1, last = null, hover = null;
+let MODE = "corner", keep = true, dragI = -1, last = null, hover = null, drag = null;
 function overlay() {
   const W = ov.width, H = ov.height; oc.clearRect(0, 0, W, H);
-  if (document.body.classList.contains("full") || REC) return;
-  if (MODE === "corner") {
+  if (document.body.classList.contains("full")) return;
+  const dp = devicePixelRatio;
+  if (TAB === "scr" && MODE === "corner") {
     const P = S.pts.map(p => [p[0] * W, p[1] * H]);
-    oc.strokeStyle = "#3fd0ff"; oc.lineWidth = 2 * devicePixelRatio; oc.beginPath(); P.forEach((p, i) => i ? oc.lineTo(...p) : oc.moveTo(...p)); oc.closePath(); oc.stroke();
-    ["HG", "HD", "BD", "BG"].forEach((n, i) => { oc.fillStyle = dragI === i ? "#fff" : "#3fd0ff"; oc.beginPath(); oc.arc(P[i][0], P[i][1], 11 * devicePixelRatio, 0, 7); oc.fill();
-      oc.fillStyle = "#000"; oc.font = `bold ${9 * devicePixelRatio}px Segoe UI`; oc.textAlign = "center"; oc.textBaseline = "middle"; oc.fillText(n, P[i][0], P[i][1]); });
-  } else {
+    oc.strokeStyle = "#3fd0ff"; oc.lineWidth = 2 * dp; oc.beginPath(); P.forEach((p, i) => i ? oc.lineTo(...p) : oc.moveTo(...p)); oc.closePath(); oc.stroke();
+    ["HG", "HD", "BD", "BG"].forEach((n, i) => { oc.fillStyle = dragI === i ? "#fff" : "#3fd0ff"; oc.beginPath(); oc.arc(P[i][0], P[i][1], 11 * dp, 0, 7); oc.fill();
+      oc.fillStyle = "#000"; oc.font = `bold ${9 * dp}px Segoe UI`; oc.textAlign = "center"; oc.textBaseline = "middle"; oc.fillText(n, P[i][0], P[i][1]); });
+  } else if (TAB === "scr") {
     oc.globalAlpha = 0.4; oc.drawImage(MK, 0, 0, W, H); oc.globalCompositeOperation = "source-in"; oc.fillStyle = "#28dc5a"; oc.fillRect(0, 0, W, H);
     oc.globalCompositeOperation = "source-over"; oc.globalAlpha = 1;
     if (hover) { oc.strokeStyle = keep ? "#28dc5a" : "#ff6060"; oc.lineWidth = 2; oc.beginPath(); oc.arc(hover[0] * W, hover[1] * H, +$("pSize").value / MK.width * W / 2, 0, 7); oc.stroke(); }
+  } else if (TAB === "els") {
+    for (const e of ELS) { if (e.on === false) continue; const x = e.x * W, y = e.y * H, w = e.w * W, h = e.h * H, s = e.id === SELE;
+      oc.setLineDash(s ? [] : [6 * dp, 5 * dp]); oc.strokeStyle = s ? "#3fd0ff" : "rgba(255,255,255,.5)"; oc.lineWidth = (s ? 2 : 1) * dp; oc.strokeRect(x, y, w, h);
+      if (s) { oc.fillStyle = "#3fd0ff"; oc.beginPath(); oc.moveTo(x + w, y + h - 18 * dp); oc.lineTo(x + w, y + h); oc.lineTo(x + w - 18 * dp, y + h); oc.fill(); } }
+    oc.setLineDash([]);
+  } else if (TAB === "cam" && S.zoom > 1.001 && !REC) {
+    oc.fillStyle = "rgba(0,0,0,.45)"; oc.fillRect(8 * dp, H - 30 * dp, 190 * dp, 22 * dp); oc.fillStyle = "#fff"; oc.font = `${12 * dp}px Segoe UI`;
+    oc.textBaseline = "middle"; oc.textAlign = "left"; oc.fillText("✋ glisse pour déplacer · molette = zoom", 14 * dp, H - 19 * dp);
   }
 }
 const pos = e => { const r = ov.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
@@ -295,71 +430,85 @@ function dab(p) {
 }
 ov.addEventListener("pointerdown", e => {
   const p = pos(e); ov.setPointerCapture(e.pointerId);
-  if (MODE === "corner") { let b = -1, bd = 0.05; S.pts.forEach((q, i) => { const d = Math.hypot((q[0] - p[0]) * OW / OH, q[1] - p[1]); if (d < bd) { bd = d; b = i; } }); dragI = b; }
-  else { last = null; dab(p); }
+  if (TAB === "cam") drag = { kind: "cam", p, px: S.px, py: S.py };
+  else if (TAB === "scr" && MODE === "corner") { let b = -1, bd = 0.05; S.pts.forEach((q, i) => { const d = Math.hypot((q[0] - p[0]) * OW / OH, q[1] - p[1]); if (d < bd) { bd = d; b = i; } }); dragI = b; }
+  else if (TAB === "scr") { last = null; dab(p); }
+  else if (TAB === "els") {
+    const s = S.els.find(x => x.id === SELE), hx = 20 / ov.clientWidth, hy = 20 / ov.clientHeight;
+    if (s && s.on !== false && Math.abs(p[0] - (s.x + s.w)) < hx && Math.abs(p[1] - (s.y + s.h)) < hy) drag = { kind: "size", e: s, p, o: { ...s } };
+    else { const hit = [...S.els].reverse().find(x => x.on !== false && p[0] >= x.x && p[0] <= x.x + x.w && p[1] >= x.y && p[1] <= x.y + x.h);
+      if (hit) { SELE = hit.id; elList(); elEdit(); drag = { kind: "move", e: hit, p, o: { ...hit } }; } }
+  }
 });
 ov.addEventListener("pointermove", e => {
   const p = pos(e); hover = p;
-  if (MODE === "corner" && dragI >= 0) S.pts[dragI] = [+p[0].toFixed(4), +p[1].toFixed(4)];
-  else if (MODE === "paint" && e.buttons) dab(p);
+  if (TAB === "scr" && MODE === "corner" && dragI >= 0) S.pts[dragI] = [+p[0].toFixed(4), +p[1].toFixed(4)];
+  else if (TAB === "scr" && MODE === "paint" && e.buttons) dab(p);
+  else if (drag && drag.kind === "cam") {                          // l'image suit la souris
+    const dx = (p[0] - drag.p[0]) * OW / camK, dy = (p[1] - drag.p[1]) * OH / camK;
+    if (camFx > 0) S.px = Math.max(-1, Math.min(1, drag.px - dx / camFx));
+    if (camFy > 0) S.py = Math.max(-1, Math.min(1, drag.py - dy / camFy));
+  } else if (drag && drag.kind === "move") { drag.e.x = drag.o.x + p[0] - drag.p[0]; drag.e.y = drag.o.y + p[1] - drag.p[1]; syncEls(); }
+  else if (drag && drag.kind === "size") {
+    const r = drag.o.h / drag.o.w, nw = Math.max(0.05, drag.o.w + p[0] - drag.p[0]);
+    drag.e.w = nw; drag.e.h = e.shiftKey ? Math.max(0.03, drag.o.h + p[1] - drag.p[1]) : nw * r; syncEls(); }
 });
-ov.addEventListener("pointerup", () => { if (dragI >= 0) { dragI = -1; save(); } if (MODE === "paint") { last = null; saveMask(); } });
+ov.addEventListener("pointerup", () => { if (dragI >= 0) { dragI = -1; save(); } if (TAB === "scr" && MODE === "paint") { last = null; saveMask(); }
+  if (drag) { drag = null; save(); } });
 ov.addEventListener("pointerleave", () => hover = null);
+ov.addEventListener("wheel", e => { if (TAB !== "cam") return; e.preventDefault();
+  S.zoom = Math.max(1, Math.min(4, S.zoom * (e.deltaY < 0 ? 1.06 : 1 / 1.06))); $("k_zoom").value = S.zoom; $("v_zoom").textContent = FMT.zoom(S.zoom); save(); }, { passive: false });
 function setMode(m) { MODE = m; $("mCorner").classList.toggle("on", m === "corner"); $("mPaint").classList.toggle("on", m === "paint"); $("paintRow").style.display = m === "paint" ? "" : "none"; }
 $("mCorner").onclick = () => setMode("corner"); $("mPaint").onclick = () => setMode("paint");
 $("pKeep").onclick = () => { keep = true; $("pKeep").classList.add("on"); $("pErase").classList.remove("on"); };
 $("pErase").onclick = () => { keep = false; $("pErase").classList.add("on"); $("pKeep").classList.remove("on"); };
 $("pClear").onclick = () => { mx.clearRect(0, 0, MK.width, MK.height); mskDirty = true; saveMask(); };
 
-/* ---------- enregistrement : flux de la video finale -> serveur RSIM par morceaux ---------- */
-let REC = null, recT0 = 0;
+/* ---------- enregistrement : image finale -> RSIM par morceaux (copie de secours telechargee si RSIM ne repond pas) ---------- */
+let REC = null, recT0 = 0, SRV_OK = false, SRV_FOLDER = "";
 function mime() { for (const m of ["video/mp4;codecs=avc1.640033,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"])
   if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m; return ""; }
 async function recStart() {
   if (REC) return;
   if (!CAM.srcObject) await startCam();
-  const st = $("gl").captureStream(+S.ofps), tracks = [...st.getVideoTracks()];
+  const st = OUT.captureStream(+S.ofps), tracks = [...st.getVideoTracks()];
   const ac = new AudioContext(), dst = ac.createMediaStreamDestination(); let audio = false;
   if (SCR.srcObject && SCR.srcObject.getAudioTracks().length) { ac.createMediaStreamSource(new MediaStream(SCR.srcObject.getAudioTracks())).connect(dst); audio = true; }
   if (S.mic) { try { const m = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: S.mic }, echoCancellation: false } }); ac.createMediaStreamSource(m).connect(dst); audio = true; } catch (e) { toast("Micro indisponible"); } }
   if (audio) tracks.push(...dst.stream.getAudioTracks());
   const mt = mime(), id = Date.now().toString(36), ext = mt.includes("mp4") ? "mp4" : "webm";
   const r = new MediaRecorder(new MediaStream(tracks), { mimeType: mt, videoBitsPerSecond: +S.mbps * 1e6, audioBitsPerSecond: 192000 });
-  let chain = Promise.resolve(), fail = !SRV_OK;
-  const all = [];                                    // copie gardee dans la page : rien n'est perdu si RSIM ne repond pas
+  let chain = Promise.resolve(), fail = !SRV_OK; const all = [];
   r.ondataavailable = e => { if (!e.data.size) return; all.push(e.data); if (fail) return;
     chain = chain.then(() => fetch(`api/studio/chunk?id=${id}&ext=${ext}`, { method: "POST", body: e.data }).then(x => { if (!x.ok) fail = true; })).catch(() => { fail = true; }); };
   r.onstop = async () => { await chain; ac.close();
     if (!fail) { const x = await fetch(`api/studio/end?id=${id}`, { method: "POST", body: "" }).then(x => x.json()).catch(() => ({})); if (!x.ok) fail = true;
-      else { $("recSt").innerHTML = "✅ Vidéo envoyée à RSIM : <b>" + x.file + "</b><br>Dossier : " + (SRV_FOLDER || "videos") + " — visible dans Capture vidéo d'ici quelques secondes."; return; } }
+      else { $("recSt").innerHTML = "✅ Vidéo envoyée : <b>" + x.file + "</b><br>Dossier : " + (SRV_FOLDER || "videos") + " — dans Capture vidéo d'ici quelques secondes."; return; } }
     const a = document.createElement("a"), nm = "RSIM_studio_" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + "." + ext;
     a.href = URL.createObjectURL(new Blob(all, { type: mt.split(";")[0] })); a.download = nm; document.body.appendChild(a); a.click();
-    $("recSt").innerHTML = "⚠ RSIM n'a pas reçu la vidéo (redémarre RSIM Dash). Elle a été <b>téléchargée</b> à la place : dossier <b>Téléchargements</b>, fichier " + nm + "."; };
-  r.start(2000); REC = { r, ac }; $("recDot").style.display = "block"; recT0 = Date.now(); $("rec").classList.add("on"); $("rec").textContent = "⏹ Arrêter";
-  $("recSt").textContent = "Enregistrement en " + (ext === "mp4" ? "MP4" : "WebM") + " · " + S.mbps + " Mb/s" + (audio ? " · avec son" : " · sans son");
+    $("recSt").innerHTML = "⚠ RSIM n'a pas reçu la vidéo (redémarre RSIM Dash). Elle a été <b>téléchargée</b> : dossier Téléchargements, " + nm + "."; };
+  r.start(2000); REC = { r, ac }; recT0 = Date.now(); $("rec").classList.add("on"); $("rec").textContent = "⏹ Arrêter"; $("recDot").style.display = "block";
+  $("recSt").textContent = "Enregistrement " + (ext === "mp4" ? "MP4" : "WebM") + " · " + S.mbps + " Mb/s" + (audio ? " · avec son" : " · sans son");
 }
 function recStop() { if (!REC) return; REC.r.stop(); REC = null; $("recDot").style.display = "none"; $("rec").classList.remove("on"); $("rec").textContent = "⏺ Enregistrer"; $("tm").textContent = ""; }
 $("rec").onclick = () => REC ? recStop() : recStart();
 setInterval(() => { if (REC) { const s = (Date.now() - recT0) / 1000 | 0; $("tm").textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, "0")}`; } }, 500);
-// suit le ⏺ de RSIM (bouton du volant, macro...)
-let rsimOn = null;
-try { const es = new EventSource("api/stream"); es.onmessage = e => { try { const f = JSON.parse(e.data), on = !!(f.rec && f.rec.on);
-  if (rsimOn !== null && on !== rsimOn && S.follow) on ? recStart() : recStop(); rsimOn = on; } catch (x) {} }; } catch (e) {}
-
 $("bFull").onclick = () => { document.body.classList.add("full"); document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); };
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) document.body.classList.remove("full"); });
 addEventListener("keydown", e => { if (e.key === "Escape") document.body.classList.remove("full"); });
-
-let SRV_OK = false, SRV_FOLDER = "";
-fetch("api/studio", { cache: "no-store" }).then(r => r.json()).then(j => { SRV_OK = !!j.ok; SRV_FOLDER = j.folder || ""; }).catch(() => {})
-  .finally(() => { if (!SRV_OK) $("recSt").innerHTML = "⚠ RSIM Dash doit être <b>redémarré</b> pour recevoir les vidéos du Studio. En attendant, elles seront téléchargées dans ton dossier Téléchargements."; });
 $("bWin").onclick = async () => { const j = await fetch("api/studio/end?open=1", { method: "POST", body: "" }).then(r => r.json()).catch(() => ({}));
   toast(j.ok ? "Fenêtre Studio ouverte : ferme cette page-ci" : "Ouverture impossible : " + (j.error || "redémarre RSIM Dash")); };
+
 (async () => {
-  try { const c = await (await fetch("api/studio/cfg", { cache: "no-store" })).json();      // reglages gardes par RSIM (meme dans la fenetre Studio)
+  fetch("api/studio", { cache: "no-store" }).then(r => r.json()).then(j => { SRV_OK = !!j.ok; SRV_FOLDER = j.folder || ""; }).catch(() => {})
+    .finally(() => { if (!SRV_OK) $("recSt").innerHTML = "⚠ RSIM Dash doit être <b>redémarré</b> pour recevoir les vidéos du Studio (sinon elles vont dans Téléchargements)."; });
+  try { const c = await (await fetch("api/studio/cfg", { cache: "no-store" })).json();
     if (c && c.pts) { const m = c.mask; delete c.mask; S = Object.assign({}, DEF, c); if (m) MASKURL = m; } } catch (e) {}
-  fillUi(); layout(); setMode("corner"); try { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop()); } catch (e) {} await listDevs(); if (S.dev) startCam(); })();
-requestAnimationFrame(frame);
+  if (!Array.isArray(S.els)) S.els = [];
+  fillUi(); layout(); setMode("corner"); syncEls(); loadLists(); requestAnimationFrame(frame);
+  try { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop()); } catch (e) {}
+  await listDevs(); if (S.dev) startCam();
+})();
 </script>
 </body>
 </html>
