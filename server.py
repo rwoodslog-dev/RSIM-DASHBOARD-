@@ -1541,6 +1541,9 @@ def make_handler(st):
                 if wc and qv(q, "refresh"):
                     wc.devices(True)
                 return self.send(200, wc.state() if wc else {"ok": False, "devices": []})
+            if p == "/api/studio":                          # le Studio en direct verifie que RSIM sait recevoir ses videos
+                sd = getattr(st.cap, "studio", None)
+                return self.send(200, {"ok": bool(sd), "folder": getattr(st.cap, "folder", "")})
             if p == "/api/montage/preview":                # vue telephone : image d'apercu du montage
                 mt = getattr(st.cap, "montage", None)
                 img, err = mt.preview(os.path.basename(qv(q, "f") or "")) if mt else (None, "?")

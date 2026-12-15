@@ -297,10 +297,16 @@ async function recStart() {
   if (audio) tracks.push(...dst.stream.getAudioTracks());
   const mt = mime(), id = Date.now().toString(36), ext = mt.includes("mp4") ? "mp4" : "webm";
   const r = new MediaRecorder(new MediaStream(tracks), { mimeType: mt, videoBitsPerSecond: +S.mbps * 1e6, audioBitsPerSecond: 192000 });
-  let chain = Promise.resolve(), fail = false;
-  r.ondataavailable = e => { if (!e.data.size) return; chain = chain.then(() => fetch(`api/studio/chunk?id=${id}&ext=${ext}`, { method: "POST", body: e.data })).catch(() => { fail = true; }); };
-  r.onstop = async () => { await chain; await fetch(`api/studio/end?id=${id}`, { method: "POST", body: "" }).catch(() => {}); ac.close();
-    $("recSt").textContent = fail ? "⚠ Une partie de la vidéo n'a pas pu être envoyée à RSIM." : "✅ Vidéo envoyée : elle sera dans Capture vidéo d'ici quelques secondes."; };
+  let chain = Promise.resolve(), fail = !SRV_OK;
+  const all = [];                                    // copie gardee dans la page : rien n'est perdu si RSIM ne repond pas
+  r.ondataavailable = e => { if (!e.data.size) return; all.push(e.data); if (fail) return;
+    chain = chain.then(() => fetch(`api/studio/chunk?id=${id}&ext=${ext}`, { method: "POST", body: e.data }).then(x => { if (!x.ok) fail = true; })).catch(() => { fail = true; }); };
+  r.onstop = async () => { await chain; ac.close();
+    if (!fail) { const x = await fetch(`api/studio/end?id=${id}`, { method: "POST", body: "" }).then(x => x.json()).catch(() => ({})); if (!x.ok) fail = true;
+      else { $("recSt").innerHTML = "✅ Vidéo envoyée à RSIM : <b>" + x.file + "</b><br>Dossier : " + (SRV_FOLDER || "videos") + " — visible dans Capture vidéo d'ici quelques secondes."; return; } }
+    const a = document.createElement("a"), nm = "RSIM_studio_" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + "." + ext;
+    a.href = URL.createObjectURL(new Blob(all, { type: mt.split(";")[0] })); a.download = nm; document.body.appendChild(a); a.click();
+    $("recSt").innerHTML = "⚠ RSIM n'a pas reçu la vidéo (redémarre RSIM Dash). Elle a été <b>téléchargée</b> à la place : dossier <b>Téléchargements</b>, fichier " + nm + "."; };
   r.start(2000); REC = { r, ac }; $("recDot").style.display = "block"; recT0 = Date.now(); $("rec").classList.add("on"); $("rec").textContent = "⏹ Arrêter";
   $("recSt").textContent = "Enregistrement en " + (ext === "mp4" ? "MP4" : "WebM") + " · " + S.mbps + " Mb/s" + (audio ? " · avec son" : " · sans son");
 }
@@ -316,6 +322,9 @@ $("bFull").onclick = () => { document.body.classList.add("full"); document.docum
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) document.body.classList.remove("full"); });
 addEventListener("keydown", e => { if (e.key === "Escape") document.body.classList.remove("full"); });
 
+let SRV_OK = false, SRV_FOLDER = "";
+fetch("api/studio", { cache: "no-store" }).then(r => r.json()).then(j => { SRV_OK = !!j.ok; SRV_FOLDER = j.folder || ""; }).catch(() => {})
+  .finally(() => { if (!SRV_OK) $("recSt").innerHTML = "⚠ RSIM Dash doit être <b>redémarré</b> pour recevoir les vidéos du Studio. En attendant, elles seront téléchargées dans ton dossier Téléchargements."; });
 fillUi(); layout(); setMode("corner");
 (async () => { try { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop()); } catch (e) {} await listDevs(); if (S.dev) startCam(); })();
 requestAnimationFrame(frame);
