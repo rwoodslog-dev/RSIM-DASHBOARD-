@@ -94,6 +94,7 @@
     <div class="tab" id="t_rec">
       <label class="chk"><input type="checkbox" id="kSep"> <b>Enregistrer séparément puis assembler</b> (conseillé : aucune latence en jeu)</label>
       <div class="hint">L'écran et la caméra sont enregistrés à part par RSIM pendant que tu roules ; la vidéo finale (caméra + écran incrusté + éléments) est fabriquée à l'arrêt, avec exactement les réglages de cette page. Résultat : <b>…_studio.mp4</b>.</div>
+      <div class="row"><button id="bReasm">🔁 Assembler la dernière vidéo</button></div>
       <div class="row"><select id="kOut"><option value="1080x1920">Portrait 1080×1920</option><option value="720x1280">Portrait 720×1280</option><option value="1920x1080">Paysage 1920×1080</option></select></div>
       <div class="row"><select id="kOfps"><option value="30">30 i/s (conseillé)</option><option value="60">60 i/s (PC puissant)</option></select>
         <select id="kMbps"><option value="8">8 Mb/s</option><option value="16">16 Mb/s</option><option value="30">30 Mb/s</option><option value="50">50 Mb/s</option></select></div>
@@ -599,6 +600,13 @@ function jobWatch(t0) {
     if (v.state !== "ok" && v.state !== "err") setTimeout(() => jobWatch(t0), 2000);
   }).catch(() => setTimeout(() => jobWatch(t0), 3000));
 }
+$("bReasm").onclick = async () => {
+  try { const v = (await (await fetch("api/videos", { cache: "no-store" })).json()).filter(x => x.kind === "record" && !/_studio|_tiktok|_cockpit|_vue|_cam\d/.test(x.file));
+    if (!v.length) return toast("Aucune vidéo enregistrée");
+    const f = v[0].file, r = await (await fetch("api/montage/start", { method: "POST", body: JSON.stringify({ f, kind: "studio" }) })).json();
+    toast(r.ok ? "Assemblage de " + f.replace(/\.mp4$/, "") + " lancé" : "Un assemblage est déjà en cours"); jobWatch(Date.now());
+  } catch (e) { toast("Impossible : " + e.message); }
+};
 function recStop() { if (SEP) return sepStop(false); if (!REC) return; REC.r.stop(); REC = null; $("recDot").style.display = "none"; $("rec").classList.remove("on"); $("rec").textContent = "⏺ Enregistrer"; $("tm").textContent = ""; }
 $("rec").onclick = () => (REC || SEP) ? recStop() : (S.sep ? sepStart(false) : recStart());
 setInterval(() => { if (REC || SEP) { const s = (Date.now() - recT0) / 1000 | 0; $("tm").textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, "0")}`; } }, 500);
@@ -617,6 +625,7 @@ addEventListener("keydown", e => { if (e.key === "Escape") document.body.classLi
   fillUi(); layout(); setMode("corner"); syncEls(); loadLists(); startTicks();
   try { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop()); } catch (e) {}
   await listDevs(); if (S.dev) startCam();
+  jobWatch(Date.now() - 55000);                      // un assemblage en cours ? on l'affiche
 })();
 </script>
 </body>

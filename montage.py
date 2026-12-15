@@ -431,7 +431,7 @@ class Montage:
         if S.get("scrOn", True):
             pts = S.get("pts") or [[0.25, 0.25], [0.8, 0.27], [0.8, 0.55], [0.25, 0.52]]      # HG, HD, BD, BG
             q = [pts[0], pts[1], pts[3], pts[2]]                                                     # ordre ffmpeg : HG, HD, BG, BD
-            persp = "perspective=%s:sense=destination:interpolation=cubic" % ":".join("%.1f:%.1f" % (p[0] * OW, p[1] * OH) for p in q)
+            persp = "perspective=%s:sense=destination:interpolation=linear" % ":".join("%.1f:%.1f" % (p[0] * OW, p[1] * OH) for p in q)
             sz, sb = max(1.0, float(S.get("sz") or 1)), float(S.get("sb") or 0.9)
             g.append("[0:v]fps=%d,setpts=PTS-STARTPTS,crop=iw/%.3f:ih/%.3f,scale=%d:%d,colorchannelmixer=rr=%.3f:gg=%.3f:bb=%.3f,%s,format=rgba[sw]"
                      % (fps, sz, sz, OW, OH, sb, sb, sb, persp))
@@ -455,8 +455,9 @@ class Montage:
             cur = "v1"
         els = [e for e in (S.get("els") or []) if e.get("on") is not False]
         br = self.browser() if with_els and els else ""
+        efps = min(fps, 30)                              # elements dessines a 30 i/s maxi (largement assez pour des compteurs)
         if br:
-            args += ["-f", "image2pipe", "-framerate", str(fps), "-c:v", "png", "-i", "pipe:0"]
+            args += ["-f", "image2pipe", "-framerate", str(efps), "-c:v", "png", "-i", "pipe:0"]
             g.append("[%d:v]format=rgba,setpts=PTS-STARTPTS[els]" % n)
             g.append("[%s][els]overlay=0:0:eof_action=repeat[v2]" % cur)
             cur = "v2"
@@ -465,7 +466,9 @@ class Montage:
         out = root + "_studio.mp4"
         tmp = root + "_studio.tmp.mp4"
         mb = int(S.get("mbps") or 16)
-        enc = ["-c:v", "libx264", "-preset", "faster", "-crf", "16" if mb >= 30 else "19", "-g", str(fps * 2)]
+        wc = getattr(self.cap, "webcams", None)          # encodeur de la carte graphique si dispo (bien plus rapide)
+        enc = wc.encoder({"mbps": max(mb, 20) * 1.5, "fps": fps}) if wc else ["-c:v", "libx264", "-preset", "faster", "-crf", "16" if mb >= 30 else "19"]
+        enc = enc + ["-g", str(fps * 2)]
         args += ["-filter_complex", ";".join(g), "-map", "[vout]", "-map", "0:a?", "-c:a", "aac", "-b:a", "192k", "-ac", "2",
                  "-t", "%.3f" % dur, "-r", str(fps)] + enc + ["-movflags", "+faststart", tmp]
         print("  > Studio assemblage :", " ".join('"%s"' % a if " " in a else a for a in args)[:3000])
@@ -476,7 +479,7 @@ class Montage:
         bp = None
         if br:
             job["state"] = "dash"
-            url = "http://127.0.0.1:%d/studioels.html?f=%s&w=%d&h=%d&fps=%d" % (self.port(), quote(video), OW, OH, fps)
+            url = "http://127.0.0.1:%d/studioels.html?f=%s&w=%d&h=%d&fps=%d" % (self.port(), quote(video), OW, OH, efps)
             prof = os.path.join(self.base, "cache", "render_browser")
             os.makedirs(prof, exist_ok=True)
             bp = subprocess.Popen([br, "--headless=new", "--disable-gpu", "--mute-audio", "--no-first-run", "--no-default-browser-check",

@@ -2168,7 +2168,7 @@ def make_handler(st):
                 if not mt:
                     return self.send(503, {"ok": False})
                 if p == "/api/montage/start":                  # {f} : refaire le montage d'une video
-                    return self.send(200, {"ok": mt.start(os.path.basename(data.get("f") or ""))})
+                    return self.send(200, {"ok": mt.start(os.path.basename(data.get("f") or ""), kind=data.get("kind") if data.get("kind") == "studio" else None)})
                 if p == "/api/montage/phoneoff":               # {f, off} : decalage regle a la main / {f, sync: true} : recalage auto
                     f_ = os.path.basename(data.get("f") or "")
                     return self.send(200, mt.phone_sync(f_) if data.get("sync") else mt.phone_offset(f_, data.get("off", 0)))
