@@ -56,6 +56,7 @@
     </div>
     <h3>Image de la caméra</h3>
     <div id="sl"></div>
+    <label class="chk"><input type="checkbox" id="kStab"> Stabiliser la luminosité (corrige les changements d'exposition du téléphone)</label>
     <div class="row"><button id="bResetImg">Image d'origine</button></div>
 
     <h3>2 · Vidéo finale</h3>
@@ -88,7 +89,7 @@
 const $ = id => document.getElementById(id);
 const toast = s => { const t = $("toast"); t.textContent = s; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 2200); };
 const DEF = { dev: "", res: "1920x1080", cfps: "30", rot: 0, mir: false, bri: 0, con: 1, sat: 1, gam: 1, temp: 0, sharp: 0.3, zoom: 1, px: 0, py: 0,
-  out: "1080x1920", ofps: "30", mbps: "16", scrOn: true, sb: 0.9, sz: 1, sf: 1.5, follow: true, mic: "",
+  stab: true, out: "1080x1920", ofps: "30", mbps: "16", scrOn: true, sb: 0.9, sz: 1, sf: 1.5, follow: true, mic: "",
   pts: [[0.25, 0.25], [0.8, 0.27], [0.8, 0.55], [0.25, 0.52]] };       // HG, HD, BD, BG (proportions de la video finale)
 let S; try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem("rsimStudio") || "{}")); } catch (e) { S = Object.assign({}, DEF); }
 let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem("rsimStudio", JSON.stringify(S)); } catch (e) {} }, 300); };
@@ -99,12 +100,13 @@ $("sl").innerHTML = SL.map(([k, n, a, b, st]) => `<label class="s">${n} <span id
 function fillUi() {
   for (const [k, , , , , f] of SL) { $("k_" + k).value = S[k]; $("v_" + k).textContent = f(+S[k]); }
   $("kRes").value = S.res; $("kCfps").value = S.cfps; $("kRot").value = S.rot; $("kMir").checked = S.mir; $("kOut").value = S.out; $("kOfps").value = S.ofps;
-  $("kMbps").value = S.mbps; $("kScrOn").checked = S.scrOn; $("kFollow").checked = S.follow;
+  $("kStab").checked = S.stab; $("kMbps").value = S.mbps; $("kScrOn").checked = S.scrOn; $("kFollow").checked = S.follow;
   $("kSb").value = S.sb; $("vSb").textContent = Math.round(S.sb * 100) + " %"; $("kSz").value = S.sz; $("vSz").textContent = (+S.sz).toFixed(2) + "×";
   $("kSf").value = S.sf; $("vSf").textContent = (+S.sf).toFixed(1);
 }
 for (const [k, , , , , f] of SL) $("k_" + k).oninput = e => { S[k] = +e.target.value; $("v_" + k).textContent = f(S[k]); save(); };
 $("bResetImg").onclick = () => { for (const k of ["bri", "con", "sat", "gam", "temp", "sharp", "zoom", "px", "py"]) S[k] = DEF[k]; fillUi(); save(); };
+$("kStab").onchange = e => { S.stab = e.target.checked; save(); };
 $("kRot").onchange = e => { S.rot = +e.target.value; save(); };
 $("kMir").onchange = e => { S.mir = e.target.checked; save(); };
 $("kRes").onchange = e => { S.res = e.target.value; save(); if (CAM.srcObject) startCam(); };
@@ -159,7 +161,7 @@ in vec2 a; out vec2 v; void main(){ v = vec2(a.x*.5+.5, .5-a.y*.5); gl_Position 
 const FS = `#version 300 es
 precision highp float; in vec2 v; out vec4 o;
 uniform sampler2D cam, scr, msk; uniform vec2 O, V, pan; uniform float k; uniform int rot; uniform bool mir, hasCam, hasScr;
-uniform float bri, con, sat, gam, temp, sharp, sb, sz, sf; uniform mat3 H;
+uniform float bri, con, sat, gam, temp, sharp, sb, sz, sf, expo; uniform mat3 H;
 vec2 camUv(vec2 p){                       // pixel de sortie -> coordonnees dans l'image brute de la camera
   vec2 d = (p*O - O*.5)/k + pan;
   if (mir) d.x = -d.x;
@@ -176,7 +178,7 @@ void main(){
     vec2 u = camUv(v), t = 1./V;
     c = texture(cam, u).rgb;
     if (sharp > .01) { vec3 b = (texture(cam, u+vec2(t.x,0)).rgb + texture(cam, u-vec2(t.x,0)).rgb + texture(cam, u+vec2(0,t.y)).rgb + texture(cam, u-vec2(0,t.y)).rgb)*.25; c += (c-b)*sharp; }
-    c = grade(c);
+    c = grade(c*expo);
   }
   if (hasScr) {
     vec3 h = H*vec3(v,1.); vec2 s = h.xy/h.z;                 // point de l'image du jeu qui tombe ici
@@ -235,10 +237,30 @@ function frame() {
   gl.uniform2f(U("O"), OW, OH); gl.uniform2f(U("V"), VW, VH); gl.uniform1f(U("k"), k); gl.uniform2f(U("pan"), S.px * fx, S.py * fy);
   gl.uniform1i(U("rot"), S.rot); gl.uniform1i(U("mir"), S.mir ? 1 : 0); gl.uniform1i(U("hasCam"), hasCam ? 1 : 0); gl.uniform1i(U("hasScr"), hasScr ? 1 : 0);
   for (const n of ["bri", "con", "sat", "gam", "temp", "sharp", "sb", "sz", "sf"]) gl.uniform1f(U(n), +S[n]);
+  gl.uniform1f(U("expo"), hasCam ? stabGain() : 1);
   const P = S.pts, Hm = inv3(sq2quad([P[0], P[1], P[2], P[3]]));
   gl.uniformMatrix3fv(U("H"), true, new Float32Array(Hm));
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   overlay(); requestAnimationFrame(frame);
+}
+
+/* ---------- stabilisation de la luminosite : la luminosite moyenne de la camera est mesuree en continu ;
+   les sauts rapides (exposition auto du telephone) sont compenses, les vrais changements lents sont suivis ---------- */
+const LM = document.createElement("canvas"); LM.width = 32; LM.height = 18; const lx = LM.getContext("2d", { willReadFrequently: true });
+let lumCur = 0, lumRef = 0, lumN = 0, lumT = 0;
+function stabGain() {
+  const now = performance.now();
+  if (now - lumT > 66) {                                         // ~15 mesures par seconde
+    const dt = lumT ? (now - lumT) / 1000 : 0.066; lumT = now;
+    try { lx.drawImage(CAM, 0, 0, 32, 18); const d = lx.getImageData(0, 0, 32, 18).data; let m = 0;
+      for (let i = 0; i < d.length; i += 4) m += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      m = Math.max(2, m / (d.length / 4));
+      lumCur = lumN ? lumCur + (m - lumCur) * Math.min(1, dt / 0.12) : m;      // suit vite la camera
+      lumRef = lumN ? lumRef + (m - lumRef) * Math.min(1, dt / 12) : m;         // reference tres lente (12 s)
+      lumN++; } catch (e) {}
+  }
+  if (!S.stab || lumN < 5) return 1;
+  return Math.min(1.8, Math.max(0.55, lumRef / lumCur));
 }
 
 /* ---------- reglage a la souris : coins / pinceau (rien de cela n'est enregistre) ---------- */
