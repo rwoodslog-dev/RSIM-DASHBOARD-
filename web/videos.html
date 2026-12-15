@@ -63,6 +63,13 @@
 </header>
 <nav class="gnav"><a href="index.html" >← RSIM Dash</a><a href="videos.html" class="on">⏺ Capture vidéo / photo</a></nav>
 <main>
+  <div class="panel" id="asmBox" style="display:none;margin-bottom:12px;border-color:#1d6fe0">
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <img id="asmImg" style="width:120px;border-radius:8px;display:none" alt="">
+      <div style="flex:1;min-width:200px"><b>🎬 Ta dernière vidéo a été filmée avec la caméra du téléphone</b><div class="hint" id="asmTxt"></div></div>
+      <a id="asmGo" class="pill" style="background:#1d6fe0;color:#fff;font-weight:700;padding:10px 18px">🎬 Assembler la dernière vidéo</a>
+    </div>
+  </div>
   <div class="panel" style="display:block;margin-bottom:12px" id="shortcuts">
     <h3 style="margin:0 0 6px">🎮 Raccourcis : photo / vidéo / replay</h3>
     <div class="hint">Un bouton du volant, ou ta voix (macros vocales, groupe « Capture »). Sur le dash : point rouge en haut à gauche pendant une vidéo, léger flash à chaque photo.</div>
@@ -193,6 +200,7 @@ $("bCfgSave").onclick = async () => {
 };
 
 /* ---------------- bibliotheque ---------------- */
+const phoneCam = v => v.kind === "record" && (v.cams || []).some(c => /iriun|droidcam|ivcam|camo|studio/i.test((c.name || "") + " " + (c.file || "")));
 async function loadLib() {
   VIDS = await (await fetch("api/videos")).json();
   const g = $("grid"); g.innerHTML = VIDS.length ? "" : '<p class="hint">Aucune vidéo. Clique « ● Enregistrer » (ou Ctrl+Alt+R en jeu), ou active le replay puis « Sauver le replay » (Ctrl+Alt+C).</p>';
@@ -203,8 +211,17 @@ async function loadLib() {
       ${v.recording ? '<span class="tag" style="background:#5c1010;color:#ff9a9a">● en cours</span>' : ""}
       <small>${v.track || v.game || ""} · ${d.toLocaleDateString()} ${d.toLocaleTimeString().slice(0, 5)} · ${v.duration ? mmss(v.duration) : "?"} · ${(v.size / 1e6).toFixed(0)} Mo</small></div>`;
     if (!v.recording) el.onclick = () => openVid(v.file);
+    if (!v.recording && phoneCam(v)) { const b = document.createElement("a"); b.textContent = "🎬 Assembler"; b.className = "tag";
+      b.style.cssText = "background:#1d6fe0;color:#fff;cursor:pointer;margin:0 8px 8px;display:inline-block"; b.href = "studio.html?f=" + encodeURIComponent(v.file);
+      b.onclick = e => e.stopPropagation(); el.appendChild(b); }
     g.appendChild(el);
   });
+  const last = VIDS.find(v => !v.recording && phoneCam(v));          // derniere video filmee avec le telephone -> bouton Assembler en haut
+  $("asmBox").style.display = last ? "block" : "none";
+  if (last) { const d = new Date((last.start || last.mtime) * 1000);
+    $("asmTxt").textContent = (last.car || last.game || last.file) + " · " + d.toLocaleDateString() + " " + d.toLocaleTimeString().slice(0, 5) + " · " + (last.duration ? mmss(last.duration) : "?") + " — place l'écran du jeu, tes éléments, puis exporte.";
+    $("asmGo").href = "studio.html?f=" + encodeURIComponent(last.file);
+    if (last.thumb) { $("asmImg").src = media(last.file.replace(/\.mp4$/, ".jpg")); $("asmImg").style.display = ""; } }
 }
 
 /* ---------------- lecteur ---------------- */

@@ -37,6 +37,7 @@
   .frames { position:fixed; left:-30000px; top:0; } .frames iframe { border:0; background:transparent; display:block; }
   body.full header, body.full .panel { display:none; } body.full main { display:block; padding:0; } body.full .stage { height:100vh; border-radius:0; margin:auto; }
   body.full .recdot { display:none !important; }
+  body.edit .stage { height:calc(100vh - 136px); }
 </style>
 <link rel="stylesheet" href="theme.css">
 </head>
@@ -93,8 +94,9 @@
 
     <div class="tab" id="t_rec">
       <label class="chk"><input type="checkbox" id="kSep"> <b>Enregistrer séparément puis assembler</b> (conseillé : aucune latence en jeu)</label>
-      <div class="hint">L'écran et la caméra sont enregistrés à part par RSIM pendant que tu roules ; la vidéo finale (caméra + écran incrusté + éléments) est fabriquée à l'arrêt, avec exactement les réglages de cette page. Résultat : <b>…_studio.mp4</b>.</div>
-      <div class="row"><button id="bReasm">🔁 Assembler la dernière vidéo</button></div>
+      <div class="hint">L'écran et la caméra sont enregistrés à part par RSIM pendant que tu roules. Ensuite : <b>Capture vidéo → 🎬 Assembler la dernière vidéo</b>, tu places l'écran et tes éléments sur la vraie vidéo, puis tu exportes (<b>…_studio.mp4</b>).</div>
+      <label class="chk"><input type="checkbox" id="kAuto"> Assembler tout seul à l'arrêt (sans passer par l'étape de réglage)</label>
+      <div class="row"><button id="bReasm">🎬 Assembler la dernière vidéo</button></div>
       <div class="row"><select id="kOut"><option value="1080x1920">Portrait 1080×1920</option><option value="720x1280">Portrait 720×1280</option><option value="1920x1080">Paysage 1920×1080</option></select></div>
       <div class="row"><select id="kOfps"><option value="30">30 i/s (conseillé)</option><option value="60">60 i/s (PC puissant)</option></select>
         <select id="kMbps"><option value="8">8 Mb/s</option><option value="16">16 Mb/s</option><option value="30">30 Mb/s</option><option value="50">50 Mb/s</option></select></div>
@@ -103,8 +105,12 @@
     </div>
     <div class="hint" id="recSt" style="margin-top:12px"></div>
   </div>
+  <div style="display:flex;flex-direction:column;gap:8px;justify-self:center;align-items:center">
+  <div id="tl" style="display:none;gap:8px;align-items:center;width:100%">
+    <button id="tPlay" class="pri" style="min-width:48px">▶</button><input type="range" id="tPos" min="0" max="1000" value="0" style="flex:1"><span id="tTime" class="hint" style="min-width:90px;text-align:right">0:00</span>
+  </div>
   <div class="stage" id="stage"><canvas id="out"></canvas><canvas id="ov"></canvas><div class="recdot" id="recDot">● REC</div>
-    <div class="recdot" id="pauseWarn" style="top:44px;background:#b36b00">⚠ Image figée un moment (PC trop chargé ?) : baisse la qualité ou les i/s</div></div>
+    <div class="recdot" id="pauseWarn" style="top:44px;background:#b36b00">⚠ Image figée un moment (PC trop chargé ?) : baisse la qualité ou les i/s</div></div></div>
 </main>
 <div class="frames" id="frames"></div>
 <div id="pick" style="position:fixed;inset:4vh 4vw;z-index:20;display:none;border:1px solid #232c37;border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.7)"><iframe id="pickF" style="width:100%;height:100%;border:0;background:#0b0e12"></iframe></div>
@@ -113,12 +119,13 @@
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+const EDIT = new URLSearchParams(location.search).get("f") || "";      // mode assemblage d'une video deja enregistree
 const LOG = m => { try { fetch("api/studio/log", { method: "POST", body: String(m).slice(0, 500) }); } catch (e) {} };
 addEventListener("error", e => LOG("erreur : " + e.message + " (" + (e.lineno || "") + ")"));
 addEventListener("unhandledrejection", e => LOG("erreur : " + (e.reason && e.reason.message || e.reason)));
 const toast = s => { const t = $("toast"); t.textContent = s; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 2200); };
 const DEF = { dev: "", res: "1920x1080", cfps: "30", rot: 0, mir: false, bri: 0, con: 1, sat: 1, gam: 1, temp: 0, sharp: 0.3, zoom: 1, px: 0, py: 0,
-  stab: true, sep: true, camName: "", out: "1080x1920", ofps: "30", mbps: "16", scrOn: true, sb: 0.9, sz: 1, sf: 1.5, follow: true, mic: "",
+  stab: true, sep: true, autoAsm: false, camName: "", out: "1080x1920", ofps: "30", mbps: "16", scrOn: true, sb: 0.9, sz: 1, sf: 1.5, follow: true, mic: "",
   pts: [[0.25, 0.25], [0.8, 0.27], [0.8, 0.55], [0.25, 0.52]], els: [] };
 let S; try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem("rsimStudio") || "{}")); } catch (e) { S = Object.assign({}, DEF); }
 let MASKURL = "";
@@ -128,7 +135,7 @@ const FMT = { zoom: v => (+v).toFixed(2) + "×", bri: v => (v > 0 ? "+" : "") + 
   gam: v => (+v).toFixed(2), temp: v => (v > 0 ? "+" : "") + Math.round(v * 100), sharp: v => (+v).toFixed(2) };
 function fillUi() {
   for (const k in FMT) { $("k_" + k).value = S[k]; $("v_" + k).textContent = FMT[k](S[k]); }
-  $("kRes").value = S.res; $("kCfps").value = S.cfps; $("kRot").value = S.rot; $("kMir").checked = S.mir; $("kStab").checked = S.stab; $("kSep").checked = S.sep !== false;
+  $("kRes").value = S.res; $("kCfps").value = S.cfps; $("kRot").value = S.rot; $("kMir").checked = S.mir; $("kStab").checked = S.stab; $("kSep").checked = S.sep !== false; $("kAuto").checked = !!S.autoAsm;
   $("kOut").value = S.out; $("kOfps").value = S.ofps; $("kMbps").value = S.mbps; $("kScrOn").checked = S.scrOn; $("kFollow").checked = S.follow;
   $("kSb").value = S.sb; $("vSb").textContent = Math.round(S.sb * 100) + " %"; $("kSz").value = S.sz; $("vSz").textContent = (+S.sz).toFixed(2) + "×";
   $("kSf").value = S.sf; $("vSf").textContent = (+S.sf).toFixed(1);
@@ -137,6 +144,7 @@ for (const k in FMT) $("k_" + k).oninput = e => { S[k] = +e.target.value; $("v_"
 $("bResetImg").onclick = () => { for (const k of ["bri", "con", "sat", "gam", "temp", "sharp"]) S[k] = DEF[k]; fillUi(); save(); };
 $("bCenter").onclick = () => { S.px = 0; S.py = 0; save(); };
 $("kStab").onchange = e => { S.stab = e.target.checked; save(); };
+$("kAuto").onchange = e => { S.autoAsm = e.target.checked; save(); };
 $("kSep").onchange = e => { S.sep = e.target.checked; save(); if (S.sep) camForRsim(); };
 $("kRot").onchange = e => { S.rot = +e.target.value; save(); };
 $("kMir").onchange = e => { S.mir = e.target.checked; save(); };
@@ -268,14 +276,51 @@ function layout() {
 addEventListener("resize", sizeOv);
 let camK = 1, camFx = 0, camFy = 0;
 let lastF = 0, frozen = 0, fpsN = 0, fpsT = 0, fpsV = 0, costT = 0;
+let EI = null;                                       // mode assemblage : infos de la video (camera, decalage, telemetrie)
+const NUMK = ["rpm", "speed", "throttle", "brake", "clutch", "steer", "posX", "posZ", "cur", "delta", "fuel"];
+function teleAt(T, t) {
+  if (!T || !T.length) return {}; let lo = 0, hi = T.length - 1;
+  if (t <= T[0][0]) return T[0][1]; if (t >= T[hi][0]) return T[hi][1];
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m][0] <= t) lo = m; else hi = m; }
+  const a = T[lo], b = T[hi], f = (t - a[0]) / Math.max(1e-6, b[0] - a[0]), o = Object.assign({}, f < 0.5 ? a[1] : b[1]);
+  for (const k of NUMK) if (typeof a[1][k] === "number" && typeof b[1][k] === "number") o[k] = a[1][k] + (b[1][k] - a[1][k]) * f;
+  return o;
+}
+function editSync() {
+  if (!EI) return;
+  const t = SCR.currentTime || 0, want = t - EI.off;
+  if (want >= 0 && Math.abs((CAM.currentTime || 0) - want) > (SCR.paused ? 0.03 : 0.2)) try { CAM.currentTime = want; } catch (e) {}
+  if (SCR.paused !== CAM.paused) { if (SCR.paused) CAM.pause(); else if (want >= 0) CAM.play().catch(() => {}); }
+  F = Object.assign({}, EI.base, teleAt(EI.tele, t + EI.toff));
+  if (!tDrag) $("tPos").value = Math.round(t / (EI.dur || 1) * 1000);
+  $("tTime").textContent = mmss(t) + " / " + mmss(EI.dur || 0); $("tPlay").textContent = SCR.paused ? "▶" : "⏸";
+}
+const mmss = x => `${x / 60 | 0}:${String(x % 60 | 0).padStart(2, "0")}`;
+let tDrag = false;
+$("tPlay").onclick = () => SCR.paused ? SCR.play() : SCR.pause();
+$("tPos").oninput = e => { tDrag = true; if (EI) SCR.currentTime = +e.target.value / 1000 * (EI.dur || 0); };
+$("tPos").onchange = () => { tDrag = false; };
+async function editLoad() {
+  const info = await (await fetch("api/video?f=" + encodeURIComponent(EDIT), { cache: "no-store" })).json();
+  const cams = info.cams || [], want = (S.camName || "").toLowerCase();
+  const cam = cams.find(c => want && (c.name || "").toLowerCase() === want) || cams.find(c => /iriun|droidcam|ivcam|camo|studio/i.test((c.name || "") + (c.file || ""))) || cams[0];
+  if (!cam) { $("recSt").innerHTML = "⚠ Cette vidéo n'a pas de caméra enregistrée avec elle."; return; }
+  EI = { off: +cam.off || 0, dur: info.duration || 0, tele: info.tele || [], toff: info.offset || 0,
+    base: { connected: true, game: info.game || "", car: info.car || "", track: info.track || "", profile: info.profile || "", autoProfile: info.profile || "", page: 0 } };
+  CAM.srcObject = null; SCR.srcObject = null; CAM.muted = true; SCR.muted = false; CAM.preload = SCR.preload = "auto";
+  CAM.src = "media/" + encodeURIComponent(cam.file); SCR.src = "media/" + encodeURIComponent(EDIT);
+  SCR.addEventListener("loadeddata", () => { SCR.currentTime = Math.min(3, (EI.dur || 6) / 3); }, { once: true });
+  $("info").textContent = "Assemblage : " + (info.car || info.game || EDIT) + " · " + mmss(EI.dur);
+}
 function frame() {
+  if (EDIT) editSync();
   if (PAUSED) { if (!frame.p) { frame.p = 1; oxc.fillStyle = "rgba(0,0,0,.6)"; oxc.fillRect(0, 0, OW, OH); oxc.fillStyle = "#fff"; oxc.font = `bold ${OW / 20}px Segoe UI`;
       oxc.textAlign = "center"; oxc.fillText("⏺ Enregistrement en cours", OW / 2, OH / 2); oxc.textAlign = "left"; } return; }
   frame.p = 0;
   const t0 = performance.now(); fpsN++;
   if (t0 - fpsT > 2000) { fpsV = Math.round(fpsN * 1000 / (t0 - fpsT)); fpsN = 0; fpsT = t0;
-    const low = fpsV < (+S.ofps || 30) * 0.75;
-    $("info").textContent = (CAM.videoWidth ? `Caméra ${CAM.videoWidth}×${CAM.videoHeight}` : "Pas de caméra") + ` · rendu ${fpsV} i/s` + (low ? " ⚠ PC trop chargé : baisse les i/s ou la caméra" : "");
+    const low = !EDIT && fpsV < (+S.ofps || 30) * 0.75;
+    if (!EDIT) $("info").textContent = (CAM.videoWidth ? `Caméra ${CAM.videoWidth}×${CAM.videoHeight}` : "Pas de caméra") + ` · rendu ${fpsV} i/s` + (low ? " ⚠ PC trop chargé : baisse les i/s ou la caméra" : "");
     $("info").style.color = low ? "#ffb020" : ""; if (low && REC) LOG("rendu lent " + fpsV + " i/s, cout " + costT.toFixed(0) + " ms"); }
   const nowF = performance.now(); if (REC && lastF && nowF - lastF > 1200) frozen = nowF; lastF = nowF;
   $("pauseWarn").style.display = frozen && nowF - frozen < 15000 ? "block" : "none";
@@ -415,7 +460,7 @@ function elEdit() {
   if ($("kEc")) { $("kEc").onchange = ev => { e.col = ev.target.value; save(); syncEls(); }; $("kEf").onchange = ev => { e.flip = ev.target.checked; save(); syncEls(); };
     $("kEl").oninput = ev => { e.lw = +ev.target.value; $("vEl").textContent = e.lw; save(); syncEls(); }; }
 }
-function connect() { const es = new EventSource("api/stream"); let on0 = null;
+function connect() { if (EDIT) return; const es = new EventSource("api/stream"); let on0 = null;
   es.onmessage = ev => { try { F = JSON.parse(ev.data); const on = !!(F.rec && F.rec.on);
     if (on0 !== null && on !== on0) { if (S.sep) on ? sepStart(true) : (SEP && sepStop(true)); else if (S.follow) on ? recStart() : recStop(); }
     on0 = on; } catch (x) {} };
@@ -504,15 +549,15 @@ $("pClear").onclick = () => { mx.clearRect(0, 0, MK.width, MK.height); mskDirty 
 /* ---------- cadence du rendu : une minuterie dans un « worker » (thread a part) que le navigateur ne ralentit pas
    quand la page est cachee par le jeu (les minuteries normales et requestAnimationFrame, elles, s'arretent) ---------- */
 let TICK = null, busy = false;
-function startTicks() {
+function startTicks() {                             // ping-pong : l'image suivante n'est demandee qu'une fois la precedente finie (jamais d'embouteillage)
   try {
-    const src = "let t=null;onmessage=e=>{clearInterval(t);t=setInterval(()=>postMessage(0),e.data)}";
+    const src = "let iv=33;onmessage=e=>{if(e.data.iv){iv=e.data.iv;postMessage(0);return}setTimeout(()=>postMessage(0),Math.max(4,iv-e.data.took))}";
     TICK = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
-    TICK.onmessage = () => { if (busy) return; busy = true; try { frame(); } finally { busy = false; } };
-    TICK.postMessage(Math.round(1000 / (+S.ofps || 30)));
+    TICK.onmessage = () => { const a = performance.now(); try { frame(); } catch (e) {} TICK.postMessage({ took: performance.now() - a }); };
+    TICK.postMessage({ iv: Math.round(1000 / (+S.ofps || 30)) });
   } catch (e) { const loop = () => { frame(); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
 }
-$("kOfps").addEventListener("change", () => TICK && TICK.postMessage(Math.round(1000 / (+S.ofps || 30))));
+$("kOfps").addEventListener("change", () => TICK && TICK.postMessage({ iv: Math.round(1000 / (+S.ofps || 30)) }));
 
 /* ---------- enregistrement : image finale -> RSIM par morceaux (copie de secours telechargee si RSIM ne repond pas) ---------- */
 let REC = null, recT0 = 0, SRV_OK = false, SRV_FOLDER = "";
@@ -603,8 +648,7 @@ function jobWatch(t0) {
 $("bReasm").onclick = async () => {
   try { const v = (await (await fetch("api/videos", { cache: "no-store" })).json()).filter(x => x.kind === "record" && !/_studio|_tiktok|_cockpit|_vue|_cam\d/.test(x.file));
     if (!v.length) return toast("Aucune vidéo enregistrée");
-    const f = v[0].file, r = await (await fetch("api/montage/start", { method: "POST", body: JSON.stringify({ f, kind: "studio" }) })).json();
-    toast(r.ok ? "Assemblage de " + f.replace(/\.mp4$/, "") + " lancé" : "Un assemblage est déjà en cours"); jobWatch(Date.now());
+    location.href = "studio.html?f=" + encodeURIComponent(v[0].file);
   } catch (e) { toast("Impossible : " + e.message); }
 };
 function recStop() { if (SEP) return sepStop(false); if (!REC) return; REC.r.stop(); REC = null; $("recDot").style.display = "none"; $("rec").classList.remove("on"); $("rec").textContent = "⏺ Enregistrer"; $("tm").textContent = ""; }
@@ -614,6 +658,19 @@ $("bFull").onclick = () => { document.body.classList.add("full"); document.docum
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) document.body.classList.remove("full"); });
 addEventListener("keydown", e => { if (e.key === "Escape") document.body.classList.remove("full"); });
 
+if (EDIT) {
+  document.querySelector("h1").textContent = "🎬 Assembler la vidéo";
+  $("tl").style.display = "flex"; document.body.classList.add("edit");
+  $("rec").textContent = "⬆ Exporter la vidéo"; $("rec").classList.add("pri");
+  $("rec").onclick = async () => {
+    clearTimeout(saveT); await fetch("api/studio/cfg", { method: "POST", body: JSON.stringify(Object.assign({}, S, { mask: MASKURL })) }).catch(() => {});
+    SCR.pause();
+    const r = await (await fetch("api/montage/start", { method: "POST", body: JSON.stringify({ f: EDIT, kind: "studio" }) })).json().catch(() => ({}));
+    toast(r.ok ? "Export lancé" : "Un export est déjà en cours"); jobWatch(Date.now());
+  };
+  for (const id of ["bCam", "kDev", "bScr", "kSep", "kAuto", "bReasm", "kFollow", "kMic", "kRes", "bFull"]) { const el = $(id); if (el) (el.closest(".row") || el.closest("label") || el).style.display = "none"; }
+  document.querySelector("#t_scr .hint").textContent = "L'écran du jeu vient de la vidéo enregistrée. Place les 4 coins sur ton écran filmé, peins ce qui passe devant (volant, mains).";
+}
 (async () => {
   fetch("api/studio", { cache: "no-store" }).then(r => r.json()).then(j => { SRV_OK = !!j.ok; SRV_FOLDER = j.folder || ""; }).catch(() => {})
     .finally(() => { if (!SRV_OK) $("recSt").innerHTML = "⚠ RSIM Dash doit être <b>redémarré</b> pour recevoir les vidéos du Studio (sinon elles vont dans Téléchargements)."; });
@@ -623,7 +680,8 @@ addEventListener("keydown", e => { if (e.key === "Escape") document.body.classLi
   if (S.out === "2160x3840") { S.out = "1080x1920"; save(); }
   if (S.res === "3840x2160") { S.res = "1920x1080"; save(); }
   fillUi(); layout(); setMode("corner"); syncEls(); loadLists(); startTicks();
-  try { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop()); } catch (e) {}
+  if (!EDIT) try { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop()); } catch (e) {}
+  if (EDIT) { await editLoad(); jobWatch(Date.now() - 55000); return; }
   await listDevs(); if (S.dev) startCam();
   jobWatch(Date.now() - 55000);                      // un assemblage en cours ? on l'affiche
 })();

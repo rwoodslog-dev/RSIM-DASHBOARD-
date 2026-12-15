@@ -130,8 +130,10 @@ class Montage:
             return {}
 
     def auto(self, video, cams):
-        if self.studio_cfg().get("sep"):                       # Studio « enregistre separement » : assemblage camera + ecran + elements
-            self.start(video, cams, kind="studio")
+        sc = self.studio_cfg()
+        if sc.get("sep"):                                      # Studio « enregistre separement » : on assemble a la main (Capture video
+            if sc.get("autoAsm"):                              # -> Assembler), ou tout seul si c'est demande
+                self.start(video, cams, kind="studio")
         elif self.cfg["on"] and self.cfg["fmt"] != "phone":    # vue telephone : lance a l'import de sa video
             self.start(video, cams)
 
