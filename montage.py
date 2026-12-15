@@ -438,9 +438,12 @@ class Montage:
             pts = S.get("pts") or [[0.25, 0.25], [0.8, 0.27], [0.8, 0.55], [0.25, 0.52]]      # HG, HD, BD, BG
             q = [pts[0], pts[1], pts[3], pts[2]]                                                     # ordre ffmpeg : HG, HD, BG, BD
             persp = "perspective=%s:sense=destination:interpolation=cubic" % ":".join("%.1f:%.1f" % (p[0] * OW, p[1] * OH) for p in q)
+            persp2 = "perspective=%s:sense=destination:interpolation=cubic" % ":".join("%.1f:%.1f" % (p[0] * OW * 2, p[1] * OH * 2) for p in q)
             sz, sb = max(1.0, float(S.get("sz") or 1)), float(S.get("sb") or 0.9)
-            g.append("[0:v]fps=%d,setpts=PTS-STARTPTS,crop=iw/%.3f:ih/%.3f,scale=%d:%d,colorchannelmixer=rr=%.3f:gg=%.3f:bb=%.3f,%s,format=rgba[sw]"
-                     % (fps, sz, sz, OW, OH, sb, sb, sb, persp))
+            ssh = float(S.get("ssh", 0.6) or 0)
+            # ecran deforme en double resolution puis reduit (details nets, sans escalier), puis un peu de nettete
+            g.append("[0:v]fps=%d,setpts=PTS-STARTPTS,crop=iw/%.3f:ih/%.3f,scale=%d:%d:flags=lanczos,colorchannelmixer=rr=%.3f:gg=%.3f:bb=%.3f,%s,scale=%d:%d:flags=lanczos%s,format=rgba[sw]"
+                     % (fps, sz, sz, OW * 2, OH * 2, sb, sb, sb, persp2, OW, OH, ",unsharp=5:5:%.2f" % ssh if ssh > 0.02 else ""))
             g.append("color=c=white:s=%dx%d:r=%d,trim=duration=%.3f,format=gray,pad=%d:%d:3:3:black,%s,lut=y='clip((val-20)*255/210\\,0\\,255)',gblur=sigma=%.1f[q]"
                      % (OW - 6, OH - 6, fps, dur + 1, OW, OH, persp, 0.6 + float(S.get("sf") or 1.5) * 0.8))
             mk = ""
@@ -468,7 +471,8 @@ class Montage:
             g.append("[%s][els]overlay=0:0:eof_action=repeat[v2]" % cur)
             cur = "v2"
             n += 1
-        g.append("[%s]format=yuv420p[vout]" % cur)
+        gr = float(S.get("grain", 0.25) or 0)
+        g.append("[%s]%sformat=yuv420p[vout]" % (cur, "noise=alls=%d:allf=t+u," % max(1, round(gr * 20)) if gr > 0.02 else ""))     # leger grain : rendu « camera »
         out = root + "_studio.mp4"
         tmp = root + "_studio.tmp.mp4"
         mb = int(S.get("mbps") or 16)

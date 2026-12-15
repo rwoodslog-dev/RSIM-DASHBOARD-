@@ -883,6 +883,10 @@ def source_loop(st):
                 if cur is None:
                     g = idle_proc_game()
                     NODATA["since"] = (NODATA["since"] or time.time()) if g else 0.0
+                    if g and "dirt" in g.lower() and time.time() - NODATA["since"] > 8 and NODATA.get("dfix") != g:
+                        NODATA["dfix"] = g                      # DiRT Rally sans donnees : on active l'UDP du jeu tout seul
+                        if dirt_udp_fix():
+                            print("  ! %s : la telemetrie vient d'etre activee dans ses reglages -> quitte et relance le jeu" % g)
                     if g and time.time() - NODATA["since"] > 45 and NODATA["warned"] != g:
                         NODATA["warned"] = g
                         print("  ! %s est lance mais RSIM n'a aucune telemetrie : %s" % (g, "il tourne en administrateur -> relance RSIM en administrateur"
@@ -2280,6 +2284,58 @@ def make_handler(st):
     return H
 
 
+def docs_dirs():
+    """Dossiers « Documents » possibles (classique, OneDrive, dossier deplace)."""
+    out = []
+    try:
+        import winreg
+        k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders")
+        out.append(os.path.expandvars(winreg.QueryValueEx(k, "Personal")[0]))
+    except Exception:
+        pass
+    h = os.path.expanduser("~")
+    out += [os.path.join(h, "Documents"), os.path.join(h, "OneDrive", "Documents"), os.path.join(h, "OneDrive", "Documents".replace("Documents", "Documents"))]
+    seen, res = set(), []
+    for d in out:
+        if d and d.lower() not in seen and os.path.isdir(d):
+            seen.add(d.lower())
+            res.append(d)
+    return res
+
+
+def dirt_udp_fix():
+    """DiRT Rally 1 / 2.0 : active tout seul la telemetrie UDP du jeu (port 20777, extradata 3) dans
+    hardware_settings_config.xml. Copie de l'original gardee (.avant_rsim). A prendre en compte au prochain lancement du jeu."""
+    done = []
+    for d in docs_dirs():
+        for g in ("DiRT Rally 2.0", "DiRT Rally"):
+            f = os.path.join(d, "My Games", g, "hardwaresettings", "hardware_settings_config.xml")
+            if not os.path.isfile(f):
+                continue
+            try:
+                with open(f, encoding="utf-8", errors="replace") as fh:
+                    x = fh.read()
+                m = re.search(r"<udp\s[^>]*/>", x)
+                want = '<udp enabled="true" extradata="3" ip="127.0.0.1" port="20777" delay="1" />'
+                if m and re.search(r'enabled="true"', m.group(0)) and re.search(r'extradata="3"', m.group(0)) and 'port="20777"' in m.group(0):
+                    continue
+                if not os.path.isfile(f + ".avant_rsim"):
+                    shutil.copy2(f, f + ".avant_rsim")
+                if m:
+                    x = x[:m.start()] + want + x[m.end():]
+                elif "<motion_platform>" in x:
+                    x = x.replace("<motion_platform>", "<motion_platform>\n\t\t" + want, 1)
+                else:
+                    continue
+                with open(f, "w", encoding="utf-8") as fh:
+                    fh.write(x)
+                done.append(g)
+                print("  > %s : telemetrie UDP activee dans le jeu (port 20777) -> relance le jeu" % g)
+            except Exception as e:
+                print("  ! %s : activation UDP impossible : %s" % (g, e))
+    return done
+
+
 # jeux lancables depuis le stream deck : tous tes jeux Steam installes (detectes) + Content Manager
 # + tes applis dans launchers.json : [{"id":"obs","name":"OBS","path":"C:/.../obs64.exe"}]
 SIM_WORDS = ("assetto", "mans", "automobilista", "raceroom", "rally", "rfactor", "iracing", "beamng", "f1", "dirt", "wrc", "forza",
@@ -3029,6 +3085,7 @@ def main():
     try:                                                                  # studio en direct (camera du telephone + ecran du jeu incruste)
         import studio
         st.cap.studio = studio.Studio(st.cap)
+        threading.Thread(target=dirt_udp_fix, daemon=True).start()     # DiRT Rally : telemetrie UDP activee d'avance
     except Exception as e:
         print("  ! studio :", e)
     try:                                                                  # disposition : montage auto ecran + webcams + dash
