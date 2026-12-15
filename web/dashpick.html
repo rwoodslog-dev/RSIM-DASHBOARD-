@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>RSIM · Ajouter un élément</title>
+<!-- Choix visuel d'un element pour le Studio : trace de la carte, overlays, dashs entiers ou elements de l'editeur de dash.
+     Ouvert dans une fenetre du Studio ; le choix est renvoye au Studio (postMessage). -->
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0b0e12; color:#e6edf3; font:14px/1.35 "Segoe UI", Roboto, sans-serif; display:grid; grid-template-columns:200px 1fr; height:100vh; }
+  #cl { background:#11161d; border-right:1px solid #232c37; overflow:auto; padding:8px; }
+  #cl button { display:flex; gap:8px; align-items:center; width:100%; text-align:left; margin-bottom:4px; padding:8px 10px; border-radius:8px; border:1px solid #232c37; background:#161c24; color:#e6edf3; font:inherit; cursor:pointer; }
+  #cl button.on { background:#1d6fe0; border-color:#1d6fe0; }
+  #right { display:flex; flex-direction:column; min-height:0; }
+  #top { display:flex; gap:8px; align-items:center; padding:8px 12px; border-bottom:1px solid #232c37; }
+  #top input { flex:1; padding:8px 10px; border-radius:8px; border:1px solid #232c37; background:#161c24; color:#fff; font:inherit; }
+  #top button { padding:8px 14px; border-radius:8px; border:1px solid #232c37; background:#161c24; color:#fff; font:inherit; cursor:pointer; }
+  #ci { flex:1; overflow:auto; padding:12px; display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:10px; align-content:start; }
+  #ci button { background:#161c24; border:1px solid #232c37; border-radius:10px; color:#e6edf3; font:inherit; padding:6px 6px 8px; cursor:pointer; text-align:center; }
+  #ci button:hover { border-color:#3fd0ff; }
+  #ci canvas { width:100%; aspect-ratio:2/1; display:block; border-radius:6px; margin-bottom:6px;
+    background:repeating-conic-gradient(#1b2028 0 25%, #151a21 0 50%) 0 0/16px 16px; }
+  .hint { color:#8fa3b5; grid-column:1/-1; }
+</style>
+</head>
+<body>
+<div id="cl"></div>
+<div id="right"><div id="top"><input id="q" type="search" placeholder="Chercher…"><button id="close">✕ Fermer</button></div><div id="ci"></div></div>
+<script src="api.js"></script>
+<script src="rsim.js"></script>
+<script src="rsim_plus.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const SAMPLE = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, rpmPct: 87, speed: 187, throttle: 1, brake: 0.3, clutch: 0, fuel: 42.6, fuelCap: 100, fuelPerLap: 3.1, fuelLaps: 13.7,
+  tc: 3, abs: 2, map: 1, bb: 52.4, limiter: false, lights: true, water: 91, oil: 104, turbo: 1.42, tyreT: [62, 84, 92, 107], tyreP: [1.72, 1.74, 1.69, 1.70],
+  brakeT: [450, 460, 380, 390], tyreWear: [0.98, 0.98, 0.99, 0.99], lap: 7, pos: 4, cur: 41.233, last: 89.412, best: 88.903, delta: -0.214, sessionLeft: 2400,
+  car: "Ma voiture", game: "AC Rally", page: 0, steer: 0.1, pn: { d: 4300, len: 9800, next: [{ t: "droite 4", in: 80 }, { t: "gauche 3 serre", in: 160 }] } };
+const send = o => { try { parent.postMessage({ studioAdd: o }, "*"); } catch (e) {} };
+$("close").onclick = () => { try { parent.postMessage({ studioAdd: null }, "*"); } catch (e) {} };
+RSIMC.loadFonts && RSIMC.loadFonts();
+let OV = [], DS = [], CI = 0;
+const transp = D => { D = JSON.parse(JSON.stringify(D)); D.bg = "rgba(0,0,0,0)"; (D.pages || []).forEach(p => { if (p.bg) p.bg = "rgba(0,0,0,0)"; }); return D; };
+function paintDash(cv, D) {                          // apercu d'un dash entier, fond transparent
+  const c = cv.getContext("2d"), W = cv.width, H = cv.height, k = Math.min(W / (D.w || 1000), H / (D.h || 450));
+  c.clearRect(0, 0, W, H); c.save(); c.translate((W - (D.w || 1000) * k) / 2, (H - (D.h || 450) * k) / 2); c.scale(k, k);
+  try { RSIMC.draw(c, JSON.parse(JSON.stringify(SAMPLE)), D, 0, 1); } catch (e) {} c.restore();
+}
+function paintW(cv, w) {
+  const c = cv.getContext("2d"), W = cv.width, H = cv.height, k = Math.min((W - 16) / w.w, (H - 12) / w.h, 1.6);
+  c.clearRect(0, 0, W, H); c.save(); c.translate((W - w.w * k) / 2, (H - w.h * k) / 2); c.scale(k, k);
+  try { RSIMC.drawWidget(c, Object.assign({}, w, { x: 0, y: 0 }), JSON.parse(JSON.stringify(SAMPLE)), 1); } catch (e) {} c.restore();
+}
+function paintMap(cv) {
+  const c = cv.getContext("2d"), W = cv.width, H = cv.height; c.clearRect(0, 0, W, H); c.lineJoin = "round";
+  c.beginPath(); for (let i = 0; i <= 120; i++) { const a = i / 120 * 6.283, x = W / 2 + 120 * Math.cos(a) + 25 * Math.cos(3 * a), y = H / 2 + 55 * Math.sin(a) + 10 * Math.sin(2 * a); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+  c.strokeStyle = "rgba(0,0,0,.6)"; c.lineWidth = 9; c.stroke(); c.strokeStyle = "#fff"; c.lineWidth = 4; c.stroke();
+  c.fillStyle = "#ff3b30"; c.beginPath(); c.arc(W / 2 + 145, H / 2, 7, 0, 7); c.fill();
+}
+const newWidget = (type, extra) => { const w = Object.assign({ id: Math.random().toString(36).slice(2, 9), type }, JSON.parse(JSON.stringify((RSIMC.DEFAULTS || {})[type] || { w: 200, h: 80 })), JSON.parse(JSON.stringify(extra || {})));
+  w.w = w.w || 200; w.h = w.h || 80; return w; };
+function cats() {
+  const C = [["Carte", "🗺", "map"], ["Mes overlays", "🧩", "ov"], ["Mes dashs", "📟", "dash"]].concat((RSIMC.CATALOG || []).map((c, i) => [c[0], c[1], "cat" + i]));
+  $("cl").innerHTML = C.map((c, i) => `<button data-i="${i}" class="${i === CI ? "on" : ""}"><span>${c[1]}</span>${esc(c[0])}</button>`).join("");
+  $("cl").querySelectorAll("button").forEach(b => b.onclick = () => { CI = +b.dataset.i; $("q").value = ""; cats(); });
+  show(C[CI][2]);
+}
+async function show(kind) {
+  const q = $("q").value.toLowerCase(), ci = $("ci");
+  if (kind === "map") { ci.innerHTML = `<button id="bm"><canvas width="320" height="160"></canvas>Tracé de la carte (GPS, fond transparent)</button>`; paintMap(ci.querySelector("canvas"));
+    $("bm").onclick = () => send({ kind: "map", name: "Tracé de la carte" }); return; }
+  if (kind === "ov") {
+    const L = OV.filter(o => !q || String(o.name).toLowerCase().includes(q));
+    ci.innerHTML = L.length ? L.map((o, i) => `<button data-i="${i}"><canvas width="320" height="160"></canvas>${esc(o.name || o.id)}</button>`).join("") : `<div class="hint">Aucun overlay. Crée-les dans la page Overlays de RSIM.</div>`;
+    ci.querySelectorAll("button").forEach(b => { const o = L[+b.dataset.i], cv = b.querySelector("canvas");
+      fetch("api/overlays/one?id=" + encodeURIComponent(o.id)).then(r => r.json()).then(j => { if (j.dash) { const D = transp(j.dash); b._ar = (D.h || 450) / (D.w || 1000); paintDash(cv, D); } }).catch(() => {});
+      b.onclick = () => send({ kind: "ov", ref: o.id, name: o.name || "Overlay", ar: b._ar || 0.45 }); });
+    return;
+  }
+  if (kind === "dash") {
+    const L = DS.filter(d => !q || String(d.name).toLowerCase().includes(q));
+    ci.innerHTML = L.length ? L.map((d, i) => `<button data-i="${i}"><canvas width="320" height="160"></canvas>${esc(d.name || d.id)}</button>`).join("") : `<div class="hint">Aucun dash.</div>`;
+    const io = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); const b = en.target, d = L[+b.dataset.i];
+      fetch("api/dashboard?id=" + encodeURIComponent(d.id)).then(r => r.json()).then(D => { if (D && D.pages) paintDash(b.querySelector("canvas"), transp(D)); }).catch(() => {}); }), { root: ci });
+    ci.querySelectorAll("button").forEach(b => { io.observe(b); const d = L[+b.dataset.i];
+      b.onclick = () => send({ kind: "dash", ref: d.id, name: d.name || d.id, ar: d.w && d.h ? d.h / d.w : 0.45 }); });
+    return;
+  }
+  const cat = (RSIMC.CATALOG || [])[+kind.slice(3)] || [], all = (cat[2] || []).filter(it => !(it[1] === "image" && !(it[2] && it[2].src)));
+  const L = q ? all.filter(it => String(it[0]).toLowerCase().includes(q)) : all;
+  ci.innerHTML = L.map((it, i) => `<button data-i="${i}"><canvas width="320" height="160"></canvas>${esc(it[0])}</button>`).join("");
+  ci.querySelectorAll("button").forEach(b => { const it = L[+b.dataset.i], w = newWidget(it[1], it[2]), cv = b.querySelector("canvas");
+    const p = () => paintW(cv, w); p();
+    if (it[1] === "dashref" && it[2] && it[2].dash && RSIMC.loadDash) RSIMC.loadDash(it[2].dash).then(D => { if (D) { w.h = Math.round(w.w * (D.h || 450) / (D.w || 1000)); p(); } });
+    else setTimeout(p, 900);
+    b.onclick = () => send({ kind: "w", name: it[0], widget: w, ar: w.h / w.w }); });
+}
+let qt; $("q").oninput = () => { clearTimeout(qt); qt = setTimeout(cats, 250); };
+(async () => {
+  try { const j = await (await fetch("api/overlays", { cache: "no-store" })).json(); OV = j.list || []; DS = j.dashes || []; } catch (e) {}
+  const start = new URLSearchParams(location.search).get("cat"); if (start) CI = +start || 0;
+  cats();
+})();
+</script>
+</body>
+</html>

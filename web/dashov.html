@@ -27,7 +27,11 @@ const cv = document.getElementById("cv"), cx = cv.getContext("2d");
 let O = null, DSH = null, frame = { connected: false }, sig = "";
 RSIMC.loadFonts && RSIMC.loadFonts();
 const DASHID = new URLSearchParams(location.search).get("dash") || "";      // Studio : un dash precis, fond transparent
+const ELID = new URLSearchParams(location.search).get("el") || "";          // Studio : un seul element de l'editeur de dash
 async function load() {
+  if (ELID) { try { const w = parent.STUDIO_W && parent.STUDIO_W[ELID];
+      if (w) { const s2 = JSON.stringify(w); if (s2 !== sig) { sig = s2; DSH = { w: w.w, h: w.h, bg: "rgba(0,0,0,0)", pages: [{ widgets: [Object.assign({}, JSON.parse(s2), { x: 0, y: 0 })] }] }; } } } catch (e) {}
+    setTimeout(load, 1000); return; }
   if (DASHID) { try { const d = await (await fetch("api/dashboard?id=" + encodeURIComponent(DASHID), { cache: "no-store" })).json();
       if (d && d.pages && JSON.stringify(d).length !== sig.length) { sig = JSON.stringify(d); DSH = JSON.parse(sig); DSH.bg = "rgba(0,0,0,0)"; (DSH.pages || []).forEach(p => { if (p.bg) p.bg = "rgba(0,0,0,0)"; }); } } catch (e) {}
     setTimeout(load, 5000); return; }
