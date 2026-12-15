@@ -27,10 +27,11 @@
   .stage { position:relative; justify-self:center; height:calc(100vh - 90px); background:#000; border-radius:10px; overflow:hidden; box-shadow:0 0 0 1px var(--b); }
   .stage canvas { position:absolute; inset:0; width:100%; height:100%; }
   #ov { touch-action:none; }
-  #rec { background:#2a1214; border-color:var(--r); font-weight:700; } #rec.on { background:var(--r); }
+  #rec { background:#3a1416; border-color:var(--r); font-weight:700; } #tm { color:var(--r); font-size:16px; }
+  .stage .recdot { position:absolute; top:12px; left:12px; background:var(--r); color:#fff; font-weight:700; padding:3px 10px; border-radius:6px; display:none; z-index:2; } #rec.on { background:var(--r); }
   #tm { font-variant-numeric:tabular-nums; font-weight:700; }
   .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#1d6fe0; padding:8px 16px; border-radius:8px; display:none; z-index:9; }
-  body.full header, body.full .panel { display:none; } body.full main { display:block; padding:0; } body.full .stage { height:100vh; border-radius:0; margin:auto; }
+  body.full header, body.full .panel { display:none; } body.full main { display:block; padding:0; } body.full .recdot { display:none !important; } body.full .stage { height:100vh; border-radius:0; margin:auto; }
 </style>
 <link rel="stylesheet" href="theme.css">
 </head>
@@ -38,6 +39,7 @@
 <header>
   <a href="videos.html">← Capture vidéo</a><h1>📡 Studio en direct</h1>
   <span class="hint" id="info" style="margin-left:auto"></span>
+  <span id="tm"></span><button id="rec" style="font-size:16px;padding:8px 18px">⏺ Enregistrer</button><button id="bFull">⛶ Plein écran</button>
 </header>
 <main>
   <div class="panel">
@@ -73,13 +75,12 @@
     <label class="s">Zoom dans l'écran <span id="vSz"></span></label><input type="range" id="kSz" min="1" max="1.6" step="0.01">
     <label class="s">Bords adoucis <span id="vSf"></span></label><input type="range" id="kSf" min="0" max="6" step="0.1">
 
-    <h3>4 · Enregistrer</h3>
+    <h3>4 · Enregistrer <span class="hint">(bouton ⏺ en haut à droite)</span></h3>
     <label class="chk"><input type="checkbox" id="kFollow" checked> Démarrer / arrêter avec ⏺ de RSIM</label>
     <div class="row"><select id="kMic"><option value="">Pas de micro</option></select></div>
-    <div class="row"><button id="rec">⏺ Enregistrer</button><span id="tm"></span><button id="bFull" style="margin-left:auto">⛶ Plein écran</button></div>
     <div class="hint" id="recSt">La vidéo arrive dans Capture vidéo (nom terminé par _studio). Plein écran : pour la filmer avec OBS (capture de fenêtre).</div>
   </div>
-  <div class="stage" id="stage"><canvas id="gl"></canvas><canvas id="ov"></canvas></div>
+  <div class="stage" id="stage"><canvas id="gl"></canvas><canvas id="ov"></canvas><div class="recdot" id="recDot">● REC</div></div>
 </main>
 <div class="toast" id="toast"></div>
 <script>
@@ -300,10 +301,10 @@ async function recStart() {
   r.ondataavailable = e => { if (!e.data.size) return; chain = chain.then(() => fetch(`api/studio/chunk?id=${id}&ext=${ext}`, { method: "POST", body: e.data })).catch(() => { fail = true; }); };
   r.onstop = async () => { await chain; await fetch(`api/studio/end?id=${id}`, { method: "POST", body: "" }).catch(() => {}); ac.close();
     $("recSt").textContent = fail ? "⚠ Une partie de la vidéo n'a pas pu être envoyée à RSIM." : "✅ Vidéo envoyée : elle sera dans Capture vidéo d'ici quelques secondes."; };
-  r.start(2000); REC = { r, ac }; recT0 = Date.now(); $("rec").classList.add("on"); $("rec").textContent = "⏹ Arrêter";
+  r.start(2000); REC = { r, ac }; $("recDot").style.display = "block"; recT0 = Date.now(); $("rec").classList.add("on"); $("rec").textContent = "⏹ Arrêter";
   $("recSt").textContent = "Enregistrement en " + (ext === "mp4" ? "MP4" : "WebM") + " · " + S.mbps + " Mb/s" + (audio ? " · avec son" : " · sans son");
 }
-function recStop() { if (!REC) return; REC.r.stop(); REC = null; $("rec").classList.remove("on"); $("rec").textContent = "⏺ Enregistrer"; $("tm").textContent = ""; }
+function recStop() { if (!REC) return; REC.r.stop(); REC = null; $("recDot").style.display = "none"; $("rec").classList.remove("on"); $("rec").textContent = "⏺ Enregistrer"; $("tm").textContent = ""; }
 $("rec").onclick = () => REC ? recStop() : recStart();
 setInterval(() => { if (REC) { const s = (Date.now() - recT0) / 1000 | 0; $("tm").textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, "0")}`; } }, 500);
 // suit le ⏺ de RSIM (bouton du volant, macro...)
