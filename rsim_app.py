@@ -60,7 +60,9 @@ def win_icon(title):
 
 def main():
     # la radio (fenetre cachee) doit pouvoir jouer sans clic : autoplay autorise dans WebView2
-    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
+    # Studio video : l'image ne doit jamais se figer quand le jeu passe par-dessus la fenetre RSIM
+    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required "
+                          "--disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling")
     if "--moza-worker" in sys.argv:        # processus SDK MOZA (lance par l'agent, sans fenetre)
         import moza
         moza.worker_main(sys.argv[sys.argv.index("--moza-worker") + 1])

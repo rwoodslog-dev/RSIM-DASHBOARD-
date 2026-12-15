@@ -44,7 +44,6 @@
 <header>
   <a href="videos.html">← Capture vidéo</a><h1>📡 Studio</h1>
   <span class="hint" id="info" style="margin-left:auto"></span>
-  <button id="bWin" title="Fenêtre qui continue de filmer quand le jeu est par-dessus">🪟 Fenêtre Studio</button>
   <button id="bFull">⛶ Plein écran</button>
   <span id="tm"></span><button id="rec">⏺ Enregistrer</button>
 </header>
@@ -102,7 +101,7 @@
     <div class="hint" id="recSt" style="margin-top:12px"></div>
   </div>
   <div class="stage" id="stage"><canvas id="out"></canvas><canvas id="ov"></canvas><div class="recdot" id="recDot">● REC</div>
-    <div class="recdot" id="pauseWarn" style="top:44px;background:#b36b00">⚠ Image figée par le navigateur : utilise 🪟 Fenêtre Studio</div></div>
+    <div class="recdot" id="pauseWarn" style="top:44px;background:#b36b00">⚠ Image figée un moment (PC trop chargé ?) : baisse la qualité ou les i/s</div></div>
 </main>
 <div class="frames" id="frames"></div>
 <div id="pick" style="position:fixed;inset:4vh 4vw;z-index:20;display:none;border:1px solid #232c37;border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.7)"><iframe id="pickF" style="width:100%;height:100%;border:0;background:#0b0e12"></iframe></div>
@@ -260,7 +259,7 @@ addEventListener("resize", sizeOv);
 let camK = 1, camFx = 0, camFy = 0;
 let lastF = 0, frozen = 0;
 function frame() {
-  const nowF = performance.now(); if (REC && lastF && nowF - lastF > 400) frozen = nowF; lastF = nowF;
+  const nowF = performance.now(); if (REC && lastF && nowF - lastF > 1200) frozen = nowF; lastF = nowF;
   $("pauseWarn").style.display = frozen && nowF - frozen < 15000 ? "block" : "none";
   gl.viewport(0, 0, OW, OH);
   const hasCam = CAM.readyState >= 2 && CAM.videoWidth, hasScr = S.scrOn && SCR.readyState >= 2 && SCR.videoWidth;
@@ -279,7 +278,7 @@ function frame() {
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   oxc.globalAlpha = 1; oxc.drawImage($("gl"), 0, 0);          // image finale = camera + ecran, puis les elements par-dessus
   drawEls(nowF);
-  overlay(); requestAnimationFrame(frame);
+  overlay();
 }
 /* ---------- stabilisation de la luminosite : la luminosite moyenne de la camera est mesuree en continu ;
    les sauts rapides (exposition auto du telephone) sont compenses, les vrais changements lents sont suivis ---------- */
@@ -483,6 +482,19 @@ $("pKeep").onclick = () => { keep = true; $("pKeep").classList.add("on"); $("pEr
 $("pErase").onclick = () => { keep = false; $("pErase").classList.add("on"); $("pKeep").classList.remove("on"); };
 $("pClear").onclick = () => { mx.clearRect(0, 0, MK.width, MK.height); mskDirty = true; saveMask(); };
 
+/* ---------- cadence du rendu : une minuterie dans un « worker » (thread a part) que le navigateur ne ralentit pas
+   quand la page est cachee par le jeu (les minuteries normales et requestAnimationFrame, elles, s'arretent) ---------- */
+let TICK = null, busy = false;
+function startTicks() {
+  try {
+    const src = "let t=null;onmessage=e=>{clearInterval(t);t=setInterval(()=>postMessage(0),e.data)}";
+    TICK = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    TICK.onmessage = () => { if (busy) return; busy = true; try { frame(); } finally { busy = false; } };
+    TICK.postMessage(Math.round(1000 / (+S.ofps || 30)));
+  } catch (e) { const loop = () => { frame(); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+}
+$("kOfps").addEventListener("change", () => TICK && TICK.postMessage(Math.round(1000 / (+S.ofps || 30))));
+
 /* ---------- enregistrement : image finale -> RSIM par morceaux (copie de secours telechargee si RSIM ne repond pas) ---------- */
 let REC = null, recT0 = 0, SRV_OK = false, SRV_FOLDER = "";
 function mime() { for (const m of ["video/mp4;codecs=avc1.640033,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"])
@@ -515,8 +527,6 @@ setInterval(() => { if (REC) { const s = (Date.now() - recT0) / 1000 | 0; $("tm"
 $("bFull").onclick = () => { document.body.classList.add("full"); document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); };
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) document.body.classList.remove("full"); });
 addEventListener("keydown", e => { if (e.key === "Escape") document.body.classList.remove("full"); });
-$("bWin").onclick = async () => { const j = await fetch("api/studio/end?open=1", { method: "POST", body: "" }).then(r => r.json()).catch(() => ({}));
-  toast(j.ok ? "Fenêtre Studio ouverte : ferme cette page-ci" : "Ouverture impossible : " + (j.error || "redémarre RSIM Dash")); };
 
 (async () => {
   fetch("api/studio", { cache: "no-store" }).then(r => r.json()).then(j => { SRV_OK = !!j.ok; SRV_FOLDER = j.folder || ""; }).catch(() => {})
@@ -524,7 +534,7 @@ $("bWin").onclick = async () => { const j = await fetch("api/studio/end?open=1",
   try { const c = await (await fetch("api/studio/cfg", { cache: "no-store" })).json();
     if (c && c.pts) { const m = c.mask; delete c.mask; S = Object.assign({}, DEF, c); if (m) MASKURL = m; } } catch (e) {}
   if (!Array.isArray(S.els)) S.els = [];
-  fillUi(); layout(); setMode("corner"); syncEls(); loadLists(); requestAnimationFrame(frame);
+  fillUi(); layout(); setMode("corner"); syncEls(); loadLists(); startTicks();
   try { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop()); } catch (e) {}
   await listDevs(); if (S.dev) startCam();
 })();
