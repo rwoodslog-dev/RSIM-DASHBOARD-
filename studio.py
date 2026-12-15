@@ -13,6 +13,22 @@ class Studio:
         self.recs = {}                       # id -> {path, t0, n}
         self.lock = threading.Lock()
 
+    def open_window(self, base, port):
+        """Ouvre le Studio dans sa propre fenetre Edge / Chrome reglee pour NE PAS se mettre en pause quand le jeu
+        passe par-dessus (sinon le navigateur fige l'image des qu'il est cache)."""
+        import subprocess
+        from montage import BROWSERS
+        br = next((os.path.expandvars(b) for b in BROWSERS if os.path.isfile(os.path.expandvars(b))), "")
+        if not br:
+            return {"ok": False, "error": "Edge ou Chrome introuvable"}
+        prof = os.path.join(base, "cache", "studio_browser")
+        os.makedirs(prof, exist_ok=True)
+        subprocess.Popen([br, "--app=http://localhost:%d/studio.html" % port, "--user-data-dir=" + prof, "--no-first-run",
+                          "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
+                          "--disable-background-timer-throttling", "--autoplay-policy=no-user-gesture-required",
+                          "--window-size=1500,950"], creationflags=0x08000000 if os.name == "nt" else 0)
+        return {"ok": True}
+
     def chunk(self, sid, ext, data):
         sid = re.sub(r"[^\w]", "", sid or "")[:32]
         if not sid:

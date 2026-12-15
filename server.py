@@ -1541,6 +1541,12 @@ def make_handler(st):
                 if wc and qv(q, "refresh"):
                     wc.devices(True)
                 return self.send(200, wc.state() if wc else {"ok": False, "devices": []})
+            if p == "/api/studio/cfg":
+                try:
+                    with open(os.path.join(BASE, "studio.json"), encoding="utf-8") as f:
+                        return self.send(200, json.load(f))
+                except Exception:
+                    return self.send(200, {})
             if p == "/api/studio":                          # le Studio en direct verifie que RSIM sait recevoir ses videos
                 sd = getattr(st.cap, "studio", None)
                 return self.send(200, {"ok": bool(sd), "folder": getattr(st.cap, "folder", "")})
@@ -1854,12 +1860,24 @@ def make_handler(st):
                     return self.send(200, {"ok": True})
                 except Exception as e:
                     return self.send(400, {"ok": False, "error": str(e)})
+            if u.path == "/api/studio/cfg":               # reglages du Studio (communs a toutes les fenetres / navigateurs)
+                b = self.rfile.read(n)
+                try:
+                    json.loads(b.decode("utf-8"))
+                    with open(os.path.join(BASE, "studio.json"), "wb") as f:
+                        f.write(b)
+                    return self.send(200, {"ok": True})
+                except Exception:
+                    return self.send(400, {"ok": False})
             if u.path in ("/api/studio/chunk", "/api/studio/end"):   # video du Studio en direct envoyee par morceaux
                 sd = getattr(st.cap, "studio", None)
                 qq = parse_qs(u.query)
                 sid = (qq.get("id") or [""])[0]
                 if not sd:
                     return self.send(503, {"ok": False})
+                if u.path == "/api/studio/end" and qq.get("open"):   # ouvrir le Studio dans sa fenetre « jamais en pause »
+                    self.rfile.read(n)
+                    return self.send(200, sd.open_window(BASE, PORT[0]))
                 if u.path == "/api/studio/end":
                     self.rfile.read(n)
                     return self.send(200, sd.end(sid))
