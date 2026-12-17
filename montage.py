@@ -421,7 +421,11 @@ class Montage:
         tr = {90: "transpose=1,", 180: "hflip,vflip,", 270: "transpose=2,"}.get(rot, "")
         g = []
         args = [self.cap.ffmpeg, "-hide_banner", "-y", "-loglevel", "error", "-stats", "-stats_period", "1"]
-        args += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"] if tele_only else ["-i", src]
+        aud = os.path.join(os.path.dirname(src), info.get("audio") or "") if tele_only and info.get("audio") else ""
+        if tele_only:                                    # telemetrie seule : son du jeu enregistre a part (deja cale), sinon silence
+            args += ["-i", aud] if aud and os.path.isfile(aud) else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        else:
+            args += ["-i", src]
         if off < 0:
             args += ["-ss", "%.3f" % -off]
         args += ["-i", cpath]

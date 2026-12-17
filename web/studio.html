@@ -299,6 +299,9 @@ function editSync() {
   if (!EI) return;
   if (EI.noScr) {                                    // telemetrie seule : la camera est la reference, t = temps de la telemetrie
     const t = (CAM.currentTime || 0) + EI.off;
+    if (EI.aud) {                                    // son du jeu enregistre avec la telemetrie (temps 0 = debut)
+      if (Math.abs(EI.aud.currentTime - t) > (CAM.paused ? 0.03 : 0.25)) try { EI.aud.currentTime = Math.max(0, t); } catch (e) {}
+      if (CAM.paused !== EI.aud.paused) { if (CAM.paused) EI.aud.pause(); else EI.aud.play().catch(() => {}); } }
     F = Object.assign({}, EI.base, teleAt(EI.tele, t + EI.toff));
     if (!tDrag) $("tPos").value = Math.round(t / (EI.dur || 1) * 1000);
     $("tTime").textContent = mmss(t) + " / " + mmss(EI.dur || 0); $("tPlay").textContent = CAM.paused ? "▶" : "⏸"; return;
@@ -325,7 +328,8 @@ async function editLoad() {
   CAM.srcObject = null; SCR.srcObject = null; CAM.muted = true; SCR.muted = false; CAM.preload = SCR.preload = "auto";
   EI.noScr = info.kind === "tele";
   CAM.src = "media/" + encodeURIComponent(cam.file);
-  if (EI.noScr) { $("info").textContent = "Assemblage : caméra + télémétrie (sans écran)"; CAM.addEventListener("loadeddata", () => { CAM.currentTime = 2; }, { once: true }); return; }
+  if (EI.noScr) { if (info.audio) { EI.aud = new Audio("media/" + encodeURIComponent(info.audio)); EI.aud.preload = "auto"; }
+    $("info").textContent = "Assemblage : caméra + télémétrie" + (info.audio ? " + son" : "") + " (sans écran)"; CAM.addEventListener("loadeddata", () => { CAM.currentTime = 2; }, { once: true }); return; }
   SCR.src = "media/" + encodeURIComponent(EDIT);
   SCR.addEventListener("loadeddata", () => { SCR.currentTime = Math.min(3, (EI.dur || 6) / 3); }, { once: true });
   $("info").textContent = "Assemblage : " + (info.car || info.game || EDIT) + " · " + mmss(EI.dur);

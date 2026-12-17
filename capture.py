@@ -395,6 +395,8 @@ class Capture:
             path = os.path.join(self.folder, name + ".json")
             state = {"path": path, "meta": m, "kind": "tele", "t0": time.time(), "spawned": time.time(), "tap": self.ring.tap_start(), "parts": []}
             self.rec = state
+        if self.pc_audio():                              # son du jeu (sortie du PC) enregistre aussi
+            state["wav"] = self.lb.begin_file(os.path.splitext(path)[0] + ".wav")
         if getattr(self, "webcams", None):
             threading.Thread(target=self.webcams.rec_start, args=(os.path.join(self.folder, name + ".mp4"),), daemon=True).start()
         threading.Timer(2.0, lambda: self.rec is state and self.clap()).start()
@@ -411,14 +413,29 @@ class Capture:
         rows = self.ring.tap_stop(st["tap"])
         tele = [[round(w - t0, 3), f] for w, f in rows]
         cams = [{"file": c["file"], "off": round(c["first"] - t0, 3), "name": c["name"]} for c in camres]
-        info = dict(st["meta"], kind="tele", start=int(t0), duration=round(end - t0, 2), offset=0.0, tele=tele, cams=cams,
+        audio = ""
+        wav = self.lb.end_file() if st.get("wav") else None
+        if wav:                                          # son cale sur le debut de l'enregistrement -> .m4a
+            m4a = os.path.splitext(st["path"])[0] + ".m4a"
+            off = t0 - wav[1]
+            a_in = (["-ss", "%.3f" % off] if off >= 0 else ["-itsoffset", "%.3f" % -off]) + ["-i", wav[0]]
+            code, err = self.run(["-y", "-loglevel", "error"] + a_in + ["-t", "%.3f" % (end - t0), "-c:a", "aac", "-b:a", "192k", m4a], 600)
+            if code == 0 and os.path.isfile(m4a):
+                audio = os.path.basename(m4a)
+                try:
+                    os.remove(wav[0])
+                except OSError:
+                    pass
+            else:
+                self.error = "Son du jeu non enregistré : " + (err or "").strip()[-200:]
+        info = dict(st["meta"], kind="tele", audio=audio, start=int(t0), duration=round(end - t0, 2), offset=0.0, tele=tele, cams=cams,
                     claps=[round(c - t0, 3) for c in st.get("claps", [])], file=os.path.basename(st["path"]),
                     video=cams[0]["file"] if cams else "")
         with open(st["path"], "w", encoding="utf-8") as f:
             json.dump(info, f, ensure_ascii=False, separators=(",", ":"))
         self.last_file = os.path.basename(st["path"])
-        print("  > Telemetrie enregistree : %s (%d s, %d points%s)" % (os.path.basename(st["path"]), end - t0, len(tele),
-                                                                       ", camera : " + cams[0]["file"] if cams else ""))
+        print("  > Telemetrie enregistree : %s (%d s, %d points%s%s)" % (os.path.basename(st["path"]), end - t0, len(tele),
+                                                                         ", camera : " + cams[0]["file"] if cams else "", ", son" if audio else ""))
         self.on_event("rec_stop", {"file": os.path.basename(st["path"])})
         return True
 
@@ -827,7 +844,7 @@ class Capture:
         p = self.safe(name)
         if not p or (self.rec and self.rec["path"] == p):
             return False
-        for ext in (".mp4", ".webm", ".json", ".jpg"):
+        for ext in (".mp4", ".webm", ".json", ".jpg", ".m4a"):
             try:
                 os.remove(os.path.splitext(p)[0] + ext)
             except OSError:
