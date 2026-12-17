@@ -53,6 +53,7 @@
   <button class="rec" id="bRec">● Enregistrer</button>
   <select id="recMode" title="Ce que ⏺ enregistre (bouton du volant, dash et Studio compris)">
     <option value="ecran">🖥 Écran + télémétrie</option><option value="tele">📈 Télémétrie + son (sans l'écran, aucun FPS perdu)</option><option value="telemic">🎙 Télémétrie + son + micro (sans l'écran)</option></select>
+  <a id="micLnk" href="voix.html?kind=ing" class="muted" style="font-size:12px" title="Le micro utilisé est celui choisi dans Voix › Ingénieur › 🎤 Micro">🎤 choisir le micro</a>
   <button id="bBuf">Replay : OFF</button>
   <button id="bClip">💾 Sauver le replay</button>
   <button id="bSnapH">📷 Photo</button>
@@ -162,6 +163,7 @@ $("recMode").onchange = async e => {
 async function status() {
   ST = await (await fetch("api/capture")).json();
   if (document.activeElement !== $("recMode")) $("recMode").value = (ST.cfg && ST.cfg.recMode) || "ecran";
+  $("micLnk").hidden = $("recMode").value !== "telemic";
   $("bRec").classList.toggle("on", ST.recording); $("bRec").textContent = ST.recording ? "■ Arrêter (" + mmss(ST.recFor) + ")" : "● Enregistrer";
   $("bBuf").classList.toggle("bufon", ST.buffering); $("bBuf").textContent = "Replay : " + (ST.buffering ? "ON (" + ST.bufferSec + " s)" : "OFF");
   $("bClip").disabled = !ST.buffering;

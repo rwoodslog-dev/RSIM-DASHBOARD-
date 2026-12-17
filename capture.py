@@ -402,6 +402,8 @@ class Capture:
             if mic.file:
                 self.error = "Micro déjà utilisé (apprentissage des notes ?) : enregistré sans le micro"
             else:
+                if not mic.users and getattr(self, "mic_pref", None):    # micro choisi dans Voix › Ingenieur › 🎤 Micro
+                    mic.pref = self.mic_pref() or ""
                 state["micwav"] = mic.begin_file(os.path.splitext(path)[0] + "_micro.wav")
                 if not state["micwav"]:
                     self.error = "Micro indisponible : " + (mic.err or "aucun micro")
@@ -409,6 +411,8 @@ class Capture:
             threading.Thread(target=self.webcams.rec_start, args=(os.path.join(self.folder, name + ".mp4"),), daemon=True).start()
         threading.Timer(2.0, lambda: self.rec is state and self.clap()).start()
         print("  > Enregistrement telemetrie seule : %s" % name)
+        if state.get("micwav"):
+            print("  > Micro : %s" % (mic.used or "par defaut de Windows"))
         self.on_event("rec_start", {})
         return True
 
