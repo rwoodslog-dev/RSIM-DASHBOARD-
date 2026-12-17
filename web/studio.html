@@ -294,8 +294,15 @@ function teleAt(T, t) {
   for (const k of NUMK) if (typeof a[1][k] === "number" && typeof b[1][k] === "number") o[k] = a[1][k] + (b[1][k] - a[1][k]) * f;
   return o;
 }
+const MST = () => (EI && EI.noScr ? CAM : SCR);       // video qui mene la lecture (camera seule en « telemetrie seule »)
 function editSync() {
   if (!EI) return;
+  if (EI.noScr) {                                    // telemetrie seule : la camera est la reference, t = temps de la telemetrie
+    const t = (CAM.currentTime || 0) + EI.off;
+    F = Object.assign({}, EI.base, teleAt(EI.tele, t + EI.toff));
+    if (!tDrag) $("tPos").value = Math.round(t / (EI.dur || 1) * 1000);
+    $("tTime").textContent = mmss(t) + " / " + mmss(EI.dur || 0); $("tPlay").textContent = CAM.paused ? "▶" : "⏸"; return;
+  }
   const t = SCR.currentTime || 0, want = t - EI.off;
   if (want >= 0 && Math.abs((CAM.currentTime || 0) - want) > (SCR.paused ? 0.03 : 0.2)) try { CAM.currentTime = want; } catch (e) {}
   if (SCR.paused !== CAM.paused) { if (SCR.paused) CAM.pause(); else if (want >= 0) CAM.play().catch(() => {}); }
@@ -305,8 +312,8 @@ function editSync() {
 }
 const mmss = x => `${x / 60 | 0}:${String(x % 60 | 0).padStart(2, "0")}`;
 let tDrag = false;
-$("tPlay").onclick = () => SCR.paused ? SCR.play() : SCR.pause();
-$("tPos").oninput = e => { tDrag = true; if (EI) SCR.currentTime = +e.target.value / 1000 * (EI.dur || 0); };
+$("tPlay").onclick = () => MST().paused ? MST().play() : MST().pause();
+$("tPos").oninput = e => { tDrag = true; if (EI) MST().currentTime = Math.max(0, +e.target.value / 1000 * (EI.dur || 0) - (EI.noScr ? EI.off : 0)); };
 $("tPos").onchange = () => { tDrag = false; };
 async function editLoad() {
   const info = await (await fetch("api/video?f=" + encodeURIComponent(EDIT), { cache: "no-store" })).json();
@@ -316,7 +323,10 @@ async function editLoad() {
   EI = { off: +cam.off || 0, dur: info.duration || 0, tele: info.tele || [], toff: info.offset || 0,
     base: { connected: true, game: info.game || "", car: info.car || "", track: info.track || "", profile: info.profile || "", autoProfile: info.profile || "", page: 0 } };
   CAM.srcObject = null; SCR.srcObject = null; CAM.muted = true; SCR.muted = false; CAM.preload = SCR.preload = "auto";
-  CAM.src = "media/" + encodeURIComponent(cam.file); SCR.src = "media/" + encodeURIComponent(EDIT);
+  EI.noScr = info.kind === "tele";
+  CAM.src = "media/" + encodeURIComponent(cam.file);
+  if (EI.noScr) { $("info").textContent = "Assemblage : caméra + télémétrie (sans écran)"; CAM.addEventListener("loadeddata", () => { CAM.currentTime = 2; }, { once: true }); return; }
+  SCR.src = "media/" + encodeURIComponent(EDIT);
   SCR.addEventListener("loadeddata", () => { SCR.currentTime = Math.min(3, (EI.dur || 6) / 3); }, { once: true });
   $("info").textContent = "Assemblage : " + (info.car || info.game || EDIT) + " · " + mmss(EI.dur);
 }
@@ -674,7 +684,7 @@ if (EDIT) {
   $("rec").textContent = "⬆ Exporter la vidéo"; $("rec").classList.add("pri");
   $("rec").onclick = async () => {
     clearTimeout(saveT); await fetch("api/studio/cfg", { method: "POST", body: JSON.stringify(Object.assign({}, S, { mask: MASKURL })) }).catch(() => {});
-    SCR.pause();
+    MST().pause();
     const r = await (await fetch("api/montage/start", { method: "POST", body: JSON.stringify({ f: EDIT, kind: "studio" }) })).json().catch(() => ({}));
     toast(r.ok ? "Export lancé" : "Un export est déjà en cours"); jobWatch(Date.now());
   };

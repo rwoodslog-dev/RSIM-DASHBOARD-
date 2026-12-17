@@ -397,9 +397,12 @@ class Montage:
             job["err"] = "pas de vidéo de la caméra du téléphone avec cet enregistrement (coche-la dans Webcams)"
             return False
         off = float(cam.get("off") or 0)
+        tele_only = info.get("kind") == "tele"           # « telemetrie seule » : pas d'ecran, la camera seule + les elements
+        if tele_only:
+            S = dict(S, scrOn=False)
         OW, OH = [int(x) for x in str(S.get("out") or "1080x1920").split("x")]
         if str(S.get("ofps") or "native") == "native":    # meme cadence que la capture de l'ecran du jeu (60 i/s le plus souvent)
-            _, _, sf, _ = self.probe(src, True)
+            _, _, sf, _ = self.probe(cpath if tele_only else src, True)
             fps = int(round(min(60, sf or 60)))
         else:
             fps = int(S.get("ofps") or 30)
@@ -417,7 +420,8 @@ class Montage:
         cy = (EH - ch) / 2 + float(S.get("py") or 0) * fy
         tr = {90: "transpose=1,", 180: "hflip,vflip,", 270: "transpose=2,"}.get(rot, "")
         g = []
-        args = [self.cap.ffmpeg, "-hide_banner", "-y", "-loglevel", "error", "-stats", "-stats_period", "1", "-i", src]
+        args = [self.cap.ffmpeg, "-hide_banner", "-y", "-loglevel", "error", "-stats", "-stats_period", "1"]
+        args += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"] if tele_only else ["-i", src]
         if off < 0:
             args += ["-ss", "%.3f" % -off]
         args += ["-i", cpath]

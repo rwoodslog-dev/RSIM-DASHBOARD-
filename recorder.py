@@ -2,6 +2,7 @@
 - LapRecorder : decoupe automatiquement chaque tour (20 Hz) et le range par session
   (jeu + voiture + piste) dans le dossier telemetry/. Sert a comparer les tours.
 - Ring : garde les 5 dernieres minutes de telemetrie (30 Hz) pour les videos / replays.
+- VidRing : telemetrie compacte 60 Hz pour les videos de RSIM-TOOLS.
 """
 import json
 import os
@@ -48,6 +49,19 @@ class Ring:
         self.buf = deque(maxlen=RING_HZ * seconds)
         self.last = 0.0
         self.lock = threading.Lock()
+        self.taps = []                                  # enregistrements « telemetrie seule » en cours (sans limite de duree)
+
+    def tap_start(self):
+        t = []
+        with self.lock:
+            self.taps.append(t)
+        return t
+
+    def tap_stop(self, t):
+        with self.lock:
+            if t in self.taps:
+                self.taps.remove(t)
+        return t
 
     def feed(self, d, now):
         if now - self.last < 1.0 / RING_HZ - 0.002:
@@ -56,11 +70,46 @@ class Ring:
         f = {k: d.get(k) for k in OVERLAY_KEYS}
         with self.lock:
             self.buf.append((now, f))
+            for t in self.taps:
+                t.append((now, f))
 
     def window(self, t0, t1):
         """Echantillons entre t0 et t1 (heure murale) -> [[t relatif, frame], ...]"""
         with self.lock:
             return [[round(w - t0, 3), f] for w, f in self.buf if t0 <= w <= t1]
+
+
+VID_HZ = 60
+VID_KEYS = ("cur", "gear", "steer", "speed", "throttle", "brake", "clutch", "tc", "abs", "tcActive", "absActive")
+
+
+class VidRing:
+    """Telemetrie des videos (RSIM-TOOLS) : seulement ce que la video affiche (chrono speciale / tour, rapport,
+    angle volant, vitesse, TC, ABS, pedales), 60 Hz, 10 min en memoire. Lue par RSIM-TOOLS via /api/tele/video."""
+
+    def __init__(self, seconds=600):
+        self.buf = deque(maxlen=VID_HZ * seconds)
+        self.last = 0.0
+        self.meta = {}
+        self.lock = threading.Lock()
+
+    def feed(self, d, now):
+        if now - self.last < 1.0 / VID_HZ - 0.002:
+            return
+        self.last = now
+        self.meta = {"game": d.get("game") or "", "car": d.get("car") or "", "track": d.get("track") or "", "fps": d.get("fps")}
+        row = [round(now, 3)]
+        for k in VID_KEYS:
+            v = d.get(k)
+            row.append(round(v, 3) if isinstance(v, float) else v)
+        with self.lock:
+            self.buf.append(row)
+
+    def since(self, t, limit=VID_HZ * 120):
+        """Points apres l'heure t (heure murale) : {keys, pts: [[heure, v1, v2...]], meta}"""
+        with self.lock:
+            pts = [r for r in self.buf if r[0] > t]
+        return {"keys": list(VID_KEYS), "hz": VID_HZ, "now": round(time.time(), 3), "meta": self.meta, "pts": pts[-limit:]}
 
 
 class RunRecorder:

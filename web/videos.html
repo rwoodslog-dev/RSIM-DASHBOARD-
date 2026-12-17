@@ -51,6 +51,8 @@
 <header>
   <a href="index.html?home">⌂ Menu</a><h1>Galerie</h1>
   <button class="rec" id="bRec">● Enregistrer</button>
+  <select id="recMode" title="Ce que ⏺ enregistre (bouton du volant, dash et Studio compris)">
+    <option value="ecran">🖥 Écran + télémétrie</option><option value="tele">📈 Télémétrie seule (aucun FPS perdu)</option></select>
   <button id="bBuf">Replay : OFF</button>
   <button id="bClip">💾 Sauver le replay</button>
   <button id="bSnapH">📷 Photo</button>
@@ -154,12 +156,16 @@ $("bFrame").onclick = async () => {
 };
 $("bClip").onclick = () => { act("clip"); toast("Sauvegarde du replay…"); };
 let lastFile = null;
+$("recMode").onchange = async e => {
+  if (ST && ST.recording) { e.target.value = ST.cfg.recMode || "ecran"; return alert("Arrête l'enregistrement en cours avant de changer de mode."); }
+  ST = await post("api/capture/config", { recMode: e.target.value }); };
 async function status() {
   ST = await (await fetch("api/capture")).json();
+  if (document.activeElement !== $("recMode")) $("recMode").value = (ST.cfg && ST.cfg.recMode) || "ecran";
   $("bRec").classList.toggle("on", ST.recording); $("bRec").textContent = ST.recording ? "■ Arrêter (" + mmss(ST.recFor) + ")" : "● Enregistrer";
   $("bBuf").classList.toggle("bufon", ST.buffering); $("bBuf").textContent = "Replay : " + (ST.buffering ? "ON (" + ST.bufferSec + " s)" : "OFF");
   $("bClip").disabled = !ST.buffering;
-  $("st").textContent = !ST.ffmpeg ? "⚠ ffmpeg absent : ouvre ⚙ Réglages capture" : ST.error ? "⚠ " + ST.error.slice(0, 140) : ST.recording ? "Enregistrement…" + (ST.fpsNow ? " " + Math.round(ST.fpsNow) + " i/s" : "") : ST.buffering ? "Replay prêt" : "Prêt";
+  $("st").textContent = ST.recording && ST.cfg && ST.cfg.recMode === "tele" ? "📈 Télémétrie en cours (écran non filmé)" : !ST.ffmpeg ? "⚠ ffmpeg absent : ouvre ⚙ Réglages capture" : ST.error ? "⚠ " + ST.error.slice(0, 140) : ST.recording ? "Enregistrement…" + (ST.fpsNow ? " " + Math.round(ST.fpsNow) + " i/s" : "") : ST.buffering ? "Replay prêt" : "Prêt";
   $("st").title = ST.error || "";
   $("log").textContent = ST.error ? ST.error + "\n" + (ST.log || []).join("\n") : "";
   if ($("cfg").style.display === "grid" || !ST.ffmpeg) { if (!ST.ffmpeg || ST.installing) { $("cfg").style.display = "grid"; } ffInfo(); }
@@ -200,12 +206,21 @@ $("bCfgSave").onclick = async () => {
 };
 
 /* ---------------- bibliotheque ---------------- */
-const phoneCam = v => v.kind === "record" && (v.cams || []).some(c => /iriun|droidcam|ivcam|camo|studio/i.test((c.name || "") + " " + (c.file || "")));
+const phoneCam = v => (v.kind === "record" || v.kind === "tele") && (v.cams || []).some(c => /iriun|droidcam|ivcam|camo|studio/i.test((c.name || "") + " " + (c.file || "")));
 async function loadLib() {
   VIDS = await (await fetch("api/videos")).json();
   const g = $("grid"); g.innerHTML = VIDS.length ? "" : '<p class="hint">Aucune vidéo. Clique « ● Enregistrer » (ou Ctrl+Alt+R en jeu), ou active le replay puis « Sauver le replay » (Ctrl+Alt+C).</p>';
   VIDS.forEach(v => {
     const el = document.createElement("div"); el.className = "vc"; const d = new Date((v.start || v.mtime) * 1000);
+    if (v.kind === "tele") {                         // enregistrement « telemetrie seule »
+      el.innerHTML = `<div class="noimg" style="display:grid;place-items:center;font-size:42px">📈</div>
+        <div class="i"><b>${v.car || v.game || "Télémétrie"}</b><span class="tag" style="background:#123b5c;color:#9fd4ff">télémétrie seule</span>
+        ${v.recording ? '<span class="tag" style="background:#5c1010;color:#ff9a9a">● en cours</span>' : ""}
+        <small>${v.track || v.game || ""} · ${d.toLocaleDateString()} ${d.toLocaleTimeString().slice(0, 5)} · ${v.duration ? mmss(v.duration) : "?"} · ${v.points || 0} points${v.video ? " · 📱 caméra" : ""}</small></div>`;
+      if (!v.recording) el.onclick = () => { if (v.video) location.href = "studio.html?f=" + encodeURIComponent(v.file);
+        else if (confirm("Télémétrie seule (sans vidéo) : la télécharger (fichier .json) ?")) location.href = media(v.file) + "?dl=1"; };
+      g.appendChild(el); return;
+    }
     el.innerHTML = `${v.thumb ? `<img loading="lazy" src="${media(v.file.replace(/\.mp4$/, ".jpg"))}">` : '<div class="noimg"></div>'}
       <div class="i"><b>${v.car || v.game || v.file}</b><span class="tag ${v.kind === "clip" ? "clip" : ""}">${v.kind === "clip" ? "replay" : "vidéo"}</span>
       ${v.recording ? '<span class="tag" style="background:#5c1010;color:#ff9a9a">● en cours</span>' : ""}

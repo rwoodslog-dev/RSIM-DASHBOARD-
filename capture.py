@@ -18,7 +18,7 @@ import time
 WIN = sys.platform == "win32"
 NOWIN = 0x08000000 if WIN else 0        # CREATE_NO_WINDOW
 
-DEFAULT = {"hotSnap": "CTRL+ALT+P", "fps": 60, "vfr": True, "bitrate": 40, "pipeline": "auto", "monitor": 0, "audio": "pc", "bufferSec": 60,
+DEFAULT = {"recMode": "ecran", "hotSnap": "CTRL+ALT+P", "fps": 60, "vfr": True, "bitrate": 40, "pipeline": "auto", "monitor": 0, "audio": "pc", "bufferSec": 60,
            "autoBuffer": False, "hotRec": "CTRL+ALT+R", "hotClip": "CTRL+ALT+C", "hotBuf": "CTRL+ALT+B",
            "fpsGame": True, "bitrateAuto": True, "hideOverlays": True, "bar": True, "barX": -1, "barY": -1}
 
@@ -379,6 +379,50 @@ class Capture:
 
     # ------------------------------------------------------------ enregistrement
     def rec_start(self):
+        if self.cfg.get("recMode") == "tele":
+            return self.tele_start()
+        return self.screen_start()
+
+    # ------------------------------------------------------------ telemetrie seule (pas de capture d'ecran : aucun FPS perdu)
+    def tele_start(self):
+        """⏺ en mode « telemetrie seule » : RSIM enregistre la telemetrie (+ les webcams cochees, ex. le telephone en webcam)
+        mais pas l'ecran. Ideal pour filmer en meme temps avec le telephone : les bips de synchro sont faits aussi."""
+        with self.lock:
+            if self.rec:
+                return True
+            m = self.meta()
+            name = time.strftime("%Y-%m-%d_%H-%M-%S") + "_" + slug(m["car"] or m["game"]) + "_telemetrie"
+            path = os.path.join(self.folder, name + ".json")
+            state = {"path": path, "meta": m, "kind": "tele", "t0": time.time(), "spawned": time.time(), "tap": self.ring.tap_start(), "parts": []}
+            self.rec = state
+        if getattr(self, "webcams", None):
+            threading.Thread(target=self.webcams.rec_start, args=(os.path.join(self.folder, name + ".mp4"),), daemon=True).start()
+        threading.Timer(2.0, lambda: self.rec is state and self.clap()).start()
+        print("  > Enregistrement telemetrie seule : %s" % name)
+        self.on_event("rec_start", {})
+        return True
+
+    def tele_stop(self, st):
+        end = time.time()
+        camres = []
+        if getattr(self, "webcams", None):
+            camres = self.webcams.rec_stop() or []
+        t0 = st["t0"]
+        rows = self.ring.tap_stop(st["tap"])
+        tele = [[round(w - t0, 3), f] for w, f in rows]
+        cams = [{"file": c["file"], "off": round(c["first"] - t0, 3), "name": c["name"]} for c in camres]
+        info = dict(st["meta"], kind="tele", start=int(t0), duration=round(end - t0, 2), offset=0.0, tele=tele, cams=cams,
+                    claps=[round(c - t0, 3) for c in st.get("claps", [])], file=os.path.basename(st["path"]),
+                    video=cams[0]["file"] if cams else "")
+        with open(st["path"], "w", encoding="utf-8") as f:
+            json.dump(info, f, ensure_ascii=False, separators=(",", ":"))
+        self.last_file = os.path.basename(st["path"])
+        print("  > Telemetrie enregistree : %s (%d s, %d points%s)" % (os.path.basename(st["path"]), end - t0, len(tele),
+                                                                       ", camera : " + cams[0]["file"] if cams else ""))
+        self.on_event("rec_stop", {"file": os.path.basename(st["path"])})
+        return True
+
+    def screen_start(self):
         """Enregistrement en morceaux .mkv (lisibles meme si ffmpeg plante) : si la capture s'arrete toute seule
         (jeu qui passe en plein ecran, Alt+Tab, pilote...), RSIM relance aussitot un nouveau morceau,
         puis tout est recolle en un seul .mp4 a l'arret."""
@@ -449,6 +493,8 @@ class Capture:
             self.rec = None
         if not st:
             return False
+        if st.get("kind") == "tele":
+            return self.tele_stop(st)
         end = time.time()
         camres = []
         camth = None
@@ -709,6 +755,20 @@ class Capture:
             info.update(file=os.path.basename(p), size=os.path.getsize(p), mtime=int(os.path.getmtime(p)),
                         thumb=os.path.basename(base + ".thumb.jpg") if os.path.isfile(base + ".thumb.jpg") else None)
             out.append(info)
+        for p in glob.glob(os.path.join(self.folder, "*_telemetrie.json")):
+            try:
+                with open(p, encoding="utf-8") as f:
+                    info = json.load(f)
+            except Exception:
+                continue
+            if info.get("kind") != "tele":
+                continue
+            npts = len(info.pop("tele", None) or [])
+            info.update(file=os.path.basename(p), size=os.path.getsize(p), thumb=False, mtime=int(os.path.getmtime(p)), points=npts)
+            if self.rec and self.rec["path"] == p:
+                info["recording"] = True
+            out.append(info)
+        out.sort(key=lambda i: i.get("mtime", 0), reverse=True)
         return out
 
     def photo_path(self, name):
