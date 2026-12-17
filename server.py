@@ -3097,6 +3097,7 @@ def main():
     st.rearcam = rearcam.RearCam(BASE, lambda: st.cap.ffmpeg, lambda: (st.ac.ac_dir() if getattr(st, "ac", None) else "") or _ac_dir())
     threading.Thread(target=lambda: st.rearcam.sync_app(), daemon=True).start()   # appli CSP a jour (phares / clignotants pour les dashs)          # camera de recul du dash CarPlay (zone de l'ecran du PC)
     st.mic = capture.Loopback(20, mic=True)                    # micro par defaut de Windows : reco des speciales + ingenieur
+    st.cap.mic_lb = st.mic                                     # « telemetrie + son + micro » (Capture video)
     st.pn.learner = analysis.Learner(BASE, getattr(st.cap, "lb", None), st.mic)   # jeu ou micro (reco)
     st.voice.clip_of = st.pn.clip_path
     st.ing = ingenieur.Engineer(BASE, st.voice, st.mic)

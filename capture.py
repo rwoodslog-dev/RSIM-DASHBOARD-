@@ -379,7 +379,7 @@ class Capture:
 
     # ------------------------------------------------------------ enregistrement
     def rec_start(self):
-        if self.cfg.get("recMode") == "tele":
+        if self.cfg.get("recMode") in ("tele", "telemic"):
             return self.tele_start()
         return self.screen_start()
 
@@ -397,6 +397,14 @@ class Capture:
             self.rec = state
         if self.pc_audio():                              # son du jeu (sortie du PC) enregistre aussi
             state["wav"] = self.lb.begin_file(os.path.splitext(path)[0] + ".wav")
+        mic = getattr(self, "mic_lb", None)
+        if self.cfg.get("recMode") == "telemic" and mic:  # + ta voix (micro de Windows), sur une piste a part
+            if mic.file:
+                self.error = "Micro déjà utilisé (apprentissage des notes ?) : enregistré sans le micro"
+            else:
+                state["micwav"] = mic.begin_file(os.path.splitext(path)[0] + "_micro.wav")
+                if not state["micwav"]:
+                    self.error = "Micro indisponible : " + (mic.err or "aucun micro")
         if getattr(self, "webcams", None):
             threading.Thread(target=self.webcams.rec_start, args=(os.path.join(self.folder, name + ".mp4"),), daemon=True).start()
         threading.Timer(2.0, lambda: self.rec is state and self.clap()).start()
@@ -413,31 +421,36 @@ class Capture:
         rows = self.ring.tap_stop(st["tap"])
         tele = [[round(w - t0, 3), f] for w, f in rows]
         cams = [{"file": c["file"], "off": round(c["first"] - t0, 3), "name": c["name"]} for c in camres]
-        audio = ""
-        wav = self.lb.end_file() if st.get("wav") else None
-        if wav:                                          # son cale sur le debut de l'enregistrement -> .m4a
-            m4a = os.path.splitext(st["path"])[0] + ".m4a"
-            off = t0 - wav[1]
-            a_in = (["-ss", "%.3f" % off] if off >= 0 else ["-itsoffset", "%.3f" % -off]) + ["-i", wav[0]]
-            code, err = self.run(["-y", "-loglevel", "error"] + a_in + ["-t", "%.3f" % (end - t0), "-c:a", "aac", "-b:a", "192k", m4a], 600)
-            if code == 0 and os.path.isfile(m4a):
-                audio = os.path.basename(m4a)
-                try:
-                    os.remove(wav[0])
-                except OSError:
-                    pass
-            else:
-                self.error = "Son du jeu non enregistré : " + (err or "").strip()[-200:]
-        info = dict(st["meta"], kind="tele", audio=audio, start=int(t0), duration=round(end - t0, 2), offset=0.0, tele=tele, cams=cams,
+        root = os.path.splitext(st["path"])[0]
+        audio = self._tele_audio(self.lb.end_file() if st.get("wav") else None, t0, end, root + ".m4a", "Son du jeu")
+        mic = getattr(self, "mic_lb", None)
+        micf = self._tele_audio(mic.end_file() if st.get("micwav") and mic else None, t0, end, root + "_micro.m4a", "Micro")
+        info = dict(st["meta"], kind="tele", audio=audio, mic=micf, start=int(t0), duration=round(end - t0, 2), offset=0.0, tele=tele, cams=cams,
                     claps=[round(c - t0, 3) for c in st.get("claps", [])], file=os.path.basename(st["path"]),
                     video=cams[0]["file"] if cams else "")
         with open(st["path"], "w", encoding="utf-8") as f:
             json.dump(info, f, ensure_ascii=False, separators=(",", ":"))
         self.last_file = os.path.basename(st["path"])
         print("  > Telemetrie enregistree : %s (%d s, %d points%s%s)" % (os.path.basename(st["path"]), end - t0, len(tele),
-                                                                         ", camera : " + cams[0]["file"] if cams else "", ", son" if audio else ""))
+                                                                         ", camera : " + cams[0]["file"] if cams else "", (", son" if audio else "") + (", micro" if micf else "")))
         self.on_event("rec_stop", {"file": os.path.basename(st["path"])})
         return True
+
+    def _tele_audio(self, wav, t0, end, m4a, label):
+        """wav = (chemin, heure du 1er echantillon) -> .m4a cale sur t0 (debut de l'enregistrement). Renvoie le nom ou ""."""
+        if not wav:
+            return ""
+        off = t0 - wav[1]
+        a_in = (["-ss", "%.3f" % off] if off >= 0 else ["-itsoffset", "%.3f" % -off]) + ["-i", wav[0]]
+        code, err = self.run(["-y", "-loglevel", "error"] + a_in + ["-t", "%.3f" % (end - t0), "-c:a", "aac", "-b:a", "192k", m4a], 600)
+        if code == 0 and os.path.isfile(m4a):
+            try:
+                os.remove(wav[0])
+            except OSError:
+                pass
+            return os.path.basename(m4a)
+        self.error = label + " non enregistré : " + (err or "").strip()[-200:]
+        return ""
 
     def screen_start(self):
         """Enregistrement en morceaux .mkv (lisibles meme si ffmpeg plante) : si la capture s'arrete toute seule
@@ -844,7 +857,7 @@ class Capture:
         p = self.safe(name)
         if not p or (self.rec and self.rec["path"] == p):
             return False
-        for ext in (".mp4", ".webm", ".json", ".jpg", ".m4a"):
+        for ext in (".mp4", ".webm", ".json", ".jpg", ".m4a", "_micro.m4a", "_micro_mix.m4a"):
             try:
                 os.remove(os.path.splitext(p)[0] + ext)
             except OSError:

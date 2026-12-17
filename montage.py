@@ -422,6 +422,16 @@ class Montage:
         g = []
         args = [self.cap.ffmpeg, "-hide_banner", "-y", "-loglevel", "error", "-stats", "-stats_period", "1"]
         aud = os.path.join(os.path.dirname(src), info.get("audio") or "") if tele_only and info.get("audio") else ""
+        micp = os.path.join(os.path.dirname(src), info.get("mic") or "") if tele_only and info.get("mic") else ""
+        if micp and os.path.isfile(micp):                # son du jeu + micro : melange en une piste (les deux sont deja cales)
+            mixp = os.path.splitext(micp)[0] + "_mix.m4a"
+            if aud and os.path.isfile(aud):
+                code, _ = self.cap.run(["-y", "-loglevel", "error", "-i", aud, "-i", micp, "-filter_complex",
+                                        "[0:a]aformat=channel_layouts=stereo[g];[1:a]aformat=channel_layouts=stereo,volume=1.6[m];[g][m]amix=inputs=2:duration=longest:normalize=0[a]",
+                                        "-map", "[a]", "-c:a", "aac", "-b:a", "192k", mixp], 600)
+                aud = mixp if code == 0 else aud
+            else:
+                aud = micp
         if tele_only:                                    # telemetrie seule : son du jeu enregistre a part (deja cale), sinon silence
             args += ["-i", aud] if aud and os.path.isfile(aud) else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
         else:

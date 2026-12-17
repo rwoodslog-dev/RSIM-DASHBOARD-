@@ -52,7 +52,7 @@
   <a href="index.html?home">⌂ Menu</a><h1>Galerie</h1>
   <button class="rec" id="bRec">● Enregistrer</button>
   <select id="recMode" title="Ce que ⏺ enregistre (bouton du volant, dash et Studio compris)">
-    <option value="ecran">🖥 Écran + télémétrie</option><option value="tele">📈 Télémétrie + son (sans l'écran, aucun FPS perdu)</option></select>
+    <option value="ecran">🖥 Écran + télémétrie</option><option value="tele">📈 Télémétrie + son (sans l'écran, aucun FPS perdu)</option><option value="telemic">🎙 Télémétrie + son + micro (sans l'écran)</option></select>
   <button id="bBuf">Replay : OFF</button>
   <button id="bClip">💾 Sauver le replay</button>
   <button id="bSnapH">📷 Photo</button>
@@ -165,7 +165,7 @@ async function status() {
   $("bRec").classList.toggle("on", ST.recording); $("bRec").textContent = ST.recording ? "■ Arrêter (" + mmss(ST.recFor) + ")" : "● Enregistrer";
   $("bBuf").classList.toggle("bufon", ST.buffering); $("bBuf").textContent = "Replay : " + (ST.buffering ? "ON (" + ST.bufferSec + " s)" : "OFF");
   $("bClip").disabled = !ST.buffering;
-  $("st").textContent = ST.recording && ST.cfg && ST.cfg.recMode === "tele" ? "📈 Télémétrie + son en cours (écran non filmé)" : !ST.ffmpeg ? "⚠ ffmpeg absent : ouvre ⚙ Réglages capture" : ST.error ? "⚠ " + ST.error.slice(0, 140) : ST.recording ? "Enregistrement…" + (ST.fpsNow ? " " + Math.round(ST.fpsNow) + " i/s" : "") : ST.buffering ? "Replay prêt" : "Prêt";
+  $("st").textContent = ST.recording && ST.cfg && /^tele/.test(ST.cfg.recMode) ? (ST.cfg.recMode === "telemic" ? "🎙 Télémétrie + son + micro en cours (écran non filmé)" : "📈 Télémétrie + son en cours (écran non filmé)") : !ST.ffmpeg ? "⚠ ffmpeg absent : ouvre ⚙ Réglages capture" : ST.error ? "⚠ " + ST.error.slice(0, 140) : ST.recording ? "Enregistrement…" + (ST.fpsNow ? " " + Math.round(ST.fpsNow) + " i/s" : "") : ST.buffering ? "Replay prêt" : "Prêt";
   $("st").title = ST.error || "";
   $("log").textContent = ST.error ? ST.error + "\n" + (ST.log || []).join("\n") : "";
   if ($("cfg").style.display === "grid" || !ST.ffmpeg) { if (!ST.ffmpeg || ST.installing) { $("cfg").style.display = "grid"; } ffInfo(); }
@@ -216,7 +216,7 @@ async function loadLib() {
       el.innerHTML = `<div class="noimg" style="display:grid;place-items:center;font-size:42px">📈</div>
         <div class="i"><b>${v.car || v.game || "Télémétrie"}</b><span class="tag" style="background:#123b5c;color:#9fd4ff">télémétrie seule</span>
         ${v.recording ? '<span class="tag" style="background:#5c1010;color:#ff9a9a">● en cours</span>' : ""}
-        <small>${v.track || v.game || ""} · ${d.toLocaleDateString()} ${d.toLocaleTimeString().slice(0, 5)} · ${v.duration ? mmss(v.duration) : "?"} · ${v.points || 0} points${v.audio ? " · 🔊 son" : ""}${v.video ? " · 📱 caméra" : ""}</small></div>`;
+        <small>${v.track || v.game || ""} · ${d.toLocaleDateString()} ${d.toLocaleTimeString().slice(0, 5)} · ${v.duration ? mmss(v.duration) : "?"} · ${v.points || 0} points${v.audio ? " · 🔊 son" : ""}${v.mic ? " · 🎙 micro" : ""}${v.video ? " · 📱 caméra" : ""}</small></div>`;
       if (!v.recording) el.onclick = () => { if (v.video) location.href = "studio.html?f=" + encodeURIComponent(v.file);
         else if (confirm("Pas de vidéo : télécharger la télémétrie (.json)" + (v.audio ? " et le son (.m4a)" : "") + " ?")) {
           location.href = media(v.file) + "?dl=1"; if (v.audio) setTimeout(() => { location.href = media(v.audio) + "?dl=1"; }, 800); } };
