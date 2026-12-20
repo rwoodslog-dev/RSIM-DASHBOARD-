@@ -76,8 +76,8 @@
 <canvas id="c"></canvas>
 <div id="tap">Touchez pour passer en plein écran</div>
 <a id="homeBtn" href="index.html?home" title="Afficher la barre">☰</a>
-<div id="bar"><button id="bMenu" title="Jeux">☰</button><img class="lg" src="icon-192.png" alt=""><div class="bt"><b>RSC <em>Dashboard</em></b><small id="bSub">—</small></div>
-  <button id="bEdit" title="Modifier la page">✏</button><button id="bMore" title="Menu">⋮</button></div>
+<div id="bar"><button id="bMenu" title="Retour au menu">☰</button><img class="lg" src="icon-192.png" alt=""><div class="bt"><b>RSC <em>Dashboard</em></b><small id="bSub">—</small></div>
+  <button id="bEdit" title="Modifier la page">✏</button><button id="bMore" title="Réglages du dash">⚙</button></div>
 <div id="shade"></div>
 <div id="more" class="pop">
   <button id="mAdd"><i>＋</i>Ajouter une page</button>
@@ -821,7 +821,7 @@ if (!EMBED) {
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
     const e = G && (G.games || []).find(g => g.game === G.cur);
     PGS = e ? e.pages.slice() : [{ ref: (LV && LV.main) || "auto", name: "Page 1" }].concat(((LV && LV.extra) || []).map((r, i) => ({ ref: r, name: "Page " + (i + 2) })));
-    $m("pgFor").textContent = "Jeu : " + ((e && (e.label || e.game)) || (G && G.cur) || gameOf() || "—") + " · ▲▼ pour changer l'ordre";
+    $m("pgFor").textContent = "Pages du dash (tous les jeux) · ▲▼ pour changer l'ordre";
     pgDraw(); showPop("pgDlg"); };
   $m("pgNo").onclick = hidePops;
   $m("pgOk").onclick = async () => { hidePops(); if (!PGS.length) return;
@@ -885,7 +885,8 @@ if (!EMBED) {
       if (navigator.vibrate) navigator.vibrate(10); }
     else dt = { t: performance.now(), x: e.clientX, y: e.clientY }; });
   $m("homeBtn").onclick = e => { e.preventDefault(); document.body.classList.remove("nobar"); localStorage.removeItem("barOff"); resize(); };
-  $m("bMenu").onclick = async () => {
+  $m("bMenu").onclick = () => { location.href = "index.html?home"; };   /* ☰ = retour au menu (plus de pages par jeu) */
+  $m("bMenuJeux") && ($m("bMenuJeux").onclick = async () => {
     showPop("drawer"); const box = $m("glist"); box.innerHTML = '<div style="padding:16px;color:#666">…</div>';
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
     if (!G || !G.games) { box.innerHTML = '<div style="padding:16px;color:#666">PC non connecté.</div>'; return; }
@@ -897,7 +898,7 @@ if (!EMBED) {
       b.onclick = async () => { if (G.connected && g.game !== G.cur) { b.querySelector("small").textContent = "Ferme le jeu en cours pour voir les pages de celui-ci."; return; }
         hidePops(); await sendAct("live_game:" + g.game); loadLV(); };
       box.appendChild(b); });
-  };
+  });
 }
 </script>
 </body>

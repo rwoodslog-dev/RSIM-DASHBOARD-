@@ -65,6 +65,7 @@ FFBP_FILE = os.path.join(BASE, "ffb_presets.json")   # presets FFB nommes (page 
 SUB_FILE = os.path.join(BASE, "radio_overlay.json")   # overlay radio de l'ingenieur (sous-titres + donnees)
 FFBS_FILE = os.path.join(BASE, "ffb_state.json")     # reglage FFB en cours + overlay FFB (partage PC / telephone / overlay)
 LIVE_PATH = os.path.join(BASE, "live_pages.json")
+LIVE_PER_GAME = False      # RSC Dashboard : une seule suite de pages (communes) + pages par appareil si on veut ; plus de pages par jeu
 DASH_DIR = os.path.join(BASE, "dashboards")
 BB_DIR = os.path.join(BASE, "buttonboxes")      # button box fournies (modeles d'origine)
 BINDS = os.path.join(BASE, "bindings.json")
@@ -311,6 +312,10 @@ class State:
         game = (game or "").strip()
         if not game or game == self.live.get("cur"):
             return False
+        if not LIVE_PER_GAME:                                 # RSC : plus de pages par jeu -> les memes pages pour tous les jeux
+            self.live["cur"] = game
+            save_json(LIVE_PATH, self.live)
+            return False
         G = self.live.setdefault("games", {})
         cur = self.live.get("cur")
         if cur:
@@ -364,7 +369,7 @@ class State:
             self.live["main"] = main or "auto"
         if pages is not None:
             self.live["pages"] = [p for p in pages if p and p != "custom:__live"][:20]
-        if self.live.get("cur"):
+        if self.live.get("cur") and LIVE_PER_GAME:
             self.live.setdefault("games", {})[self.live["cur"]] = {"main": self.live.get("main") or "auto", "pages": list(self.live.get("pages", []))}
         save_json(LIVE_PATH, self.live)
         self.ui["page"] = min(self.ui["page"], len(self.live_dash()["pages"]) - 1)
