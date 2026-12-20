@@ -1,0 +1,17 @@
+/* RSC Dashboard (RallySimCrew) : direction artistique commune a toutes les pages de menu.
+   Titres = police « RSC Titre » (Sarpanch Black, inclinee, comme « RSC » du logo)
+   Petits textes = police « RSC Texte » (Questrial, comme « RALLYSIMCREW » du logo). Polices libres (OFL), fichiers dans fonts/rsc. */
+@font-face { font-family:"RSC Titre"; src:url("fonts/rsc/RSC-Titre.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
+@font-face { font-family:"RSC Texte"; src:url("fonts/rsc/RSC-Texte.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
+:root { --rsc-titre:"RSC Titre", "Arial Black", sans-serif; --rsc-texte:"RSC Texte", "Segoe UI", Roboto, Arial, sans-serif;
+  --rsc-damier:repeating-conic-gradient(#f2f2f2 0 25%, #0b0b0b 0 50%); }
+html body, html body button, html body input, html body select, html body textarea, html body option, html body .gnav a { font-family:var(--rsc-texte) !important; }
+html body h1, html body h2, html body h3, html body .hh, html body a.btn b, html body .rsc-t, html body .lh h2 { font-family:var(--rsc-titre) !important; font-style:italic !important; font-synthesis:style; font-weight:900 !important;
+  text-transform:uppercase !important; letter-spacing:.03em; }
+small, .mut, .hint, label, .m, a.btn span { letter-spacing:.03em; }
+/* damier : fine bande en haut de chaque page + petit drapeau sous le titre principal */
+html body::before { display:block !important; content:""; position:fixed; left:0; right:0; top:0; height:5px; background:var(--rsc-damier) 0 0 / 10px 10px; opacity:.85; z-index:9999; pointer-events:none; }
+html body h1::after { content:""; display:block; width:72px; height:8px; margin-top:6px; background:var(--rsc-damier) 0 0 / 8px 8px; border-radius:2px; opacity:.9; }
+html body .brand h1 { font-size:24px !important; white-space:nowrap; } .brand html body h1::after { width:96px; }
+.rsc-damier { background:var(--rsc-damier) 0 0 / 12px 12px; }
+.brand img { width:auto !important; height:78px !important; background:none !important; border-radius:0 !important; }

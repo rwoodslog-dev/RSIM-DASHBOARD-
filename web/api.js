@@ -229,7 +229,7 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
   /* style F : barre du haut RSIM + sous-menu du module sur les pages interieures (les dashs ne changent pas) */
   const PG = (location.pathname.match(/([a-z]+)\.html/) || [])[1] || "";
   if (/^(analyse|buttons|ffb|hub|montage|pacenotes|photos|settings|telemetry|videos|voix)$/.test(PG)) {
-    document.write('<link rel="stylesheet" href="rsim-ui.css"><link rel="stylesheet" href="skin-f.css"><link rel="stylesheet" href="theme.css">');   // theme.css en dernier : style de l'accueil partout
+    document.write('<link rel="stylesheet" href="rsim-ui.css"><link rel="stylesheet" href="skin-f.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="rsc.css">');   /* rsc.css tout a la fin : DA RSC (polices du logo, damiers) */   // theme.css en dernier : style de l'accueil partout
     addEventListener("DOMContentLoaded", () => {
       const md = (PG === "pacenotes" || PG === "analyse") ? "rally" : PG === "telemetry" ? "gt3" : PG === "voix" ? (mode || "rally") : "";
       const acc = "#E10600";                                                          // noir / blanc / rouge partout

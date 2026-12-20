@@ -123,6 +123,7 @@
   .ig .th small { position:absolute; left:0; right:0; bottom:0; font-size:9px; background:rgba(0,0,0,.6); padding:0 3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 </style>
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="rsc.css">
 </head>
 <body>
 <header>
@@ -139,7 +140,7 @@
 <main>
   <section id="s-dashes" class="on">
     <div class="mp" id="mp"></div>
-    <div class="mp"><div class="hh" id="carsH" style="margin-top:18px">Dash auto par voiture <b>· la photo pour la reconnaître, le dash qui s'affiche en page 1 (touche le dash pour changer)</b></div><div class="cfl" id="carsF"></div><div class="cg" id="carsG"></div></div>
+    <details class="mp" id="carsD" style="margin-top:18px"><summary class="hh" id="carsH" style="cursor:pointer">Dash auto par voiture <b id="carsN"></b> <b>· touche pour ouvrir</b></summary><div class="cfl" id="carsF"></div><div class="cg" id="carsG"></div></details>
     <details class="shimp" style="margin:16px 0"><summary style="cursor:pointer;color:var(--m)">⬆ Importer des dashs SimHub (ils arrivent dans la bibliothèque)</summary>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0">
       <label class="pri" id="shDrop" style="cursor:pointer;padding:9px 14px;border-radius:10px;border:1px dashed #666;background:#1b1b1b">⬆ Choisir des fichiers <small style="color:var(--m)">(ou glisser-déposer, plusieurs à la fois)</small>
@@ -500,6 +501,7 @@ let CARG = localStorage.getItem("carsGame") || "", CARQ = "";
 const phUrl = v => "api/carphoto?game=" + encodeURIComponent(v.game) + "&car=" + encodeURIComponent(v.car) + "&t=" + (PHV[v.game + "|" + v.car] || 0);
 const PHV = {};
 function initials(n) { return String(n || "?").replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?"; }
+let CARS_ALL = false;
 function renderSeen() {                                   /* dash auto par voiture : photo + dash utilise, toucher = choisir dans la bibliotheque */
   const box = $("carsG"); if (!box) return;
   cthumbs = [];
@@ -517,7 +519,11 @@ function renderSeen() {                                   /* dash auto par voitu
   if (!all.length) { box.innerHTML = '<div style="color:var(--m)">Roule avec une voiture : elle apparaît ici, avec son dash.</div>'; return; }
   if (!list.length) { box.innerHTML = '<div style="color:var(--m)">Aucune voiture ne correspond.</div>'; return; }
   const pOf = id => profiles.find(x => x.id === id) || (/^custom:/.test(id || "") && customs[id.slice(7)] ? { id, family: "custom", name: customs[id.slice(7)].name } : null);
-  const L = list.slice(0, 80);
+  /* reduit : la voiture en piste et celles a dash choisi d'abord, 6 au plus (« Tout voir » pour le reste) */
+  const sc = v => (f.connected && f.game === v.game && f.car === v.car ? 0 : A[v.game + "|" + v.car] ? 1 : 2);
+  list.sort((a, b) => sc(a) - sc(b));
+  if ($("carsN")) $("carsN").textContent = "(" + all.length + ")";
+  const L = list.slice(0, CARS_ALL || ql ? 80 : 6);
   box.innerHTML = L.map((v, i) => { const k = v.game + "|" + v.car, man = A[k], pid = man || v.dash || v.autoDash, p = pOf(pid);
     return `<div class="cc ${f.connected && f.game === v.game && f.car === v.car ? "now" : ""}">
       <canvas class="big" data-ci="${i}" width="1000" height="450" title="Changer le dash"></canvas>
@@ -525,7 +531,8 @@ function renderSeen() {                                   /* dash auto par voitu
         <div style="min-width:0"><b>${esc(v.car)}</b><br><small>${esc(v.game)}${v.cls ? " · " + esc(v.cls) : ""}${f.connected && f.game === v.game && f.car === v.car ? ' · <span style="color:#21e05d">en piste</span>' : ""}</small><br>
         <small>${man ? '<span class="bF">CHOISI</span>' : '<span class="bA">AUTO</span>'} ${esc(p ? p.name.replace(/^[★🎛▤] /, "") : pid || "dash par défaut")}</small></div></div>
       <div class="row2"><button class="pri" data-cc="${i}">Changer le dash</button>${man ? `<button data-ca="${i}">↺ Auto</button>` : ""}</div></div>`; }).join("")
-    + (list.length > L.length ? `<div style="color:var(--m)">+ ${list.length - L.length} autres : utilise la recherche.</div>` : "");
+    + (list.length > L.length ? `<button id="carsAll" style="grid-column:1/-1">Tout voir (${list.length} voitures)</button>` : CARS_ALL && list.length > 6 ? `<button id="carsAll" style="grid-column:1/-1">Réduire</button>` : "");
+  const ca = $("carsAll"); if (ca) ca.onclick = () => { CARS_ALL = !CARS_ALL; renderSeen(); };
   L.forEach((v, i) => { const pid = A[v.game + "|" + v.car] || v.dash || v.autoDash, p = pOf(pid), cv = box.querySelector(`[data-ci="${i}"]`);
     if (p && cv) { const asp = p.family === "custom" && customs[p.id.slice(7)] && customs[p.id.slice(7)].w ? [customs[p.id.slice(7)].w, customs[p.id.slice(7)].h] : RSIM.ASPECT && RSIM.ASPECT[p.family];
       if (asp) { cv.width = asp[0]; cv.height = asp[1]; } cthumbs.push([cv, p]); } });
@@ -583,6 +590,7 @@ const drawn = new WeakSet();
 function anim(ts) { if (ts - lastA > 400) { lastA = ts; const t = ts / 1000;
   [thumbs, lthumbs, cthumbs].forEach(L => L.forEach(([cv, p]) => { if (vis(cv) || !drawn.has(cv) && vis(cv)) { drawThumb(cv, p, sample, t); drawn.add(cv); } })); }
   requestAnimationFrame(anim); }
+{ const d = $("carsD"); if (d) { try { d.open = localStorage.getItem("carsOpen") === "1"; } catch (e) {} d.ontoggle = () => { try { localStorage.setItem("carsOpen", d.open ? "1" : "0"); } catch (e) {} }; } }
 load().then(() => { loadLive(); refresh(); binds(); setInterval(refresh, 1500); requestAnimationFrame(anim); if (PICK) { $("libX").textContent = "← DASH"; openLib("add"); } });
 </script>
 <script>
