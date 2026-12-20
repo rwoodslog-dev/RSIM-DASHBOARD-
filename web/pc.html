@@ -113,6 +113,7 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
           <canvas id="sCv" width="1600" height="900"></canvas>
           <b class="t" style="font-size:22px" id="sName"></b>
           <span id="sSub" style="color:var(--m);font-size:14px"></span>
+          <div class="chips" id="sPages" hidden></div>
           <span style="color:var(--m);font-size:12px">Aperçu avec une fausse télémétrie (le dash bouge comme en course)</span>
           <button class="btn2" id="sFull">⛶ Voir en grand</button>
           <button class="btn" id="sUse">Mettre sur mon téléphone</button>
@@ -235,17 +236,26 @@ async function goRefresh() {
 $("gFixB").onclick = async () => { const r = await post("api/fixtel"); toast(r.msg || "C'est fait"); };
 
 /* ---------- 2. dashs : une seule galerie ---------- */
-function drawThumb(cv, p, d, t) {
+function drawThumb(cv, p, d, t, pg) {
   const c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height);
   if (p.family === "custom") { const dsh = customs[p.id.slice(7)]; if (!dsh) return;
     if (RSIMM.isMulti(dsh)) { const dd = Object.assign({}, d, { profile: p.id, page: Math.floor(t / 2), autoProfile: "d169_gt3oem" });
       const v = RSIMM.resolve(dd, id => customs[id], profiles); if (v.kind === "loading") return;
       const [vw, vh] = RSIMM.size(v); c.save(); c.scale(cv.width / vw, cv.height / vh); RSIMM.draw(c, v, JSON.parse(JSON.stringify(dd)), t); c.restore();
-    } else { const w = dsh.w || RSIMC.W, h = dsh.h || RSIMC.H; c.save(); c.scale(cv.width / w, cv.height / h); RSIMC.draw(c, JSON.parse(JSON.stringify(d)), dsh, 0, t); c.restore(); } }
+    } else { const w = dsh.w || RSIMC.W, h = dsh.h || RSIMC.H; c.save(); c.scale(cv.width / w, cv.height / h); RSIMC.draw(c, JSON.parse(JSON.stringify(d)), dsh, pg || 0, t); c.restore(); } }
   else if (RSIM.FAMILIES[p.family]) { const dd = Object.assign({}, d);
     if (p.family === "analog") { dd.maxRpm = (p.theme.tachMax || 8000) * 0.85; dd.rpm = dd.maxRpm * 0.8; dd.speed = 121; }
-    c.save(); const a = RSIM.ASPECT && RSIM.ASPECT[p.family]; if (a) c.scale(cv.width / a[0], cv.height / a[1]); RSIM.FAMILIES[p.family](c, dd, p.theme, t); c.restore(); }
+    const th = p.family === "simhub" && pg != null ? Object.assign({}, p.theme, { screen: pg }) : p.theme;
+    c.save(); const a = RSIM.ASPECT && RSIM.ASPECT[p.family]; if (a) c.scale(cv.width / a[0], cv.height / a[1]); RSIM.FAMILIES[p.family](c, dd, th, t); c.restore(); }
 }
+function pagesOf(p) {                                            // [noms] des pages (dash RSC) ou ecrans (dash SimHub) ; [] = une seule
+  if (p.family === "simhub" && RSIM.SIMHUB) { const C = RSIM.SIMHUB.load((p.theme || {}).sh || ""); const sc = C && C.ready && C.ds ? C.ds.screens || [] : null;
+    if (sc) return sc.length > 1 ? sc.map((x, i) => x.name || "Écran " + (i + 1)) : [];
+    const n = (p.theme && p.theme.screens) || p.screens; return Array.isArray(n) && n.length > 1 ? n : []; }
+  if (p.family === "custom") { const dsh = customs[p.id.slice(7)]; if (dsh && !RSIMM.isMulti(dsh) && (dsh.pages || []).length > 1) return dsh.pages.map((x, i) => x.name || "Page " + (i + 1)); }
+  return [];
+}
+let dPg = null;
 const isBox = p => p.cat === "Button box" || /^custom:(bb|bbg)_/.test(p.id);
 const isMine = p => p.family === "custom" && !(p.builtin && p.cat === "GPS");
 let dTab = "", dQ = "", dSel = null, thumbs = [];
@@ -278,7 +288,8 @@ function dGrid() {
     const cv = document.createElement("canvas"); cv.width = 480; cv.height = Math.round(480 * a[1] / a[0]); el.appendChild(cv); thumbs.push([cv, p]);
     const n = document.createElement("span"); n.textContent = clean(p.name) + (LIVE.main === p.id ? "  ✓" : ""); el.appendChild(n);
     const sm = document.createElement("small"); sm.textContent = p.game || p.cat || ""; el.appendChild(sm);
-    el.onclick = () => { dSel = p; dGrid(); dSide(); }; g.appendChild(el); });
+    { const np = pagesOf(p).length; if (np) sm.textContent += (sm.textContent ? " · " : "") + np + (p.family === "simhub" ? " écrans" : " pages"); }
+    el.onclick = () => { dSel = p; dPg = null; dGrid(); dSide(); }; g.appendChild(el); });
   if (dTab === "SimHub" || dTab === "Les miens") {
     const d = document.createElement("div"); d.className = "drop"; d.textContent = "Glisse ici un dash SimHub (.simhubdash) ou clique pour le choisir";
     d.onclick = () => $("shFile").click();
@@ -290,8 +301,14 @@ function dGrid() {
 function dSide() {
   const p = dSel; $("dSide").hidden = !p; if (!p) return;
   const dsh = p.family === "custom" ? customs[p.id.slice(7)] : null, a = dsh ? (dsh.w ? [dsh.w, dsh.h] : RSIMM.isMulti(dsh) ? [1600, 900] : [RSIMC.W, RSIMC.H]) : (RSIM.ASPECT && RSIM.ASPECT[p.family]) || [1600, 900];
-  const cv = $("sCv"); cv.width = 960; cv.height = Math.round(960 * a[1] / a[0]); try { drawThumb(cv, p, sample, 1); } catch (e) {}
+  const cv = $("sCv"); cv.width = 960; cv.height = Math.round(960 * a[1] / a[0]); try { drawThumb(cv, p, sample, 1, dPg); } catch (e) {}
   $("sName").textContent = clean(p.name);
+  const pgs = pagesOf(p), sp = $("sPages"); sp.hidden = !pgs.length; sp.innerHTML = "";
+  if (pgs.length) { if (dPg == null || dPg >= pgs.length) dPg = 0;
+    const lab = document.createElement("span"); lab.className = "lbl"; lab.style.width = "100%"; lab.textContent = (p.family === "simhub" ? "Écrans" : "Pages") + " de ce dash"; sp.appendChild(lab);
+    pgs.forEach((n, i) => { const b = document.createElement("button"); b.className = "chip" + (i === dPg ? " on" : ""); b.style.fontSize = "13px"; b.style.padding = "6px 12px"; b.textContent = n;
+      b.onclick = () => { dPg = i; dSide(); }; sp.appendChild(b); }); } else dPg = null;
+  if (p.family === "simhub" && !pgs.length && RSIM.SIMHUB) setTimeout(() => { if (dSel === p && pagesOf(p).length) dSide(); }, 1200);   // ecrans connus apres chargement
   $("sSub").textContent = [p.game, (p.match || []).slice(0, 4).join(", ")].filter(Boolean).join(" · ") || p.cat || "";
   const f = state.frame || {}; $("sCar").hidden = !f.connected;
   if (f.connected) $("sCar").textContent = "Toujours pour la " + (f.car || "voiture en cours");
@@ -337,8 +354,8 @@ function fakeTele(t) {
 let animT0 = performance.now();
 function anim() {
   const t = (performance.now() - animT0) / 1000, d = fakeTele(t);
-  if (dSel && !$("dSide").hidden && $("s-dash").classList.contains("on")) { try { drawThumb($("sCv"), dSel, d, t); } catch (e) {} }
-  if (!$("big").hidden && dSel) { try { drawThumb($("bigCv"), dSel, d, t); } catch (e) {} }
+  if (dSel && !$("dSide").hidden && $("s-dash").classList.contains("on")) { try { drawThumb($("sCv"), dSel, d, t, dPg); } catch (e) {} }
+  if (!$("big").hidden && dSel) { try { drawThumb($("bigCv"), dSel, d, t, dPg); } catch (e) {} }
   setTimeout(() => requestAnimationFrame(anim), 33);
 }
 $("sFull").onclick = () => { const a = $("sCv"); $("bigCv").width = 1600; $("bigCv").height = Math.round(1600 * a.height / a.width); $("big").hidden = false; };
