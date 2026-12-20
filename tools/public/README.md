@@ -32,3 +32,9 @@ Jeux : Assetto Corsa, Assetto Corsa Competizione, Assetto Corsa Rally, Le Mans U
 
 ## Crédits
 Polices : Sarpanch et Questrial (SIL Open Font License, voir `web/fonts/rsc`). Pictogrammes : Material Design Icons (Apache 2.0).
+
+## Licence
+
+RSC Dashboard est sous licence **PolyForm Noncommercial 1.0.0** (fichier `LICENSE.md`) : utilisation, modification et partage **gratuits pour un usage non commercial**. Vente et usage commercial interdits sans l'accord de RallySimCrew.
+
+Éléments tiers : polices Sarpanch et Questrial (licence OFL), icônes Material Design Icons (Apache 2.0).
