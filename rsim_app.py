@@ -60,7 +60,42 @@ def win_icon(title):
         pass
 
 
+def clean_old_temp():
+    """L'exe (PyInstaller) se decompresse dans %TEMP%\\_MEIxxxx a chaque lancement ; s'il est ferme de force (taskkill,
+    plantage, extinction), le dossier reste (~250 Mo a chaque fois). On efface ceux qui ne servent plus :
+    un dossier encore utilise (DLL chargees) ne peut pas etre renomme -> on n'y touche pas."""
+    import shutil
+    import tempfile
+    time.sleep(20)                                # laisse l'appli demarrer d'abord
+    own = os.path.normcase(getattr(sys, "_MEIPASS", "") or "")
+    tmp = tempfile.gettempdir()
+    try:
+        names = [n for n in os.listdir(tmp) if n.startswith("_MEI")]
+    except OSError:
+        return
+    freed = 0
+    for n in names:
+        p = os.path.join(tmp, n)
+        if os.path.normcase(p) == own or not os.path.isdir(p) or time.time() - os.path.getmtime(p) < 3600:
+            continue
+        trash = p + "_x"
+        try:
+            os.rename(p, trash)                   # echoue si un programme lance l'utilise encore
+        except OSError:
+            continue
+        for root, _, files in os.walk(trash):
+            for f in files:
+                try:
+                    freed += os.path.getsize(os.path.join(root, f))
+                except OSError:
+                    pass
+        shutil.rmtree(trash, ignore_errors=True)
+    if freed:
+        print("  > Nettoyage : %.1f Go de fichiers temporaires d'anciens lancements effaces" % (freed / 1e9))
+
+
 def main():
+    threading.Thread(target=lambda: clean_old_temp() if True else None, daemon=True).start()   # en fond : ne retarde pas l'ouverture
     # la radio (fenetre cachee) doit pouvoir jouer sans clic : autoplay autorise dans WebView2
     # Studio video : l'image ne doit jamais se figer quand le jeu passe par-dessus la fenetre RSIM
     os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required "
