@@ -130,8 +130,9 @@ async function test() {
 }
 /* ---- compte RSC (telephone) : meme compte que le PC -> l'adresse du PC est retrouvee toute seule (table rsc_pcs) ---- */
 let SBA = null;
+const NATIVE = !!(window.RSIMNative || RSIMAPI.isApp);
 async function accInit() {
-  if (RSIMAPI.servedByAgent) return false;
+  if (RSIMAPI.servedByAgent && !NATIVE) return false;                 // navigateur du PC : le compte se gere dans l'appli PC
   $("secAcc").hidden = false;
   await new Promise(r => { if (window.RSC_ONLINE) return r(); const e = document.createElement("script"); e.src = "rsc-config.js"; e.onload = e.onerror = r; document.head.appendChild(e); });
   await new Promise(r => { if (window.supabase) return r(); const e = document.createElement("script"); e.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"; e.onload = e.onerror = r; document.head.appendChild(e); });
@@ -160,7 +161,7 @@ $("accGo").onclick = async () => { $("accRes").innerHTML = '<span class="hint">C
 $("accNew").onclick = async () => { const { data, error } = await SBA.auth.signUp({ email: $("accMail").value.trim(), password: $("accPass").value, options: { emailRedirectTo: (window.RSC_ONLINE || {}).site } });
   $("accRes").innerHTML = error ? '<span class="ko">Création impossible : ' + error.message + "</span>" : data.session ? '<span class="ok">Compte créé ✔</span>' : '<span class="hint">Compte créé : clique le lien reçu par e-mail, puis connecte-toi ici.</span>';
   if (data && data.session) { accUI(data.user); accFind(); } };
-$("accSkip").onclick = () => { $("secAcc").hidden = true; if (Q.get("first") && window.RSIMNative) { location.href = "live.html"; return; } if (Q.get("first") && !localStorage.getItem("rsimPC")) scan(); };
+$("accSkip").onclick = () => { $("secAcc").hidden = true; if (Q.get("first") && NATIVE) { location.href = "live.html"; return; } if (Q.get("first") && !localStorage.getItem("rsimPC")) scan(); };
 $("accFind").onclick = accFind;
 $("accG").onclick = async () => {
   const { data, error } = await SBA.auth.signInWithOAuth({ provider: "google", options: { redirectTo: "rscdashboard://auth", skipBrowserRedirect: true } });
@@ -171,7 +172,7 @@ $("accQuit").onclick = async () => { await SBA.auth.signOut(); accUI(null); $("a
 (async () => {                                                    // 1er lancement : le compte d'abord, sinon recherche sur le Wi-Fi
   const logged = await accInit().catch(() => false);
   if (Q.get("auth") && logged) { if (await accFind()) setTimeout(() => location.href = "live.html", 900); return; }   // connecte avec Google -> PC trouve -> dash
-  if (Q.get("first") && !RSIMAPI.servedByAgent && !localStorage.getItem("rsimPC")) { if (logged) { if (!(await accFind())) scan(); } else if ($("secAcc").hidden || $("accForm").hidden) scan(); }
+  if (Q.get("first") && (!RSIMAPI.servedByAgent || NATIVE) && !localStorage.getItem("rsimPC") && !RSIMAPI.servedByAgent) { if (logged) { if (!(await accFind())) scan(); } else if ($("secAcc").hidden || $("accForm").hidden) scan(); }
 })();
 $("start").value = localStorage.getItem("rsimStart") || "home";
 /* ---- hors-ligne ---- */

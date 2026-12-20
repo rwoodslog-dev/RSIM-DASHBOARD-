@@ -25,16 +25,15 @@
   /* barre facon SIM Dashboard : ☰ jeux · titre · ✏ modifier · ⋮ menu */
   #bar { position: fixed; left: 0; right: 0; top: 0; height: 40px; z-index: 20; display: flex; align-items: center; gap: 2px;
     padding: 0 max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left)); color: #fff; font-family: Rajdhani, Roboto, sans-serif;
-    background: linear-gradient(100deg, #e10600 0 46px, #000 46px 50px, #e10600 50px 56px, transparent 56px),
-      repeating-linear-gradient(115deg, #ffffff06 0 2px, transparent 2px 8px), linear-gradient(180deg, #1b1b1b, #070707);
-    border-bottom: 2px solid #e10600; box-shadow: 0 2px 10px #e1060040; }
+    background: repeating-linear-gradient(115deg, #ffffff06 0 2px, transparent 2px 8px), linear-gradient(180deg, #1b1b1b, #070707);
+    border-bottom: 1px solid #2b2f36; box-shadow: none; }
   #bar button { background: none; border: 0; color: #fff; font-size: 20px; width: 38px; height: 38px; border-radius: 8px; padding: 0; flex: none; }
-  #bar button:active { background: #e1060055; }
+  #bar button:active { background: #ffffff22; }
   #bar #bMenu { width: 44px; }
   #bar .lg { height: 30px; width: 30px; border-radius: 7px; margin: 0 6px 0 10px; flex: none; }
   #bar .bt { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
   #bar .bt b { font-size: 18px; font-weight: 800; font-style: italic; letter-spacing: .06em; text-transform: uppercase; flex: none; }
-  #bar .bt b em { color: #e10600; font-style: italic; }
+  #bar .bt b em { color: #f2f2f2; font-style: italic; }
   #bar .bt small { font-size: 14px; font-weight: 600; color: #bbb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body:not(.nobar) #recDot { top: 50px !important; } #menu { z-index: 40; } body:not(.nobar) #tap { display: none !important; }
   body.nobar #bar { display: none; } #homeBtn { display: none !important; }
@@ -51,39 +50,39 @@
   #rscD .lum { background:#1b1e23; border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
   #rscD input[type=range] { width:100%; accent-color:#f2f2f2; }
   #rscD .sm { background:none; color:#8b919a; font-size:14px; padding:10px 4px; margin-top:auto; }
-  .pop { position: fixed; z-index: 30; display: none; background: #111; color: #fff; border: 1px solid #2a2a2a; border-top: 2px solid #e10600; border-radius: 6px; box-shadow: 0 6px 24px #000a; font: 17px Roboto, sans-serif; max-height: 92vh; overflow: auto; }
+  .pop { position: fixed; z-index: 30; display: none; background: #111; color: #fff; border: 1px solid #2a2a2a; border-top: 2px solid #f2f2f2; border-radius: 6px; box-shadow: 0 6px 24px #000a; font: 17px Roboto, sans-serif; max-height: 92vh; overflow: auto; }
   .pop button { display: flex; align-items: center; gap: 16px; width: 100%; background: none; border: 0; text-align: left; padding: 14px 20px; font: inherit; color: inherit; }
-  .pop button:active { background: #e1060040; } .pop button i { font-style: normal; width: 26px; text-align: center; font-size: 20px; }
+  .pop button:active { background: #ffffff22; } .pop button i { font-style: normal; width: 26px; text-align: center; font-size: 20px; }
   #more { top: 4px; right: 4px; min-width: 270px; }
   .pop .popx { position: sticky; top: 0; display: flex; justify-content: flex-end; background: #111; padding: 0; }
   .pop .popx button { width: auto; padding: 10px 16px; font-size: 22px; color: #aaa; }
   #bar, .pop { zoom: var(--us, 1); }                                           /* taille de l'interface (⋮ › Mise à l'échelle) */
   #scalePop { right: 6px; top: 50%; transform: translateY(-50%); width: min(400px, 92vw); padding: 12px 14px; font-size: 15px; background: #111e; }   /* a droite : on voit le dash changer */
   @media (orientation: landscape) { #scalePop { width: min(380px, 52vw); } }
-  #scalePop label { display: block; margin-top: 8px; font-size: 14px; } #scalePop label b { float: right; color: #e10600; }
-  #scalePop input[type=range] { width: 100%; margin-top: 2px; accent-color: #e10600; height: 26px; }
+  #scalePop label { display: block; margin-top: 8px; font-size: 14px; } #scalePop label b { float: right; color: #f2f2f2; }
+  #scalePop input[type=range] { width: 100%; margin-top: 2px; accent-color: #f2f2f2; height: 26px; }
   #scalePop .row { display: flex; gap: 6px; margin-top: 10px; } #scalePop .row button { justify-content: center; border: 1px solid #333; border-radius: 6px; padding: 8px 4px; font-size: 14px; gap: 4px; }
   #drawer { top: 0; left: 0; bottom: 0; width: min(380px, 80vw); border-radius: 0; max-height: none; }
-  #drawer .dh { background: linear-gradient(100deg, #e10600, #7a0300); color: #fff; padding: 18px 20px; font-size: 19px; } #drawer .dh small { display: block; opacity: .8; font-size: 13px; margin-top: 3px; }
+  #drawer .dh { background: #16181c; color: #fff; padding: 18px 20px; font-size: 19px; } #drawer .dh small { display: block; opacity: .8; font-size: 13px; margin-top: 3px; }
   #drawer .g { display: block; } #drawer .g small { display: block; color: #999; font-size: 13px; margin-top: 2px; }
-  #drawer .g.on { background: #e1060030; box-shadow: inset 4px 0 #e10600; font-weight: 600; }
+  #drawer .g.on { background: #ffffff18; box-shadow: inset 4px 0 #f2f2f2; font-weight: 600; }
   #pgDlg { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, 94vw); padding: 16px; }
   #pgDlg .pr { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid #2a2a2a; border-radius: 8px; margin-bottom: 6px; background: #0e0e0e; }
-  #pgDlg .pr span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #pgDlg .pr span b { color: #e10600; margin-right: 6px; }
+  #pgDlg .pr span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #pgDlg .pr span b { color: #f2f2f2; margin-right: 6px; }
   #pgDlg .pr button { width: 40px; height: 36px; padding: 0; justify-content: center; border: 1px solid #333; border-radius: 6px; } #pgDlg .pr button:disabled { opacity: .25; }
-  #pgDlg .row { display: flex; gap: 8px; justify-content: flex-end; } #pgDlg .row button { width: auto; padding: 10px 14px; color: #e10600; font-weight: 700; }
+  #pgDlg .row { display: flex; gap: 8px; justify-content: flex-end; } #pgDlg .row button { width: auto; padding: 10px 14px; color: #f2f2f2; font-weight: 700; }
   #devPop { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 94vw); padding: 16px; }
-  #devPop .dv { border: 1px solid #2a2a2a; border-radius: 8px; margin-bottom: 6px; } #devPop .dv.on { border-color: #e10600; background: #e1060025; font-weight: 700; }
+  #devPop .dv { border: 1px solid #2a2a2a; border-radius: 8px; margin-bottom: 6px; } #devPop .dv.on { border-color: #f2f2f2; background: #ffffff14; font-weight: 700; }
   #devPop .dv small { display: block; color: #999; font-size: 13px; font-weight: 400; margin-top: 2px; }
   #editPop { top: 44px; right: 6px; min-width: 270px; }
   #addDlg { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); padding: 18px; }
   #addDlg .addc { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 8px; }
   #addDlg .addc button { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 16px 10px; border: 1px solid #2a2a2a;
     border-radius: 10px; background: linear-gradient(180deg, #1b1b1b, #0b0b0b); font-weight: 800; font-size: 16px; }
-  #addDlg .addc button b { font-size: 30px; color: #e10600; } #addDlg .addc small { color: #999; font-weight: 400; font-size: 12.5px; }
-  #addDlg .addc button:active { border-color: #e10600; }
+  #addDlg .addc button b { font-size: 30px; color: #f2f2f2; } #addDlg .addc small { color: #999; font-weight: 400; font-size: 12.5px; }
+  #addDlg .addc button:active { border-color: #f2f2f2; }
   #addDlg select { width: 100%; font-size: 16px; padding: 10px; margin: 10px 0; border-radius: 6px; border: 1px solid #333; background: #1b1b1b; color: #fff; }
-  #addDlg .row { display: flex; gap: 8px; justify-content: flex-end; } #addDlg .row button { width: auto; padding: 10px 16px; color: #ff3b30; font-weight: 700; }
+  #addDlg .row { display: flex; gap: 8px; justify-content: flex-end; } #addDlg .row button { width: auto; padding: 10px 16px; color: #f2f2f2; font-weight: 700; }
   #shade { position: fixed; inset: 0; z-index: 25; background: #0006; display: none; }
 </style>
 </head>
@@ -95,7 +94,7 @@
   <button id="bEdit" title="Modifier la page">✏</button><button id="bMore" title="Réglages du dash">⚙</button></div>
 <div id="shade"></div>
 <div id="more" class="pop"><div class="popx"><button id="mX" aria-label="Fermer">✕</button></div>
-  <button id="mEdit" style="background:#e10600;font-weight:800"><i>✏</i>Modifier ce dash</button>
+  <button id="mEdit" style="background:#f2f2f2;color:#0b0b0b;font-weight:800"><i>✏</i>Modifier ce dash</button>
   <button id="mAdd"><i>＋</i>Ajouter une page</button>
   <button id="mPages"><i>☰</i>Gérer les pages</button>
   <button id="mCar"><i>🚘</i>Mode CarPlay (navigation, radio, YouTube…)</button>
@@ -119,7 +118,7 @@
   <label>Taille du dash <b id="scDV"></b><input type="range" id="scD" min="60" max="120" step="1"></label>
   <label>Décalage vertical du dash <b id="scYV"></b><input type="range" id="scY" min="-20" max="20" step="1"></label>
   <label>Taille de l'interface (barre, menus, pages) <b id="scUV"></b><input type="range" id="scU" min="65" max="140" step="1"></label>
-  <label style="display:flex;align-items:center;gap:10px"><input type="checkbox" id="scSafe" style="width:22px;height:22px;accent-color:#e10600"> Éviter l'encoche et les bords arrondis</label>
+  <label style="display:flex;align-items:center;gap:10px"><input type="checkbox" id="scSafe" style="width:22px;height:22px;accent-color:#f2f2f2"> Éviter l'encoche et les bords arrondis</label>
   <div class="row"><button id="scAuto">✨ Auto</button><button id="scReset">100 %</button><button id="scOk">OK</button></div></div>
 <div id="pgDlg" class="pop"><b style="font-size:18px">Gérer les pages</b><div style="color:#999;font-size:13px;margin-top:3px" id="pgFor"></div>
   <div id="pgList" style="margin:10px 0;max-height:52vh;overflow:auto"></div>
@@ -144,7 +143,7 @@
   <button class="sm" id="rdMore">Menu complet (avancé)</button>
 </div></div>
 <div id="menu">
-  <button id="edit" style="background:#e10600;border-color:#e10600;font-weight:800;margin-top:0">✏ Modifier ce dash</button>
+  <button id="edit" style="background:#f2f2f2;border-color:#f2f2f2;color:#0b0b0b;font-weight:800;margin-top:0">✏ Modifier ce dash</button>
   <div id="carname" style="margin-top:8px">—</div><small id="how"></small>
   <small>📱 Cet appareil affiche</small>
   <select id="dev"></select>
@@ -573,8 +572,8 @@ function changePopup(c, v, d, W, H, t) {
   const st = (v.p && RSIM.POPSTYLE && RSIM.POPSTYLE[v.p.family]) || null;     // style propre au dash (police / couleurs)
   const font = st ? st.font : "'Titillium Web', Rajdhani, sans-serif", wgt = st ? st.weight || 700 : 800;
   c.save(); c.fillStyle = st ? st.bg : "#000"; c.fillRect(0, H * 0.12, W, H * 0.76);
-  c.strokeStyle = st ? st.accent : "#e10600"; c.lineWidth = H * 0.008; c.strokeRect(W * 0.02, H * 0.14, W * 0.96, H * 0.72);
-  c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = st ? st.accent : "#e10600";
+  c.strokeStyle = st ? st.accent : "#f2f2f2"; c.lineWidth = H * 0.008; c.strokeRect(W * 0.02, H * 0.14, W * 0.96, H * 0.72);
+  c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = st ? st.accent : "#f2f2f2";
   c.font = (st ? "" : "italic ") + wgt + " " + Math.round(H * 0.1) + "px " + font; c.fillText(POP.label, W / 2, H * 0.27);
   c.fillStyle = st ? st.color : "#fff"; c.font = wgt + " " + Math.round(H * 0.42) + "px " + font; c.fillText(POP.value, W / 2, H * 0.58);
   c.restore();

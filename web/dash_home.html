@@ -41,12 +41,14 @@
   <a class="btn" href="notes.html"><span class="i">🎧</span><div><b>Ma voix pour Pacenote Pal</b><span id="pnS">enregistrer les notes du copilote, puis les envoyer à Pacenote Pal</span></div></a>
 </main>
 <script>/* appli telephone : s'ouvre direct sur le dash (facon SIM Dashboard) ; l'accueil = index.html?home */
-if (window.RSIMNative && !/[?&]home\b/.test(location.search)) {
+/* appli telephone (Capacitor) : le pont RSIMNative n'existe pas encore au tout 1er chargement -> on teste aussi Capacitor */
+const NATIVE = !!(window.RSIMNative || (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
+if (NATIVE && !/[?&]home\b/.test(location.search)) {
   /* 1er lancement de l'appli telephone : compte RSC (trouve le PC tout seul) avant le dash */
   let first = false; try { first = !localStorage.getItem("rscAccAsked"); if (first) localStorage.setItem("rscAccAsked", "1"); } catch (e) {}
   location.replace(first ? "settings.html?first=1" : "live.html"); }
 /* PC (souris) : nouvelle interface ; l'ancien accueil reste joignable avec ?old */
-else if (!window.RSIMNative && !matchMedia("(pointer:coarse)").matches && !/[?&]old\b/.test(location.search)) (window.top !== window ? window.top : window).location.replace("pc.html");</script>
+else if (!NATIVE && !matchMedia("(pointer:coarse)").matches && !/[?&]old\b/.test(location.search)) (window.top !== window ? window.top : window).location.replace("pc.html");</script>
 <script src="api.js"></script>
 <script>
 "use strict";
