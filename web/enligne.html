@@ -6,18 +6,18 @@
 <title>RSC Dashboard · Dashs en ligne</title>
 <link rel="icon" href="icon-192.png">
 <style>
-  :root { --bg:#0E0F12; --p:#17191E; --p2:#1E2127; --b:#2A2D33; --t:#F2F3F5; --m:#9AA1AB; --a:#E10600; --ok:#2fd06b; }
+  :root { --bg:#0E0F12; --p:#17191E; --p2:#1E2127; --b:#2A2D33; --t:#F2F3F5; --m:#9AA1AB; --a:#F2F2F2; --ok:#2fd06b; }
   [hidden] { display:none !important; }
   * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
   header { display:flex; align-items:center; gap:14px; padding:14px 16px; border-bottom:1px solid var(--b); flex-wrap:wrap; }
   header img { height:54px; } header h1 { margin:0; font-size:24px; } header .sp { flex:1; }
   a { color:inherit; } button, .btn { background:var(--p2); color:var(--t); border:1px solid var(--b); border-radius:10px; padding:9px 14px; cursor:pointer; font:inherit; text-decoration:none; display:inline-block; }
-  button.pri, .btn.pri { background:var(--a); border-color:var(--a); color:#fff; font-weight:700; } button:disabled { opacity:.5; cursor:default; }
+  button.pri, .btn.pri { background:var(--a); border-color:var(--a); color:#0b0b0b; font-weight:700; } button:disabled { opacity:.5; cursor:default; }
   main { max-width:1280px; margin:0 auto; padding:14px 16px 40px; }
-  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; } .tabs button.on { background:var(--a); border-color:var(--a); color:#fff; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; } .tabs button.on { background:var(--a); border-color:var(--a); color:#0b0b0b; }
   .flt { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
   .flt input, .flt select, .fm input, .fm select, .fm textarea { background:#111316; color:var(--t); border:1px solid var(--b); border-radius:10px; padding:9px 12px; font:inherit; }
-  .flt input { flex:1; min-width:200px; } .chip.on { background:#3a0d0d; border-color:var(--a); }
+  .flt input { flex:1; min-width:200px; } .chip.on { background:#26292f; border-color:var(--a); }
   .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:14px; }
   .card { background:var(--p); border:1px solid var(--b); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
   .card .vis { position:relative; aspect-ratio:16/9; background:#000; }
@@ -26,7 +26,7 @@
   .card .bd { padding:10px 12px; display:grid; gap:4px; flex:1; } .card .bd b { font-size:16px; } .card small { color:var(--m); }
   .card .ft { display:flex; gap:8px; padding:0 12px 12px; align-items:center; flex-wrap:wrap; }
   .tag { display:inline-block; font-size:11.5px; padding:2px 8px; border-radius:999px; background:#2a2d33; margin-right:4px; }
-  .tag.off { background:var(--a); color:#fff; } .tag.sh { background:#123b5c; color:#9fd4ff; } .tag.pd { background:#5c4a10; color:#ffd36b; } .tag.rf { background:#5c1010; color:#ff9a9a; }
+  .tag.off { background:var(--a); color:#0b0b0b; } .tag.sh { background:#123b5c; color:#9fd4ff; } .tag.pd { background:#5c4a10; color:#ffd36b; } .tag.rf { background:#5c1010; color:#ff9a9a; }
   .msg { color:var(--m); padding:20px 0; }
   .ov { position:fixed; inset:0; background:#000c; z-index:50; display:none; align-items:flex-start; justify-content:center; overflow:auto; padding:30px 12px; }
   .ov.on { display:flex; } .box { background:var(--p); border:1px solid var(--b); border-radius:16px; padding:18px; width:min(620px, 100%); display:grid; gap:10px; }
@@ -186,7 +186,7 @@ document.querySelectorAll(".flt .chip").forEach(b => b.onclick = () => { KIND = 
 $("fGame").onchange = render; $("fQ").oninput = render;
 
 /* ---- compte : e-mail + mot de passe (partout), Google (sur le site) ---- */
-$("bLogin").onclick = async () => { if (USER) { await SB.auth.signOut(); USER = null; who(); if (TAB === "mine" || TAB === "mod") $("tabs").querySelector('[data-t="off"]').click(); return; } $("ovLogin").classList.add("on"); };
+$("bLogin").onclick = async () => { if (!USER && PC_WIN) { location.href = "connexion.html?back=enligne.html"; return; } if (USER) { await SB.auth.signOut(); USER = null; who(); if (TAB === "mine" || TAB === "mod") $("tabs").querySelector('[data-t="off"]').click(); return; } $("ovLogin").classList.add("on"); };
 $("lX").onclick = () => $("ovLogin").classList.remove("on");
 $("lGoogle").onclick = () => {
   if (!PC_WIN) return SB.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.href.split("#")[0] } });

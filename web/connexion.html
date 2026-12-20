@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RSC Dashboard · Connexion</title>
+<link rel="icon" href="icon-192.png">
+<style>
+/* RSC Dashboard — page de bienvenue / connexion au compte RSC (PC : dans l'appli ou dans Chrome pour Google). Noir, blanc, damier. */
+@font-face { font-family:"RSC Titre"; src:url("fonts/rsc/RSC-Titre.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
+@font-face { font-family:"RSC Texte"; src:url("fonts/rsc/RSC-Texte.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
+* { box-sizing:border-box; }
+html, body { margin:0; min-height:100%; background:#0c0d10; color:#f2f3f5; font:16px/1.45 "RSC Texte","Segoe UI",Arial,sans-serif; }
+[hidden] { display:none !important; }
+.dam { height:10px; background:repeating-conic-gradient(#f2f2f2 0 25%, #0b0b0b 0 50%) 0 0/10px 10px; }
+main { min-height:calc(100vh - 10px); display:flex; align-items:center; justify-content:center; padding:28px 18px; }
+.box { width:100%; max-width:440px; display:flex; flex-direction:column; gap:14px; }
+.logo { width:140px; align-self:center; }
+h1 { margin:0; text-align:center; font:italic 900 34px "RSC Titre","Arial Black",sans-serif; text-transform:uppercase; letter-spacing:.02em; }
+.sub { text-align:center; color:#9aa1ab; margin:0 0 6px; }
+button, .btn { all:unset; box-sizing:border-box; cursor:pointer; text-align:center; border-radius:12px; padding:14px 18px; font-size:16px; font-weight:700; }
+.w { background:#f2f2f2; color:#0b0b0b; } .w:hover { background:#fff; }
+.g { background:#262a31; color:#fff; } .g:hover { background:#30353d; }
+.goo { display:flex; align-items:center; justify-content:center; gap:12px; background:#fff; color:#1f1f1f; }
+.goo svg { width:20px; height:20px; }
+.or { display:flex; align-items:center; gap:12px; color:#6b717a; font-size:13px; } .or::before, .or::after { content:""; flex:1; height:1px; background:#2b2f36; }
+label { display:flex; flex-direction:column; gap:6px; font-size:14px; color:#c9ced6; }
+input { background:#16181c; border:1px solid #2b2f36; color:#fff; border-radius:10px; padding:13px 14px; font:inherit; font-size:16px; }
+input:focus { outline:none; border-color:#f2f2f2; }
+.tabs { display:flex; background:#16181c; border-radius:12px; padding:4px; }
+.tabs button { flex:1; padding:10px; font-size:15px; border-radius:9px; color:#9aa1ab; font-weight:400; }
+.tabs button.on { background:#f2f2f2; color:#0b0b0b; font-weight:700; }
+.msg { min-height:20px; text-align:center; font-size:14px; color:#e8d9b0; }
+.ok { color:#7be39a; } .ko { color:#ff9d95; }
+.lnk { color:#9aa1ab; font-size:14px; text-align:center; background:none; padding:6px; font-weight:400; text-decoration:underline; }
+.done { text-align:center; display:flex; flex-direction:column; gap:12px; align-items:center; }
+.done .big { font-size:54px; line-height:1; }
+small.legal { color:#6b717a; text-align:center; font-size:12px; } small.legal a { color:#9aa1ab; }
+</style>
+</head>
+<body>
+<div class="dam"></div>
+<main>
+  <div class="box" id="form">
+    <img class="logo" src="img/rsc_logo_w.png" alt="RSC RallySimCrew">
+    <h1>Bienvenue</h1>
+    <p class="sub" id="sub">Connecte-toi une fois : ton téléphone connecté au même compte trouvera ton PC tout seul, et tu pourras partager tes dashs.</p>
+    <button class="goo" id="bGoogle"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continuer avec Google</button>
+    <div class="or">ou avec ton e-mail</div>
+    <div class="tabs"><button class="on" data-m="in">Se connecter</button><button data-m="new">Créer un compte</button></div>
+    <label id="lPseudo" hidden>Pseudo (affiché sur tes dashs partagés)<input id="pseudo" maxlength="30" autocomplete="nickname"></label>
+    <label>E-mail<input id="mail" type="email" autocomplete="email" autocapitalize="off"></label>
+    <label>Mot de passe<input id="pass" type="password" autocomplete="current-password" minlength="6"></label>
+    <button class="w" id="bGo">Se connecter</button>
+    <div class="msg" id="msg"></div>
+    <button class="lnk" id="bForgot">Mot de passe oublié ?</button>
+    <button class="lnk" id="bLater">Plus tard</button>
+    <small class="legal">En continuant, tu acceptes que ton e-mail serve à ton compte RSC. <a href="https://rwoodslog-dev.github.io/RSC-Dashboard/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></small>
+  </div>
+  <div class="box done" id="done" hidden>
+    <img class="logo" src="img/rsc_logo_w.png" alt="RSC RallySimCrew">
+    <div class="big">✓</div>
+    <h1 id="dT">C'est bon !</h1>
+    <p class="sub" id="dS">Retourne dans l'appli RSC Dashboard : tu y es connecté avec ton compte.</p>
+  </div>
+</main>
+<script src="rsc-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), CFG = window.RSC_ONLINE || {};
+const msg = (t, c) => { $("msg").textContent = t; $("msg").className = "msg" + (c ? " " + c : ""); };
+/* ou s'ouvre la page : dans Chrome pour Google (#browser, garde pendant la redirection) ou dans la fenetre de l'appli */
+try { if (location.hash === "#browser") sessionStorage.setItem("rscBrowser", "1"); } catch (e) {}
+const BROWSER = (() => { try { return sessionStorage.getItem("rscBrowser") === "1"; } catch (e) { return false; } })();
+const BACK = new URLSearchParams(location.search).get("back") || "pc.html";
+let SB = null, MODE = "in", wait = 0;
+
+function finish(user) {                          // connecte
+  if (BROWSER) {                                 // Chrome : on passe la session a l'appli puis on l'efface d'ici
+    $("form").hidden = true; $("done").hidden = false;
+    $("dS").textContent = "Connecté" + (user && user.email ? " (" + user.email + ")" : "") + ". Retourne dans l'appli RSC Dashboard : tu y es connecté. Tu peux fermer cette page.";
+    return;
+  }
+  location.href = BACK;                          // appli : retour a l'accueil
+}
+async function handoff(s) {
+  if (handoff.done) return; handoff.done = true;
+  try { await fetch("api/site/session", { method: "POST", body: JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token }) }); } catch (e) {}
+  finish(s.user);
+  setTimeout(() => SB.auth.signOut({ scope: "local" }).catch(() => {}), 1500);   // la session vit dans l'appli seulement
+}
+async function init() {
+  if (!CFG.url || !CFG.key || !window.supabase) { msg("Pas de connexion à Internet : réessaie plus tard.", "ko"); return; }
+  SB = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "implicit" } });
+  SB.auth.onAuthStateChange((ev, s) => { if (s && BROWSER && (ev === "SIGNED_IN" || ev === "INITIAL_SESSION")) handoff(s); });
+  const { data } = await SB.auth.getSession();
+  if (data.session) { if (BROWSER) handoff(data.session); else finish(data.session.user); }
+  if (BROWSER) { $("bLater").hidden = true; $("sub").textContent = "Connecte-toi : l'appli RSC Dashboard sur ton PC sera connectée à ce compte."; }
+}
+$("bGoogle").onclick = () => {
+  if (!SB) return;
+  if (BROWSER || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {     // Chrome (ou site) : Google ici meme
+    SB.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } }); return; }
+  /* fenetre de l'appli PC : Google refuse les fenetres d'appli -> Chrome s'ouvre, la session revient ici toute seule */
+  fetch("api/action", { method: "POST", body: JSON.stringify({ action: "openpc:nav:connexion.html#browser" }) }).catch(() => {});
+  msg("Chrome vient de s'ouvrir : connecte-toi avec Google, puis reviens ici. Ça se fait tout seul.");
+  clearInterval(wait); const t0 = Date.now();
+  wait = setInterval(async () => {
+    if (Date.now() - t0 > 300000) { clearInterval(wait); msg("Pas de connexion reçue : réessaie.", "ko"); return; }
+    let j = {}; try { j = await (await fetch("api/site/session", { cache: "no-store" })).json(); } catch (e) { return; }
+    if (!j.access_token) return; clearInterval(wait);
+    const { data, error } = await SB.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
+    if (error) { msg("Connexion impossible : " + error.message, "ko"); return; }
+    finish(data.user);
+  }, 2000);
+};
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  MODE = b.dataset.m; document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  $("lPseudo").hidden = MODE !== "new"; $("bGo").textContent = MODE === "new" ? "Créer mon compte" : "Se connecter";
+  $("pass").autocomplete = MODE === "new" ? "new-password" : "current-password"; msg(""); });
+$("bGo").onclick = async () => {
+  if (!SB) return; const email = $("mail").value.trim(), password = $("pass").value;
+  if (!email || password.length < 6) { msg("E-mail et mot de passe (6 caractères minimum).", "ko"); return; }
+  msg("…");
+  if (MODE === "new") {
+    const pseudo = $("pseudo").value.trim(); if (pseudo.length < 2) { msg("Choisis un pseudo.", "ko"); return; }
+    const { data, error } = await SB.auth.signUp({ email, password, options: { data: { pseudo }, emailRedirectTo: CFG.site } });
+    if (error) { msg("Création impossible : " + error.message, "ko"); return; }
+    if (data.session) { if (BROWSER) handoff(data.session); else finish(data.user); return; }
+    msg("Compte créé ✔ Clique le lien reçu par e-mail pour l'activer, puis connecte-toi ici.", "ok"); return;
+  }
+  const { data, error } = await SB.auth.signInWithPassword({ email, password });
+  if (error) { msg(/invalid/i.test(error.message) ? "E-mail ou mot de passe incorrect." : "Connexion impossible : " + error.message, "ko"); return; }
+  if (BROWSER) handoff(data.session); else finish(data.user);
+};
+$("pass").onkeydown = e => { if (e.key === "Enter") $("bGo").click(); };
+$("bForgot").onclick = async () => {
+  const email = $("mail").value.trim(); if (!email) { msg("Écris ton e-mail au-dessus, puis reclique.", "ko"); return; }
+  const { error } = await SB.auth.resetPasswordForEmail(email, { redirectTo: CFG.site });
+  msg(error ? "Impossible : " + error.message : "E-mail envoyé ✔ : suis le lien pour choisir un nouveau mot de passe.", error ? "ko" : "ok"); };
+$("bLater").onclick = () => { try { localStorage.setItem("rscPcAsked", "1"); } catch (e) {} location.href = BACK; };
+init();
+</script>
+</body>
+</html>

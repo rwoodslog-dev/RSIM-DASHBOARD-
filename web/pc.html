@@ -162,7 +162,7 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
       <h1 class="t">Réglages</h1>
       <div class="card" style="flex-direction:row;justify-content:space-between;align-items:center;gap:16px">
         <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:18px">Mon compte RSC</b><span style="color:var(--m)" id="accTxt">Connecte-toi : ton téléphone trouvera ce PC tout seul (même compte), et tu pourras partager tes dashs.</span></div>
-        <a class="btn" id="accB" href="enligne.html" onclick="if(this.textContent==='Se connecter'){event.preventDefault();document.getElementById('login').hidden=false;}">Se connecter</a>
+        <a class="btn" id="accB" href="connexion.html">Se connecter</a>
       </div>
       <div class="card" style="flex-direction:row;justify-content:space-between;align-items:center;gap:16px">
         <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:18px">Mode avancé</b><span style="color:var(--m)">Pour les connaisseurs : overlays en jeu, appareils en détail, button box, webcams, radio, ancienne interface.</span></div>
@@ -452,9 +452,9 @@ async function account() {
   const CFG = window.RSC_ONLINE || {}; if (!CFG.url || !CFG.key || !window.supabase) return;
   SBC = SBC || window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true } });
   let u = null; try { const { data } = await SBC.auth.getSession(); u = data.session && data.session.user; } catch (e) {}
-  if (!u) { $("accTxt").textContent = "Connecte-toi : ton téléphone trouvera ce PC tout seul (même compte), et tu pourras partager tes dashs."; $("accB").textContent = "Se connecter"; return; }
+  if (!u) { $("accTxt").textContent = "Connecte-toi : ton téléphone trouvera ce PC tout seul (même compte), et tu pourras partager tes dashs."; $("accB").textContent = "Se connecter"; $("accB").href = "connexion.html"; return; }
   $("accTxt").textContent = "Connecté : " + (u.email || "") + " · ce PC est visible par tes téléphones connectés au même compte.";
-  $("accB").textContent = "Mon compte";
+  $("accB").textContent = "Mon compte"; $("accB").href = "enligne.html";
   const url = (DEV.phoneUrl || state.phoneUrl || "").replace(/\/$/, ""); if (!url) return;
   let id = ""; try { id = localStorage.getItem("rscPcId") || ""; if (!id) { id = "pc-" + Math.random().toString(36).slice(2, 10); localStorage.setItem("rscPcId", id); } } catch (e) { id = "pc"; }
   try { await SBC.from("rsc_pcs").upsert({ user_id: u.id, pc_id: id, name: "PC", url, updated_at: new Date().toISOString() }); } catch (e) {}
@@ -466,7 +466,7 @@ async function firstLogin() {
   SBC = SBC || window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true } });
   let u = null; try { const { data } = await SBC.auth.getSession(); u = data.session && data.session.user; } catch (e) {}
   let asked = false; try { asked = localStorage.getItem("rscPcAsked") === "1"; } catch (e) {}
-  if (!u && !asked) $("login").hidden = false;
+  if (!u && !asked) location.href = "connexion.html";            // page de bienvenue : Google, e-mail, creation de compte
 }
 let lgT = 0;
 $("lgG").onclick = () => {
