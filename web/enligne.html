@@ -113,19 +113,25 @@ const CFG = window.RSC_ONLINE || {};
 const GAMES = ["AC Rally", "Assetto Corsa", "ACC", "AC EVO", "Le Mans Ultimate", "AMS2", "RaceRoom", "DiRT Rally 2.0", "EA WRC", "Tous les jeux"];
 let SB = null, USER = null, ADMIN = false, TAB = "off", KIND = "", ROWS = [], PC = false;
 const IN_APP = !!(window.RSIMAPI || window.pywebview || window.Capacitor || location.port === "8890");
+/* Google refuse les fenetres d'appli : depuis l'appli PC, la connexion Google se fait dans le navigateur (localhost:8890/enligne.html#browser),
+   qui redonne la session a l'appli via le PC (/api/site/session, PC seulement). */
+try { if (location.hash === "#browser") sessionStorage.setItem("rscBrowser", "1"); } catch (e) {}
+const LOCAL_BROWSER = location.port === "8890" && (() => { try { return sessionStorage.getItem("rscBrowser") === "1"; } catch (e) { return false; } })();
+const PC_WIN = IN_APP && !LOCAL_BROWSER && !window.Capacitor && !window.RSIMNative;
 
 function pub(path) { return path ? CFG.url + "/storage/v1/object/public/rsc-dashs/" + path.split("/").map(encodeURIComponent).join("/") : ""; }
 $("fGame").innerHTML += GAMES.map(g => `<option>${esc(g)}</option>`).join("");
 $("sGames").innerHTML = GAMES.map(g => `<button type="button" class="chip" data-g="${esc(g)}">${esc(g)}</button>`).join("");
 $("sGames").onclick = e => { const b = e.target.closest("[data-g]"); if (b) b.classList.toggle("on"); };
 if (!IN_APP) { $("back").href = "https://www.tiktok.com/@rsc_off"; $("back").textContent = "TikTok @rsc_off"; $("lGoogle").hidden = false; }
+if (LOCAL_BROWSER || PC_WIN) $("lGoogle").hidden = false;
 
 async function init() {
   if (!CFG.url || !CFG.key || !window.supabase) { $("msg").textContent = "Les dashs en ligne arrivent bientôt."; return; }
   SB = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, detectSessionInUrl: true } });
   if (IN_APP) { if (!window.RSIMAPI) await loadScripts(["api.js"]);     /* appli : le PC (installer, envoyer un de mes dashs) */
     try { const r = await fetch("api/ping", { cache: "no-store" }); PC = r.ok; } catch (e) {} }
-  SB.auth.onAuthStateChange((_e, s) => { USER = s && s.user || null; who(); });
+  SB.auth.onAuthStateChange((_e, s) => { USER = s && s.user || null; who(); if (LOCAL_BROWSER && s) handoff(s); });
   const { data } = await SB.auth.getSession(); USER = data.session && data.session.user || null; await who(); load();
 }
 async function who() {
@@ -182,7 +188,28 @@ $("fGame").onchange = render; $("fQ").oninput = render;
 /* ---- compte : e-mail + mot de passe (partout), Google (sur le site) ---- */
 $("bLogin").onclick = async () => { if (USER) { await SB.auth.signOut(); USER = null; who(); if (TAB === "mine" || TAB === "mod") $("tabs").querySelector('[data-t="off"]').click(); return; } $("ovLogin").classList.add("on"); };
 $("lX").onclick = () => $("ovLogin").classList.remove("on");
-$("lGoogle").onclick = () => SB.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.href.split("#")[0] } });
+$("lGoogle").onclick = () => {
+  if (!PC_WIN) return SB.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.href.split("#")[0] } });
+  /* appli PC : Google s'ouvre dans le navigateur, puis l'appli recupere la session */
+  fetch("api/action", { method: "POST", body: JSON.stringify({ action: "openpc:nav:enligne.html#browser" }) }).catch(() => {});
+  $("lMsg").textContent = "Connecte-toi avec Google dans la fenêtre du navigateur qui vient de s'ouvrir, puis reviens ici.";
+  clearInterval(googleWait.h); const t0 = Date.now(); googleWait.h = setInterval(() => googleWait(t0), 2000);
+};
+async function googleWait(t0) {
+  if (Date.now() - t0 > 300000) { clearInterval(googleWait.h); $("lMsg").textContent = "Connexion Google pas reçue : réessaie."; return; }
+  let j = {}; try { j = await (await fetch("api/site/session", { cache: "no-store" })).json(); } catch (e) { return; }
+  if (!j.access_token) return;
+  clearInterval(googleWait.h);
+  const { error } = await SB.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
+  if (error) { $("lMsg").textContent = "Connexion impossible : " + error.message; return; }
+  $("ovLogin").classList.remove("on"); toast("Connecté avec Google");
+}
+async function handoff(sess) {                 // navigateur ouvert par l'appli : on passe la session a la fenetre de l'appli
+  if (handoff.done || !sess.access_token) return; handoff.done = true;
+  try { await fetch("api/site/session", { method: "POST", body: JSON.stringify({ access_token: sess.access_token, refresh_token: sess.refresh_token }) });
+    toast("✓ Connecté — tu peux fermer cette page et revenir dans l'appli RSC Dashboard", 20000);
+    setTimeout(() => SB.auth.signOut({ scope: "local" }).catch(() => {}), 1500); } catch (e) {}   /* la session vit dans l'appli, pas ici (un seul utilisateur du jeton) */
+}
 $("lGo").onclick = async () => { $("lMsg").textContent = "…";
   const { error } = await SB.auth.signInWithPassword({ email: $("lMail").value.trim(), password: $("lPass").value });
   if (error) { $("lMsg").textContent = "Connexion impossible : " + error.message; return; } $("ovLogin").classList.remove("on"); toast("Connecté"); };

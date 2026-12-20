@@ -868,6 +868,8 @@ def idle_proc_game():
 
 
 NODATA = {"since": 0.0, "warned": None}
+SITE_SESSION = {}                                  # session Supabase en transit navigateur -> fenetre de l'appli (memoire seulement)
+ACCOUNT_HANDOFF = {}                          # session du compte RSC (connexion Google dans le navigateur -> appli)
 
 
 def telemetry_hint():
@@ -1384,6 +1386,11 @@ def make_handler(st):
                 return self.send(200, {"devices": st.joy.devices if st.joy else [], "last": lp, "now": time.time()})
             if p == "/api/basedash":
                 return self.send(200, st.base_profiles())
+            if p == "/api/site/session":                  # connexion Google faite dans le navigateur -> la fenetre de l'appli la recupere (une fois, PC seulement)
+                if self.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                    return self.send(403, {"error": "PC seulement"})
+                s0 = SITE_SESSION.pop("s", None)
+                return self.send(200, s0 if s0 and time.time() - s0.get("t", 0) < 300 else {})
             if p == "/api/site/export":                  # dash a envoyer en ligne : JSON (dash RSC) ou .simhubdash (zip du dossier)
                 ref = (q.get("ref") or [""])[0]
                 if ref.startswith("custom:") and ref[7:] in st.dashes:
@@ -1407,6 +1414,9 @@ def make_handler(st):
                                        "game": st.frame.get("game") if st.frame.get("connected") else None})
             if p == "/live":
                 return self.static("live.html")
+            if p == "/api/account" and self.client_address[0] in ("127.0.0.1", "::1"):   # connexion Google faite dans le navigateur : l'appli recupere la session une fois
+                acc = ACCOUNT_HANDOFF.pop("s", None) if time.time() - ACCOUNT_HANDOFF.get("t", 0) < 300 else None
+                return self.send(200, {"session": acc})
             if p == "/api/state":
                 with st.lock:
                     fr = dict(st.frame)
@@ -2152,6 +2162,12 @@ def make_handler(st):
                     st.pn.learn_stop()
                 ok, why = st.pn.learner.available() if st.pn.learner else (False, "indisponible")
                 return self.send(200, {"learn": st.pn.learn, "ok": ok, "why": why})
+            if p == "/api/site/session":                  # le navigateur (connexion Google) depose la session pour la fenetre de l'appli
+                if self.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                    return self.send(403, {"error": "PC seulement"})
+                if data.get("access_token") and data.get("refresh_token"):
+                    SITE_SESSION["s"] = {"access_token": str(data["access_token"]), "refresh_token": str(data["refresh_token"]), "t": time.time()}
+                return self.send(200, {"ok": True})
             if p == "/api/site/install":                 # {url, kind: rsc|simhub, name, games} : dash en ligne -> installe sur ce PC
                 import urllib.request
                 url = str(data.get("url") or "")
@@ -2232,6 +2248,11 @@ def make_handler(st):
                 return self.send(200, car_photo_set(st, data))
             if p == "/api/dashboard/delete":
                 st.delete_dash(data.get("id", ""))
+                return self.send(200, {"ok": True})
+            if p == "/api/account" and self.client_address[0] in ("127.0.0.1", "::1"):   # {access_token, refresh_token} : garde en memoire 5 min, jamais sur le disque
+                ses = data.get("session") or {}
+                if ses.get("access_token") and ses.get("refresh_token"):
+                    ACCOUNT_HANDOFF.update(s={"access_token": ses["access_token"], "refresh_token": ses["refresh_token"]}, t=time.time())
                 return self.send(200, {"ok": True})
             if p == "/api/fixtel":                         # bouton « Réparer » (nouvelle interface) : jeu lance sans telemetrie
                 blocked, nod = telemetry_hint()
