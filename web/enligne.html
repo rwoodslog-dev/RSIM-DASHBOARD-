@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RSC Dashboard · Dashs en ligne</title>
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --bg:#0E0F12; --p:#17191E; --p2:#1E2127; --b:#2A2D33; --t:#F2F3F5; --m:#9AA1AB; --a:#E10600; --ok:#2fd06b; }
+  [hidden] { display:none !important; }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
+  header { display:flex; align-items:center; gap:14px; padding:14px 16px; border-bottom:1px solid var(--b); flex-wrap:wrap; }
+  header img { height:54px; } header h1 { margin:0; font-size:24px; } header .sp { flex:1; }
+  a { color:inherit; } button, .btn { background:var(--p2); color:var(--t); border:1px solid var(--b); border-radius:10px; padding:9px 14px; cursor:pointer; font:inherit; text-decoration:none; display:inline-block; }
+  button.pri, .btn.pri { background:var(--a); border-color:var(--a); color:#fff; font-weight:700; } button:disabled { opacity:.5; cursor:default; }
+  main { max-width:1280px; margin:0 auto; padding:14px 16px 40px; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; } .tabs button.on { background:var(--a); border-color:var(--a); color:#fff; }
+  .flt { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+  .flt input, .flt select, .fm input, .fm select, .fm textarea { background:#111316; color:var(--t); border:1px solid var(--b); border-radius:10px; padding:9px 12px; font:inherit; }
+  .flt input { flex:1; min-width:200px; } .chip.on { background:#3a0d0d; border-color:var(--a); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:14px; }
+  .card { background:var(--p); border:1px solid var(--b); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+  .card .vis { position:relative; aspect-ratio:16/9; background:#000; }
+  .card .vis .dash { width:100%; height:100%; object-fit:contain; display:block; }
+  .card .vis .car { position:absolute; left:8px; bottom:8px; width:34%; aspect-ratio:4/3; object-fit:cover; border-radius:8px; border:2px solid #fff; box-shadow:0 2px 10px #000a; background:#222; }
+  .card .bd { padding:10px 12px; display:grid; gap:4px; flex:1; } .card .bd b { font-size:16px; } .card small { color:var(--m); }
+  .card .ft { display:flex; gap:8px; padding:0 12px 12px; align-items:center; flex-wrap:wrap; }
+  .tag { display:inline-block; font-size:11.5px; padding:2px 8px; border-radius:999px; background:#2a2d33; margin-right:4px; }
+  .tag.off { background:var(--a); color:#fff; } .tag.sh { background:#123b5c; color:#9fd4ff; } .tag.pd { background:#5c4a10; color:#ffd36b; } .tag.rf { background:#5c1010; color:#ff9a9a; }
+  .msg { color:var(--m); padding:20px 0; }
+  .ov { position:fixed; inset:0; background:#000c; z-index:50; display:none; align-items:flex-start; justify-content:center; overflow:auto; padding:30px 12px; }
+  .ov.on { display:flex; } .box { background:var(--p); border:1px solid var(--b); border-radius:16px; padding:18px; width:min(620px, 100%); display:grid; gap:10px; }
+  .fm label { display:grid; gap:4px; color:var(--m); font-size:13.5px; } .fm .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .pick { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; max-height:300px; overflow:auto; }
+  .pick .it { background:var(--p2); border:1px solid var(--b); border-radius:10px; overflow:hidden; cursor:pointer; font-size:12.5px; }
+  .pick .it.on { outline:3px solid var(--a); } .pick canvas { width:100%; display:block; background:#000; } .pick .it div { padding:5px 7px; }
+  #pv { width:100%; background:#000; border-radius:10px; }
+  .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#18a14a; color:#fff; padding:10px 16px; border-radius:10px; display:none; z-index:60; }
+</style>
+<link rel="stylesheet" href="rsc.css">
+</head>
+<body>
+<header>
+  <a href="index.html?home" id="back" class="btn">← RSC Dashboard</a>
+  <img src="img/rsc_logo_w.png" alt="RSC">
+  <h1>Dashs en ligne</h1>
+  <span class="sp"></span>
+  <span id="who" class="mut"></span>
+  <button id="bSend" class="pri" hidden>＋ Envoyer un dash</button>
+  <button id="bLogin">Se connecter</button>
+</header>
+<main>
+  <div class="tabs" id="tabs">
+    <button data-t="off" class="on">⭐ Officiels RSC</button>
+    <button data-t="com">👥 Communauté</button>
+    <button data-t="mine" hidden>📤 Mes envois</button>
+    <button data-t="mod" hidden>⏳ À valider</button>
+  </div>
+  <div class="flt">
+    <button class="chip on" data-k="">Tous</button><button class="chip" data-k="rsc">Dashs RSC</button><button class="chip" data-k="simhub">Dashs SimHub</button>
+    <select id="fGame"><option value="">Tous les jeux</option></select>
+    <input id="fQ" placeholder="🔍 Chercher une voiture, un nom…">
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="msg" id="msg"></div>
+</main>
+
+<div class="ov" id="ovLogin"><div class="box fm">
+  <h2 style="margin:0">Compte RSC Dashboard</h2>
+  <div class="mut">Sans compte tu peux tout télécharger. Le compte sert à envoyer tes dashs à la communauté.</div>
+  <button id="lGoogle" hidden>Continuer avec Google</button>
+  <label>E-mail<input id="lMail" type="email" autocomplete="email"></label>
+  <label>Mot de passe<input id="lPass" type="password" autocomplete="current-password"></label>
+  <label id="lNameL" hidden>Ton pseudo (affiché sur tes dashs)<input id="lName" maxlength="30"></label>
+  <div class="row"><button class="pri" id="lGo">Se connecter</button><button id="lNew">Créer un compte</button><span class="sp" style="flex:1"></span><button id="lX">Fermer</button></div>
+  <div class="mut" id="lMsg"></div>
+</div></div>
+
+<div class="ov" id="ovSend"><div class="box fm">
+  <h2 style="margin:0">Envoyer un dash</h2>
+  <div id="sFromApp">
+    <div class="mut">Choisis un de tes dashs (tes créations et tes dashs SimHub) :</div>
+    <div class="pick" id="sPick"></div>
+  </div>
+  <div id="sFromFile" hidden>
+    <label>Fichier du dash (.json exporté de RSC Dashboard, ou .simhubdash)<input id="sFile" type="file" accept=".json,.simhubdash,.zip"></label>
+    <label>Image du dash (capture d'écran)<input id="sPrevF" type="file" accept="image/*"></label>
+  </div>
+  <canvas id="pv" width="1000" height="450" hidden></canvas>
+  <label>Nom<input id="sName" maxlength="80"></label>
+  <label>Jeu(x)<div class="row" id="sGames"></div></label>
+  <label>Voiture(s) (séparées par des virgules)<input id="sCars" placeholder="ex : Hyundai i20 N Rally2, Škoda Fabia"></label>
+  <label>Catégorie<select id="sCat"><option>Rallye</option><option>GT3 / GT</option><option>Proto / Endurance</option><option>Formule</option><option>Drift</option><option>Karting</option><option>Route / Tourisme</option><option>Button box</option><option>Autre</option></select></label>
+  <label>Photo de la voiture<input id="sPhoto" type="file" accept="image/*"></label>
+  <label>Description (facultatif)<textarea id="sDesc" rows="2" maxlength="500"></textarea></label>
+  <label id="sOffL" hidden><span><input type="checkbox" id="sOff" checked> Dash officiel RSC (en ligne tout de suite)</span></label>
+  <div class="mut">N'envoie que tes propres dashs (ou ceux que l'auteur autorise à partager). Les dashs de la communauté sont vérifiés avant d'apparaître.</div>
+  <div class="row"><button class="pri" id="sGo">Envoyer</button><button id="sX">Annuler</button></div>
+  <div class="mut" id="sMsg"></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script src="rsc-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+"use strict";
+/* Dashs en ligne : officiels RSC + communauté (Supabase). Fonctionne dans l'appli (installer sur le PC, envoyer un de mes dashs)
+   et sur le site public (télécharger, envoyer un fichier). */
+const $ = id => document.getElementById(id);
+const toast = (m, ms) => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", ms || 2500); };
+const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const CFG = window.RSC_ONLINE || {};
+const GAMES = ["AC Rally", "Assetto Corsa", "ACC", "AC EVO", "Le Mans Ultimate", "AMS2", "RaceRoom", "DiRT Rally 2.0", "EA WRC", "Tous les jeux"];
+let SB = null, USER = null, ADMIN = false, TAB = "off", KIND = "", ROWS = [], PC = false;
+const IN_APP = !!(window.RSIMAPI || window.pywebview || window.Capacitor || location.port === "8890");
+
+function pub(path) { return path ? CFG.url + "/storage/v1/object/public/rsc-dashs/" + path.split("/").map(encodeURIComponent).join("/") : ""; }
+$("fGame").innerHTML += GAMES.map(g => `<option>${esc(g)}</option>`).join("");
+$("sGames").innerHTML = GAMES.map(g => `<button type="button" class="chip" data-g="${esc(g)}">${esc(g)}</button>`).join("");
+$("sGames").onclick = e => { const b = e.target.closest("[data-g]"); if (b) b.classList.toggle("on"); };
+if (!IN_APP) { $("back").href = "https://www.tiktok.com/@rsc_off"; $("back").textContent = "TikTok @rsc_off"; $("lGoogle").hidden = false; }
+
+async function init() {
+  if (!CFG.url || !CFG.key || !window.supabase) { $("msg").textContent = "Les dashs en ligne arrivent bientôt."; return; }
+  SB = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, detectSessionInUrl: true } });
+  if (IN_APP) { if (!window.RSIMAPI) await loadScripts(["api.js"]);     /* appli : le PC (installer, envoyer un de mes dashs) */
+    try { const r = await fetch("api/ping", { cache: "no-store" }); PC = r.ok; } catch (e) {} }
+  SB.auth.onAuthStateChange((_e, s) => { USER = s && s.user || null; who(); });
+  const { data } = await SB.auth.getSession(); USER = data.session && data.session.user || null; await who(); load();
+}
+async function who() {
+  ADMIN = false;
+  if (USER) { const r = await SB.from("rsc_admins").select("user_id").eq("user_id", USER.id).maybeSingle(); ADMIN = !!(r.data); }
+  $("who").textContent = USER ? (USER.user_metadata && (USER.user_metadata.pseudo || USER.user_metadata.full_name) || USER.email) + (ADMIN ? " · admin" : "") : "";
+  $("bLogin").textContent = USER ? "Se déconnecter" : "Se connecter"; $("bSend").hidden = !USER;
+  document.querySelector('[data-t="mine"]').hidden = !USER; document.querySelector('[data-t="mod"]').hidden = !ADMIN; $("sOffL").hidden = !ADMIN;
+}
+async function load() {
+  $("msg").textContent = "Chargement…"; $("grid").innerHTML = "";
+  let q = SB.from("rsc_dashs").select("*").order("created_at", { ascending: false }).limit(300);
+  if (TAB === "off") q = q.eq("status", "ok").eq("official", true);
+  else if (TAB === "com") q = q.eq("status", "ok").eq("official", false);
+  else if (TAB === "mine") q = q.eq("user_id", USER.id);
+  else if (TAB === "mod") q = q.eq("status", "pending");
+  const { data, error } = await q; if (error) { $("msg").textContent = "Service indisponible : " + error.message; return; }
+  ROWS = data || []; render();
+}
+function render() {
+  const g = $("fGame").value, ql = $("fQ").value.trim().toLowerCase();
+  const L = ROWS.filter(d => (!KIND || d.kind === KIND) && (!g || (d.games || []).includes(g) || (d.games || []).includes("Tous les jeux"))
+    && (!ql || [d.name, d.author, d.cat, ...(d.cars || [])].join(" ").toLowerCase().includes(ql)));
+  $("msg").textContent = L.length ? "" : TAB === "mod" ? "Rien à valider." : TAB === "mine" ? "Tu n'as encore rien envoyé." : "Aucun dash pour l'instant.";
+  $("grid").innerHTML = L.map(d => `<div class="card" data-id="${d.id}">
+    <div class="vis">${d.preview_path ? `<img class="dash" loading="lazy" src="${pub(d.preview_path)}">` : ""}${d.photo_path ? `<img class="car" loading="lazy" src="${pub(d.photo_path)}">` : ""}</div>
+    <div class="bd"><b>${esc(d.name)}</b>
+      <div>${d.official ? '<span class="tag off">Officiel RSC</span>' : ""}${d.kind === "simhub" ? '<span class="tag sh">SimHub</span>' : '<span class="tag">Dash RSC</span>'}${d.status === "pending" ? '<span class="tag pd">en attente</span>' : d.status === "refused" ? '<span class="tag rf">refusé</span>' : ""}${d.cat ? `<span class="tag">${esc(d.cat)}</span>` : ""}</div>
+      <small>${esc((d.cars || []).join(", ") || "toutes les voitures")} · ${esc((d.games || []).join(", "))}</small>
+      <small>par ${esc(d.author || "?")} · ⬇ ${d.downloads || 0}</small>${d.descr ? `<small>${esc(d.descr)}</small>` : ""}</div>
+    <div class="ft">${PC ? `<button class="pri" data-in="${d.id}">⬇ Installer</button>` : `<a class="btn pri" data-dl="${d.id}" href="${pub(d.file_path)}" download>⬇ Télécharger</a>`}
+      ${ADMIN && d.status !== "ok" ? `<button data-ok="${d.id}">✓ Valider</button>` : ""}${ADMIN && d.status === "pending" ? `<button data-no="${d.id}">✕ Refuser</button>` : ""}
+      ${ADMIN && d.status === "ok" ? `<button data-of="${d.id}">${d.official ? "☆ Retirer d'officiel" : "⭐ Officiel"}</button>` : ""}
+      ${USER && (ADMIN || d.user_id === USER.id) ? `<button data-rm="${d.id}">🗑</button>` : ""}</div></div>`).join("");
+}
+const row = id => ROWS.find(d => d.id === id);
+$("grid").onclick = async e => {
+  const b = e.target.closest("button,a"); if (!b) return; const d = row(b.dataset.in || b.dataset.dl || b.dataset.ok || b.dataset.no || b.dataset.of || b.dataset.rm); if (!d) return;
+  if (b.dataset.dl) { SB.rpc("rsc_download", { dash: d.id }); return; }
+  if (b.dataset.in) { b.disabled = true; b.textContent = "Installation…";
+    const r = await (await fetch("api/site/install", { method: "POST", body: JSON.stringify({ url: pub(d.file_path), kind: d.kind, name: d.name, games: d.games }) })).json().catch(() => ({}));
+    if (r.ok) { SB.rpc("rsc_download", { dash: d.id }); b.textContent = "✓ Installé"; toast("« " + d.name + " » est dans Mes dashs"); } else { b.disabled = false; b.textContent = "⬇ Installer"; toast(r.error || "Installation impossible", 4000); } return; }
+  let up = null;
+  if (b.dataset.ok) up = { status: "ok" }; if (b.dataset.no) up = { status: "refused" }; if (b.dataset.of) up = { official: !d.official };
+  if (up) { const { error } = await SB.from("rsc_dashs").update(up).eq("id", d.id); if (error) return toast(error.message, 4000); return load(); }
+  if (b.dataset.rm && confirm("Supprimer « " + d.name + " » du site ?")) {
+    await SB.storage.from("rsc-dashs").remove([d.file_path, d.preview_path, d.photo_path].filter(Boolean));
+    const { error } = await SB.from("rsc_dashs").delete().eq("id", d.id); if (error) return toast(error.message, 4000); load(); }
+};
+$("tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; TAB = b.dataset.t; document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b)); load(); };
+document.querySelectorAll(".flt .chip").forEach(b => b.onclick = () => { KIND = b.dataset.k; document.querySelectorAll(".flt .chip").forEach(x => x.classList.toggle("on", x === b)); render(); });
+$("fGame").onchange = render; $("fQ").oninput = render;
+
+/* ---- compte : e-mail + mot de passe (partout), Google (sur le site) ---- */
+$("bLogin").onclick = async () => { if (USER) { await SB.auth.signOut(); USER = null; who(); if (TAB === "mine" || TAB === "mod") $("tabs").querySelector('[data-t="off"]').click(); return; } $("ovLogin").classList.add("on"); };
+$("lX").onclick = () => $("ovLogin").classList.remove("on");
+$("lGoogle").onclick = () => SB.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.href.split("#")[0] } });
+$("lGo").onclick = async () => { $("lMsg").textContent = "…";
+  const { error } = await SB.auth.signInWithPassword({ email: $("lMail").value.trim(), password: $("lPass").value });
+  if (error) { $("lMsg").textContent = "Connexion impossible : " + error.message; return; } $("ovLogin").classList.remove("on"); toast("Connecté"); };
+$("lNew").onclick = async () => {
+  if ($("lNameL").hidden) { $("lNameL").hidden = false; $("lNew").textContent = "Valider la création"; return; }
+  const pseudo = $("lName").value.trim(); if (pseudo.length < 2) { $("lMsg").textContent = "Choisis un pseudo."; return; }
+  const { data, error } = await SB.auth.signUp({ email: $("lMail").value.trim(), password: $("lPass").value, options: { data: { pseudo }, emailRedirectTo: CFG.site } });
+  $("lMsg").textContent = error ? "Création impossible : " + error.message : data.session ? "Compte créé ✔" : "Compte créé : clique le lien reçu par e-mail pour l'activer, puis connecte-toi.";
+  if (data && data.session) $("ovLogin").classList.remove("on"); };
+
+/* ---- envoyer un dash ---- */
+let PICKED = null, MINE = [];
+const sample = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, speed: 187, throttle: 1, brake: 0, fuel: 42.6, fuelCap: 100, cur: 41233, best: 88903, last: 89412, pos: 4, lap: 7, delta: -0.21, waterTemp: 91, oilTemp: 104 };
+async function loadScripts(list) { for (const s of list) await new Promise(r => { const e = document.createElement("script"); e.src = s; e.onload = e.onerror = r; document.head.appendChild(e); }); }
+async function drawDash(cv, p) {
+  const c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height);
+  try { if (p.id.startsWith("custom:")) { const d = await (await fetch("api/dashboard?id=" + encodeURIComponent(p.id.slice(7)))).json(); if (d.w) { cv.width = d.w; cv.height = d.h; }
+      for (let i = 0; i < 3; i++) { RSIMC.draw(c, JSON.parse(JSON.stringify(sample)), d, 0, 1); await new Promise(r => setTimeout(r, 250)); } }
+    else if (RSIM.FAMILIES[p.family]) { const a = RSIM.ASPECT && RSIM.ASPECT[p.family]; if (a) { cv.width = a[0]; cv.height = a[1]; }
+      for (let i = 0; i < 3; i++) { RSIM.FAMILIES[p.family](c, Object.assign({}, sample), p.theme, 1); await new Promise(r => setTimeout(r, 300)); } } } catch (e) {}
+}
+$("bSend").onclick = async () => {
+  $("ovSend").classList.add("on"); $("sMsg").textContent = ""; PICKED = null;
+  $("sFromApp").hidden = !PC; $("sFromFile").hidden = PC; $("pv").hidden = true;
+  if (!PC) return;
+  $("sPick").innerHTML = '<div class="mut">Chargement de tes dashs…</div>';
+  if (!window.RSIMC) await loadScripts(["api.js", "rsim.js", "rsim_plus.js"]);
+  const cj = await (await fetch("cars.json")).json();
+  MINE = (cj.profiles || []).filter(p => (p.family === "custom" && !p.builtin && !/^custom:(web_|bb_|bbg_)/.test(p.id)) || p.family === "simhub");
+  $("sPick").innerHTML = MINE.length ? MINE.map((p, i) => `<div class="it" data-i="${i}"><canvas width="1000" height="450"></canvas><div>${esc(p.name.replace(/^[★🎛▤] /, ""))}${p.family === "simhub" ? " · SimHub" : ""}</div></div>`).join("") : '<div class="mut">Tu n\'as pas encore de dash à toi : crée-en un dans Mes dashs, ou importe un dash SimHub.</div>';
+  [...$("sPick").querySelectorAll(".it")].forEach(el => drawDash(el.querySelector("canvas"), MINE[+el.dataset.i]));
+};
+$("sPick").onclick = async e => { const el = e.target.closest(".it"); if (!el) return; document.querySelectorAll("#sPick .it").forEach(x => x.classList.toggle("on", x === el));
+  PICKED = MINE[+el.dataset.i]; $("sName").value = PICKED.name.replace(/^[★🎛▤] /, ""); $("sCars").value = (PICKED.match || []).join(", ");
+  document.querySelectorAll("#sGames .chip").forEach(b => b.classList.toggle("on", (PICKED.games || []).includes(b.dataset.g)));
+  $("pv").hidden = false; await drawDash($("pv"), PICKED); };
+$("sX").onclick = () => $("ovSend").classList.remove("on");
+const canvasBlob = (cv, type, q) => new Promise(r => cv.toBlob(r, type, q));
+async function imgBlob(file, max, type) {      // photo redimensionnee (max px) -> JPEG / PNG
+  const im = await new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = URL.createObjectURL(file); });
+  const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+  c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); return canvasBlob(c, type || "image/jpeg", .85);
+}
+$("sGo").onclick = async () => {
+  const name = $("sName").value.trim(), games = [...document.querySelectorAll("#sGames .chip.on")].map(b => b.dataset.g);
+  const cars = $("sCars").value.split(",").map(s => s.trim()).filter(Boolean);
+  if (name.length < 2) return $("sMsg").textContent = "Donne un nom au dash.";
+  if (!games.length) return $("sMsg").textContent = "Choisis au moins un jeu.";
+  let file, ext, kind, prev = null;
+  if (PC) { if (!PICKED) return $("sMsg").textContent = "Choisis un de tes dashs.";
+    const r = await fetch("api/site/export?ref=" + encodeURIComponent(PICKED.id)); if (!r.ok) return $("sMsg").textContent = "Dash introuvable sur le PC.";
+    file = await r.blob(); kind = PICKED.family === "simhub" ? "simhub" : "rsc"; ext = kind === "simhub" ? ".simhubdash" : ".json"; prev = await canvasBlob($("pv"), "image/png"); }
+  else { const f = $("sFile").files[0]; if (!f) return $("sMsg").textContent = "Choisis le fichier du dash.";
+    file = f; kind = /\.json$/i.test(f.name) ? "rsc" : "simhub"; ext = kind === "rsc" ? ".json" : ".simhubdash";
+    if ($("sPrevF").files[0]) prev = await imgBlob($("sPrevF").files[0], 1280, "image/png"); }
+  if (file.size > 25e6) return $("sMsg").textContent = "Fichier trop gros (25 Mo max).";
+  $("sGo").disabled = true; $("sMsg").textContent = "Envoi…";
+  try {
+    const dir = USER.id + "/" + Date.now() + "_" + name.normalize("NFD").replace(/[^\w]+/g, "-").slice(0, 40);
+    const put = async (n, blob, type) => { const { error } = await SB.storage.from("rsc-dashs").upload(dir + "/" + n, blob, { contentType: type, upsert: true }); if (error) throw error; return dir + "/" + n; };
+    const file_path = await put("dash" + ext, file, kind === "rsc" ? "application/json" : "application/zip");
+    const preview_path = prev ? await put("preview.png", prev, "image/png") : null;
+    const photo_path = $("sPhoto").files[0] ? await put("car.jpg", await imgBlob($("sPhoto").files[0], 900), "image/jpeg") : null;
+    const off = ADMIN && $("sOff").checked;
+    const { error } = await SB.from("rsc_dashs").insert({ name, kind, games, cars, cat: $("sCat").value, descr: $("sDesc").value.trim(), file_path, preview_path, photo_path,
+      author: (USER.user_metadata && (USER.user_metadata.pseudo || USER.user_metadata.full_name)) || USER.email.split("@")[0], status: off ? "ok" : "pending", official: off });
+    if (error) throw error;
+    $("ovSend").classList.remove("on"); toast(off ? "Dash officiel en ligne ✔" : "Envoyé ✔ : il apparaîtra après vérification", 4000); if (TAB === "mine" || off) load();
+  } catch (e) { $("sMsg").textContent = "Envoi impossible : " + (e.message || e); }
+  $("sGo").disabled = false;
+};
+init();
+</script>
+</body>
+</html>

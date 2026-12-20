@@ -1378,6 +1378,22 @@ def make_handler(st):
                 return self.send(200, {"devices": st.joy.devices if st.joy else [], "last": lp, "now": time.time()})
             if p == "/api/basedash":
                 return self.send(200, st.base_profiles())
+            if p == "/api/site/export":                  # dash a envoyer en ligne : JSON (dash RSC) ou .simhubdash (zip du dossier)
+                ref = (q.get("ref") or [""])[0]
+                if ref.startswith("custom:") and ref[7:] in st.dashes:
+                    data = json.dumps(st.dashes[ref[7:]], ensure_ascii=False).encode("utf-8")
+                    return self.send(200, data, "application/json")
+                if ref.startswith("sh:"):
+                    folder = os.path.join(SIMHUB, re.sub(r"[^\w.\- ]", "_", ref[3:]))
+                    if os.path.isdir(folder):
+                        import io, zipfile
+                        buf = io.BytesIO()
+                        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                            for root, _, files in os.walk(folder):
+                                for fn in files:
+                                    z.write(os.path.join(root, fn), os.path.relpath(os.path.join(root, fn), folder))
+                        return self.send(200, buf.getvalue(), "application/zip")
+                return self.send(404, {"error": "dash introuvable"})
             if p == "/api/bindings":
                 return self.send(200, {"binds": st.binds, "keys": inputs.KEY_NAMES, "rev": getattr(st, "binds_rev", 0)})
             if p == "/api/ping":
@@ -2130,6 +2146,30 @@ def make_handler(st):
                     st.pn.learn_stop()
                 ok, why = st.pn.learner.available() if st.pn.learner else (False, "indisponible")
                 return self.send(200, {"learn": st.pn.learn, "ok": ok, "why": why})
+            if p == "/api/site/install":                 # {url, kind: rsc|simhub, name, games} : dash en ligne -> installe sur ce PC
+                import urllib.request
+                url = str(data.get("url") or "")
+                if not re.match(r"^https://[a-z0-9-]+\.supabase\.co/storage/v1/object/public/rsc-dashs/", url):
+                    return self.send(400, {"ok": False, "error": "adresse refusée"})
+                try:
+                    raw = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "RSC-Dashboard"}), timeout=60).read()
+                except Exception as e:
+                    return self.send(502, {"ok": False, "error": "Téléchargement impossible : %s" % e})
+                if data.get("kind") == "simhub":
+                    infos, fonts, errs = shimport.import_any(raw, SIMHUB, fname=re.sub(r"[^\w.\- ]", "_", data.get("name") or "dash") + ".simhubdash")
+                    gm = (data.get("games") or [""])[0] if len(data.get("games") or []) == 1 else ""
+                    if gm:
+                        infos = [shimport.set_game(SIMHUB, i["id"], gm) for i in infos]
+                    st.dash_rev += 1
+                    return self.send(200, {"ok": bool(infos), "dashes": infos, "errors": errs})
+                try:
+                    dsh = json.loads(raw.decode("utf-8"))
+                    assert isinstance(dsh, dict)
+                except Exception:
+                    return self.send(400, {"ok": False, "error": "fichier de dash invalide"})
+                dsh["id"] = "web_" + re.sub(r"[^a-zA-Z0-9_-]", "_", (data.get("name") or dsh.get("name") or "dash"))[:40]
+                dsh["name"] = data.get("name") or dsh.get("name") or "Dash en ligne"
+                return self.send(200, {"ok": True, "id": st.save_dash(dsh)})
             if p == "/api/basedash":                     # {ids:[...], hide:true|false} | {restoreAll:true}
                 hid = st.hidden_dash()
                 if data.get("restoreAll"):

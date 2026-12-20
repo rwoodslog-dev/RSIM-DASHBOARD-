@@ -109,6 +109,16 @@ def main():
             rel = os.path.relpath(os.path.join(root, fn), pub)
             os.makedirs(os.path.dirname(os.path.join(dst, rel)) or dst, exist_ok=True)
             shutil.copy2(os.path.join(root, fn), os.path.join(dst, rel))
+    # site GitHub Pages (docs/) : la page « Dashs en ligne » + ce qu'il lui faut
+    docs = os.path.join(dst, "docs")
+    os.makedirs(os.path.join(docs, "img"), exist_ok=True)
+    os.makedirs(os.path.join(docs, "fonts", "rsc"), exist_ok=True)
+    shutil.copy2(os.path.join(dst, "web", "enligne.html"), os.path.join(docs, "index.html"))
+    for f in ("rsc-config.js", "rsc.css", "icon-192.png", "img/rsc_logo.png", "img/rsc_logo_w.png"):
+        shutil.copy2(os.path.join(dst, "web", f), os.path.join(docs, f))
+    for f in os.listdir(os.path.join(dst, "web", "fonts", "rsc")):
+        shutil.copy2(os.path.join(dst, "web", "fonts", "rsc", f), os.path.join(docs, "fonts", "rsc", f))
+    open(os.path.join(docs, ".nojekyll"), "w").close()
     print("Copie publique : %d fichiers -> %s (dashs de base : %d gardes / %d)" % (n, dst, len(cars["profiles"]), avant))
 
 
