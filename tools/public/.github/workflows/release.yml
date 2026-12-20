@@ -81,6 +81,8 @@ jobs:
           sed -i 's#</resources>#    <string name="sc_remote">Télécommande</string>\n    <string name="sc_remote_long">RSC Télécommande PC</string>\n    <string name="sc_dash">Dash</string>\n</resources>#' $S
           M=android/app/src/main/AndroidManifest.xml
           sed -i '0,/<\/activity>/s##            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />\n        </activity>#' $M
+          # pas de restauration automatique des anciennes donnees (sinon une reinstallation reprend l'ancien etat)
+          sed -i 's/android:allowBackup="true"/android:allowBackup="false"/' $M
           # retour de la connexion Google (navigateur du telephone -> appli) : rscdashboard://auth
           sed -i '0,/<\/activity>/s##            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="rscdashboard" android:host="auth" /></intent-filter>\n        </activity>#' $M
       - name: Icones RSC

@@ -144,7 +144,8 @@ async function accInit() {
   const { data } = await SBA.auth.getSession(); accUI(data.session && data.session.user);
   return !!(data.session && data.session.user);
 }
-function accUI(u) { $("accForm").hidden = !!u; $("accOut").hidden = !u;
+function accUI(u) { if (u) { try { window.RSIMNative && RSIMNative.setPref && RSIMNative.setPref("accDone", "1"); } catch (e) {} }
+  $("accForm").hidden = !!u; $("accOut").hidden = !u;
   $("accHint").textContent = u ? "Connecté : " + (u.email || "") : "Connecte-toi avec le même compte que sur ton PC : le téléphone trouve ton PC tout seul."; }
 async function accFind() {
   $("accRes").innerHTML = '<span class="hint">Recherche de ton PC…</span>';
@@ -161,7 +162,7 @@ $("accGo").onclick = async () => { $("accRes").innerHTML = '<span class="hint">C
 $("accNew").onclick = async () => { const { data, error } = await SBA.auth.signUp({ email: $("accMail").value.trim(), password: $("accPass").value, options: { emailRedirectTo: (window.RSC_ONLINE || {}).site } });
   $("accRes").innerHTML = error ? '<span class="ko">Création impossible : ' + error.message + "</span>" : data.session ? '<span class="ok">Compte créé ✔</span>' : '<span class="hint">Compte créé : clique le lien reçu par e-mail, puis connecte-toi ici.</span>';
   if (data && data.session) { accUI(data.user); accFind(); } };
-$("accSkip").onclick = () => { $("secAcc").hidden = true; if (Q.get("first") && NATIVE) { location.href = "live.html"; return; } if (Q.get("first") && !localStorage.getItem("rsimPC")) scan(); };
+$("accSkip").onclick = () => { try { window.RSIMNative && RSIMNative.setPref && RSIMNative.setPref("accLater", "1"); } catch (e) {} $("secAcc").hidden = true; if (Q.get("first") && NATIVE) { location.href = "live.html"; return; } if (Q.get("first") && !localStorage.getItem("rsimPC")) scan(); };
 $("accFind").onclick = accFind;
 $("accG").onclick = async () => {
   const { data, error } = await SBA.auth.signInWithOAuth({ provider: "google", options: { redirectTo: "rscdashboard://auth", skipBrowserRedirect: true } });

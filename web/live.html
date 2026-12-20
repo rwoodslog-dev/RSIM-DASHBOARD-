@@ -142,6 +142,14 @@
   <div id="rdList" style="display:none;flex-direction:column;gap:8px"></div>
   <button class="sm" id="rdMore">Menu complet (avancé)</button>
 </div></div>
+<div id="accW" style="display:none;position:fixed;inset:0;z-index:90;background:#0c0d10;color:#fff;align-items:center;justify-content:center;padding:20px;font-family:'RSC Texte',Roboto,sans-serif">
+  <div style="max-width:420px;width:100%;display:flex;flex-direction:column;gap:14px;text-align:center">
+    <img src="img/rsc_logo_w.png" alt="RSC" style="width:120px;align-self:center">
+    <b style="font:italic 900 28px 'RSC Titre','Arial Black',sans-serif;text-transform:uppercase">Bienvenue</b>
+    <span style="color:#9aa1ab;font-size:16px">Connecte-toi avec le même compte que sur ton PC : le téléphone trouve ton PC tout seul et affiche la télémétrie.</span>
+    <button id="accWGo" style="background:#f2f2f2;color:#0b0b0b;border:0;border-radius:12px;padding:15px;font-size:17px;font-weight:700">Se connecter</button>
+    <button id="accWLater" style="background:none;color:#9aa1ab;border:0;padding:10px;font-size:15px">Plus tard</button>
+  </div></div>
 <div id="menu">
   <button id="edit" style="background:#f2f2f2;border-color:#f2f2f2;color:#0b0b0b;font-weight:800;margin-top:0">✏ Modifier ce dash</button>
   <div id="carname" style="margin-top:8px">—</div><small id="how"></small>
@@ -307,6 +315,12 @@ try { const c = localStorage.getItem("carsCache"); if (c) fillProfiles(JSON.pars
 fetch("cars.json").then(r => r.json()).then(fillProfiles).catch(() => {});
 
 if (RSIMAPI.needsSetup) location.href = "settings.html?from=live";
+/* appli telephone : 1re ouverture -> bienvenue + connexion au compte RSC (memorise par l'appli, pas par la page) */
+try { const N = window.RSIMNative;
+  if (N && N.pref && !N.pref("accDone") && !N.pref("accLater")) addEventListener("DOMContentLoaded", () => {
+    const w = document.getElementById("accW"); w.style.display = "flex";
+    document.getElementById("accWGo").onclick = () => { location.href = "http://localhost/settings.html?first=1&local";   /* pages du telephone (le compte s'y enregistre) */ };
+    document.getElementById("accWLater").onclick = () => { N.setPref("accLater", "1"); w.style.display = "none"; }; }); } catch (e) {}
 function connect() {
   const es = new EventSource("api/stream");
   es.onmessage = e => { frame = JSON.parse(e.data); lastMsg = performance.now(); if (frame.ctr && window.RSIMC && RSIMC.ctr) RSIMC.ctr.sync(frame.ctr); capInd(frame); cpEdge(frame); if (window.RSIMClap) RSIMClap(frame); };

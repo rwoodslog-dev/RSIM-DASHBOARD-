@@ -110,6 +110,10 @@ public class MainActivity extends BridgeActivity {
             @JavascriptInterface
             public void volNav(boolean on) { VOLNAV = on; }
 
+            /* reglages gardes par l'appli elle-meme (communs a toutes les pages, celles du telephone comme celles servies par le PC) */
+            @JavascriptInterface public String pref(String k) { return getSharedPreferences("rsc", MODE_PRIVATE).getString(k, ""); }
+            @JavascriptInterface public void setPref(String k, String v) { getSharedPreferences("rsc", MODE_PRIVATE).edit().putString(k, v).apply(); }
+
             /* connexion Google : la page s'ouvre dans le navigateur du telephone (Google refuse les WebView), retour par rscdashboard://auth */
             @JavascriptInterface
             public void openExternal(String url) {
@@ -318,7 +322,7 @@ public class MainActivity extends BridgeActivity {
         Uri u = it.getData();
         if (u != null && "rscdashboard".equals(u.getScheme()) && "auth".equals(u.getHost())) {      // retour de la connexion Google
             final String frag = u.getEncodedFragment() != null ? "#" + u.getEncodedFragment() : "", q = u.getEncodedQuery() != null ? "&" + u.getEncodedQuery() : "";
-            if (getBridge() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().loadUrl("http://localhost/settings.html?auth=1" + q + frag), delay);
+            if (getBridge() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().loadUrl("http://localhost/settings.html?auth=1&local" + q + frag), delay);
             return;
         }
         if (u == null || !"rsim".equals(u.getScheme())) return;
