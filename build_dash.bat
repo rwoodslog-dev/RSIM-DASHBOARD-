@@ -15,7 +15,7 @@ if not exist tools\vosk-model-small-fr-0.22 (
   powershell -NoProfile -Command "$ProgressPreference='SilentlyContinue'; Invoke-WebRequest https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip -OutFile $env:TEMP\vosk-fr.zip; Expand-Archive -Force $env:TEMP\vosk-fr.zip tools"
 )
 echo Fabrication de RSIM Dash.exe (1-2 min)...
-python -m PyInstaller --noconfirm --onefile --windowed --name "RSIM Dash" --icon rsim.ico ^
+python -m PyInstaller --noconfirm --onefile --windowed --name "RSIM Dash" --icon rsc.ico ^
   --hidden-import webview.platforms.edgechromium --collect-all webview --collect-all vosk --collect-all pygame ^
   --hidden-import xml.etree.ElementTree --hidden-import configparser --hidden-import uuid --hidden-import wave ^
   --hidden-import csv --hidden-import datetime --hidden-import random --hidden-import hashlib --hidden-import base64 ^
@@ -35,7 +35,7 @@ if errorlevel 1 echo ATTENTION : RSIM Dash.exe n'a pas pu etre remplace (ferme R
 rmdir /s /q build >nul 2>&1
 del /q "RSIM Dash.spec" >nul 2>&1
 echo Raccourci sur le Bureau...
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\RSIM Dash.lnk');$s.TargetPath='%~dp0RSIM Dash.exe';$s.WorkingDirectory='%~dp0';$s.IconLocation='%~dp0rsim.ico';$s.Save()"
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\RSC Dashboard.lnk');$s.TargetPath='%~dp0RSIM Dash.exe';$s.WorkingDirectory='%~dp0';$s.IconLocation='%~dp0rsc.ico';$s.Save()"
 echo.
-echo Termine : RSIM Dash.exe + raccourci RSIM Dash sur le Bureau.
+echo Termine : RSIM Dash.exe + raccourci RSC Dashboard sur le Bureau.
 pause
