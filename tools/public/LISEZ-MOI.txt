@@ -1,0 +1,5 @@
+RSC Dashboard (RallySimCrew - TikTok @rsc_off)
+
+1. Lance "RSC Dashboard.exe".
+2. Si Windows demande l acces au reseau : accepter (reseau prive).
+3. Sur le telephone : appli RSC Dashboard (APK) ou l adresse affichee sur l accueil, meme Wi-Fi.

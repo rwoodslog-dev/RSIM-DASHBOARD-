@@ -1,0 +1,102 @@
+# RSC Dashboard : fabrique les deux telechargements et les met dans une « Release » GitHub.
+# Pour publier une version : onglet Releases > « Draft a new release » > tag v1.0.0 (ou : git tag v1.0.0 && git push --tags).
+# Resultat : RSC-Dashboard.apk (telephone Android) et RSC-Dashboard-Windows.zip (PC) dans la release.
+name: Version RSC Dashboard
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Outils
+        run: python -m pip install pyinstaller pywebview vosk numpy pygame-ce
+      - name: Modele vocal francais (macros vocales)
+        shell: pwsh
+        run: |
+          $ProgressPreference='SilentlyContinue'
+          Invoke-WebRequest https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip -OutFile vosk-fr.zip
+          Expand-Archive -Force vosk-fr.zip tools
+      - name: Fabriquer RSC Dashboard.exe
+        run: >
+          python -m PyInstaller --noconfirm --onefile --windowed --name "RSC Dashboard" --icon rsc.ico
+          --hidden-import webview.platforms.edgechromium --collect-all webview --collect-all vosk --collect-all pygame
+          --hidden-import xml.etree.ElementTree --hidden-import configparser --hidden-import uuid --hidden-import wave
+          --hidden-import csv --hidden-import datetime --hidden-import random --hidden-import hashlib --hidden-import base64
+          --hidden-import struct --hidden-import rsim_app --hidden-import realnotes --hidden-import countdown --hidden-import unicodedata
+          --hidden-import http.client --hidden-import queue --hidden-import statistics --hidden-import html --hidden-import mimetypes
+          --hidden-import tempfile --hidden-import platform --hidden-import winreg --hidden-import zipfile
+          rsim_dash.py
+      - name: Dossier a telecharger (appli + pages + dashs)
+        shell: pwsh
+        run: |
+          $d = "RSC-Dashboard"
+          New-Item -ItemType Directory $d | Out-Null
+          Copy-Item "dist/RSC Dashboard.exe" $d
+          Copy-Item *.py, cars.json, live_pages.json, rsc.ico, LISEZ-MOI.txt $d -ErrorAction SilentlyContinue
+          foreach ($f in "web", "dashboards", "buttonboxes", "csp", "demo") { if (Test-Path $f) { Copy-Item -Recurse $f $d } }
+          New-Item -ItemType Directory "$d/tools" -Force | Out-Null
+          Copy-Item -Recurse tools/vosk-model-small-fr-0.22 "$d/tools/"
+          Compress-Archive -Path $d -DestinationPath RSC-Dashboard-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: RSC-Dashboard-Windows.zip }
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Dependances
+        run: npm install
+      - name: Pack hors-ligne (dashs de base)
+        working-directory: .
+        run: python3 server.py --pack web/pack.json || echo "pas de pack"
+      - name: Copier l'appli web
+        run: node copy-web.js
+      - name: Projet Android
+        run: npx cap add android
+      - name: Wi-Fi local (http), vibreur, ecran allume
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' $M
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />#' $M
+      - name: Plein ecran + raccourcis
+        run: |
+          P=android/app/src/main/java/com/rallysimcrew/rscdashboard
+          sed 's/^package com.rsim33.rsim;/package com.rallysimcrew.rscdashboard;/' MainActivity.java > $P/MainActivity.java
+          mkdir -p android/app/src/main/res/xml && sed 's/com.rsim33.rsim/com.rallysimcrew.rscdashboard/g' shortcuts.xml > android/app/src/main/res/xml/shortcuts.xml
+          S=android/app/src/main/res/values/strings.xml
+          sed -i 's#</resources>#    <string name="sc_remote">Télécommande</string>\n    <string name="sc_remote_long">RSC Télécommande PC</string>\n    <string name="sc_dash">Dash</string>\n</resources>#' $S
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i '0,/<\/activity>/s##            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />\n        </activity>#' $M
+      - name: Icones RSC
+        run: npx capacitor-assets generate --android || echo "icones par defaut"
+      - name: Compiler l'APK
+        run: npx cap sync android && cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk ../RSC-Dashboard.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: RSC-Dashboard.apk }
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Publier la release
+        env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}" }
+        run: |
+          TAG="${GITHUB_REF_NAME}"; case "$TAG" in v*) ;; *) TAG="derniere";; esac
+          gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 || gh release create "$TAG" -R "$REPO" --title "RSC Dashboard $TAG" --notes "Téléphone Android : RSC-Dashboard.apk · PC Windows : RSC-Dashboard-Windows.zip (décompresser puis lancer « RSC Dashboard.exe »)."
+          gh release upload "$TAG" -R "$REPO" android/RSC-Dashboard.apk windows/RSC-Dashboard-Windows.zip --clobber
