@@ -17,7 +17,7 @@ if sys.stdout is None or getattr(sys, "frozen", False):
 
 PORT = 8890                                   # 8888 = port de SimHub : RSIM a le sien (8890)
 LITE = bool(os.environ.get("RSIM_LITE"))  # RSIM Dash : dash, editeur, overlays de dash, capture video, macros vocales
-URL = "http://localhost:%d/index.html" % PORT
+URL = "http://localhost:%d/pc.html" % PORT        # nouvelle interface PC (4 rubriques + Reglages) ; ancienne : index.html
 
 
 def running():

@@ -2233,6 +2233,18 @@ def make_handler(st):
             if p == "/api/dashboard/delete":
                 st.delete_dash(data.get("id", ""))
                 return self.send(200, {"ok": True})
+            if p == "/api/fixtel":                         # bouton « Réparer » (nouvelle interface) : jeu lance sans telemetrie
+                blocked, nod = telemetry_hint()
+                g = (blocked or nod or idle_proc_game() or "").lower()
+                if blocked:
+                    threading.Thread(target=relaunch_admin, daemon=True).start()
+                    return self.send(200, {"ok": True, "msg": "RSC se relance en administrateur (le jeu tourne en administrateur)."})
+                if "wrc" in g:
+                    return self.send(200, {"ok": True, "msg": telemetry.wrc_setup() + " — quitte et relance le jeu."})
+                if "dirt" in g:
+                    ok = dirt_udp_fix()
+                    return self.send(200, {"ok": bool(ok), "msg": "Télémétrie DiRT activée — quitte et relance le jeu." if ok else "Réglage DiRT introuvable : lance le jeu une fois."})
+                return self.send(200, {"ok": False, "msg": "Pour ce jeu, active sa télémétrie dans ses réglages (LMU = plugin, AMS2 = Project CARS 2, BeamNG = OutGauge port 4444)."})
             if p == "/api/action":
                 try:
                     ok = st.action(data.get("action"))

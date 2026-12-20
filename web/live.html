@@ -38,6 +38,19 @@
   #bar .bt small { font-size: 14px; font-weight: 600; color: #bbb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body:not(.nobar) #recDot { top: 50px !important; } #menu { z-index: 40; } body:not(.nobar) #tap { display: none !important; }
   body.nobar #bar { display: none; } #homeBtn { display: none !important; }
+  /* nouvelle interface (systeme C) : ☰ = tiroir simple, 4 choix */
+  #rscD { position:fixed; inset:0; z-index:60; display:none; background:rgba(0,0,0,.55); }
+  #rscD.on { display:block; }
+  #rscD .p { position:absolute; left:0; top:0; bottom:0; width:min(320px,80vw); background:#111317; padding:14px; box-sizing:border-box; display:flex; flex-direction:column; gap:8px; overflow:auto; font:17px "RSC Texte",Roboto,sans-serif; color:#fff; zoom:var(--us,1); }
+  #rscD .hd { display:flex; justify-content:space-between; align-items:center; padding:2px 4px 8px; }
+  #rscD .hd b { font:italic 900 22px "RSC Titre","Arial Black",sans-serif; }
+  #rscD .dam { height:8px; background:repeating-conic-gradient(#f2f2f2 0 25%, #0b0b0b 0 50%) 0 0/8px 8px; margin-bottom:6px; }
+  #rscD button { all:unset; cursor:pointer; background:#1b1e23; border-radius:12px; padding:15px 14px; display:flex; justify-content:space-between; align-items:center; }
+  #rscD button.cur { background:#f2f2f2; color:#0b0b0b; }
+  #rscD .x { background:none; padding:6px 10px; font-size:22px; }
+  #rscD .lum { background:#1b1e23; border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
+  #rscD input[type=range] { width:100%; accent-color:#f2f2f2; }
+  #rscD .sm { background:none; color:#8b919a; font-size:14px; padding:10px 4px; margin-top:auto; }
   .pop { position: fixed; z-index: 30; display: none; background: #111; color: #fff; border: 1px solid #2a2a2a; border-top: 2px solid #e10600; border-radius: 6px; box-shadow: 0 6px 24px #000a; font: 17px Roboto, sans-serif; max-height: 92vh; overflow: auto; }
   .pop button { display: flex; align-items: center; gap: 16px; width: 100%; background: none; border: 0; text-align: left; padding: 14px 20px; font: inherit; color: inherit; }
   .pop button:active { background: #e1060040; } .pop button i { font-style: normal; width: 26px; text-align: center; font-size: 20px; }
@@ -119,6 +132,17 @@
   <div class="row"><button id="addNew">＋ Créer un dash vide</button><button id="addNo">Annuler</button></div></div>
 <div id="recDot" title="Vidéo en cours" style="position:fixed;left:10px;top:10px;width:16px;height:16px;border-radius:50%;background:#ff1a1a;box-shadow:0 0 10px #ff1a1a;z-index:50;display:none;pointer-events:none"></div>
 <div id="shotFlash" style="position:fixed;inset:0;background:#fff;opacity:0;z-index:49;pointer-events:none;transition:opacity .35s"></div>
+<div id="rscD"><div class="p">
+  <div class="hd"><b>RSC</b><button class="x" id="rdX" aria-label="Fermer">✕</button></div><div class="dam"></div>
+  <div id="rdHome" style="display:flex;flex-direction:column;gap:8px">
+    <button id="rdDash"><span>Changer de dash</span><span>›</span></button>
+    <button id="rdNext"><span>Page suivante</span><span>›</span></button>
+    <div class="lum"><span>Luminosité</span><input type="range" id="rdLum" min="30" max="100" step="5" aria-label="Luminosité"></div>
+    <button id="rdPc"><span>Relier un autre PC</span><span>›</span></button>
+  </div>
+  <div id="rdList" style="display:none;flex-direction:column;gap:8px"></div>
+  <button class="sm" id="rdMore">Menu complet (avancé)</button>
+</div></div>
 <div id="menu">
   <button id="edit" style="background:#e10600;border-color:#e10600;font-weight:800;margin-top:0">✏ Modifier ce dash</button>
   <div id="carname" style="margin-top:8px">—</div><small id="how"></small>
@@ -898,7 +922,25 @@ if (!EMBED) {
       if (navigator.vibrate) navigator.vibrate(10); }
     else dt = { t: performance.now(), x: e.clientX, y: e.clientY }; });
   $m("homeBtn").onclick = e => { e.preventDefault(); document.body.classList.remove("nobar"); localStorage.removeItem("barOff"); resize(); };
-  $m("bMenu").onclick = () => { location.href = "index.html?home"; };   /* ☰ = retour au menu (plus de pages par jeu) */
+  /* ☰ = tiroir simple (nouvelle interface) : changer de dash, page suivante, luminosite, relier un autre PC ; le reste se regle sur le PC */
+  const rdLumSet = v => { document.documentElement.style.filter = +v < 100 ? "brightness(" + (+v / 100) + ")" : ""; try { localStorage.setItem("rscLum", v); } catch (e) {} };
+  try { const v = localStorage.getItem("rscLum"); if (v) rdLumSet(v); } catch (e) {}
+  const rdOpen = () => { $m("rdHome").style.display = "flex"; $m("rdList").style.display = "none"; $m("rdLum").value = localStorage.getItem("rscLum") || 100; $m("rscD").classList.add("on"); };
+  const rdClose = () => $m("rscD").classList.remove("on");
+  $m("bMenu").onclick = rdOpen;
+  $m("rdX").onclick = rdClose;
+  $m("rscD").onclick = e => { if (e.target.id === "rscD") rdClose(); };
+  $m("rdNext").onclick = () => { if (ownPages()) devTurn(1); else sendAct("page_next"); rdClose(); };
+  $m("rdLum").oninput = e => rdLumSet(e.target.value);
+  $m("rdPc").onclick = () => { location.href = "settings.html"; };
+  $m("rdMore").onclick = () => { location.href = "index.html?home"; };
+  $m("rdDash").onclick = async () => {
+    let L = { main: "auto" }; try { L = await (await fetch("api/live")).json(); } catch (e) {}
+    const box = $m("rdList"); box.innerHTML = "";
+    const back = document.createElement("button"); back.innerHTML = "<span>‹ Retour</span>"; back.onclick = rdOpen; box.appendChild(back);
+    [...$m("main").options].forEach(o => { const b = document.createElement("button"); b.textContent = o.textContent; if (o.value === L.main) b.className = "cur";
+      b.onclick = async () => { await sendAct(o.value === "auto" ? "dash_auto" : "dash:" + o.value); rdClose(); }; box.appendChild(b); });
+    $m("rdHome").style.display = "none"; box.style.display = "flex"; };
   $m("bMenuJeux") && ($m("bMenuJeux").onclick = async () => {
     showPop("drawer"); const box = $m("glist"); box.innerHTML = '<div style="padding:16px;color:#666">…</div>';
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
