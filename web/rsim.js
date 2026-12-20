@@ -531,7 +531,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     ["brakeT.0", "Temp frein AVG"], ["brakeT.1", "Temp frein AVD"], ["brakeT.2", "Temp frein ARG"], ["brakeT.3", "Temp frein ARD"],
     ["tyreWear.0", "Usure AVG"], ["tyreWear.1", "Usure AVD"], ["tyreWear.2", "Usure ARG"], ["tyreWear.3", "Usure ARD"],
     ["limiter", "Limiteur stand (0/1)"], ["lights", "Phares (0/1)"], ["tcActive", "TC actif (0/1)"], ["absActive", "ABS actif (0/1)"],
-    ["fps", "FPS du jeu"], ["fpsLow", "FPS 1 % bas"], ["numCars", "Nombre de voitures"], ["lapsDone", "Tours faits"], ["sessionLabel", "Type de séance (FR)"], ["session", "Type de session"], ["airT", "Temp air"], ["roadT", "Temp piste"],
+    ["fps", "FPS du jeu"], ["fpsLow", "FPS 1 % bas"], ["ffbPct", "FFB %"], ["numCars", "Nombre de voitures"], ["lapsDone", "Tours faits"], ["sessionLabel", "Type de séance (FR)"], ["session", "Type de session"], ["airT", "Temp air"], ["roadT", "Temp piste"],
     ["flagYellow", "Drapeau jaune (0/1)"], ["flagBlue", "Drapeau bleu (0/1)"], ["fuelPerLap", "Conso / tour"], ["fuelLaps", "Tours d'essence"],
     ["inPit", "Aux stands (0/1)"], ["car", "Nom voiture"], ["game", "Jeu"], ["page", "N° page"],
   ];
@@ -772,8 +772,11 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       }
     },
 
-    radar(c, w, d, t) {           // vue du dessus autour de ta voiture : qui arrive derriere, qui est a cote
-      frame(c, w, w.bg || "#0c0e11");
+    radar(c, w, d, t) {           // vue du dessus autour de ta voiture. Formes (radarStyle) : classic, round, box, spotter, rear
+      const sty = w.radarStyle || "classic", round = sty === "round", rear = sty === "rear";
+      const hexA = (h, a) => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(h || ""); return m ? "rgba(" + parseInt(m[1], 16) + "," + parseInt(m[2], 16) + "," + parseInt(m[3], 16) + "," + a + ")" : "rgba(255,255,255," + a + ")"; };
+      const bgc = w.transparent ? null : (w.bg || "#0c0e11");          // « Fond transparent » : seuls les voitures et les lignes restent
+      frame(c, w, round ? null : bgc);
       const f = w.font || "Rajdhani", rows = d.board || [], me = rows.find(r => r.me) || {};
       const mx = d.posX != null ? d.posX : me.x, mz = d.posZ != null ? d.posZ : me.z;
       const R = RSIMC._rd || (RSIMC._rd = { x: null, z: null, h: 0 });
@@ -781,34 +784,70 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       let hd = d.heading;                                       // cap : donne par le jeu, sinon deduit du deplacement
       if (R.x != null) { const dx = mx - R.x, dz = mz - R.z; if (dx * dx + dz * dz > 0.25) { R.h = Math.atan2(dx, dz); R.x = mx; R.z = mz; } } else { R.x = mx; R.z = mz; }
       if (hd == null) hd = R.h;
-      const span = w.span || 60, cx = w.x + w.w / 2, cy = w.y + w.h * 0.42, k = Math.min(w.w, w.h) / span;
-      c.strokeStyle = "rgba(255,255,255,.08)"; c.lineWidth = 2;
-      for (const r of [10, 20, 30]) { c.beginPath(); c.arc(cx, cy, r * k, 0, 7); c.stroke(); }
-      c.beginPath(); c.moveTo(cx, w.y + 10); c.lineTo(cx, w.y + w.h - 10); c.moveTo(w.x + 10, cy); c.lineTo(w.x + w.w - 10, cy); c.stroke();
+      const span = w.span || 60, rr = Math.min(w.w, w.h) / 2 - 6, cx = w.x + w.w / 2;
+      const cy = round ? w.y + w.h / 2 : rear ? w.y + w.h * 0.14 : w.y + w.h * 0.42, k = round ? (2 * rr) / span : Math.min(w.w, w.h) / span;
+      const la = w.lineAlpha != null ? +w.lineAlpha : (w.transparent ? 0.22 : 0.08), lc = hexA(w.lineColor, la), lw = +w.lineW > 0 ? +w.lineW : 2;
+      const step = +w.ringStep > 0 ? +w.ringStep : 10, nr = w.ringCount != null ? Math.max(0, Math.min(12, Math.round(+w.ringCount))) : 3;
+      c.save();
+      if (round) { c.beginPath(); c.arc(cx, cy, rr, 0, 7); if (bgc) { c.fillStyle = bgc; c.fill(); } c.clip(); }
+      else { c.beginPath(); c.rect(w.x, w.y, w.w, w.h); c.clip(); }
+      c.strokeStyle = lc; c.lineWidth = lw;
+      if (w.rings !== false) {                                  // lignes de distance : cercles (classic, round), demi-cercles (rear) ou grille (box)
+        if (sty === "box") { c.beginPath(); for (let i = -12; i <= 12; i++) { const gx = cx + i * step * k, gy = cy + i * step * k; c.moveTo(gx, w.y); c.lineTo(gx, w.y + w.h); c.moveTo(w.x, gy); c.lineTo(w.x + w.w, gy); } c.stroke(); }
+        else for (let i = 1; i <= nr; i++) { c.beginPath(); c.arc(cx, cy, i * step * k, rear ? 0 : 0, rear ? Math.PI : 7); c.stroke(); }
+      }
+      if (w.cross !== false) { c.beginPath();
+        if (rear) { c.moveTo(cx, cy); c.lineTo(cx, w.y + w.h - 10); c.moveTo(w.x + 10, cy); c.lineTo(w.x + w.w - 10, cy); }
+        else { c.moveTo(cx, w.y + 10); c.lineTo(cx, w.y + w.h - 10); c.moveTo(w.x + 10, cy); c.lineTo(w.x + w.w - 10, cy); }
+        c.stroke(); }
       const cs = Math.cos(hd), sn = Math.sin(hd), cw = 2.0 * k, ch = 4.6 * k;
       let left = 0, right = 0;
-      const car = (px, py, col, ol) => { c.save(); c.translate(px, py); rrect(c, -cw / 2, -ch / 2, cw, ch, cw * 0.3); c.fillStyle = col; c.fill(); c.lineWidth = 3; c.strokeStyle = ol; c.stroke(); c.restore(); };
+      const shp = (kind, px, py, W, H, fill, ol) => {           // formes de voiture : rect, pill, arrow, circle, diamond
+        c.save(); c.translate(px, py); c.beginPath();
+        if (kind === "arrow") { c.moveTo(0, -H / 2); c.lineTo(W * 0.62, H / 2); c.lineTo(0, H * 0.22); c.lineTo(-W * 0.62, H / 2); c.closePath(); }
+        else if (kind === "circle") c.arc(0, 0, W * 0.65, 0, 7);
+        else if (kind === "diamond") { c.moveTo(0, -H / 2); c.lineTo(W * 0.7, 0); c.lineTo(0, H / 2); c.lineTo(-W * 0.7, 0); c.closePath(); }
+        else if (kind === "pill") rrect(c, -W / 2, -H / 2, W, H, W / 2);
+        else rrect(c, -W / 2, -H / 2, W, H, W * 0.3);
+        c.fillStyle = fill; c.fill(); c.lineWidth = 3; c.lineJoin = "round"; c.strokeStyle = ol; c.stroke(); c.restore();
+      };
+      const draw = (src, kind, sz, px, py, fill, ol) => {         // image PNG / logo perso si il y en a une, sinon la forme choisie
+        if (src && RSIMC.drawImg && RSIMC.drawImg(c, src, px - cw * sz / 2, py - ch * sz / 2, cw * sz, ch * sz, "contain")) return;
+        shp(kind || "rect", px, py, cw * sz, ch * sz, fill, ol);
+      };
+      const meSrc = w.meSrc || w.carSrc, meShape = w.meShape || (["pill", "arrow", "circle", "diamond"].includes(w.carShape) ? w.carShape : "rect");   // anciens reglages d05/d06 repris
+      const mSz = +w.meSize > 0 ? +w.meSize : (+w.carSize > 0 ? +w.carSize : 1), oSz = +w.oppSize > 0 ? +w.oppSize : 1;
+      const nearD = +w.nearDist > 0 ? +w.nearDist : 8, midD = +w.midDist > 0 ? +w.midDist : 18, mode = w.oppColorMode || "distance";
+      const clsCol = s => { let h = 0; for (const ch1 of String(s || "")) h = (h * 31 + ch1.charCodeAt(0)) % 360; return "hsl(" + h + ",70%,55%)"; };
       for (const r of rows) {
         if (r.me || r.x == null || r.z == null) continue;
         const dx = r.x - mx, dz = r.z - mz, fwd = dx * sn + dz * cs, lat = dx * cs - dz * sn;    // devant (+) / a droite (+)
-        if (Math.abs(fwd) > span * 0.55 || Math.abs(lat) > span * 0.5) continue;
+        if (round) { if (Math.hypot(fwd, lat) > span / 2) continue; }
+        else if (rear) { if (fwd > span * 0.12 || fwd < -span * 0.9 || Math.abs(lat) > span * 0.5) continue; }
+        else if (Math.abs(fwd) > span * 0.55 || Math.abs(lat) > span * 0.5) continue;
         if (Math.abs(fwd) < 5.5 && Math.abs(lat) < 6) { if (lat < 0) left = 1; else right = 1; }
-        const dist = Math.hypot(fwd, lat), col = dist < 8 ? "#ff3b30" : dist < 18 ? "#ffb000" : "#d1d5db";
-        car(cx + lat * k, cy - fwd * k, col, "#000");
-        if (r.p) txt(c, String(r.p), cx + lat * k, cy - fwd * k, f, cw * 0.9, "#000", "center", true);
+        const dist = Math.hypot(fwd, lat);
+        const col = mode === "single" ? (w.oppFarColor || "#d1d5db") : mode === "class" ? clsCol(r.c) : mode === "fb" ? (fwd > 0 ? (w.oppAheadColor || "#4da3ff") : (w.oppBehindColor || "#ff9f43"))
+          : dist < nearD ? (w.oppNearColor || "#ff3b30") : dist < midD ? (w.oppMidColor || "#ffb000") : (w.oppFarColor || "#d1d5db");
+        draw(w.oppSrc, w.oppShape, oSz, cx + lat * k, cy - fwd * k, col, w.oppOutlineColor || "#000");
+        if (r.p && w.showNum !== false) txt(c, String(r.p), cx + lat * k, cy - fwd * k, f, cw * 0.9 * oSz, w.numColor || "#000", "center", true);
       }
-      car(cx, cy, w.acc || "#ff5a14", "#fff");
-      const bw = w.w * 0.035;
-      if (left) { c.fillStyle = "rgba(255,59,48,.85)"; c.fillRect(w.x + 8, w.y + 8, bw, w.h - 16); }
-      if (right) { c.fillStyle = "rgba(255,59,48,.85)"; c.fillRect(w.x + w.w - 8 - bw, w.y + 8, bw, w.h - 16); }
-      txt(c, "↑ devant", cx, w.y + 26, f, 24, "#9aa3ad", "center", true);
+      draw(meSrc, meShape, mSz, cx, cy, w.meColor || w.acc || "#ff5a14", w.meOutlineColor || "#fff");      // TA voiture
+      c.restore();
+      if (round && la > 0) { c.beginPath(); c.arc(cx, cy, rr, 0, 7); c.strokeStyle = hexA(w.lineColor, Math.min(1, la * 2.5)); c.lineWidth = lw + 1; c.stroke(); }
+      if (w.bars !== false) {                                    // barres d'alerte : voiture a gauche / a droite
+        const bw = w.w * (sty === "spotter" ? 0.07 : 0.035), bc = hexA(w.barColor || "#ff3b30", 0.85);
+        if (left) { c.fillStyle = bc; if (sty === "spotter") { c.shadowColor = bc; c.shadowBlur = 24; } c.fillRect(w.x + 8, w.y + 8, bw, w.h - 16); c.shadowBlur = 0; }
+        if (right) { c.fillStyle = bc; if (sty === "spotter") { c.shadowColor = bc; c.shadowBlur = 24; } c.fillRect(w.x + w.w - 8 - bw, w.y + 8, bw, w.h - 16); c.shadowBlur = 0; }
+      }
+      if (!w.transparent && sty !== "spotter") txt(c, "↑ devant", cx, w.y + 26, f, 24, "#9aa3ad", "center", true);
     },
 
     gps(c, w, d, t) {             // GPS : speciale ou circuit, vue 3D suivie (defaut), 2D suivie ou entiere
       const alt = RSIMC.gpsAlt && RSIMC.gpsAlt[w.id || w.x + "," + w.y];     // un appui sur la carte : bascule vue 2D eloignee <-> vue reglee
       const view = alt ? ((w.view || "3d") === "full" ? "3d" : "full") : (w.view || "3d");
       if (view !== "3d") return R.stagemap(c, Object.assign({}, w, { _gps: true, mode: view === "full" ? "full" : "gps", range: (+w.range || 300) / (+w.zoom || 1) }), d, t);
-      frame(c, w, w.bg || "#0c0e11");
+      frame(c, w, w.transparent ? "" : (w.bg || "#0c0e11"));   // d01 : fond transparent possible
       const f = w.font || "Rajdhani", G = RSIMC._gps || (RSIMC._gps = { key: "", pts: null, at: 0, busy: false, i: 0 });
       const key = (d.game || "") + "|" + (d.track || "");
       const setPts = (pts, stage, name) => { G.pts = pts; G.stage = stage; G.name = name || ""; G.i = 0; G.cum = [0];
@@ -851,7 +890,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         const zc = (fw + B) * cp + Hc * sp, yc = Hc * cp - (fw + B) * sp;
         return zc < 3 ? null : [w.x + w.w / 2 + la * F / zc, cy0 + yc * F / zc, zc]; };
       c.save(); c.beginPath(); c.rect(w.x, w.y, w.w, w.h); c.clip();
-      if (hor > w.y && !w.lineOnly) { const sky = c.createLinearGradient(0, w.y, 0, hor + w.h * 0.08); sky.addColorStop(0, w.sky || "#141a22"); sky.addColorStop(1, w.bg || "#0c0e11");
+      if (hor > w.y && !w.lineOnly && !w.transparent) { const sky = c.createLinearGradient(0, w.y, 0, hor + w.h * 0.08); sky.addColorStop(0, w.sky || "#141a22"); sky.addColorStop(1, w.bg || "#0c0e11");
         c.fillStyle = sky; c.fillRect(w.x, w.y, w.w, hor - w.y + w.h * 0.08); }
       const step = Math.max(1, Math.round(n / ((G.cum[G.cum.length - 1] || 1) / 5)));           // ~un point tous les 5 m
       const ahead = +w.range || 300, RW = +w.roadW || 8, idx = [];
@@ -883,8 +922,9 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       if (G.stage) { const e = proj(pts[n - 1]); if (e) { const s2 = Math.max(6, 260 / e[2]); c.fillStyle = "#fff"; c.fillRect(e[0] - s2, e[1] - s2 * 2, s2 * 2, s2 * 2);
         c.fillStyle = "#000"; c.fillRect(e[0] - s2, e[1] - s2 * 2, s2, s2); c.fillRect(e[0], e[1] - s2, s2, s2); } }
       const me = proj([x, z]);
-      if (me) { const s2 = w.h * 0.035; c.translate(me[0], me[1]); c.beginPath(); c.moveTo(0, -s2 * 1.3); c.lineTo(s2, s2 * 0.8); c.lineTo(0, s2 * 0.35); c.lineTo(-s2, s2 * 0.8); c.closePath();
-        c.fillStyle = w.arrow || "#e10600"; c.fill(); }                                   // fleche rouge simple
+      if (me) { const s2 = w.h * 0.035; c.translate(me[0], me[1]);
+        if (!(RSIMC.carMark && RSIMC.carMark(c, w, s2 * 1.7, 0))) { c.beginPath(); c.moveTo(0, -s2 * 1.3); c.lineTo(s2, s2 * 0.8); c.lineTo(0, s2 * 0.35); c.lineTo(-s2, s2 * 0.8); c.closePath();
+        c.fillStyle = w.arrow || "#e10600"; c.fill(); } }                                   // fleche rouge simple
       c.restore();
       const total = G.cum[n - 1] || 0, done = G.cum[bi] || 0, fs = Math.max(16, Math.min(34, w.h * 0.06));
       if (w.noInfo) return;                                               // overlay : juste le trace
@@ -897,7 +937,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
 
     stagemap(c, w, d, t) {        // speciale de rallye facon GPS : vrai trace (AC Rally), la route defile au fur et a mesure
       if (!w._gps && RSIMC.gpsAlt && RSIMC.gpsAlt[w.id || w.x + "," + w.y]) w = Object.assign({}, w, { mode: w.mode === "full" ? "gps" : "full" });
-      frame(c, w, w.bg || "#0c0e11");
+      frame(c, w, w.transparent ? "" : (w.bg || "#0c0e11"));   // d01 : fond transparent possible
       const f = w.font || "Rajdhani", SR = RSIMC._sr || (RSIMC._sr = { key: "", pts: null, cum: null, at: 0, busy: false, i: 0 });
       const key = (d.game || "") + "|" + (d.track || "");
       SR.set = SR.set || (j => { SR.pts = j.pts; SR.name = j.name; SR.cum = [0]; SR.i = 0;
@@ -954,8 +994,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         const me = S([x, z]), nx = S(pts[Math.min(pts.length - 1, bi + 6)]), pv = S(pts[Math.max(0, bi - 2)]);
         c.translate(me[0], me[1]);
         if (!gps) c.rotate(Math.atan2(nx[1] - pv[1], nx[0] - pv[0]) + Math.PI / 2);          // vue entiere : fleche dans le sens de la route
-        c.beginPath(); c.moveTo(0, -18); c.lineTo(12, 14); c.lineTo(0, 7); c.lineTo(-12, 14); c.closePath();
-        c.fillStyle = w.arrow || "#e10600"; c.fill();
+        if (!(RSIMC.carMark && RSIMC.carMark(c, w, 18, 0))) { c.beginPath(); c.moveTo(0, -18); c.lineTo(12, 14); c.lineTo(0, 7); c.lineTo(-12, 14); c.closePath();
+        c.fillStyle = w.arrow || "#e10600"; c.fill(); }
       }
       c.restore();
       const left = Math.max(0, total - done), fs = Math.max(16, Math.min(34, w.h * 0.075));
@@ -967,7 +1007,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     },
 
     trackmap(c, w, d, t) {        // circuit : contour appris en roulant + toutes les voitures
-      frame(c, w, w.bg || "#0c0e11");
+      frame(c, w, w.transparent ? "" : (w.bg || "#0c0e11"));   // d01 : fond transparent possible
       const TM = RSIMC._tm || (RSIMC._tm = { key: "", pts: null, at: 0, busy: false });
       const key = (d.game || "") + "|" + (d.track || "");
       if (d.track && key !== TM.key && !TM.busy) {           // circuit deja enregistre sur l'appareil : affiche tout de suite
@@ -984,7 +1024,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       if (!cars.length && d.posX != null && d.posZ != null) cars.push({ x: d.posX, z: d.posZ, me: true, p: d.pos });
       const all = pts.filter(Boolean).concat(cars.map(r => [r.x, r.z]));
       const f = w.font || "Rajdhani";
-      if (all.length < 2) { txt(c, "Roule un tour : le circuit se dessine tout seul", w.x + w.w / 2, w.y + w.h / 2, f, 28, "#9aa3ad", "center", true); return; }
+      if (all.length < 2) { if (!w.noInfo) txt(c, "Roule un tour : le circuit se dessine tout seul", w.x + w.w / 2, w.y + w.h / 2, f, 28, "#9aa3ad", "center", true); return; }
       const rot = (w.rot || 0) * Math.PI / 180, cs = Math.cos(rot), sn = Math.sin(rot);
       const P = q => { const x = q[0], y = TM.stage ? q[1] : -q[1]; return [x * cs - y * sn, x * sn + y * cs]; };
       const tp = all.map(P), xs = tp.map(p => p[0]), ys = tp.map(p => p[1]);
@@ -1006,11 +1046,16 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         c.fillStyle = "#fff"; c.beginPath(); c.arc(e[0], e[1], 9, 0, 7); c.fill(); }
       else if (pts[0]) { const a = S(pts[0]), b = S(pts[3] || pts[1] || pts[0]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2;   // ligne d'arrivee
         c.strokeStyle = "#fff"; c.lineWidth = 5; c.beginPath(); c.moveTo(a[0] - Math.cos(ang) * 16, a[1] - Math.sin(ang) * 16); c.lineTo(a[0] + Math.cos(ang) * 16, a[1] + Math.sin(ang) * 16); c.stroke(); }
-      if (TM.done !== undefined && TM.done < 0.97) txt(c, "Circuit appris à " + Math.round(TM.done * 100) + " %", w.x + 16, w.y + 24, f, 20, "#9aa3ad", "left", true);
+      if (TM.done !== undefined && TM.done < 0.97 && !w.noInfo) txt(c, "Circuit appris à " + Math.round(TM.done * 100) + " %", w.x + 16, w.y + 24, f, 20, "#9aa3ad", "left", true);
       const CC = { hypercar: "#e10600", lmh: "#e10600", lmdh: "#e10600", lmp2: "#1f6bff", lmp3: "#8a2be2", lmgt3: "#16a34a", gt3: "#16a34a", gte: "#ff8c00", lmgte: "#ff8c00", gt4: "#a855f7" };
       cars.sort((a, b) => (a.me ? 1 : 0) - (b.me ? 1 : 0));
       for (const r of cars) {
         const [sx, sy] = S([r.x, r.z]), rad = r.me ? (w.dot || 13) * 1.5 : (w.dot || 13);
+        if (r.me && w.carShape && w.carShape !== "default" && RSIMC.carMark && pts.length > 5) {          // d01 : curseur voiture au choix (fleche, forme, PNG) tourne dans le sens de la piste
+          let bi = 0, bd = 1e18; for (let i = 0; i < pts.length; i++) { const q = pts[i]; if (!q) continue; const dd = (q[0] - r.x) ** 2 + (q[1] - r.z) ** 2; if (dd < bd) { bd = dd; bi = i; } }
+          const q0 = pts[bi], q1 = pts[(bi + 4) % pts.length] || q0, a0 = S(q0), a1 = S(q1);
+          c.save(); c.translate(sx, sy); const ok = RSIMC.carMark(c, w, rad * 1.7, Math.atan2(a1[1] - a0[1], a1[0] - a0[0]) + Math.PI / 2); c.restore(); if (ok) continue;
+        }
         c.beginPath(); c.arc(sx, sy, rad, 0, 7);
         c.fillStyle = r.me ? (w.meColor || "#ff5a14") : (CC[String(r.c || "").toLowerCase().replace(/[^a-z0-9]/g, "")] || "#d1d5db"); c.fill();
         c.lineWidth = r.me ? 4 : 2; c.strokeStyle = r.me ? "#fff" : "#000"; c.stroke();
@@ -1161,7 +1206,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     const page = (dash.pages || [])[pageIdx] || { widgets: [] };
     for (let i = page.widgets.length - 1; i >= 0; i--) {
       const w = page.widgets[i];
-      if ((w.type === "button" || w.type === "switch" || w.type === "knob" || w.type === "dial" || w.type === "laptimer" || w.type === "pad" || w.type === "stick") && inside(w, x, y)) return w;
+      if ((w.type === "button" || w.type === "switch" || w.type === "knob" || w.type === "dial" || w.type === "laptimer" || w.type === "pad" || w.type === "stick" || (w.type === "lamp" && (w.key || w.act))) && inside(w, x, y)) return w;
     }
     return null;
   }
@@ -1275,6 +1320,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
 
   /* ---------------- voyants ---------------- */
   function lampOn(w, d) {
+    if (w.always || (w._down && (w.key || w.act))) return true;                       // d01 : voyant « toujours allume » (logo, bouton) / allume pendant l'appui
     if (!w.field && w.icon === "lights") return !!(d.lights || (+d.lightsStage || 0) >= 1);        // icone de phares sans donnee : suit les phares du jeu
     if (!w.field && w.icon === "highbeam") return (+d.lightsStage || 0) >= 2;
     if (!w.field) return false;
@@ -1970,7 +2016,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     }
   };
   const ICON_LIST = ["abs", "tc", "esp", "fuel", "lights", "highbeam", "engine", "water", "temp", "oil", "battery", "handbrake", "brakeT", "tpms", "pit", "drs", "warning", "neutral", "shift", "blinkL", "blinkR", "flag"];
-  RSIMC.ICON_LIST = ICON_LIST;
+  RSIMC.ICON_LIST = ICON_LIST; RSIMC.ICONS = ICONS; RSIMC.lampOn = lampOn;      // d01 : pictos / voyants extensibles par rsim_plus.js
 
   /* ---------------- valeurs par defaut ---------------- */
   Object.assign(DEFAULTS, {
@@ -1979,6 +2025,9 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     gear7: { w: 160, h: 220, color: "#ff2a1a", bg: "#0a0a0a", radius: 8 },
     arcbar: { w: 420, h: 220, field: "rpm", maxField: "maxRpm", segments: 40, color: "#3f8bff", zone1: 0.7, zone2: 0.9 },
     image: { w: 200, h: 120, fit: "contain" },
+    radar: { w: 600, h: 600, transparent: false, span: 60, radarStyle: "classic", rings: true, cross: true, ringStep: 10, ringCount: 3, lineColor: "#ffffff", lineAlpha: 0.1, lineW: 2,
+      meShape: "rect", meSize: 1, meColor: "#ff5a14", meOutlineColor: "#ffffff", oppShape: "rect", oppSize: 1, oppColorMode: "distance", oppNearColor: "#ff3b30", oppMidColor: "#ffb000",
+      oppFarColor: "#d1d5db", oppAheadColor: "#4da3ff", oppBehindColor: "#ff9f43", oppOutlineColor: "#000000", nearDist: 8, midDist: 18, showNum: true, numColor: "#000000", bars: true, barColor: "#ff3b30" },
     dial: { w: 170, h: 200, field: "tc", min: 0, max: 11, color: "#ffb000", plate: true, text: "TC", size: 18 },
     badge: { w: 140, h: 140, style: "number", text: "7" },
     switch: { w: 90, h: 150, style: "rocker", color: "#ff5a14", act: "key", key: "L", when: "press", vibrate: true },
@@ -2170,7 +2219,12 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       ["GPS de spéciale (la route défile)", "stagemap", { mode: "gps", w: 700, h: 700 }],
       ["Spéciale entière + ta position", "stagemap", { mode: "full", w: 700, h: 700 }],
       ["Carte du circuit + toutes les voitures", "trackmap", { w: 900, h: 600 }],
-      ["Radar (voitures autour)", "radar", { w: 600, h: 600 }],
+      ["Radar classique (transparent)", "radar", { w: 600, h: 600, transparent: true, lineAlpha: 0.3 }],
+      ["Radar rond (transparent)", "radar", { w: 520, h: 520, transparent: true, radarStyle: "round", lineAlpha: 0.3 }],
+      ["Radar grille (transparent)", "radar", { w: 600, h: 600, transparent: true, radarStyle: "box", lineAlpha: 0.25 }],
+      ["Radar spotter : alertes côté (transparent)", "radar", { w: 420, h: 600, transparent: true, radarStyle: "spotter", rings: false, cross: false, span: 40 }],
+      ["Radar arrière : demi-cercle (transparent)", "radar", { w: 600, h: 380, transparent: true, radarStyle: "rear", lineAlpha: 0.3 }],
+      ["Radar avec fond (voitures autour)", "radar", { w: 600, h: 600 }],
     ]],
   ];
   RSIMC.CATALOG = CAT;
@@ -4167,6 +4221,9 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     const fpsBadge = (x, y, w, h) => { box(x, y, w, h);              // FPS du jeu (PresentMon) : rouge sous 45, jaune sous 58
       L.push({ type: "label", x: x + 12, y, w: 90, h, text: "FPS", font: F2, size: Math.round(h * 0.42), color: T.lab || T.acc, bold: true, align: "left" },
         { type: "value", fit: true, x: x + 90, y, w: w - 100, h, field: "fps", decimals: 0, empty: "--", align: "right", font: F, size: Math.round(h * 0.7), color: T.text, dyf: T.dyf || 0, rules: fpsRules }); };
+    const ffbBadge = (x, y, w, h) => { box(x, y, w, h);              // FFB % (RaceRoom) : rouge au-dela de 100 (ecretage)
+      L.push({ type: "label", x: x + 12, y, w: 90, h, text: "FFB", font: F2, size: Math.round(h * 0.42), color: T.lab || T.acc, bold: true, align: "left" },
+        { type: "value", fit: true, x: x + 90, y, w: w - 100, h, field: "ffbPct", decimals: 0, suffix: " %", empty: "--", align: "right", font: F, size: Math.round(h * 0.7), color: T.text, dyf: T.dyf || 0, rules: [{ op: ">", v: 100, color: BD }] }); };
     if (ref === "auto:delta") {
       head("DELTA vs MEILLEUR TOUR");
       L.push({ type: "leds", x: 1130, y: 30, w: 440, h: 40, count: 12, mode: "lr", shape: "dot", offColor: T.panel, c1: T.led[0] || "#00e13c", c2: T.led[1] || "#ffd000", c3: T.led[2] || "#ff1a0d" },
@@ -4186,7 +4243,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       cell(30, 720, 360, 160, "POSITION", "pos", { prefix: "P" }); cell(410, 720, 380, 160, "DELTA", "delta", { format: "delta",
         rules: [{ op: ">", v: 0, color: BD }, { op: "<=", v: 0, color: GD }] });
       cell(810, 720, 380, 160, "DERNIER", "last", { format: "time" }); cell(1210, 720, 360, 160, "TOUR", "lap");
-      fpsBadge(1330, 20, 240, 60);
+      fpsBadge(1330, 20, 240, 60); ffbBadge(1070, 20, 240, 60);
     } else if (ref === "auto:map") {
       if (T.rally) L.push({ type: "stagemap", mode: "gps", x: 30, y: 30, w: 1130, h: 850, font: F2, bg: T.panel, radius: 14, acc: T.acc });   // rallye : GPS de la speciale
       else L.push({ type: "trackmap", x: 30, y: 30, w: 1130, h: 850, font: F2, bg: T.panel, radius: 14, dot: 16, trackW: 20 });
@@ -4202,7 +4259,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       L.push({ type: "radar", x: 30, y: 90, w: 1000, h: 790, font: F2, bg: T.panel, radius: 14, acc: T.acc });
       cell(1050, 90, 520, 250, "DEVANT", "gapAhead", { decimals: 1, prefix: "-" }); cell(1050, 360, 520, 250, "DERRIÈRE", "gapBehind", { decimals: 1, prefix: "+" });
       cell(1050, 630, 520, 250, "POSITION", "pos", { prefix: "P" });
-      fpsBadge(1330, 20, 240, 60);
+      fpsBadge(1330, 20, 240, 60); ffbBadge(1070, 20, 240, 60);
     } else {
       head("VOITURE");
       box(30, 90, 520, 790);
@@ -4214,7 +4271,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
         ["EAU °C", "water", { rules: [{ op: ">", v: 105, color: "#ff3b30" }] }], ["HUILE °C", "oil", { rules: [{ op: ">", v: 120, color: "#ff3b30" }] }], ["FREIN AV %", "bb", { decimals: 1 }],
         ["TC", "tc"], ["ABS", "abs"], ["MOTEUR", "map"]];
       C.forEach(([lab, f, o], i) => cell(570 + (i % 3) * 337, 90 + Math.floor(i / 3) * 267, 323, 253, lab, f, o));
-      fpsBadge(1330, 20, 240, 60);
+      fpsBadge(1330, 20, 240, 60); ffbBadge(1070, 20, 240, 60);
     }
     return AUTOC[key] = { id: ref.replace(":", "_"), name: AUTOPG[ref], w: 1600, h: 900, pages: [{ widgets: L }] };
   }

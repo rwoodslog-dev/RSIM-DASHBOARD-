@@ -348,6 +348,7 @@ let CATI = 0;
 function newWidget(type, extra) {
   const w = Object.assign({ id: uid(), type }, JSON.parse(JSON.stringify((RSIMC.DEFAULTS || {})[type] || { w: 200, h: 80 })), JSON.parse(JSON.stringify(extra || {})));
   w.w = w.w || 200; w.h = w.h || 80;
+  if ((RSIMC.FULLW || []).includes(type) && D) { w.x = 0; w.y = 0; w.w = D.w || 1000; w.h = D.h || 450; }      /* d01 : fond reactif = toute la page */
   if (w.x == null) w.x = Math.round(((D ? D.w || 1000 : 1000) - w.w) / 2); if (w.y == null) w.y = Math.round(((D ? D.h || 450 : 450) - w.h) / 2);
   return w;
 }
@@ -383,7 +384,7 @@ const GLAB = { night: "Lumineux avec les phares", style: "Style", ring: "Anneau 
   digital: "Valeur en chiffres", unit: "Unité", glass: "Verre bombé (reflet)", backlight: "Rétroéclairage avec les phares", blColor: "Couleur rétroéclairage", maxField: "Maximum = donnée",
   fmt: "Format", blinkColon: "« : » qui clignote", seconds: "Secondes", shadow: "Ombre de l'aiguille" };
 const LAB = {
-  transparent: "Fond transparent", page: "Page du dash", name: "Nom", x: "X", y: "Y", w: "Largeur", h: "Hauteur", rot: "Rotation (°)", shape: "Forme", bg2: "2e couleur (dégradé)", gradDir: "Sens du dégradé", fill: "Remplie", skew: "Inclinaison (%)", glow: "Lueur", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
+  transparent: "Fond transparent", span: "Portée du radar (m)", radarStyle: "Forme du radar", meShape: "Forme de ta voiture", meSize: "Taille de ta voiture", oppShape: "Forme des adversaires", oppSize: "Taille des adversaires", oppColorMode: "Couleur des adversaires selon", meColor: "Couleur de ta voiture", meOutlineColor: "Contour de ta voiture", oppNearColor: "Adversaire très proche", oppMidColor: "Adversaire proche", oppFarColor: "Adversaire éloigné (ou unique)", oppAheadColor: "Adversaire devant", oppBehindColor: "Adversaire derrière", oppOutlineColor: "Contour des adversaires", nearDist: "Très proche (m)", midDist: "Proche (m)", showNum: "Numéro de position sur les voitures", numColor: "Couleur du numéro", rings: "Lignes de distance (cercles / grille)", cross: "Croix centrale", ringStep: "Écart entre les lignes (m)", ringCount: "Nombre de cercles", lineColor: "Couleur des lignes", lineAlpha: "Opacité des lignes (0 à 1)", lineW: "Épaisseur des lignes", bars: "Barres d'alerte gauche / droite", barColor: "Couleur des barres d'alerte", page: "Page du dash", name: "Nom", x: "X", y: "Y", w: "Largeur", h: "Hauteur", rot: "Rotation (°)", shape: "Forme", bg2: "2e couleur (dégradé)", gradDir: "Sens du dégradé", fill: "Remplie", skew: "Inclinaison (%)", glow: "Lueur", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
   font: "Police", size: "Taille du texte", color: "Couleur", bg: "Fond", radius: "Arrondi", decimals: "Décimales", format: "Format", align: "Alignement",
   bold: "Gras", border: "Bordure", borderW: "Épaisseur bordure", count: "Nombre", key: "Touche du jeu", mod1: "+ touche (Ctrl/Maj/Alt)", mod2: "+ 2e touche",
   keyUp: "Touche du bouton ▲ (en plus)", keyDown: "Touche du bouton ▼ (en plus)",
@@ -397,17 +398,38 @@ let KEYS = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q",
   "NUM0","NUM1","NUM2","NUM3","NUM4","NUM5","NUM6","NUM7","NUM8","NUM9","NUMPLUS","NUMMINUS","NUMSTAR","NUMSLASH","NUMDOT","NUMENTER"];
 fetch("api/bindings").then(r => r.json()).then(j => { if (j && j.keys && j.keys.length) KEYS = j.keys; }).catch(() => {});
 const MODS = [["", "—"], ["LCTRL", "Ctrl"], ["LSHIFT", "Maj"], ["LALT", "Alt"], ["RCTRL", "Ctrl droit"], ["RSHIFT", "Maj droite"], ["RALT", "Alt Gr"]];
-const CTRL_T = ["button", "switch", "knob", "dial", "laptimer"];  // elements qu'on touche : toujours une touche a assigner
+const CTRL_T = ["button", "switch", "knob", "dial", "laptimer", "lamp"];  // elements qu'on touche : toujours une touche a assigner
 const codeToKey = e => { const c = e.code || ""; let m;
   if ((m = /^Key([A-Z])$/.exec(c))) return m[1]; if ((m = /^Digit(\d)$/.exec(c))) return m[1]; if ((m = /^Numpad(\d)$/.exec(c))) return "NUM" + m[1]; if (/^F\d{1,2}$/.test(c)) return c;
   return ({ Space: "SPACE", Enter: "ENTER", Escape: "ESC", Tab: "TAB", Backspace: "BACKSPACE", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT",
     Home: "HOME", End: "END", PageUp: "PGUP", PageDown: "PGDN", Insert: "INSERT", Delete: "DELETE", NumpadAdd: "NUMPLUS", NumpadSubtract: "NUMMINUS",
     NumpadMultiply: "NUMSTAR", NumpadDivide: "NUMSLASH", NumpadDecimal: "NUMDOT", NumpadEnter: "NUMENTER", Minus: "MINUS", Equal: "EQUALS", Comma: "COMMA",
     Period: "PERIOD", Slash: "SLASH", Semicolon: "SEMICOLON", Quote: "APOS", BracketLeft: "LBRACKET", BracketRight: "RBRACKET", Backslash: "BACKSLASH", Backquote: "GRAVE" })[c] || ""; };
-const SKIP = ["id", "type", "rules", "showIf", "zones", "zone1", "zone2", "zoneColor1", "zoneColor2", "dyf", "dash", "family"];
+const SKIP = ["carSrc", "meSrc", "oppSrc", "id", "type", "rules", "showIf", "zones", "zone1", "zone2", "zoneColor1", "zoneColor2", "dyf", "dash", "family"];
 /* ---------- courbe de regime : degrade a plusieurs couleurs (facon SIM Dashboard) ---------- */
 let GSEL = 0;
 const GRADT = ["rpmflex", "stageprog"];               /* elements avec degrade de couleurs */
+/* d01 : curseur voiture des cartes (GPS 3D, GPS 2D, circuit) : forme au choix ou ton PNG (fond transparent, nez vers le haut, carre ~128 px) */
+function carUI(w) {
+  const im = w.carSrc ? (RSIMC.imgSrc ? RSIMC.imgSrc(w.carSrc) : w.carSrc) : "";
+  return `<div style="grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px;border:1px solid #2a2e36;border-radius:10px;margin-bottom:6px">
+    <b>Curseur voiture · mon PNG</b>${im ? `<img src="${esc(im)}" style="width:44px;height:44px;object-fit:contain;background:#000;border-radius:6px">` : '<span style="color:var(--m)">aucun</span>'}
+    <button type="button" data-c="cargal">${TOUCH ? "📷 Galerie" : "🖼 Fichier PNG"}</button>${w.carSrc ? '<button type="button" data-c="carrm">✕</button>' : ""}
+    <span style="color:var(--m);font-size:12.5px">PNG à fond transparent, nez de la voiture vers le haut, carré ~128×128 px (réduit à 256 px max). Puis « Curseur voiture » = « Mon image PNG ».</span></div>`;
+}
+function readCar(file, cb) {
+  if (!file || !/^image\//.test(file.type)) return toast("Ce n'est pas une image");
+  const fr = new FileReader();
+  fr.onload = () => { const im = new Image(); im.onload = () => { const M = 256, k = Math.min(1, M / Math.max(im.width, im.height)), c2 = document.createElement("canvas");
+      c2.width = Math.max(1, Math.round(im.width * k)); c2.height = Math.max(1, Math.round(im.height * k)); c2.getContext("2d").drawImage(im, 0, 0, c2.width, c2.height); cb(c2.toDataURL("image/png")); };
+    im.onerror = () => toast("Image illisible"); im.src = fr.result; };
+  fr.readAsDataURL(file);
+}
+function carWire(w) {
+  const q = k => $("props").querySelector(`[data-c="${k}"]`);
+  if (q("cargal")) q("cargal").onclick = () => pickFile(null, f => readCar(f, src => { snap(); w.carSrc = src; w.carShape = "png"; style(); }));
+  if (q("carrm")) q("carrm").onclick = () => { snap(); delete w.carSrc; if (w.carShape === "png") w.carShape = "arrow"; style(); };
+}
 /* curseur de la progression de speciale : image PNG de la galerie ou logo du PC (copie aussi sur le telephone) */
 function curUI(w) {
   const src = w.cursorSrc, im = src ? (RSIMC.imgSrc ? RSIMC.imgSrc(src) : src) : "";
@@ -415,6 +437,28 @@ function curUI(w) {
     <b>Curseur image</b>${im ? `<img src="${esc(im)}" style="width:44px;height:44px;object-fit:contain;background:#000;border-radius:6px">` : '<span style="color:var(--m)">aucune</span>'}
     <button type="button" data-c="gal">${TOUCH ? "📷 Galerie" : "🖼 Fichier PNG"}</button><button type="button" data-c="logo">🚘 Logos</button>${src ? '<button type="button" data-c="rm">✕</button>' : ""}
     <span style="color:var(--m);font-size:12.5px">Taille : réglage « Taille du curseur » plus bas</span></div>`;
+}
+/* radar : image PNG (ou logo) de TA voiture et des adversaires (copie reduite, transparence gardee) */
+function carBlock(w, key, title) {
+  const src = w[key], im = src ? (RSIMC.imgSrc ? RSIMC.imgSrc(src) : src) : "";
+  return `<div style="grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px;border:1px solid #2a2e36;border-radius:10px;margin-bottom:6px">
+    <b>${title}</b>${im ? `<img src="${esc(im)}" style="width:44px;height:44px;object-fit:contain;background:#000;border-radius:6px">` : '<span style="color:var(--m)">aucune : forme ci-dessous</span>'}
+    <button type="button" data-car="${key}|gal">${TOUCH ? "📷 Galerie" : "🖼 Fichier PNG"}</button><button type="button" data-car="${key}|logo">🚘 Logos</button>${src ? `<button type="button" data-car="${key}|rm">✕</button>` : ""}
+    <span style="color:var(--m);font-size:12.5px">PNG vue du dessus, avant vers le haut.</span></div>`;
+}
+function carUI(w) { return carBlock(w, "meSrc", "Ta voiture (image)") + carBlock(w, "oppSrc", "Voitures adverses (image)"); }
+function carShrink(src, cb) {
+  const im = new Image(); im.onload = () => { const k = Math.min(1, 320 / Math.max(im.width, im.height)), cv2 = document.createElement("canvas");
+    cv2.width = Math.max(1, Math.round(im.width * k)); cv2.height = Math.max(1, Math.round(im.height * k)); cv2.getContext("2d").drawImage(im, 0, 0, cv2.width, cv2.height);
+    cb(cv2.toDataURL("image/png")); }; im.onerror = () => cb(src); im.src = src;
+}
+function carWire(w) {
+  for (const key of ["meSrc", "oppSrc"]) {
+    const q = k => $("props").querySelector(`[data-car="${key}|${k}"]`), set = src => { snap(); w[key] = src; style(); };
+    q("gal").onclick = () => pickFile(src => carShrink(src, set));
+    q("logo").onclick = () => logoPick(set);
+    if (q("rm")) q("rm").onclick = () => { snap(); delete w[key]; style(); };
+  }
 }
 function curWire(w) {
   const q = k => $("props").querySelector(`[data-c="${k}"]`);
@@ -435,6 +479,101 @@ function logoPick(cb) {                              /* choisir un logo (voiture
         <img src="${esc(RSIMC.imgSrc ? RSIMC.imgSrc("img/logos/" + f) : "img/logos/" + f)}" loading="lazy" style="width:72px;height:56px;object-fit:contain">${esc(n)}</button>`).join("");
       g.querySelectorAll("[data-lf]").forEach(b => b.onclick = () => { m.remove(); cb("img/logos/" + b.dataset.lf); }); };
     inp.oninput = draw; m.querySelector("button").onclick = () => m.remove(); draw(); });
+}
+/* ---- choix d'icone de voyant : liste enorme (voyants d'origine + touches clavier + ~7 400 pictos), recherche en francais ---- */
+const ICON_FR = {
+  echap: "esc escape", echappement: "esc escape", tabulation: "tab", entree: "enter return", espace: "space", majuscule: "shift", majuscules: "shift caps", controle: "ctrl", suppr: "del delete", retour: "back return", ctrl: "ctrl", fin: "end", debut: "home", page: "pgup pgdn",
+  soleil: "sunny sun", ensoleille: "sunny", nuage: "cloud", nuageux: "cloudy cloud", pluie: "rain rainy", pleut: "rain", neige: "snow snowy snowflake", orage: "lightning storm", eclair: "lightning flash", vent: "wind windy", brouillard: "fog", brume: "fog",
+  grele: "hail", lune: "moon night", nuit: "night moon", jour: "sunny", etoile: "star", arc: "rainbow", parapluie: "umbrella", tornade: "tornado", chaud: "fire hot thermometer-high", froid: "snowflake cold thermometer-low", glace: "snowflake ice", temperature: "thermometer", meteo: "weather",
+  pause: "pause", lecture: "play", play: "play", stop: "stop", arret: "stop", suivant: "skip-next next", precedent: "skip-previous previous", avance: "fast-forward forward", rembobine: "rewind", enregistre: "record", enregistrer: "record", enregistrement: "record rec", rec: "record rec", boucle: "repeat", aleatoire: "shuffle", musique: "music", son: "volume", volume: "volume", muet: "mute volume-off", casque: "headphones headset", micro: "microphone", radio: "radio", haut: "up", bas: "down", gauche: "left", droite: "right", avant: "forward up", arriere: "backward down rewind",
+  photo: "camera image", camera: "camera video", video: "video", film: "movie film", ecran: "monitor desktop", television: "television", image: "image",
+  voiture: "car", auto: "car", moto: "motorbike motorcycle", camion: "truck", bus: "bus", avion: "airplane", bateau: "ferry sail boat", velo: "bike bicycle", tracteur: "tractor", taxi: "taxi", ambulance: "ambulance", police: "police", pompier: "fire-truck",
+  volant: "steering wheel", frein: "brake", pneu: "tire", roue: "tire wheel", jante: "tire", moteur: "engine", essence: "gas fuel", carburant: "fuel gas", plein: "gas-station", batterie: "battery", electrique: "ev flash", prise: "plug", recharge: "ev-station charging",
+  huile: "oil", eau: "water", liquide: "water coolant", refroidissement: "coolant fan thermometer", ventilateur: "fan", clim: "air-conditioner snowflake", climatisation: "air-conditioner", chauffage: "radiator heat", degivrage: "defrost", essuie: "wiper", glace2: "windshield", pare: "windshield", brise: "windshield",
+  porte: "door", coffre: "car-back", capot: "car-hood", ceinture: "seatbelt", airbag: "airbag", siege: "seat", phares: "lightbulb car-light", phare: "car-light-high car-light-dimmed", feux: "car-light traffic-light", lampe: "lightbulb lamp", ampoule: "lightbulb", clignotant: "arrow", warning: "hazard alert", detresse: "hazard alert",
+  vitesse: "speedometer gauge", compteur: "speedometer gauge", tours: "gauge", jauge: "gauge", boite: "shift gearbox cog", rapport: "cog gear", turbo: "turbo gauge", nitro: "flash lightning", suspension: "car-shock", differentiel: "cog",
+  drapeau: "flag", damier: "flag-checkered", arrivee: "flag-checkered", depart: "flag traffic-light", podium: "podium trophy", trophee: "trophy", coupe: "trophy", medaille: "medal", classement: "podium format-list-numbered",
+  piste: "road", route: "road", virage: "turn", chemin: "road", circuit: "road", carte: "map", gps: "crosshairs-gps map-marker", boussole: "compass", position: "map-marker", cible: "target", itineraire: "directions route", pit: "garage wrench", stand: "garage", garage: "garage", atelier: "wrench",
+  outil: "wrench tools", outils: "tools wrench", cle: "key wrench", reglage: "cog tune settings", reglages: "cog tune settings", parametre: "cog settings", engrenage: "cog", curseur: "tune slider", bouton: "button circle toggle", interrupteur: "toggle switch", molette: "knob dial", pave: "dpad",
+  attention: "alert warning", danger: "alert skull warning", alerte: "alert bell", erreur: "alert close-circle", info: "information", aide: "help", question: "help", ok: "check", valide: "check", valider: "check", annule: "close cancel", croix: "close", plus: "plus", moins: "minus", egal: "equal",
+  cloche: "bell", alarme: "alarm bell", sirene: "alarm-light siren", bombe: "bomb", feu2: "fire", flamme: "fire", fumee: "smoke", explosion: "explosion", poison: "skull", radioactif: "radioactive", bouclier: "shield", cadenas: "lock", verrou: "lock", ouvre: "lock-open", ferme: "lock", cle2: "key",
+  temps: "clock timer", horloge: "clock", chrono: "timer stopwatch", minuteur: "timer", sablier: "hourglass", calendrier: "calendar", heure: "clock", historique: "history",
+  maison: "home", accueil: "home", menu: "menu", recherche: "magnify", loupe: "magnify", poubelle: "delete trash", supprime: "delete", sauvegarde: "content-save", enregistre2: "content-save", telecharge: "download", televerse: "upload", partage: "share", lien: "link", copie: "content-copy", colle: "content-paste", imprime: "printer",
+  telephone: "phone cellphone", portable: "cellphone", appel: "phone", message: "message", chat: "chat", mail: "email", courrier: "email", wifi: "wifi", bluetooth: "bluetooth", usb: "usb", antenne: "antenna", signal: "signal", reseau: "network", satellite: "satellite", cloud2: "cloud-upload", serveur: "server",
+  ordinateur: "desktop laptop", pc: "desktop-tower", clavier: "keyboard", souris: "mouse", manette: "gamepad controller", joystick: "joystick", jeu: "gamepad controller", casque2: "virtual-reality", realite: "virtual-reality",
+  oeil: "eye", yeux: "eye", visible: "eye", cache: "eye-off", main: "hand", pouce: "thumb", doigt: "gesture", bras: "arm", personne: "account", utilisateur: "account", equipe: "account-group", pilote: "racing-helmet account", casque3: "racing-helmet", copilote: "account", ingenieur: "account-tie", chef: "account-star",
+  coeur: "heart", pouce2: "thumb-up", like: "thumb-up", smiley: "emoticon", content: "emoticon-happy", triste: "emoticon-sad", fete: "party-popper", cadeau: "gift", cafe: "coffee", biere: "beer", pizza: "pizza", burger: "hamburger", eau2: "water", pomme: "apple", chien: "dog", chat2: "cat", oiseau: "bird", poisson: "fish", arbre: "tree", fleur: "flower", feuille: "leaf",
+  tout: "all", rond: "circle", carre: "square", triangle: "triangle", losange: "rhombus", fleche: "arrow", chevron: "chevron", rotation: "rotate", tourne: "rotate sync", rafraichir: "refresh reload", synchro: "sync", echange: "swap", zoom: "magnify-plus-outline magnify-minus-outline", plein2: "fullscreen", plus2: "plus-circle", reduire: "arrow-collapse", agrandir: "arrow-expand",
+  luminosite: "brightness", contraste: "contrast", couleur: "palette", peinture: "palette format-paint", dessin: "pencil brush", gomme: "eraser", texte: "format-text text", police: "format-font", aligne: "format-align", liste: "format-list", tableau: "table", graphique: "chart", courbe: "chart-line", barre: "chart-bar", camembert: "chart-pie", stats: "chart", analyse: "chart-line", delta: "delta",
+  argent: "cash currency", euro: "currency-eur", dollar: "currency-usd", panier: "cart", boutique: "store", etiquette: "tag", code: "code", bug: "bug", donnees: "database", fichier: "file", dossier: "folder", document: "file-document", note: "note", livre: "book", ecole: "school"
+};
+const ICON_CATS = [
+  ["", "Tout", null], ["v", "Voyants", n => !n.includes(":")], ["k", "Touches", n => n.startsWith("key:")],
+  ["meteo", "Météo", /weather|sun|cloud|rain|snow|wind|fog|storm|lightning|thermometer|umbrella|moon|tornado|hail|rainbow|water-percent/],
+  ["media", "Médias", /play|pause|stop|record|skip|rewind|fast-forward|volume|music|video|camera|microphone|headphones|movie|film|eject|shuffle|repeat|image|television/],
+  ["fleches", "Flèches", /arrow|chevron|undo|redo|rotate|swap|navigation|call-|menu-(up|down|left|right)|compass|rotate/],
+  ["auto", "Voiture / course", /^mdi:(car|truck|motorbike|bus|bike|tire|engine|gas|fuel|steering|speedometer|seat|wiper|garage|road|traffic|flag|license|oil|battery|ev-|taxi|van|tractor|wrench|horn|racing|trophy|podium|medal|seatbelt|airbag|radiator|fan|gauge|turbine|axle|rv-|snowmobile|moped|scooter|jeep)/],
+  ["alertes", "Alertes / sécurité", /alert|warning|bell|alarm|siren|bug|shield|lock|help|information|check|cancel|error|bomb|fire|flash|radioactive|biohazard|skull|hazard|close-circle|stop-circle/],
+  ["temps", "Temps", /clock|timer|stopwatch|calendar|history|timelapse|hourglass|speedometer|av-timer/],
+  ["reglages", "Réglages", /cog|settings|tune|slider|wrench|tools|toggle|switch|dots|dial|knob|equalizer|brightness|contrast|adjust|gesture-tap/],
+  ["nav", "Navigation", /map|compass|navigation|gps|crosshairs|target|directions|signpost|route|pin|marker|home|flag/],
+  ["com", "Communication", /phone|message|chat|email|mail|wifi|bluetooth|usb|radio|antenna|signal|broadcast|podcast|satellite|share|link|cast/],
+  ["clavier", "Clavier / manette", /keyboard|mouse|gamepad|controller|joystick|numeric|alpha|format-|apple-keyboard|dpad/]
+];
+const iconNorm = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function iconMatch(hay, q, any) {            /* « soleil nuage » : score de pertinence (0 = pas trouve), mots entiers en francais ou en anglais ; any = un seul mot suffit */
+  const toks = iconNorm(q).split(/[^a-z0-9←↑→↓+*\/=-]+/).filter(Boolean), words = hay.split(/[^a-z0-9←↑→↓+*\/=]+/).filter(Boolean);
+  let tot = 0, hit = 0;
+  for (const t of toks) {
+    const alts = [t]; for (const k of [t, t.replace(/[sx]$/, "")]) if (ICON_FR[k]) alts.push(...ICON_FR[k].split(" "));
+    if (t.length >= 3) for (const k in ICON_FR) if (k !== t && k.startsWith(t)) alts.push(...ICON_FR[k].split(" "));
+    let best = 0;
+    for (const a of alts) { if (a.includes("-")) { if (hay.includes(a)) best = 3; continue; }
+      for (const w of words) { if (w === a) best = Math.max(best, 3); else if (a.length > 3 && w.startsWith(a)) best = Math.max(best, 2); } }
+    if (best) hit++; else if (!any) return 0;
+    tot += best;
+  }
+  return hit ? tot : 0;
+}
+function iconPick(cur, cb) {
+  const m = document.createElement("div"); m.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.9);display:flex;flex-direction:column;padding:12px;gap:8px";
+  m.innerHTML = `<div style="display:flex;gap:8px"><input type="search" placeholder="Chercher : soleil, nuage, pause, échap, pluie, volant, drapeau…" style="flex:1;padding:10px;border-radius:10px;border:1px solid #333;background:#111;color:#fff"><button style="padding:10px 14px;border-radius:10px;background:#222;color:#fff;border:1px solid #444">✕</button></div>
+    <div data-cats style="display:flex;gap:6px;flex-wrap:wrap"></div><div data-info style="color:#9aa3ad;font-size:12.5px"></div>
+    <div data-grid style="flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;align-content:start"></div>`;
+  document.body.appendChild(m);
+  const inp = m.querySelector("input"), grid = m.querySelector("[data-grid]"), info = m.querySelector("[data-info]"), cats = m.querySelector("[data-cats]");
+  let cat = "", shown = 0, list = [], ITEMS = [];
+  const build = () => {
+    const base = (RSIMC.ICON_LIST || []).filter(n => RSIMC.ICONS && RSIMC.ICONS[n]).concat(["dot", "text"]).map(n => [n, n, iconNorm(n)]);
+    const keys = (RSIMC.KEYCAPS || []).map(n => [n, "Touche " + n.slice(4), iconNorm("touche key " + n.slice(4))]);
+    const mdi = Object.keys(window.RSIM_MDI || {}).map(n => ["mdi:" + n, n, "mdi:" + n]);
+    ITEMS = base.concat(keys, mdi); refresh();
+  };
+  const refresh = () => {
+    const f = (ICON_CATS.find(c => c[0] === cat) || ICON_CATS[0])[2], q = inp.value.trim();
+    const pool = ITEMS.filter(it => !f || (typeof f === "function" ? f(it[0]) : f.test(it[0])));
+    const rank = any => pool.map(it => [it, iconMatch(it[2] + " " + iconNorm(it[1]), q, any)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1] || a[0][1].length - b[0][1].length).map(x => x[0]);
+    list = !q ? pool : (rank(false).length ? rank(false) : rank(true));
+    shown = 0; grid.innerHTML = ""; more();
+    info.textContent = list.length + " icône" + (list.length > 1 ? "s" : "") + (window.RSIM_MDI ? "" : " (chargement de la bibliothèque…)");
+  };
+  const more = () => {
+    const old = grid.querySelector("[data-more]"); if (old) old.remove();
+    list.slice(shown, shown + 240).forEach(([n, lab]) => {
+      const b = document.createElement("button"); b.title = lab; b.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;background:#15181d;border:1px solid " + (n === cur ? "#ff8a00" : "#2a2e36") + ";border-radius:8px;color:#aab;font-size:9.5px;overflow:hidden";
+      const cv = document.createElement("canvas"); cv.width = cv.height = 44; const g = cv.getContext("2d");
+      try { const fn = RSIMC.ICONS[n]; if (fn) fn(g, 22, 22, 48, "#ffffff"); else if (n === "text") { g.fillStyle = "#fff"; g.font = "700 18px sans-serif"; g.textAlign = "center"; g.fillText("Aa", 22, 28); } else if (n === "dot") { g.fillStyle = "#fff"; g.beginPath(); g.arc(22, 22, 14, 0, 7); g.fill(); } } catch (e) {}
+      const sp = document.createElement("span"); sp.style.cssText = "max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"; sp.textContent = lab.replace(/^mdi:/, "");
+      b.append(cv, sp); b.onclick = () => { m.remove(); cb(n); }; grid.appendChild(b);
+    });
+    shown = Math.min(list.length, shown + 240);
+    if (shown < list.length) { const b = document.createElement("button"); b.dataset.more = 1; b.textContent = "Afficher plus (" + (list.length - shown) + ")"; b.style.cssText = "grid-column:1/-1;padding:12px;border-radius:10px;background:#222;color:#fff;border:1px solid #444"; b.onclick = more; grid.appendChild(b); }
+  };
+  ICON_CATS.forEach(([id, lab]) => { const b = document.createElement("button"); b.textContent = lab; b.dataset.c = id; b.style.cssText = "padding:6px 12px;border-radius:16px;border:1px solid #444;background:" + (id === cat ? "#ff8a00" : "#1b1f26") + ";color:#fff;font-size:13px";
+    b.onclick = () => { cat = id; cats.querySelectorAll("button").forEach(x => x.style.background = x.dataset.c === cat ? "#ff8a00" : "#1b1f26"); refresh(); }; cats.appendChild(b); });
+  inp.oninput = refresh; m.querySelector("button").onclick = () => m.remove();
+  build(); inp.focus();
+  if (RSIMC.mdiReady) RSIMC.mdiReady(build);                  /* charge les ~7 400 pictos puis complete la liste */
 }
 function gradOf(w) {
   if (!Array.isArray(w.grad) || !w.grad.length) {          /* ancien reglage c1..c5 -> degrade libre */
@@ -495,17 +634,30 @@ function style() {
   if (w.type === "gauge" || w.type === "clock") { const D0 = (RSIMC.DEFAULTS || {})[w.type] || {};       /* anciens elements : tous les reglages proposes */
     for (const k in D0) if (!(k in w) && !["w", "h", "style", "field", "label", "min", "max", "step", "div", "redFrom", "maxField"].includes(k)) w[k] = JSON.parse(JSON.stringify(D0[k]));
     if (w.type === "gauge" && !("style" in w)) w.style = ""; }
+  if (["gps", "stagemap", "trackmap"].includes(w.type)) { const D1 = { transparent: false, noInfo: false, carShape: "default", carSize: 1, carColor: "#e10600" };   /* d01 : anciens elements aussi */
+    for (const k in D1) if (!(k in w)) w[k] = D1[k]; }
+  if (w.type === "radar") { const D0 = (RSIMC.DEFAULTS || {}).radar || {};       /* anciens radars : nouveaux reglages proposes */
+    if (w.carSrc && !w.meSrc) { w.meSrc = w.carSrc; delete w.carSrc; }                   /* anciens reglages d05/d06 : renommes pour ne pas melanger avec le GPS */
+    if (["rect", "pill", "arrow", "circle", "diamond"].includes(w.carShape) && !w.meShape) { w.meShape = w.carShape; delete w.carShape; }
+    for (const k in D0) if (!(k in w) && k !== "w" && k !== "h") w[k] = (k === "meColor" && w.acc) ? w.acc : D0[k]; }
   const keys = ["x", "y", "w", "h", "rot"].concat(Object.keys(w).filter(k => !["x", "y", "w", "h", "rot", "src"].includes(k) && !SKIP.includes(k) && !(GRADT.includes(w.type) && /^(c[1-5]|p[2-5]|pLast|color|useGrad|cursorSrc)$/.test(k)) && (typeof w[k] !== "object" || w[k] === null)));
-  const hasImg = w.type === "image" || w.type === "laptimer" || (w.type === "panel" && w.style === "image") || (w.type === "button" && w.style === "image");
+  const hasImg = w.type === "image" || w.type === "laptimer" || (w.type === "panel" && w.style === "image") || (w.type === "button" && w.style === "image") || (w.type === "lamp" && w.icon === "image");
   if (["value", "bar", "gauge", "lamp"].includes(w.type) && !keys.includes("field")) keys.splice(4, 0, "field");
   if (w.type === "gauge" && keys.includes("style")) { keys.splice(keys.indexOf("style"), 1); keys.splice(5, 0, "style"); }
   if (CTRL_T.includes(w.type)) {                          /* touche du jeu : toujours proposee (Ctrl / Maj / Alt + touche) */
     const KK = w.type === "dial" ? ["keyPlus", "mod1Plus", "keyMinus", "mod1Minus"] : w.type === "laptimer" ? ["keyUp", "keyDown", "key"] : ["key", "mod1", "mod2"];   // molette : touche + et touche -
     ["mod1", "mod2", "key", "keyPlus", "mod1Plus", "mod2Plus", "keyMinus", "mod1Minus", "mod2Minus", "keyUp", "keyDown"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });
     keys.splice(5, 0, ...KK); }
-  if (w.type === "button") { ["when", "holdSec"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });       /* facon d'appuyer : en tete des reglages */
+  if (w.type === "button" || w.type === "lamp") { ["when", "holdSec"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });       /* facon d'appuyer : en tete des reglages */
     keys.splice(5, 0, "when"); if (w.when === "timed") keys.splice(6, 0, "holdSec"); }
+  if (w.type === "lamp" && !keys.includes("act")) keys.splice(5, 0, "act");           /* d01 : voyant cliquable = touche du jeu OU action RSIM */
+  const isMap = ["gps", "stagemap", "trackmap"].includes(w.type);
   const inp = k => { const v = w[k];
+    const OPT = (list, cur) => list.map(([a, b]) => `<option value="${esc(a)}" ${a === (cur ?? "") ? "selected" : ""}>${esc(b)}</option>`).join("");
+    if (k === "act" && w.type === "lamp") return `<select data-k="act">${OPT((RSIMC.D01 || {}).ACTS || [["", "Touche du jeu"]], v || "")}</select>`;
+    if (k === "trigger" && w.type === "reactbg") return `<select data-k="trigger">${OPT((RSIMC.D01 || {}).TRIGGERS || [], v || "shift")}</select>`;
+    if (k === "fx" && w.type === "reactbg") return `<select data-k="fx">${OPT((RSIMC.D01 || {}).FX || [], v || "fill")}</select>`;
+    if (k === "carShape") return `<select data-k="carShape">${OPT(RSIMC.CAR_SHAPES || [["default", "Flèche d'origine"]], v || "default")}</select>`;
     const PO = (RSIMC.PLUS_OPTS || {})[k + "_" + w.type] || (RSIMC.PLUS_OPTS || {})[k]; if (PO && GRADT.includes(w.type)) return `<select data-k="${k}">${PO.map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "when") return `<select data-k="when">${[["press", "Appui simple"], ["repeat", "Répété tant que j'appuie (rafale)"], ["hold", "Maintenu tant que j'appuie"],
       ["timed", "1 appui = maintien de X secondes"], ["release", "Au relâchement"]].map(([a, b]) => `<option value="${a}" ${a === (v || "press") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
@@ -514,7 +666,8 @@ function style() {
     if (k === "holdSec") return `<select data-k="holdSec">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(a => `<option value="${a}" ${a === (+v || 2) ? "selected" : ""}>${a} s</option>`).join("")}</select>`;
     if (k === "field") return `<select data-k="field">${(RSIMC.FIELDS || []).map(([f, n]) => `<option value="${f}" ${f === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
     if (k === "font") return `<select data-k="font">${(RSIMC.FONT_LIST || []).map(f => `<option ${f === v ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>`;
-    if (k === "icon" && RSIMC.ICON_LIST) return `<select data-k="icon">${RSIMC.ICON_LIST.concat(["dot", "text"]).map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
+    if (k === "icon" && RSIMC.ICON_LIST) { const L0 = RSIMC.ICON_LIST.concat(["dot", "text"]); if (v && !L0.includes(v)) L0.push(v);
+      return `<select data-k="icon">${L0.map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select><button type="button" data-iconpick style="margin-top:6px;width:100%;padding:8px;border-radius:8px;border:1px solid #444;background:#1b1f26;color:#fff">🔎 Choisir parmi des milliers d'icônes</button>`; }
     if (k === "look") return `<select data-k="look">${["led", "lcd", "vfd", "amber", "white", "green", "dot"].map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
     if (k === "view") return `<select data-k="view">${[["3d", "3D suivie"], ["2d", "2D suivie"], ["full", "Entière (vue du dessus)"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "shape") return `<select data-k="shape">${[["round", "Rectangle arrondi"], ["rect", "Rectangle"], ["ellipse", "Cercle / ovale"], ["triangle", "Triangle"], ["triangleR", "Triangle rectangle"], ["diamond", "Losange"], ["hexagon", "Hexagone"], ["octagon", "Octogone"], ["parallelogram", "Parallélogramme"], ["trapeze", "Trapèze"], ["chevron", "Chevron"], ["arrow", "Flèche"], ["star", "Étoile"], ["line", "Ligne"], ["aero", "Panneau course (coins coupés)"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
@@ -530,12 +683,15 @@ function style() {
     if (k === "count" && w.type === "pncards") return `<select data-k="count">${[1, 2, 3].map(a => `<option value="${a}" ${a === +v ? "selected" : ""}>${a} note${a > 1 ? "s" : ""}</option>`).join("")}</select>`;
     if (k === "gradDir") return `<select data-k="gradDir">${[["v", "Vertical"], ["h", "Horizontal"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "bg2") return `<span style="display:flex;gap:6px"><input type="color" data-k="bg2" value="${esc(v || "#000000")}"><button type="button" data-nog="1" style="padding:4px 8px">sans</button></span>`;
+    if (k === "meShape" || k === "oppShape") return `<select data-k="${k}">${[["rect", "Voiture (rectangle)"], ["pill", "Capsule"], ["arrow", "Flèche"], ["circle", "Rond"], ["diamond", "Losange"]].map(([a, b]) => `<option value="${a}" ${a === (v || "rect") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "radarStyle") return `<select data-k="radarStyle">${[["classic", "Classique (cercles)"], ["round", "Rond (écran radar)"], ["box", "Grille (carré)"], ["spotter", "Spotter (alertes côté)"], ["rear", "Arrière (demi-cercle)"]].map(([a, b]) => `<option value="${a}" ${a === (v || "classic") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "oppColorMode") return `<select data-k="oppColorMode">${[["distance", "Distance (proche = rouge)"], ["single", "Une seule couleur"], ["class", "Classe de voiture"], ["fb", "Devant / derrière"]].map(([a, b]) => `<option value="${a}" ${a === (v || "distance") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
     if (k === "fit") return `<select data-k="fit">${["contain", "cover", "stretch"].map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
     if (k === "align" || k === "labelAlign") return `<select data-k="${k}">${["left", "center", "right"].map(a => `<option ${a === v ? "selected" : ""}>${a}</option>`).join("")}</select>`;
     if (typeof v === "boolean") return `<input type="checkbox" data-k="${k}" ${v ? "checked" : ""}>`;
     if ((/color|^bg$|border$|Color/.test(k) || w.type === "gauge" || w.type === "clock") && (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v))) return `<input type="color" data-k="${k}" value="${esc(v)}">`;
     return `<input type="${typeof v === "number" ? "number" : "text"}" data-k="${k}" value="${esc(v)}">`; };
-  $("props").innerHTML = (GRADT.includes(w.type) ? gradUI(w) : "") + (w.type === "stageprog" ? curUI(w) : "") + (hasImg ? `<div class="img">${w.type === "laptimer" ? '<b style="display:block;margin-bottom:4px">Logo sous l\'écran (remplace le nom)</b>' : ""}${w.src ? `<img src="${esc(w.src)}">` : '<span style="color:var(--m)">' + (w.type === "laptimer" ? "Pas de logo : le nom est affiché" : "Pas encore d\'image") + '</span>'}<button id="pImg" class="pri">${TOUCH ? "📷 Choisir dans la galerie" : "🖼 Choisir une image"}</button>${w.type === "laptimer" && w.src ? '<button id="pImgDel">✕ Enlever le logo</button>' : ""}
+  $("props").innerHTML = (w.type === "radar" ? carUI(w) : "") + (GRADT.includes(w.type) ? gradUI(w) : "") + (w.type === "stageprog" ? curUI(w) : "") + (isMap ? carUI(w) : "") + (hasImg ? `<div class="img">${w.type === "laptimer" ? '<b style="display:block;margin-bottom:4px">Logo sous l\'écran (remplace le nom)</b>' : ""}${w.src ? `<img src="${esc(w.src)}">` : '<span style="color:var(--m)">' + (w.type === "laptimer" ? "Pas de logo : le nom est affiché" : "Pas encore d\'image") + '</span>'}<button id="pImg" class="pri">${TOUCH ? "📷 Choisir dans la galerie" : "🖼 Choisir une image"}</button>${w.type === "laptimer" && w.src ? '<button id="pImgDel">✕ Enlever le logo</button>' : ""}
       ${TOUCH ? "" : '<span style="color:var(--m);font-size:12.5px">ou glisse-dépose un fichier sur le dash</span>'}</div>` : "") + keys.map(k => { const L0 = ((w.type === "gauge" || w.type === "clock") && GLAB[k]) || LAB[k] || k; return `<label class="${typeof w[k] === "boolean" ? "cb" : ""}">${typeof w[k] === "boolean" ? inp(k) + esc(L0) : esc(L0) + inp(k)}</label>`; }).join("");
   $("props").querySelectorAll("[data-nog]").forEach(b => b.onclick = () => { w.bg2 = ""; style(); });
   $("props").querySelectorAll("[data-nof]").forEach(b => b.onclick = () => { snap(); w.face2 = ""; style(); });
@@ -547,6 +703,10 @@ function style() {
   if ($("pImg")) $("pImg").onclick = () => pickFile(src => { snap(); w.src = src; if (w.type === "panel") w.style = "image"; style(); });
   if ($("pImgDel")) $("pImgDel").onclick = () => { snap(); delete w.src; style(); };
   if (w.type === "stageprog") curWire(w);
+  if (w.type === "radar") carWire(w);
+  if (isMap) carWire(w);
+  if (w.type === "lamp") { const ic = $("props").querySelector('[data-k="icon"]'); if (ic) ic.addEventListener("change", () => style()); }
+  { const ib = $("props").querySelector("[data-iconpick]"); if (ib) ib.onclick = () => iconPick(w.icon, n => { snap(); w.icon = n; style(); }); }   /* liste enorme d'icones */   /* icone « image » : propose le fichier */
   $("props").querySelectorAll("[data-learn]").forEach(b => b.onclick = () => { const kf = b.dataset.learn, sfx = kf.slice(3); b.textContent = "… appuie";
     const h = e => { e.preventDefault(); e.stopPropagation(); removeEventListener("keydown", h, true); const k = codeToKey(e);
       if (k) { snap(); w[kf] = k; w["mod1" + sfx] = e.ctrlKey ? "LCTRL" : e.shiftKey ? "LSHIFT" : e.altKey ? "LALT" : "";
@@ -577,7 +737,7 @@ function dropImage(file, x, y) {
   if (x == null) { x = cv.width / 2; y = cv.height / 2; }                 /* galerie : au milieu du dash */
   readImg(file, (src, iw, ih) => {
     const ws = page().widgets, hitW = [...ws].reverse().find(w => x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h &&
-      (w.type === "image" || (w.type === "button" && w.style === "image")));
+      (w.type === "image" || (w.type === "button" && w.style === "image") || (w.type === "lamp" && w.icon === "image")));
     snap();
     if (hitW) { hitW.src = src; SEL = hitW.id; ui(); return toast("Image remplacée"); }
     const k = Math.min(1, Math.min(cv.width * 0.4 / iw, cv.height * 0.5 / ih)), n = newWidget("image", { src, w: Math.round(iw * k), h: Math.round(ih * k) });

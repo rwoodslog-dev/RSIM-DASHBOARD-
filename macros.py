@@ -540,6 +540,13 @@ class Macros:
                 self._wait(float(self.cfg["gap"]))
         return True, "FFB %d -> %d %% (%d appui(s) %s)" % (cur, self.current_ffb, abs(delta), k)
 
+    def track_ffb(self, k):
+        """Bouton physique FFB+/FFB- (touche liee dans le jeu, RSIM ne l'envoie pas) : on suit juste le % (k = +1 / -1)."""
+        if self.current_ffb is None:
+            return False                           # pas calibre : dis « calibrage volant » + valeur actuelle
+        self._set_ffb(self.current_ffb + FFB_STEP * k)
+        return True
+
     def _track(self, mid, k):
         """Un appui sur TC+/TC-/ABS+/ABS-/FFB+/FFB- fait evoluer le niveau suivi (borne comme le jeu)."""
         if mid in ("ffb_plus", "ffb_minus") and self.current_ffb is not None:

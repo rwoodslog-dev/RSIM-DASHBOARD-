@@ -740,6 +740,9 @@ class R3E:
             px, _py, pz = f64n(b, 56, 3)
             if (px or pz) and abs(px) < 1e6 and abs(pz) < 1e6:
                 d["posX"], d["posZ"] = round(px, 2), round(pz, 2)
+            vx, _vy, vz = f64n(b, 80, 3)                   # vitesse monde (m/s) : cap pour le radar, des que la voiture roule (sinon le radar le deduit)
+            if 4 < vx * vx + vz * vz < 1e6:
+                d["heading"] = math.atan2(vx, vz)
             d["session"] = {0: "Practice", 1: "Qualifying", 2: "Race", 3: "Warmup"}.get(i32(b, 780), "")
             me_slot, n = i32(b, 1288), max(0, min(i32(b, 2008), 128))
             board = []
@@ -1270,6 +1273,10 @@ class DirtRally(UdpGame):
         d["trackLen"] = f[61] or None
         d["lapPct"] = max(0.0, min(1.0, f[2] / f[61])) if f[61] > 0 else None
         d["posX"], d["posZ"] = f[4], f[6]
+        if f[7] > 2 and (f[8] or f[10]):
+            d["heading"] = math.atan2(f[8], f[10])         # cap (vitesse monde) : curseur voiture du GPS
+        if f[61] > 100:                                    # le jeu n'envoie pas de nom : speciale / circuit reconnus par leur longueur (GPS, trace, notes, delta)
+            d["track"] = ("Circuit %d m" if int(round(f[60])) >= 2 else "Spéciale %d m") % round(f[61])
         d["brakeT"] = [f[53], f[54], f[51], f[52]]
         d["tyreP"] = [f[57] * 0.0689476, f[58] * 0.0689476, f[55] * 0.0689476, f[56] * 0.0689476] if f[55] > 0 else [None] * 4
         d["last"] = f[62] or None

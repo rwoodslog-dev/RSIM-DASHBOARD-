@@ -1228,3 +1228,236 @@
   if (C.CATALOG && !C.CATALOG.some(x => x[0] === "Chrono boîtier")) C.CATALOG.splice(1, 0, ["Chrono boîtier", "⏱", LT]);
   C.PLUS.TIMER = LT;
 })();
+
+/* =====================================================================================================
+   d01 : VOYANTS CLIQUABLES + nouveaux pictos / logos, FONDS REACTIFS (shift light, drapeaux, pit limiter, donnee libre),
+   CARTES TRANSPARENTES + curseur voiture au choix (forme ou PNG). Tout est ajoute ici : rien d'existant n'est change.
+   ===================================================================================================== */
+;(function () {
+  "use strict";
+  const C = window.RSIMC; if (!C || !C.R) return;
+  const R = C.R, val = C.val, H = C.H_ || {};
+  const PI = Math.PI, TAU = PI * 2;
+  const nil = v => v === null || v === undefined || (typeof v === "number" && isNaN(v));
+  function RR(c, x, y, w, h, r) { r = Math.max(0, Math.min(r || 0, w / 2, h / 2)); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  const label = (c, s, x, y, size, col) => { c.save(); c.font = "700 " + Math.max(6, size) + "px Rajdhani, Roboto, Arial, sans-serif"; c.fillStyle = col; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(s, x, y); c.restore(); };
+
+  /* ---------------- 1. nouveaux pictos (utilisables dans tous les styles de voyant : plat, verre, pictogramme seul) ---------------- */
+  const NEWICONS = {
+    camera(c, x, y, s, col) { c.strokeStyle = col; c.fillStyle = col; c.lineWidth = s * 0.06; c.lineJoin = "round";
+      RR(c, x - s * 0.36, y - s * 0.2, s * 0.5, s * 0.4, s * 0.07); c.stroke();
+      c.beginPath(); c.moveTo(x + s * 0.14, y - s * 0.05); c.lineTo(x + s * 0.37, y - s * 0.2); c.lineTo(x + s * 0.37, y + s * 0.2); c.lineTo(x + s * 0.14, y + s * 0.05); c.closePath(); c.stroke();
+      c.beginPath(); c.arc(x - s * 0.22, y - s * 0.08, s * 0.04, 0, TAU); c.fill(); },
+    mirror(c, x, y, s, col) { c.strokeStyle = col; c.lineWidth = s * 0.06; c.lineJoin = "round";
+      RR(c, x - s * 0.38, y - s * 0.26, s * 0.76, s * 0.34, s * 0.12); c.stroke();
+      c.beginPath(); c.moveTo(x, y + s * 0.08); c.lineTo(x, y + s * 0.24); c.moveTo(x - s * 0.12, y + s * 0.3); c.lineTo(x + s * 0.12, y + s * 0.3); c.stroke();
+      c.lineWidth = s * 0.04; c.beginPath(); c.moveTo(x - s * 0.22, y - s * 0.02); c.lineTo(x - s * 0.08, y - s * 0.18); c.moveTo(x - s * 0.04, y - s * 0.02); c.lineTo(x + s * 0.1, y - s * 0.18); c.stroke(); },
+    hgate(c, x, y, s, col) { c.strokeStyle = col; c.fillStyle = col; c.lineWidth = s * 0.05; c.lineCap = "round";
+      const cx = [x - s * 0.26, x, x + s * 0.26], t = y - s * 0.26, b = y + s * 0.26;
+      cx.forEach(q => { c.beginPath(); c.moveTo(q, t); c.lineTo(q, b); c.stroke(); });
+      c.beginPath(); c.moveTo(cx[0], y); c.lineTo(cx[2], y); c.stroke();
+      cx.forEach((q, i) => { label(c, String(i * 2 + 1), q, t - s * 0.1, s * 0.15, col); label(c, String(i * 2 + 2), q, b + s * 0.1, s * 0.15, col); }); c.lineCap = "butt"; },
+    seq(c, x, y, s, col) { c.strokeStyle = col; c.fillStyle = col; c.lineWidth = s * 0.06; c.lineCap = "round";
+      c.beginPath(); c.moveTo(x, y - s * 0.2); c.lineTo(x, y + s * 0.2); c.stroke();
+      c.beginPath(); c.moveTo(x - s * 0.14, y - s * 0.24); c.lineTo(x, y - s * 0.38); c.lineTo(x + s * 0.14, y - s * 0.24); c.stroke();
+      c.beginPath(); c.moveTo(x - s * 0.14, y + s * 0.24); c.lineTo(x, y + s * 0.38); c.lineTo(x + s * 0.14, y + s * 0.24); c.stroke();
+      label(c, "+", x - s * 0.3, y - s * 0.2, s * 0.22, col); label(c, "−", x - s * 0.3, y + s * 0.2, s * 0.22, col); c.lineCap = "butt"; },
+    shifter(c, x, y, s, col) { c.strokeStyle = col; c.fillStyle = col; c.lineWidth = s * 0.07; c.lineCap = "round";
+      c.beginPath(); c.arc(x, y - s * 0.2, s * 0.15, 0, TAU); c.fill();
+      c.beginPath(); c.moveTo(x, y - s * 0.05); c.lineTo(x, y + s * 0.22); c.stroke();
+      RR(c, x - s * 0.28, y + s * 0.22, s * 0.56, s * 0.12, s * 0.04); c.stroke(); c.lineCap = "butt"; },
+    wheel(c, x, y, s, col) { c.strokeStyle = col; c.fillStyle = col; c.lineWidth = s * 0.07; c.lineCap = "round";
+      c.beginPath(); c.arc(x, y, s * 0.34, 0, TAU); c.stroke();
+      c.beginPath(); c.arc(x, y, s * 0.07, 0, TAU); c.fill();
+      c.beginPath(); c.moveTo(x - s * 0.34, y); c.lineTo(x - s * 0.07, y); c.moveTo(x + s * 0.07, y); c.lineTo(x + s * 0.34, y); c.moveTo(x, y + s * 0.07); c.lineTo(x, y + s * 0.34); c.stroke(); c.lineCap = "butt"; },
+    rec(c, x, y, s, col) { c.strokeStyle = col; c.fillStyle = col; c.lineWidth = s * 0.06;                       // enregistrement : rond plein dans un anneau + REC
+      c.beginPath(); c.arc(x, y - s * 0.06, s * 0.3, 0, TAU); c.stroke();
+      c.beginPath(); c.arc(x, y - s * 0.06, s * 0.17, 0, TAU); c.fill();
+      label(c, "REC", x, y + s * 0.34, s * 0.2, col); },
+    photo(c, x, y, s, col) { c.strokeStyle = col; c.fillStyle = col; c.lineWidth = s * 0.06; c.lineJoin = "round";   // appareil photo : boitier, bosse du viseur, objectif, flash
+      RR(c, x - s * 0.38, y - s * 0.2, s * 0.76, s * 0.5, s * 0.08); c.stroke();
+      c.beginPath(); c.moveTo(x - s * 0.14, y - s * 0.2); c.lineTo(x - s * 0.08, y - s * 0.32); c.lineTo(x + s * 0.1, y - s * 0.32); c.lineTo(x + s * 0.16, y - s * 0.2); c.stroke();
+      c.beginPath(); c.arc(x, y + s * 0.05, s * 0.17, 0, TAU); c.stroke();
+      c.beginPath(); c.arc(x + s * 0.27, y - s * 0.1, s * 0.035, 0, TAU); c.fill(); },
+    wiper(c, x, y, s, col) { const px = x, py = y + s * 0.3, r = s * 0.56, a1 = -PI * 0.82, a2 = -PI * 0.18;      // essuie-glace : balai, position opposee en transparence, zone balayee, gouttes
+      c.strokeStyle = col; c.fillStyle = col; c.lineCap = "round";
+      c.lineWidth = s * 0.035; c.beginPath(); c.arc(px, py, r, a1, a2); c.stroke();
+      c.lineWidth = s * 0.075; c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(a1) * r * 0.98, py + Math.sin(a1) * r * 0.98); c.stroke();
+      c.save(); c.globalAlpha *= 0.45; c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(a2) * r * 0.98, py + Math.sin(a2) * r * 0.98); c.stroke(); c.restore();
+      c.beginPath(); c.arc(px, py, s * 0.07, 0, TAU); c.fill();
+      [[0.3, -0.02, 0.035], [0.2, 0.08, 0.03], [-0.3, 0.02, 0.03]].forEach(([dx, dy, rr]) => { c.beginPath(); c.arc(x + s * dx, y + s * dy, s * rr, 0, TAU); c.fill(); }); c.lineCap = "butt"; },
+    replay(c, x, y, s, col) { c.strokeStyle = col; c.fillStyle = col; c.lineWidth = s * 0.06; c.lineCap = "round";
+      c.beginPath(); c.arc(x, y, s * 0.3, -PI * 0.15, PI * 1.45); c.stroke();
+      c.beginPath(); c.moveTo(x + s * 0.34, y - s * 0.22); c.lineTo(x + s * 0.34, y - s * 0.02); c.lineTo(x + s * 0.14, y - s * 0.1); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(x - s * 0.06, y - s * 0.1); c.lineTo(x + s * 0.12, y); c.lineTo(x - s * 0.06, y + s * 0.1); c.closePath(); c.fill(); c.lineCap = "butt"; },
+  };
+  if (C.ICONS) Object.keys(NEWICONS).forEach(k => { if (!C.ICONS[k]) C.ICONS[k] = NEWICONS[k]; });
+  if (C.ICON_LIST) Object.keys(NEWICONS).concat(["image"]).forEach(k => { if (!C.ICON_LIST.includes(k)) C.ICON_LIST.push(k); });
+
+  /* ---------------- 1b. GRANDE BIBLIOTHEQUE D'ICONES : touches clavier (key:ESC...) + ~7 400 pictos Material Design (mdi:weather-sunny...) ----------------
+     Le choix se fait dans l'editeur (bouton « Choisir parmi des milliers d'icones »). Les pictos mdi: sont dans icons_mdi.js, charge seulement quand il sert. */
+  const JS_BASE = ((document.currentScript && document.currentScript.src) || "").replace(/[^\/]*$/, "");
+  const KEYS = ["ESC", "TAB", "ENTER", "SPACE", "SHIFT", "CTRL", "ALT", "CAPS", "BACK", "DEL", "INS", "HOME", "END", "PGUP", "PGDN", "PAUSE", "PRTSC", "SCROLL", "NUM", "WIN", "MENU", "←", "↑", "→", "↓"]
+    .concat(Array.from({ length: 12 }, (_, i) => "F" + (i + 1)), "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""), "0123456789".split(""),
+      ["+", "−", "*", "/", "=", ".", ",", ";", ":", "'", "[", "]", "\\", "`", "<", ">", "?", "!", "@", "#", "$", "%", "&", "(", ")", "_", "~", "|"]);
+  const keycap = t => (c, x, y, s, col) => {                       // touche de clavier : cadre + relief + libelle
+    const arrow = /^[←↑→↓]$/.test(t), W = s * (t.length > 3 ? 0.86 : t.length > 1 && !arrow ? 0.74 : 0.6), H = s * 0.6;
+    c.save(); c.strokeStyle = col; c.lineJoin = "round"; c.lineWidth = Math.max(1.5, s * 0.05);
+    RR(c, x - W / 2, y - H / 2 - s * 0.02, W, H, s * 0.11); c.stroke();
+    c.globalAlpha *= 0.45; c.lineWidth = Math.max(1, s * 0.03); RR(c, x - W / 2 + s * 0.06, y - H / 2 + s * 0.035, W - s * 0.12, H - s * 0.13, s * 0.07); c.stroke();
+    c.restore();
+    label(c, t, x, y - s * 0.02, s * (arrow ? 0.4 : t.length <= 1 ? 0.38 : t.length === 2 ? 0.28 : t.length === 3 ? 0.23 : t.length === 4 ? 0.19 : 0.16), col);
+  };
+  if (C.ICONS) KEYS.forEach(k => { C.ICONS["key:" + k] = keycap(k); });
+  C.KEYCAPS = KEYS.map(k => "key:" + k);
+  const MDI = { st: 0, cbs: [], p2d: {}, done: false };
+  function mdiIcon(n) {
+    return (c, x, y, s, col) => {
+      let p = MDI.p2d[n]; if (!p) { try { p = MDI.p2d[n] = new Path2D(window.RSIM_MDI[n]); } catch (e) { return; } }
+      const k = s * 0.8 / 24; c.save(); c.translate(x - 12 * k, y - 12 * k); c.scale(k, k); c.fillStyle = col; c.fill(p); c.restore();
+    };
+  }
+  function mdiRegister() { const L = window.RSIM_MDI; if (!L || MDI.done || !C.ICONS) return; MDI.done = true; Object.keys(L).forEach(n => { C.ICONS["mdi:" + n] = mdiIcon(n); }); }
+  function mdiReady(cb) {                                          // charge icons_mdi.js une seule fois puis rappelle cb
+    if (window.RSIM_MDI) { mdiRegister(); if (cb) cb(); return; }
+    if (cb) MDI.cbs.push(cb);
+    if (MDI.st) return; MDI.st = 1;
+    const sc = document.createElement("script"); sc.src = JS_BASE + "icons_mdi.js"; sc.async = true;
+    sc.onload = () => { MDI.st = 2; mdiRegister(); MDI.cbs.splice(0).forEach(f => { try { f(); } catch (e) {} }); };
+    sc.onerror = () => { MDI.st = 0; console.warn("icons_mdi.js introuvable"); };
+    document.head.appendChild(sc);
+  }
+  function ensureIcon(w) { const i = w && w.icon; if (typeof i === "string" && i.startsWith("mdi:") && C.ICONS && !C.ICONS[i]) { C.ICONS[i] = () => {}; mdiReady(); } }   // vide le temps du chargement
+  C.mdiReady = mdiReady;
+  { const bd = R.dial; if (bd) R.dial = (c, w, d, t) => { ensureIcon(w); return bd(c, w, d, t); }; }
+
+  /* ---------------- 2. voyant : logo / image perso, effet d'appui (le clic lui-meme est gere par RSIMC.hit + pressActions) ---------------- */
+  const baseLamp = R.lamp;
+  R.lamp = (c, w, d, t) => {
+    ensureIcon(w);
+    const clickable = !!(w.key || w.act);
+    if (w.icon === "image" && w.src) {
+      const on = (C.lampOn ? C.lampOn(w, d) : true) && !(w.blink && Math.floor(t * 4) % 2);
+      if (H.frame) H.frame(c, w, w.bg);
+      c.save(); c.globalAlpha *= on ? 1 : (w.offAlpha === undefined || w.offAlpha === "" ? 0.35 : +w.offAlpha);
+      if (on && w.glow !== 0 && w.onColor) { c.shadowColor = w.onColor; c.shadowBlur = w.glow || 10; }
+      if (C.drawImg) C.drawImg(c, w.src, w.x + 2, w.y + 2, w.w - 4, w.h - 4, "contain");
+      c.restore();
+    } else baseLamp(c, w, d, t);
+    if (clickable && w._down) { c.save(); RR(c, w.x, w.y, w.w, w.h, w.radius === undefined ? Math.min(w.w, w.h) * 0.2 : w.radius); c.fillStyle = "rgba(255,255,255,.22)"; c.fill(); c.restore(); }   // retour visuel de l'appui
+  };
+
+  /* ---------------- 3. fonds reactifs : transparents quand c'est eteint, translucides en couleur quand c'est actif / clignote ---------------- */
+  const FLAGS = [["flagBlack", "#ff2a1a"], ["flagBlue", "#1f6bff"], ["flagYellow", "#ffd000"], ["flagWhite", "#ffffff"], ["flagChecker", "#ffffff"]];
+  function reactState(w, d) {
+    const tr = w.trigger || "shift";
+    if (tr === "pit") return { on: !!d.limiter, col: w.color || "#1f6bff" };
+    if (tr === "flag") { for (const [k, col] of FLAGS) if (d[k] && +d[k] !== 0) return { on: true, col, flag: true };
+      if (w.greenToo && d.flagGreen) return { on: true, col: "#21e05d", flag: true }; return { on: false }; }
+    if (tr === "custom") { if (!w.field) return { on: false }; return { on: !!H.test && H.test(val(d, w.field), w.op || ">=", +w.v), col: w.color || "#2f7bff" }; }
+    const pct = d.maxRpm > 0 && !nil(d.rpm) ? d.rpm / d.maxRpm * 100 : null;                     // shift light : regime >= seuil (% du max)
+    const lim = w.useShiftRpm && d.shiftRpm > 0 && d.maxRpm > 0 ? d.shiftRpm / d.maxRpm * 100 : (+w.v || 96);
+    return { on: pct !== null && pct >= lim, col: w.color || "#2f7bff" };
+  }
+  R.reactbg = (c, w, d, t) => {
+    const s = reactState(w, d); if (!s.on) return;                                                 // eteint = rien du tout (transparence totale)
+    const fx = w.fx || "fill", hz = Math.max(0.5, +w.hz || 6);
+    if (w.blink !== false && fx !== "pulse" && !(s.flag && w.flagSteady) && Math.floor(t * hz * 2) % 2 === 1) return;
+    c.save(); RR(c, w.x, w.y, w.w, w.h, w.radius || 0); c.clip();
+    if (fx === "pulse") c.globalAlpha *= 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * TAU * Math.min(hz, 4)));
+    if (fx === "edges") {
+      const e = Math.min(w.w, w.h) * 0.32;
+      [[w.x, w.y, w.x + e, w.y, w.x, w.y, e, w.h], [w.x + w.w, w.y, w.x + w.w - e, w.y, w.x + w.w - e, w.y, e, w.h],
+       [w.x, w.y, w.x, w.y + e, w.x, w.y, w.w, e], [w.x, w.y + w.h, w.x, w.y + w.h - e, w.x, w.y + w.h - e, w.w, e]].forEach(([x1, y1, x2, y2, rx, ry, rw, rh]) => {
+        const g = c.createLinearGradient(x1, y1, x2, y2); g.addColorStop(0, s.col); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(rx, ry, rw, rh); });
+    } else { c.fillStyle = s.col; c.fillRect(w.x, w.y, w.w, w.h); }
+    c.restore();
+  };
+  C.FULLW = (C.FULLW || []).concat(["reactbg"]);                                                   // l'editeur le cree pleine page
+  Object.assign(C.DEFAULTS, { reactbg: { x: 0, y: 0, w: 1000, h: 450, trigger: "shift", color: "#2f7bff", opacity: 0.4, blink: true, hz: 6, fx: "fill", v: 96, radius: 0, field: "tcActive", op: ">=", useShiftRpm: false, flagSteady: false, greenToo: false } });
+
+  /* ---------------- 4. curseur voiture des cartes (GPS 3D, GPS 2D, circuit) : forme au choix ou PNG ---------------- */
+  const SHAPES = {
+    arrow: [[0, -1.3], [1, 0.8], [0, 0.35], [-1, 0.8]], chevron: [[0, -1.1], [1, 0.9], [0, 0.35], [-1, 0.9]],
+    triangle: [[0, -1.2], [0.95, 0.9], [-0.95, 0.9]], diamond: [[0, -1.2], [0.8, 0], [0, 1.2], [-0.8, 0]],
+  };
+  C.CAR_SHAPES = [["default", "Flèche d'origine"], ["arrow", "Flèche"], ["chevron", "Chevron"], ["triangle", "Triangle"], ["diamond", "Losange"], ["dot", "Point"], ["ring", "Cible"],
+    ["pin", "Repère (goutte)"], ["car", "Voiture (dessin vue du dessus)"], ["carpng", "Voiture (image vue du dessus)"], ["png", "Mon image PNG"]];
+  C.carMark = (c, w, size, ang) => {
+    const k = w.carShape; if (!k || k === "default") return false;
+    const s = size * (+w.carSize || 1), col = w.carColor || w.arrow || "#e10600";
+    if (k === "png" || k === "carpng") {
+      const im = C.pimg ? C.pimg(k === "png" ? w.carSrc : "img/car-top.png") : null; if (!im) return false;
+      c.save(); if (ang) c.rotate(ang); const r = im.naturalWidth / im.naturalHeight, hh = s * (k === "carpng" ? 2.4 : 2), ww = hh * r;
+      c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = 6; c.drawImage(im, -ww / 2, -hh / 2, ww, hh); c.restore(); return true; }
+    c.save(); if (ang) c.rotate(ang); c.fillStyle = col; c.strokeStyle = w.carOutline || "#ffffff"; c.lineWidth = Math.max(1.5, s * 0.14); c.lineJoin = "round";
+    c.shadowColor = "rgba(0,0,0,.55)"; c.shadowBlur = 5;
+    if (SHAPES[k]) { c.beginPath(); SHAPES[k].forEach(([x, y], i) => i ? c.lineTo(x * s, y * s) : c.moveTo(x * s, y * s)); c.closePath(); c.fill(); c.stroke(); }
+    else if (k === "dot") { c.beginPath(); c.arc(0, 0, s * 0.85, 0, TAU); c.fill(); c.stroke(); }
+    else if (k === "ring") { c.beginPath(); c.arc(0, 0, s * 0.8, 0, TAU); c.lineWidth = s * 0.3; c.strokeStyle = col; c.stroke(); c.beginPath(); c.moveTo(0, -s * 1.25); c.lineTo(s * 0.4, -s * 0.8); c.lineTo(-s * 0.4, -s * 0.8); c.closePath(); c.fill(); }
+    else if (k === "pin") { c.beginPath(); c.moveTo(0, s * 1.2); c.bezierCurveTo(s * 1.3, -s * 0.2, s * 0.9, -s * 1.2, 0, -s * 1.2); c.bezierCurveTo(-s * 0.9, -s * 1.2, -s * 1.3, -s * 0.2, 0, s * 1.2); c.closePath(); c.fill(); c.stroke();
+      c.beginPath(); c.arc(0, -s * 0.35, s * 0.28, 0, TAU); c.fillStyle = "#fff"; c.fill(); }
+    else if (k === "car") {                                                                         // voiture vue du dessus, nez en haut
+      c.shadowBlur = 0; c.fillStyle = "#0b0b0b"; c.lineWidth = Math.max(1, s * 0.06); [[-0.78, -0.72], [0.78, -0.72], [-0.78, 0.72], [0.78, 0.72]].forEach(([x, y]) => { RR(c, (x - 0.16) * s, (y - 0.28) * s, 0.32 * s, 0.56 * s, 0.06 * s); c.fill(); c.stroke(); });
+      c.shadowBlur = 5; c.fillStyle = col; c.beginPath(); c.moveTo(0, -1.3 * s); c.bezierCurveTo(0.62 * s, -1.2 * s, 0.6 * s, -0.5 * s, 0.56 * s, -0.2 * s); c.lineTo(0.62 * s, 1.0 * s);
+      c.quadraticCurveTo(0.6 * s, 1.3 * s, 0, 1.3 * s); c.quadraticCurveTo(-0.6 * s, 1.3 * s, -0.62 * s, 1.0 * s); c.lineTo(-0.56 * s, -0.2 * s); c.bezierCurveTo(-0.6 * s, -0.5 * s, -0.62 * s, -1.2 * s, 0, -1.3 * s); c.closePath(); c.fill(); c.stroke();
+      c.shadowBlur = 0; c.fillStyle = "rgba(0,0,0,.55)"; RR(c, -0.36 * s, -0.55 * s, 0.72 * s, 0.6 * s, 0.18 * s); c.fill(); }
+    c.restore(); return true;
+  };
+
+  /* ---------------- 5. etiquettes de l'editeur + catalogue ---------------- */
+  C.PLUS_LAB = C.PLUS_LAB || {};
+  Object.assign(C.PLUS_LAB, { always: "Toujours allumé", offAlpha: "Opacité éteint (0-1)", hz: "Clignotements par seconde", trigger: "Déclencheur", fx: "Effet",
+    useShiftRpm: "Seuil = rupteur de la voiture (si connu)", flagSteady: "Drapeaux : sans clignoter", greenToo: "Drapeau vert aussi",
+    noInfo: "Sans infos (km, %, nom)", carShape: "Curseur voiture", carSize: "Taille du curseur", carColor: "Couleur du curseur", carOutline: "Contour du curseur" });
+  C.PLUS_OPTS = C.PLUS_OPTS || {};
+  C.D01 = {
+    TRIGGERS: [["shift", "Rupteur / passage de rapport (régime)"], ["pit", "Pit limiter (limiteur stands)"], ["flag", "Drapeaux sur piste (jaune, bleu, blanc, damier, noir)"], ["custom", "Donnée libre (au choix)"]],
+    FX: [["fill", "Plein (surcouche translucide)"], ["edges", "Bords lumineux (centre libre)"], ["pulse", "Pulsation douce"]],
+    ACTS: [["", "Touche du jeu (ci-dessous)"], ["page_next", "Page suivante du dash"], ["page_prev", "Page précédente du dash"], ["dash_next", "Dash suivant"], ["dash_prev", "Dash précédent"], ["cap_photo", "Photo"], ["cap_video", "Vidéo (début / fin)"], ["cap_replay", "Replay (clip)"]],
+  };
+  const LB = { w: 120, h: 120 };
+  const CLICK = [
+    ["Caméra · clic = changer de caméra", "lamp", { icon: "camera", always: true, onColor: "#ffffff", key: "", w: 120, h: 120 }],
+    ["Rétroviseur · clic = touche du jeu", "lamp", { icon: "mirror", always: true, onColor: "#ffffff", key: "", w: 120, h: 120 }],
+    ["Boîte en H · clic = touche du jeu", "lamp", { icon: "hgate", always: true, onColor: "#ffffff", key: "", w: 130, h: 130 }],
+    ["Boîte séquentielle · clic = touche du jeu", "lamp", { icon: "seq", always: true, onColor: "#ffffff", key: "", w: 120, h: 120 }],
+    ["Pommeau (shifter) · clic = touche du jeu", "lamp", { icon: "shifter", always: true, onColor: "#ffffff", key: "", w: 120, h: 120 }],
+    ["Volant · clic = touche du jeu", "lamp", { icon: "wheel", always: true, onColor: "#ffffff", key: "", w: 120, h: 120 }],
+    ["Replay · clic = touche du jeu", "lamp", { icon: "replay", always: true, onColor: "#ffffff", key: "", w: 120, h: 120 }],
+    ["Essuie-glaces · clic = touche du jeu", "lamp", { icon: "wiper", always: true, onColor: "#ffffff", key: "", w: 120, h: 120 }],
+    ["REC vidéo · clic = début / fin (rouge clignotant quand ça enregistre)", "lamp", { icon: "rec", act: "cap_video", field: "recOn", op: "==", v: 1, onColor: "#ff2a1a", offColor: "#8a8f98", blink: true, key: "", w: 120, h: 120 }],
+    ["Photo · clic = prendre une photo", "lamp", { icon: "photo", act: "cap_photo", always: true, onColor: "#ffffff", key: "", w: 120, h: 120 }],
+    ["Replay · clic = enregistrer un clip (bleu si le replay tourne)", "lamp", { icon: "replay", act: "cap_replay", field: "bufOn", op: "==", v: 1, onColor: "#2f7bff", offColor: "#8a8f98", key: "", w: 120, h: 120 }],
+    ["Caméra (style verre)", "lamp", { lens: true, icon: "camera", always: true, onColor: "#ffffff", key: "", w: 120, h: 120 }],
+    ["Rétroviseur (style verre)", "lamp", { lens: true, icon: "mirror", always: true, onColor: "#ffffff", key: "", w: 120, h: 120 }],
+    ["Boîte en H (style verre)", "lamp", { lens: true, icon: "hgate", always: true, onColor: "#ffffff", key: "", w: 130, h: 130 }],
+    ["Essuie-glaces (style verre)", "lamp", { lens: true, icon: "wiper", always: true, onColor: "#ffffff", key: "", w: 120, h: 120 }],
+    ["REC vidéo (style verre)", "lamp", { lens: true, icon: "rec", act: "cap_video", field: "recOn", op: "==", v: 1, onColor: "#ff2a1a", offColor: "#8a8f98", blink: true, key: "", w: 120, h: 120 }],
+    ["Photo (style verre)", "lamp", { lens: true, icon: "photo", act: "cap_photo", always: true, onColor: "#ffffff", key: "", w: 120, h: 120 }],
+    ["Replay clip (style verre)", "lamp", { lens: true, icon: "replay", act: "cap_replay", field: "bufOn", op: "==", v: 1, onColor: "#2f7bff", offColor: "#8a8f98", key: "", w: 120, h: 120 }],
+    ["Mon logo / image (PNG) cliquable", "lamp", { icon: "image", always: true, key: "", w: 140, h: 140 }],
+    ["Texte libre cliquable", "lamp", { icon: "text", text: "CAM", always: true, onColor: "#ffffff", key: "", w: 160, h: 80, size: 40 }],
+  ];
+  const REACT = [
+    ["Shift light · fond bleu qui clignote au rupteur", "reactbg", { trigger: "shift", color: "#2f7bff", fx: "fill", opacity: 0.4 }],
+    ["Shift light · fond rouge qui clignote", "reactbg", { trigger: "shift", color: "#ff1a0d", fx: "fill", opacity: 0.4 }],
+    ["Shift light · bords lumineux (centre libre)", "reactbg", { trigger: "shift", color: "#ff2a1a", fx: "edges", opacity: 0.85 }],
+    ["Shift light · pulsation douce", "reactbg", { trigger: "shift", color: "#ff2bd6", fx: "pulse", opacity: 0.35 }],
+    ["Pit limiter · fond bleu clignotant", "reactbg", { trigger: "pit", color: "#1f6bff", fx: "fill", opacity: 0.4, hz: 2 }],
+    ["Drapeaux sur piste · fond de la couleur du drapeau", "reactbg", { trigger: "flag", fx: "fill", opacity: 0.35, hz: 2 }],
+    ["Drapeaux · bords lumineux", "reactbg", { trigger: "flag", fx: "edges", opacity: 0.9, hz: 2 }],
+    ["Fond réactif perso (choisis la donnée)", "reactbg", { trigger: "custom", field: "tcActive", op: ">=", v: 1, color: "#2f7bff", fx: "fill", opacity: 0.35 }],
+  ];
+  const MAPS = [
+    ["GPS 3D · tracé seul, fond transparent", "gps", { transparent: true, noInfo: true, carShape: "arrow", carSize: 1, carColor: "#e10600", w: 500, h: 500, view: "3d" }],
+    ["GPS 2D spéciale · tracé seul, fond transparent", "stagemap", { transparent: true, noInfo: true, carShape: "arrow", carSize: 1, carColor: "#e10600", w: 500, h: 500 }],
+    ["Circuit complet · tracé seul, fond transparent", "trackmap", { transparent: true, noInfo: true, carShape: "arrow", carSize: 1, carColor: "#e10600", w: 600, h: 450 }],
+    ["Circuit · tracé seul avec voiture (dessin)", "trackmap", { transparent: true, noInfo: true, carShape: "car", carSize: 1, carColor: "#ff5a14", w: 600, h: 450 }],
+  ];
+  if (C.CATALOG && !C.CATALOG.some(x => x[0] === "Voyants cliquables")) {
+    const at = Math.min(C.CATALOG.length, 2);
+    C.CATALOG.splice(at, 0, ["Voyants cliquables", "👆", CLICK], ["Fonds réactifs", "⚡", REACT], ["Cartes transparentes", "🗺", MAPS]);
+  }
+})();

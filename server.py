@@ -409,6 +409,11 @@ class State:
         elif act in ("overlay", "overlay_lock"):              # notes par-dessus le jeu : afficher / verrouiller
             k = "on" if act == "overlay" else "locked"
             overlay_set(self, {k: not self.ov.get(k)})
+        elif act in ("ffbpct_plus", "ffbpct_minus"):          # bouton de box FFB +/- lie dans le jeu : RSIM suit le % affiche (aucune touche envoyee)
+            m = getattr(self, "macros", None)
+            if not m or not m.track_ffb(1 if act == "ffbpct_plus" else -1):
+                print("  ! FFB % non suivi : dis « calibrage volant » + la valeur actuelle")
+                return False
         elif act.startswith("ffb_"):                          # overlay FFB en jeu : afficher, choisir la sensation, +/-
             ffb_action(self, act)
         elif act == "pn_learn":                               # apprentissage des pacenotes (ecoute du copilote du jeu)
