@@ -617,7 +617,7 @@ async function recStart2(attempt = 0) {
       else { $("recSt").innerHTML = "✅ Vidéo envoyée : <b>" + x.file + "</b><br>Dossier : " + (SRV_FOLDER || "videos") + " — dans Capture vidéo d'ici quelques secondes."; return; } }
     const a = document.createElement("a"), nm = "RSIM_studio_" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + "." + ext;
     a.href = URL.createObjectURL(new Blob(all, { type: mt.split(";")[0] })); a.download = nm; document.body.appendChild(a); a.click();
-    $("recSt").innerHTML = "⚠ RSIM n'a pas reçu la vidéo (redémarre RSIM Dash). Elle a été <b>téléchargée</b> : dossier Téléchargements, " + nm + "."; };
+    $("recSt").innerHTML = "⚠ RSIM n'a pas reçu la vidéo (redémarre RSC Dashboard). Elle a été <b>téléchargée</b> : dossier Téléchargements, " + nm + "."; };
   r.onerror = ev => { LOG("MediaRecorder (essai " + (attempt + 1) + ", " + mt + ") : " + (ev.error && ev.error.message));
     if (!all.length && attempt < 2) {                    // reglage refuse par l'encodeur : on relance tout seul avec le suivant
       retry = true; REC = null; try { r.state !== "inactive" && r.stop(); } catch (e) {} ac.close();
@@ -698,7 +698,7 @@ if (EDIT) {
 }
 (async () => {
   fetch("api/studio", { cache: "no-store" }).then(r => r.json()).then(j => { SRV_OK = !!j.ok; SRV_FOLDER = j.folder || ""; }).catch(() => {})
-    .finally(() => { if (!SRV_OK) $("recSt").innerHTML = "⚠ RSIM Dash doit être <b>redémarré</b> pour recevoir les vidéos du Studio (sinon elles vont dans Téléchargements)."; });
+    .finally(() => { if (!SRV_OK) $("recSt").innerHTML = "⚠ RSC Dashboard doit être <b>redémarré</b> pour recevoir les vidéos du Studio (sinon elles vont dans Téléchargements)."; });
   try { const c = await (await fetch("api/studio/cfg", { cache: "no-store" })).json();
     if (c && c.pts) { const m = c.mask; delete c.mask; S = Object.assign({}, DEF, c); if (m) MASKURL = m; } } catch (e) {}
   if (!Array.isArray(S.els)) S.els = [];

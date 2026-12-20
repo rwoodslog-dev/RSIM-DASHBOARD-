@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060606">
 <link rel="icon" href="icon-192.png">
-<title>RSIM · Paramètres</title>
+<title>RSC Dashboard · Paramètres</title>
 <style>
   :root { --bg:#0b0e12; --p:#11161d; --p2:#161c24; --b:#232c37; --t:#e6edf3; --m:#8fa3b5; --a:#3fd0ff; --g:#21e05d; }
   * { box-sizing:border-box; }
@@ -37,7 +37,7 @@
     <div class="row"><button id="bTest">Tester et enregistrer l'adresse</button><button id="bLocal">Ce PC (localhost)</button></div>
     <div id="res" style="margin-top:10px"></div>
     <ol>
-      <li>Sur le PC, lance <b>RSIM Dash</b> (raccourci du bureau).</li>
+      <li>Sur le PC, lance <b>RSC Dashboard</b> (raccourci RSIM Dash du bureau).</li>
       <li>L'adresse s'affiche dans la fenêtre noire et dans le panneau (onglet <b>Téléphone</b>) : <code>http://192.168.x.x:8890</code>.</li>
       <li>Le téléphone doit être sur le <b>même Wi-Fi</b> que le PC. Astuce : IP fixe pour le PC dans ta box.</li>
     </ol>
@@ -50,7 +50,7 @@
   </section>
   <section>
     <h2>Au lancement de l'appli</h2>
-    <div class="row"><select id="start"><option value="home">Ouvrir l'accueil RSIM</option><option value="live">Ouvrir directement le dash en direct</option><option value="remote">Ouvrir directement la télécommande</option></select></div>
+    <div class="row"><select id="start"><option value="home">Ouvrir l'accueil RSC Dashboard</option><option value="live">Ouvrir directement le dash en direct</option><option value="remote">Ouvrir directement la télécommande</option></select></div>
   </section>
   <section>
     <h2>Dash en direct</h2>
@@ -113,7 +113,7 @@ async function test() {
     $("res").innerHTML = '<span class="ok">✔ PC trouvé' + (j.game ? " — jeu : " + j.game : "") + '. Enregistré.</span>';
     if (Q.get("from") === "live") setTimeout(() => location.href = "live.html", 800);
     else if (Q.get("first")) setTimeout(() => location.href = window.RSIMNative ? "live.html" : "index.html?home", 800);
-  } else $("res").innerHTML = '<span class="ko">✖ Pas de réponse. Vérifie que RSIM Dash tourne sur le PC, le même Wi-Fi, et le pare-feu Windows (port 8890).</span>';
+  } else $("res").innerHTML = '<span class="ko">✖ Pas de réponse. Vérifie que RSC Dashboard tourne sur le PC, le même Wi-Fi, et le pare-feu Windows (port 8890).</span>';
 }
 if (Q.get("first") && !RSIMAPI.servedByAgent && !localStorage.getItem("rsimPC")) scan();   // 1er lancement : on cherche tout seul
 $("start").value = localStorage.getItem("rsimStart") || "home";

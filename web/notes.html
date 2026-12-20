@@ -51,7 +51,7 @@ async function home() {
   VIEW = "home";
   [S, PK] = await Promise.all([get("api/notes"), get("api/pacenotes/pack")]);
   if (!S) { $("main").innerHTML = '<div class="card">RSIM ne répond pas.</div>'; return; }
-  $("main").innerHTML = `<div class="row"><button onclick="location.href='index.html'">← RSIM Dash</button><h1>🎧 Ma voix pour Pacenote Pal</h1></div>
+  $("main").innerHTML = `<div class="row"><button onclick="location.href='index.html'">← RSC Dashboard</button><h1>🎧 Ma voix pour Pacenote Pal</h1></div>
     <div class="card" style="border-color:#1f5bff"><h3>📤 Envoyer ma voix à Pacenote Pal</h3>
       <div class="mut">Enregistre tes phrases plus bas, puis un clic les met dans Pacenote Pal (voix « RSIM »). Les phrases pas encore enregistrées gardent la voix de base.</div>
       <div class="row" style="margin-top:10px"><span class="mut">Pacenote Pal :</span><b>${esc(S.pnp || "introuvable")}</b></div>
@@ -59,7 +59,7 @@ async function home() {
       <div class="row" style="margin-top:10px"><button class="on" id="bPnp" ${S.pnp ? "" : "disabled"}>📤 Envoyer ma voix à Pacenote Pal</button><span class="mut" id="pnpMsg">${S.last ? "dernier envoi : " + S.last.mine + " phrases" : ""}</span></div>
       <div class="mut" style="margin-top:6px">Ensuite : ferme puis relance Pacenote Pal.</div></div>
     <div class="card"><h3>🏁 Départ : 5, 4, 3, 2, 1, partez</h3>
-      <div class="mut">Avec <b>Pacenote Pal version RSIM</b>, c'est Pacenote Pal qui dit le départ (bouton « 🏁 Départ au frein à main » dans sa fenêtre). Sinon c'est RSIM Dash. Dans les deux cas, le « partez » est calé sur le vrai départ du jeu (il s'ajuste tout seul à chaque spéciale). Ta voix « 5, 4, 3, 2, 1, partez » s'enregistre ici et part avec « Envoyer ma voix à Pacenote Pal ».</div>
+      <div class="mut">Avec <b>Pacenote Pal version RSIM</b>, c'est Pacenote Pal qui dit le départ (bouton « 🏁 Départ au frein à main » dans sa fenêtre). Sinon c'est RSC Dashboard. Dans les deux cas, le « partez » est calé sur le vrai départ du jeu (il s'ajuste tout seul à chaque spéciale). Ta voix « 5, 4, 3, 2, 1, partez » s'enregistre ici et part avec « Envoyer ma voix à Pacenote Pal ».</div>
       <div id="cdBox" class="mut" style="margin-top:8px">…</div></div>
     ${S.pack.ok ? packCard() : '<div class="card">⚠ Pack de notes introuvable : mets le dossier <b>pacenote_pack</b> dans C:\\rsim-dash.</div>'}`;
   $("bPnp").onclick = async () => { $("pnpMsg").textContent = "Envoi…"; const r = await post("api/notes/pnp");
@@ -69,7 +69,7 @@ async function home() {
 }
 async function cdCard() {
   const C = await get("api/countdown"); if (!C || C.error || !$("cdBox")) return; const c = C.cfg;
-  $("cdBox").innerHTML = (C.pnp ? `<div class="row" style="color:#7dffa8;margin-bottom:8px">✔ Pacenote Pal (RSIM) est lancé et dit le départ : RSIM Dash se tait.</div>` : "") + `<div class="row"><button class="sw ${c.on ? "on" : ""}" id="bCd"></button><b style="color:#fff">${c.on ? "Activé" : "Coupé"}</b><button id="bCdT">▶ Écouter</button></div>
+  $("cdBox").innerHTML = (C.pnp ? `<div class="row" style="color:#7dffa8;margin-bottom:8px">✔ Pacenote Pal (RSIM) est lancé et dit le départ : RSC Dashboard se tait.</div>` : "") + `<div class="row"><button class="sw ${c.on ? "on" : ""}" id="bCd"></button><b style="color:#fff">${c.on ? "Activé" : "Coupé"}</b><button id="bCdT">▶ Écouter</button></div>
     <div class="row" style="margin-top:10px"><button id="bHb" class="${c.hb ? "" : "on"}">✋ ${c.hb ? "Réapprendre mon frein à main" : "Apprendre mon frein à main"}</button>
       <span id="hbMsg">${esc(C.msg || (c.hb ? "Frein à main : " + c.hb.dev : "pas encore appris"))}</span></div>
     <div class="row" style="margin-top:8px"><span style="width:110px">Frein à main</span><div class="gauge" style="flex:1"><i id="hbBar" style="width:0%"></i></div></div>

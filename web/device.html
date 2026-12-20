@@ -106,7 +106,7 @@ function showHome(r) {
   $("howto").innerHTML = ios
     ? "<b>Sur iPhone / iPad (Safari)</b><ol><li>Touche le bouton Partager ⬆</li><li>« Sur l'écran d'accueil »</li><li>Ajouter</li></ol>"
     : "<b>Sur Android (Chrome)</b><ol><li>Menu ⋮ en haut à droite</li><li>« Ajouter à l'écran d'accueil » (ou « Installer l'application »)</li><li>Ajouter</li></ol>"
-      + (RSIMAPI.isApp ? "<p class='m'>Tu es dans l'appli RSIM : elle s'ouvrira directement sur cet appareil.</p>" : "");
+      + (RSIMAPI.isApp ? "<p class='m'>Tu es dans l'appli RSC Dashboard : elle s'ouvrira directement sur cet appareil.</p>" : "");
   $("sHome").style.display = "flex";
 }
 $("bInstall").onclick = async () => { if (!deferred) return; deferred.prompt(); try { await deferred.userChoice; } catch (e) { } localStorage.setItem("rsimHomeAsked:" + DEV, "1"); go(role); };

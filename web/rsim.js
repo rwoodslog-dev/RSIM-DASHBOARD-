@@ -318,7 +318,9 @@ function drawAnalog(c, d, th, t) {
 function drawWaiting(c, t, info) {
   c.fillStyle = "#05070a"; c.fillRect(0, 0, W, H);
   const a = (Math.sin(t * 2) + 1) / 2;
-  text(c, "RSIM DASH", W / 2, 150, 64, "#ffffff", FONTS.cond, "center", "800");
+  const lg = drawWaiting.logo || (drawWaiting.logo = Object.assign(new Image(), { src: "img/rsc_logo_w.png" }));   // logo RSC (RallySimCrew)
+  if (lg.complete && lg.naturalWidth) { const h = 170, w = h * lg.naturalWidth / lg.naturalHeight; c.drawImage(lg, W / 2 - w / 2, 18, w, h); }
+  else text(c, "RSC DASHBOARD", W / 2, 150, 64, "#ffffff", FONTS.cond, "center", "800");
   text(c, "En attente du jeu…", W / 2, 230, 30, `rgba(63,208,255,${0.4 + 0.6 * a})`, FONTS.sans, "center", "600");
   text(c, info || "AC · ACC · AC Rally · LMU · AMS2 · RaceRoom", W / 2, 290, 20, "#8899aa", FONTS.sans, "center", "400");
 }

@@ -1,6 +1,6 @@
 {
-  "name": "RSIM Dash",
-  "short_name": "RSIM Dash",
+  "name": "RSC Dashboard",
+  "short_name": "RSC Dash",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",

@@ -1,6 +1,6 @@
 {
   "appId": "com.rsim33.rsim",
-  "appName": "RSIM",
+  "appName": "RSC Dashboard",
   "webDir": "www",
   "server": {
     "androidScheme": "http",

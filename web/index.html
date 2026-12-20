@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>RSIM Dash</title>
+<title>RSC Dashboard</title>
 <link rel="icon" href="icon-192.png">
 <style>
   :root { --bg:#0E0F12; --p:#17191E; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2fd06b; }
   * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
   main { max-width:760px; margin:0 auto; padding:16px; display:grid; gap:12px; }
   h1 { margin:0; font:900 italic 28px "Segoe UI"; } h1 b { color:var(--acc); }
+  .brand { display:flex; align-items:center; gap:12px; } .brand img { width:64px; height:64px; border-radius:12px; background:#000; }
   .card { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:14px 16px; } .mut { color:var(--m); font-size:13.5px; }
   .url { font:800 22px "Segoe UI"; color:#fff; }
   .st { display:inline-block; width:10px; height:10px; border-radius:50%; background:#555; margin-right:6px; } .st.ok { background:var(--ok); }
@@ -24,9 +25,9 @@
 </head>
 <body>
 <main>
-  <div><h1><b>R</b>SIM Dash</h1><div class="mut">Lance ton jeu : le dash de ta voiture s'affiche tout seul.</div></div>
+  <div class="brand"><img src="icon-192.png" alt="RSC"><div><h1><b>RSC</b> Dashboard</h1><div class="mut">Lance ton jeu : le dash de ta voiture s'affiche tout seul.</div></div></div>
   <div class="card"><div><span class="st" id="st"></span><b id="game">En attente d'un jeu…</b> <span class="mut" id="car"></span></div>
-    <div class="mut" style="margin-top:6px">Téléphone (même Wi-Fi) : appli RSIM ou <b class="url" id="url" style="font-size:16px">…</b></div></div>
+    <div class="mut" style="margin-top:6px">Téléphone (même Wi-Fi) : appli RSC Dashboard ou <b class="url" id="url" style="font-size:16px">…</b></div></div>
   <a class="btn go" href="live.html"><span class="i">▶</span><div><b>Lancer le dash</b><span>le dash de ta voiture · glisse pour tes autres pages</span></div></a>
   <div class="grid">
     <a class="btn" href="hub.html#dashes"><span class="i">🚗</span><div><b>Mes dashs</b><span>choisir, créer, modifier (éditeur)</span></div></a>

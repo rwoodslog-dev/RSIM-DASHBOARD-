@@ -42,7 +42,9 @@ def win_icon(title):
     try:
         import ctypes
         u = ctypes.windll.user32
-        ico = os.path.join(BASE, "rsim.ico")
+        ico = os.path.join(BASE, "rsc.ico")                    # logo RSC (RallySimCrew), sinon l'ancien
+        if not os.path.isfile(ico):
+            ico = os.path.join(BASE, "rsim.ico")
         if not os.path.isfile(ico):
             return
         big = u.LoadImageW(None, ico, 1, 256, 256, 0x10)       # IMAGE_ICON, LR_LOADFROMFILE
@@ -133,13 +135,13 @@ def main():
 
     # la fenetre s'ouvre tout de suite (ecran de chargement) ; elle passe sur RSIM des que le serveur repond
     SPLASH = ("<html><body style='margin:0;background:#000;color:#fff;font:600 22px Segoe UI,sans-serif;display:flex;align-items:center;"
-              "justify-content:center;height:100vh;flex-direction:column;gap:14px'><div style='font-size:46px;font-weight:800;color:#e10600'>RSIM</div>"
+              "justify-content:center;height:100vh;flex-direction:column;gap:14px'><div style='font-size:46px;font-weight:900;font-style:italic;color:#fff'>RSC <span style=\"color:#e10600\">DASHBOARD</span></div>"
               "<div id=m>Démarrage…</div><script>let n=0;function t(){fetch('http://127.0.0.1:%d/api/state',{mode:'no-cors',cache:'no-store'})"
               ".then(()=>location.replace('%s')).catch(()=>{n++;document.getElementById('m').textContent='Démarrage'+'.'.repeat(1+n%%3);setTimeout(t,250)})}t()</script>"
               "</body></html>") % (PORT, URL)
     kw0 = dict(width=1360, height=820, min_size=(900, 560), background_color="#000000")
-    win = (webview.create_window("RSIM Dash" if LITE else "RSIM", URL, **kw0) if deja
-           else webview.create_window("RSIM Dash" if LITE else "RSIM", html=SPLASH, **kw0))
+    win = (webview.create_window("RSC Dashboard" if LITE else "RSIM", URL, **kw0) if deja
+           else webview.create_window("RSC Dashboard" if LITE else "RSIM", html=SPLASH, **kw0))
     win.events.loaded += lambda: micro_ok(win)
 
     def ouvrir(url):                       # galerie / telemetrie demandees depuis le telephone -> nouvelle fenetre RSIM
@@ -522,11 +524,11 @@ def main():
             return True
         try:
             import ctypes
-            r = ctypes.windll.user32.MessageBoxW(0, "Garder RSIM Dash en arrière-plan ?\n\n"
+            r = ctypes.windll.user32.MessageBoxW(0, "Garder RSC Dashboard en arrière-plan ?\n\n"
                                                  "OUI : la fenêtre se ferme mais le dash du téléphone, les boutons et les macros continuent "
-                                                 "(très peu de processeur). Pour la rouvrir : relance RSIM Dash.\n\n"
+                                                 "(très peu de processeur). Pour la rouvrir : relance RSC Dashboard.\n\n"
                                                  "NON : tout s'arrête (le dash du téléphone aussi).",
-                                                 "RSIM Dash", 0x23 | 0x40000)       # Oui/Non/Annuler + question, au premier plan
+                                                 "RSC Dashboard", 0x23 | 0x40000)       # Oui/Non/Annuler + question, au premier plan
         except Exception:
             return True
         if r == 2:                                         # Annuler
@@ -857,7 +859,7 @@ def main():
     if not deja:
         win.events.shown += lambda: threading.Thread(target=ov_start, daemon=True).start()
 
-    ico = os.path.join(BASE, "rsim.ico")
+    ico = os.path.join(BASE, "rsc.ico") if os.path.isfile(os.path.join(BASE, "rsc.ico")) else os.path.join(BASE, "rsim.ico")
     try:
         webview.start(icon=ico if os.path.isfile(ico) else None, private_mode=False,
                       storage_path=os.path.join(BASE, ".appwindow"))
