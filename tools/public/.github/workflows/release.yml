@@ -1,10 +1,13 @@
 # RSC Dashboard : fabrique les deux telechargements et les met dans une « Release » GitHub.
-# Pour publier une version : onglet Releases > « Draft a new release » > tag v1.0.0 (ou : git tag v1.0.0 && git push --tags).
+# Pour publier une version : changer le numero dans le fichier VERSION (ex : 1.0.8) et pousser sur main -> la release vX.Y.Z se fait toute seule.
+# (marche aussi : onglet Releases > « Draft a new release » > tag vX.Y.Z)
 # Resultat : RSC-Dashboard.apk (telephone Android) et RSC-Dashboard-Windows.zip (PC) dans la release.
 name: Version RSC Dashboard
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths: ["VERSION"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -97,10 +100,12 @@ jobs:
     needs: [windows, android]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with: { path: src, sparse-checkout: VERSION, sparse-checkout-cone-mode: false }
       - uses: actions/download-artifact@v4
       - name: Publier la release
         env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}" }
         run: |
-          TAG="${GITHUB_REF_NAME}"; case "$TAG" in v*) ;; *) TAG="derniere";; esac
-          gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 || gh release create "$TAG" -R "$REPO" --title "RSC Dashboard $TAG" --notes "Téléphone Android : RSC-Dashboard.apk · PC Windows : RSC-Dashboard-Windows.zip (décompresser puis lancer « RSC Dashboard.exe »)."
+          TAG="${GITHUB_REF_NAME}"; case "$TAG" in v*) ;; *) TAG="v$(tr -d ' \r\n' < src/VERSION 2>/dev/null)"; [ "$TAG" = "v" ] && TAG="derniere";; esac
+          gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 || gh release create "$TAG" -R "$REPO" --target "$GITHUB_SHA" --title "RSC Dashboard $TAG" --notes "Téléphone Android : RSC-Dashboard.apk · PC Windows : RSC-Dashboard-Windows.zip (décompresser puis lancer « RSC Dashboard.exe »)."
           gh release upload "$TAG" -R "$REPO" android/RSC-Dashboard.apk windows/RSC-Dashboard-Windows.zip --clobber
