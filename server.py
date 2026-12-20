@@ -68,6 +68,7 @@ LIVE_PATH = os.path.join(BASE, "live_pages.json")
 DASH_DIR = os.path.join(BASE, "dashboards")
 BB_DIR = os.path.join(BASE, "buttonboxes")      # button box fournies (modeles d'origine)
 BINDS = os.path.join(BASE, "bindings.json")
+HIDDEN_DASH = os.path.join(BASE, "dashs_retires.json")   # dashs de base retires (panneau « Trier les dashs de base »)
 
 
 def do_input(data):
@@ -249,7 +250,20 @@ class State:
 
     # ---- modules MODE RALLY / MODE GT3 : chaque dash / box / jeu est range dans un module ("both" = les deux)
     def all_profiles(self):
-        return [dict(p, mode=mode_of(p)) for p in self._profiles()]
+        hid = self.hidden_dash()
+        return [dict(p, mode=mode_of(p)) for p in self._profiles() if p.get("id") not in hid]
+
+    def hidden_dash(self):
+        if not hasattr(self, "_hidden"):
+            self._hidden = set(load_json(HIDDEN_DASH, []) or [])
+        return self._hidden
+
+    def base_profiles(self):
+        """Dashs fournis avec l'appli (pas les tiens, pas les imports SimHub), retires compris."""
+        hid = self.hidden_dash()
+        out = [dict(p, mode=mode_of(p), hidden=p.get("id") in hid) for p in self.cars.get("profiles", [])]
+        out += [dict(p, mode=mode_of(p), hidden=p.get("id") in hid) for p in self._profiles() if p.get("family") == "custom" and p.get("builtin")]
+        return out
 
     def _profiles(self):
         try:
@@ -1349,6 +1363,8 @@ def make_handler(st):
             if p == "/api/joy":
                 lp = st.joy.last_press if st.joy else None
                 return self.send(200, {"devices": st.joy.devices if st.joy else [], "last": lp, "now": time.time()})
+            if p == "/api/basedash":
+                return self.send(200, st.base_profiles())
             if p == "/api/bindings":
                 return self.send(200, {"binds": st.binds, "keys": inputs.KEY_NAMES, "rev": getattr(st, "binds_rev", 0)})
             if p == "/api/ping":
@@ -2101,6 +2117,14 @@ def make_handler(st):
                     st.pn.learn_stop()
                 ok, why = st.pn.learner.available() if st.pn.learner else (False, "indisponible")
                 return self.send(200, {"learn": st.pn.learn, "ok": ok, "why": why})
+            if p == "/api/basedash":                     # {ids:[...], hide:true|false} | {restoreAll:true}
+                hid = st.hidden_dash()
+                if data.get("restoreAll"):
+                    hid.clear()
+                for i in data.get("ids") or []:
+                    (hid.add if data.get("hide", True) else hid.discard)(str(i))
+                save_json(HIDDEN_DASH, sorted(hid))
+                return self.send(200, {"ok": True, "hidden": sorted(hid)})
             if p == "/api/assign":
                 key = "%s|%s" % (data.get("game", ""), data.get("car", ""))
                 if data.get("profile"):

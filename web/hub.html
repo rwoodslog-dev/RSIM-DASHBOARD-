@@ -79,6 +79,12 @@
   .mp .seg.pre button { padding:12px 6px; font-weight:900; } .mp .seg.pre small { font-weight:600; color:var(--m); }
   .mp .tip { color:var(--m); font-size:13px; margin:10px 0; line-height:1.35; }
   .libm { position:fixed; inset:0; z-index:50; background:var(--bg, #0b0e12); overflow-y:auto; overflow-x:hidden; padding:0 12px 30px; display:none; }
+  .trg { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; }
+  .trc { position:relative; background:var(--p, #17191e); border:1px solid #2a2d33; border-radius:10px; overflow:hidden; cursor:pointer; }
+  .trc canvas { width:100%; display:block; background:#000; } .trc .n { padding:6px 8px; font-size:12.5px; } .trc .n small { color:var(--m); }
+  .trc .ck { position:absolute; top:6px; left:6px; width:24px; height:24px; border-radius:6px; border:2px solid #fff; background:rgba(0,0,0,.55); display:grid; place-items:center; color:#fff; }
+  .trc.on { outline:3px solid var(--acc, #e10600); } .trc.on .ck { background:var(--acc, #e10600); border-color:var(--acc, #e10600); }
+  .trcat { grid-column:1/-1; color:var(--m); text-transform:uppercase; letter-spacing:.12em; font-size:12.5px; margin-top:10px; }
   .libm.on { display:block; } .libm .lh { position:sticky; top:0; background:var(--bg, #0b0e12); display:flex; gap:10px; align-items:center; padding:12px 0; z-index:2; }
   .libm .lh h2 { margin:0; font:italic 900 20px "Titillium Web", sans-serif; } .libm .lh button { background:var(--acc, #7b5cff); color:#fff; border:0; font-weight:900; }
   .card .more { display:none; gap:6px; flex-wrap:wrap; margin-top:6px; } .card.mo .more { display:flex; }
@@ -140,6 +146,7 @@
 <main>
   <section id="s-dashes" class="on">
     <div class="mp" id="mp"></div>
+    <div style="margin-top:14px"><button id="trOpen">🧹 Trier les dashs de base</button> <small style="color:var(--m)">coche ceux à retirer : ceux qui restent sont gardés (et seront dans la version publique)</small></div>
     <details class="mp" id="carsD" style="margin-top:18px"><summary class="hh" id="carsH" style="cursor:pointer">Dash auto par voiture <b id="carsN"></b> <b>· touche pour ouvrir</b></summary><div class="cfl" id="carsF"></div><div class="cg" id="carsG"></div></details>
     <details class="shimp" style="margin:16px 0"><summary style="cursor:pointer;color:var(--m)">⬆ Importer des dashs SimHub (ils arrivent dans la bibliothèque)</summary>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0">
@@ -151,6 +158,10 @@
       <input id="shMatch" placeholder="Voitures (ex : i20, fabia) — optionnel" style="flex:1;min-width:200px;padding:9px;border-radius:10px;border:1px solid #444;background:#111;color:#fff">
       <span id="shMsg" style="color:var(--m)"></span>
     </div></details>
+    <div class="libm" id="trM"><div class="lh"><button id="trX">✕ FERMER</button><h2>Trier les dashs de base</h2>
+      <span style="flex:1"></span><button id="trTab" style="background:#2a2d33">Voir les retirés</button><button id="trAll" style="background:#2a2d33">Tout cocher</button><button id="trGo">Retirer la sélection</button></div>
+      <p style="color:var(--m);margin:4px 0 10px">Coche plusieurs dashs puis « Retirer la sélection ». Rien n'est effacé : ils vont dans « Retirés » (récupérables). Tes dashs à toi et les dashs SimHub ne sont pas listés.</p>
+      <div class="trg" id="trG"></div></div>
     <div class="libm" id="libM"><div class="lh"><button id="libX">✕ FERMER</button><h2 id="libT">CHOISIR UN DASH</h2></div>
       <div id="libSp" style="display:none;gap:10px;flex-wrap:wrap;margin:10px 0"></div>
       <div class="cats" id="cats"></div>
@@ -501,6 +512,33 @@ let CARG = localStorage.getItem("carsGame") || "", CARQ = "";
 const phUrl = v => "api/carphoto?game=" + encodeURIComponent(v.game) + "&car=" + encodeURIComponent(v.car) + "&t=" + (PHV[v.game + "|" + v.car] || 0);
 const PHV = {};
 function initials(n) { return String(n || "?").replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?"; }
+/* panneau de tri des dashs de base : selection multiple -> retirer / remettre */
+let TR = { list: [], sel: new Set(), hid: false, th: [] };
+async function trLoad() { TR.list = await (await fetch("api/basedash")).json().catch(() => []); TR.sel.clear(); trRender(); }
+function trRender() {
+  const L = TR.list.filter(p => !!p.hidden === TR.hid), g = $("trG"); TR.th = []; let cat = "";
+  $("trTab").textContent = TR.hid ? "← Dashs gardés (" + TR.list.filter(p => !p.hidden).length + ")" : "Voir les retirés (" + TR.list.filter(p => p.hidden).length + ")";
+  $("trGo").textContent = (TR.hid ? "Remettre" : "Retirer") + " la sélection" + (TR.sel.size ? " (" + TR.sel.size + ")" : "");
+  L.sort((a, b) => (a.cat || "").localeCompare(b.cat || "") || (a.name || "").localeCompare(b.name || ""));
+  g.innerHTML = L.length ? "" : `<p style="color:var(--m)">${TR.hid ? "Aucun dash retiré." : "Aucun dash de base."}</p>`;
+  L.forEach(p => { const c = p.cat || (p.family === "custom" ? "Dashs RSIM" : "Génériques");
+    if (c !== cat) { cat = c; g.insertAdjacentHTML("beforeend", `<div class="trcat">${esc(c)}</div>`); }
+    const el = document.createElement("div"); el.className = "trc" + (TR.sel.has(p.id) ? " on" : "");
+    el.innerHTML = `<span class="ck">${TR.sel.has(p.id) ? "✓" : ""}</span><canvas width="1000" height="450"></canvas><div class="n"><b>${esc((p.name || p.id).replace(/^[★🎛▤] /, ""))}</b><br><small>${esc((p.games || []).join(", ") || "tous les jeux")}</small></div>`;
+    const cv = el.querySelector("canvas"); const asp = p.family === "custom" && customs[(p.id || "").slice(7)] && customs[p.id.slice(7)].w ? [customs[p.id.slice(7)].w, customs[p.id.slice(7)].h] : RSIM.ASPECT && RSIM.ASPECT[p.family];
+    if (asp) { cv.width = asp[0]; cv.height = asp[1]; } TR.th.push([cv, p]);
+    el.onclick = () => { TR.sel.has(p.id) ? TR.sel.delete(p.id) : TR.sel.add(p.id); el.classList.toggle("on"); el.querySelector(".ck").textContent = TR.sel.has(p.id) ? "✓" : "";
+      $("trGo").textContent = (TR.hid ? "Remettre" : "Retirer") + " la sélection" + (TR.sel.size ? " (" + TR.sel.size + ")" : ""); };
+    g.appendChild(el); });
+  TR.th.forEach(([cv, p]) => { try { drawThumb(cv, p, sample, 1); } catch (e) {} });
+}
+$("trOpen").onclick = () => { $("trM").classList.add("on"); TR.hid = false; trLoad(); };
+$("trX").onclick = () => { $("trM").classList.remove("on"); load().then(() => { loadLive(); loadCars(); }); };
+$("trTab").onclick = () => { TR.hid = !TR.hid; TR.sel.clear(); trRender(); };
+$("trAll").onclick = () => { const L = TR.list.filter(p => !!p.hidden === TR.hid); const every = L.every(p => TR.sel.has(p.id)); L.forEach(p => every ? TR.sel.delete(p.id) : TR.sel.add(p.id)); trRender(); };
+$("trGo").onclick = async () => { if (!TR.sel.size) return toast("Coche d'abord des dashs");
+  if (!TR.hid && !confirm("Retirer " + TR.sel.size + " dash(s) de base ? (récupérables dans « Retirés »)")) return;
+  await post("api/basedash", { ids: [...TR.sel], hide: !TR.hid }); toast(TR.sel.size + (TR.hid ? " dash(s) remis" : " dash(s) retiré(s)")); trLoad(); };
 let CARS_ALL = false;
 function renderSeen() {                                   /* dash auto par voiture : photo + dash utilise, toucher = choisir dans la bibliotheque */
   const box = $("carsG"); if (!box) return;
