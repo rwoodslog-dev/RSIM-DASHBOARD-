@@ -527,8 +527,20 @@ class State:
             self.hk.set({"rec_toggle": c.get("hotRec"), "clip": c.get("hotClip"), "buffer_toggle": c.get("hotBuf"), "snap": c.get("hotSnap")})
 
     def on_button(self, dev, btn):
+        """Bouton du volant -> action. Le numero de peripherique change d'un demarrage a l'autre (vJoy, G29, Moza...) :
+        on retrouve le peripherique par son NOM quand il est unique, sinon par son numero."""
+        devs = self.devices()
+        name = next((d[1] for d in devs if d[0] == dev), "")
         for b in self.binds:
-            if int(b.get("dev", -1)) == dev and int(b.get("btn", -1)) == btn:
+            if int(b.get("btn", -1)) != btn:
+                continue
+            bn = b.get("devName") or ""
+            same = [d for d in devs if d[1] == bn] if bn else []
+            if same:
+                ok = name == bn and (len(same) == 1 or int(b.get("dev", -1)) == dev)
+            else:
+                ok = int(b.get("dev", -1)) == dev
+            if ok:
                 self.action(b.get("action"))
 
     # ---- choix du dashboard
@@ -1338,7 +1350,7 @@ def make_handler(st):
                 lp = st.joy.last_press if st.joy else None
                 return self.send(200, {"devices": st.joy.devices if st.joy else [], "last": lp, "now": time.time()})
             if p == "/api/bindings":
-                return self.send(200, {"binds": st.binds, "keys": inputs.KEY_NAMES})
+                return self.send(200, {"binds": st.binds, "keys": inputs.KEY_NAMES, "rev": getattr(st, "binds_rev", 0)})
             if p == "/api/ping":
                 return self.send(200, {"app": "rsim-agent", "version": 1, "phoneUrl": st.phone_url,
                                        "game": st.frame.get("game") if st.frame.get("connected") else None})
@@ -2218,9 +2230,18 @@ def make_handler(st):
                     threading.Thread(target=ing.stop, daemon=True).start()
                 return self.send(200, {"ok": bool(ok), "id": r if ok else None, "error": None if ok else (r or "macro introuvable")})
             if p == "/api/bindings":
-                st.binds = data.get("binds", [])
+                new = [b for b in (data.get("binds") or []) if isinstance(b, dict)]
+                if data.get("rev") != getattr(st, "binds_rev", 0):
+                    # envoi d'une ancienne liste (autre page restee ouverte, telephone qui se reconnecte...) :
+                    # on GARDE les boutons deja enregistres qu'elle ne connait pas (ex. raccourcis Photo / Video / Replay)
+                    used = {(b.get("action"), int(b.get("dev", -1)), int(b.get("btn", -1))) for b in new}
+                    acts, btns = {b.get("action") for b in new}, {(int(b.get("dev", -1)), int(b.get("btn", -1))) for b in new}
+                    new += [b for b in st.binds if b.get("action") not in acts and (int(b.get("dev", -1)), int(b.get("btn", -1))) not in btns
+                            and (b.get("action"), int(b.get("dev", -1)), int(b.get("btn", -1))) not in used and not data.get("replace")]
+                st.binds = new
+                st.binds_rev = getattr(st, "binds_rev", 0) + 1
                 save_json(BINDS, st.binds)
-                return self.send(200, {"ok": True})
+                return self.send(200, {"ok": True, "rev": st.binds_rev})
             if p == "/api/demo" and st.demo:
                 prof = next((x for x in st.all_profiles() if x["id"] == data.get("profile")), None)
                 if prof:

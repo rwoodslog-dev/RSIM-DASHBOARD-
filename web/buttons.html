@@ -71,8 +71,10 @@ function render() {
   });
 }
 $("bAdd").onclick = () => { BINDS.push({ action: "page_next" }); render(); };
-$("bSave").onclick = async () => { await fetch("api/bindings", { method: "POST", body: JSON.stringify({ binds: BINDS.filter(b => b.btn) }) }); toast("Boutons enregistrés ✔"); };
-fetch("api/bindings").then(r => r.json()).then(j => { BINDS = j.binds || []; const dl = $("keylist");
+let BREV = 0;
+$("bSave").onclick = async () => { const r = await (await fetch("api/bindings", { method: "POST", body: JSON.stringify({ binds: BINDS.filter(b => b.btn), rev: BREV }) })).json().catch(() => ({}));
+  if (r.rev !== undefined) BREV = r.rev; toast("Boutons enregistrés ✔"); };
+fetch("api/bindings").then(r => r.json()).then(j => { BINDS = j.binds || []; BREV = j.rev || 0; const dl = $("keylist");
   (j.keys || []).forEach(k => { const o = document.createElement("option"); o.value = k; dl.appendChild(o); }); render(); });
 joy().catch(() => $("devs").textContent = "PC injoignable.");
 </script>

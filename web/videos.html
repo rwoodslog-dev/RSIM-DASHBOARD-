@@ -22,6 +22,12 @@
   .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:12px; }
   .vc { background:var(--p); border:1px solid var(--b); border-radius:10px; overflow:hidden; cursor:pointer; }
   .vc:hover { border-color:var(--a); }
+  .gbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0 0 12px; }
+  .gbar .tab { background:var(--p); border:1px solid var(--b); border-radius:999px; padding:7px 14px; cursor:pointer; color:var(--t); }
+  .gbar .tab.on { background:var(--a); border-color:var(--a); color:#fff; }
+  .gday { grid-column:1/-1; color:var(--m); font-size:13px; text-transform:uppercase; letter-spacing:.12em; margin:6px 0 -4px; }
+  .vc { position:relative; } .vc .ck { position:absolute; top:8px; left:8px; width:26px; height:26px; border-radius:7px; border:2px solid #fff; background:rgba(0,0,0,.55); display:none; place-items:center; font-size:16px; color:#fff; z-index:2; }
+  .sel .vc .ck { display:grid; } .vc.on { border-color:var(--a); box-shadow:0 0 0 2px var(--a) inset; } .vc.on .ck { background:var(--a); border-color:var(--a); }
   .vc img, .vc .noimg { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; background:#000; }
   .vc .i { padding:8px 10px; } .vc small { color:var(--m); display:block; }
   .tag { font-size:11px; padding:1px 6px; border-radius:5px; background:#1d3b5c; color:#9fd3ff; margin-left:4px; } .tag.clip { background:#3b2a07; color:#ffcf70; }
@@ -127,7 +133,11 @@
     </div>
   </div>
 
-  <div id="lib"><div class="grid" id="grid"></div></div>
+  <div id="lib">
+    <div class="gbar"><button class="tab on" id="tV">🎥 Vidéos</button><button class="tab" id="tP">📷 Photos</button>
+      <span style="margin-left:auto"></span><button id="bSel">☑ Sélectionner</button>
+      <button id="bSelAll" hidden>Tout sélectionner</button><button class="dan" id="bSelDel" hidden>🗑 Supprimer</button></div>
+    <div class="grid" id="grid"></div></div>
 </main>
 <div class="toast" id="toast"></div>
 <script src="api.js"></script>
@@ -209,11 +219,43 @@ $("bCfgSave").onclick = async () => {
 
 /* ---------------- bibliotheque ---------------- */
 const phoneCam = v => (v.kind === "record" || v.kind === "tele") && (v.cams || []).some(c => /iriun|droidcam|ivcam|camo|studio/i.test((c.name || "") + " " + (c.file || "")));
+/* galerie : onglets Videos / Photos, rangees par jour, selection multiple pour supprimer d'un coup */
+let GTAB = "v", SELM = false, SELS = new Set(), PHOTOS = [];
+const dayLab = d => { const t = new Date(); t.setHours(0, 0, 0, 0); const x = new Date(d); x.setHours(0, 0, 0, 0); const n = Math.round((t - x) / 864e5);
+  return n === 0 ? "Aujourd'hui" : n === 1 ? "Hier" : x.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }); };
+function selCard(el, id) {                     // case a cocher + clic qui coche en mode selection
+  el.insertAdjacentHTML("afterbegin", '<span class="ck">✓</span>'); el.dataset.sid = id; if (SELS.has(id)) el.classList.add("on");
+  el.addEventListener("click", e => { if (!SELM) return; e.stopImmediatePropagation(); e.preventDefault();
+    SELS.has(id) ? SELS.delete(id) : SELS.add(id); el.classList.toggle("on", SELS.has(id)); selBar(); }, true); }
+function selBar() { $("lib").classList.toggle("sel", SELM); $("bSel").textContent = SELM ? "✕ Terminer" : "☑ Sélectionner";
+  $("bSelAll").hidden = $("bSelDel").hidden = !SELM; $("bSelDel").textContent = "🗑 Supprimer" + (SELS.size ? " (" + SELS.size + ")" : ""); $("bSelDel").disabled = !SELS.size; }
+$("bSel").onclick = () => { SELM = !SELM; SELS.clear(); document.querySelectorAll(".vc.on").forEach(e => e.classList.remove("on")); selBar(); };
+$("bSelAll").onclick = () => { const all = [...document.querySelectorAll("#grid .vc[data-sid]")]; const every = all.every(e => SELS.has(e.dataset.sid));
+  all.forEach(e => { every ? SELS.delete(e.dataset.sid) : SELS.add(e.dataset.sid); e.classList.toggle("on", !every); }); selBar(); };
+$("bSelDel").onclick = async () => { const n = SELS.size; if (!n || !confirm("Supprimer définitivement " + n + (GTAB === "v" ? " vidéo(s)" : " photo(s)") + " ?")) return;
+  $("bSelDel").disabled = true; let i = 0;
+  for (const f of SELS) { i++; $("bSelDel").textContent = "Suppression " + i + " / " + n + "…"; await post(GTAB === "v" ? "api/video/delete" : "api/photo/delete", { f }).catch(() => {}); }
+  SELS.clear(); SELM = false; selBar(); toast(n + " supprimé(s)"); GTAB === "v" ? loadLib() : loadPhotos(); };
+$("tV").onclick = () => { GTAB = "v"; $("tV").classList.add("on"); $("tP").classList.remove("on"); SELS.clear(); selBar(); loadLib(); };
+$("tP").onclick = () => { GTAB = "p"; $("tP").classList.add("on"); $("tV").classList.remove("on"); SELS.clear(); selBar(); loadPhotos(); };
+async function loadPhotos() {
+  PHOTOS = await (await fetch("api/photos")).json().catch(() => []); $("tP").textContent = "📷 Photos (" + PHOTOS.length + ")";
+  const g = $("grid"); g.innerHTML = PHOTOS.length ? "" : '<p class="hint">Aucune photo. Bouton 📷 en jeu, ou « Garder cette image » dans une vidéo.</p>'; let day = "";
+  PHOTOS.forEach(ph => { const d = new Date((ph.time || ph.mtime) * 1000), dl = dayLab(d);
+    if (dl !== day) { day = dl; g.insertAdjacentHTML("beforeend", `<div class="gday">${dl}</div>`); }
+    const el = document.createElement("div"); el.className = "vc";
+    el.innerHTML = `<img loading="lazy" src="photo/${encodeURIComponent(ph.thumb || ph.file)}"><div class="i"><b>${ph.car || ph.game || "Photo"}</b><small>${ph.track || ph.game || ""} · ${d.toLocaleTimeString().slice(0, 5)} · ${(ph.size / 1e6).toFixed(1)} Mo</small></div>`;
+    el.onclick = () => window.open("photo/" + encodeURIComponent(ph.file), "_blank"); selCard(el, ph.file); g.appendChild(el); });
+}
 async function loadLib() {
-  VIDS = await (await fetch("api/videos")).json();
+  if (GTAB === "p") return loadPhotos();
+  VIDS = await (await fetch("api/videos")).json(); $("tV").textContent = "🎥 Vidéos (" + VIDS.length + ")";
+  fetch("api/photos").then(r => r.json()).then(l => $("tP").textContent = "📷 Photos (" + l.length + ")").catch(() => {});
   const g = $("grid"); g.innerHTML = VIDS.length ? "" : '<p class="hint">Aucune vidéo. Clique « ● Enregistrer » (ou Ctrl+Alt+R en jeu), ou active le replay puis « Sauver le replay » (Ctrl+Alt+C).</p>';
+  let day = "";
   VIDS.forEach(v => {
     const el = document.createElement("div"); el.className = "vc"; const d = new Date((v.start || v.mtime) * 1000);
+    const dl = dayLab(d); if (dl !== day) { day = dl; g.insertAdjacentHTML("beforeend", `<div class="gday">${dl}</div>`); }
     if (v.kind === "tele") {                         // enregistrement « telemetrie seule »
       el.innerHTML = `<div class="noimg" style="display:grid;place-items:center;font-size:42px">📈</div>
         <div class="i"><b>${v.car || v.game || "Télémétrie"}</b><span class="tag" style="background:#123b5c;color:#9fd4ff">télémétrie seule</span>
@@ -222,7 +264,7 @@ async function loadLib() {
       if (!v.recording) el.onclick = () => { if (v.video) location.href = "studio.html?f=" + encodeURIComponent(v.file);
         else if (confirm("Pas de vidéo : télécharger la télémétrie (.json)" + (v.audio ? " et le son (.m4a)" : "") + " ?")) {
           location.href = media(v.file) + "?dl=1"; if (v.audio) setTimeout(() => { location.href = media(v.audio) + "?dl=1"; }, 800); } };
-      g.appendChild(el); return;
+      if (!v.recording) selCard(el, v.file); g.appendChild(el); return;
     }
     el.innerHTML = `${v.thumb ? `<img loading="lazy" src="${media(v.file.replace(/\.mp4$/, ".jpg"))}">` : '<div class="noimg"></div>'}
       <div class="i"><b>${v.car || v.game || v.file}</b><span class="tag ${v.kind === "clip" ? "clip" : ""}">${v.kind === "clip" ? "replay" : "vidéo"}</span>
@@ -232,7 +274,7 @@ async function loadLib() {
     if (!v.recording && phoneCam(v)) { const b = document.createElement("a"); b.textContent = "🎬 Assembler"; b.className = "tag";
       b.style.cssText = "background:#1d6fe0;color:#fff;cursor:pointer;margin:0 8px 8px;display:inline-block"; b.href = "studio.html?f=" + encodeURIComponent(v.file);
       b.onclick = e => e.stopPropagation(); el.appendChild(b); }
-    g.appendChild(el);
+    if (!v.recording) selCard(el, v.file); g.appendChild(el);
   });
   const last = VIDS.find(v => !v.recording && phoneCam(v));          // derniere video filmee avec le telephone -> bouton Assembler en haut
   $("asmBox").style.display = last ? "block" : "none";
@@ -445,7 +487,7 @@ const SC = [["cap_photo", "📷 Photo"], ["cap_video", "⏺ Vidéo : démarrer /
 let SC_LEARN = null;
 async function scLoad() {
   const [bj, mj] = await Promise.all([fetch("api/bindings").then(r => r.json()).catch(() => ({ binds: [] })), fetch("api/macros").then(r => r.json()).catch(() => ({ macros: [] }))]);
-  const binds = bj.binds || [], macs = mj.macros || [], cfg = mj.cfg || {};
+  const binds = bj.binds || [], macs = mj.macros || [], cfg = mj.cfg || {}; SC_REV = bj.rev || 0;
   $("scList").innerHTML = SC.map(([id, lab]) => { const b = binds.find(x => x.action === id), m = (Array.isArray(macs) ? macs.find(x => x.id === id) : macs[id]) || {};
     return `<div style="display:grid;grid-template-columns:minmax(150px,1fr) auto minmax(160px,1.4fr);gap:10px;align-items:center;padding:8px 0;border-top:1px solid #23272e">
       <b>${lab}</b>
@@ -458,7 +500,8 @@ async function scLoad() {
     const says = inp.value.split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
     await fetch("api/macros/cfg", { method: "POST", body: JSON.stringify({ macros: { [inp.dataset.scs]: { says } } }) }).catch(() => {}); });
 }
-const scSave = binds => fetch("api/bindings", { method: "POST", body: JSON.stringify({ binds }) }).catch(() => {});
+let SC_REV = 0;
+const scSave = binds => fetch("api/bindings", { method: "POST", body: JSON.stringify({ binds, rev: SC_REV }) }).then(r => r.json()).then(r => { if (r.rev !== undefined) SC_REV = r.rev; }).catch(() => {});
 async function scLearn(id) {
   SC_LEARN = id; scLoad();
   const t0 = Date.now() / 1000, until = Date.now() + 8000;
@@ -467,7 +510,7 @@ async function scLearn(id) {
     const j = await fetch("api/joy").then(r => r.json()).catch(() => null), lp = j && j.last;
     if (lp && lp[2] > t0) {
       const dev = (j.devices || []).find(d => d[0] === lp[0] || d.index === lp[0]);
-      const bj = await fetch("api/bindings").then(r => r.json()).catch(() => ({ binds: [] }));
+      const bj = await fetch("api/bindings").then(r => r.json()).catch(() => ({ binds: [] })); SC_REV = bj.rev || 0;
       const binds = (bj.binds || []).filter(x => x.action !== id && !(x.dev === lp[0] && x.btn === lp[1]));
       binds.push({ action: id, dev: lp[0], btn: lp[1], devName: dev ? (dev[1] || dev.name || "") : "" });
       await scSave(binds); break;

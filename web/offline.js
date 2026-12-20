@@ -310,7 +310,7 @@
   const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } });
   const NEED_PC = { ok: false, offline: true, error: "Hors-ligne : cette action a besoin du PC." };
   /* ---------- file d'envoi : modifications faites sans le PC, envoyees des qu'il revient (api.js) ---------- */
-  const NOQ = /^api\/(live$|live\/games$|action|winfs|screencap|app\/quit|demo|input|ping|optimize|pcscan|sub|device|macros\/run|ing\/ask|voices\/test|voices\/clip|pacenotes\/(learn|clip|build|game\/scan|game\/import)|capture\/(probe|install|diag|audio)|photo\/upload|video\/upload|tele\/import|carphoto|training\/photo|trackshape)/;
+  const NOQ = /^api\/(bindings$|live$|live\/games$|action|winfs|screencap|app\/quit|demo|input|ping|optimize|pcscan|sub|device|macros\/run|ing\/ask|voices\/test|voices\/clip|pacenotes\/(learn|clip|build|game\/scan|game\/import)|capture\/(probe|install|diag|audio)|photo\/upload|video\/upload|tele\/import|carphoto|training\/photo|trackshape)/;
   const LIVE_DO = /^(start|stop|play|next|prev|test|snap|place|firewall|launch|run|rec|fire|clip|buffer|ask|speak|volume)$/i;
   let OUT = null, pendingN = 0;
   async function queue(url, body) {
