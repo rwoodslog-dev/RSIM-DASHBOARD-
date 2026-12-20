@@ -42,6 +42,8 @@
   .pop button { display: flex; align-items: center; gap: 16px; width: 100%; background: none; border: 0; text-align: left; padding: 14px 20px; font: inherit; color: inherit; }
   .pop button:active { background: #e1060040; } .pop button i { font-style: normal; width: 26px; text-align: center; font-size: 20px; }
   #more { top: 4px; right: 4px; min-width: 270px; }
+  .pop .popx { position: sticky; top: 0; display: flex; justify-content: flex-end; background: #111; padding: 0; }
+  .pop .popx button { width: auto; padding: 10px 16px; font-size: 22px; color: #aaa; }
   #bar, .pop { zoom: var(--us, 1); }                                           /* taille de l'interface (⋮ › Mise à l'échelle) */
   #scalePop { right: 6px; top: 50%; transform: translateY(-50%); width: min(400px, 92vw); padding: 12px 14px; font-size: 15px; background: #111e; }   /* a droite : on voit le dash changer */
   @media (orientation: landscape) { #scalePop { width: min(380px, 52vw); } }
@@ -79,7 +81,8 @@
 <div id="bar"><button id="bMenu" title="Retour au menu">☰</button><img class="lg" src="icon-192.png" alt=""><div class="bt"><b>RSC <em>Dashboard</em></b><small id="bSub">—</small></div>
   <button id="bEdit" title="Modifier la page">✏</button><button id="bMore" title="Réglages du dash">⚙</button></div>
 <div id="shade"></div>
-<div id="more" class="pop">
+<div id="more" class="pop"><div class="popx"><button id="mX" aria-label="Fermer">✕</button></div>
+  <button id="mEdit" style="background:#e10600;font-weight:800"><i>✏</i>Modifier ce dash</button>
   <button id="mAdd"><i>＋</i>Ajouter une page</button>
   <button id="mPages"><i>☰</i>Gérer les pages</button>
   <button id="mCar"><i>🚘</i>Mode CarPlay (navigation, radio, YouTube…)</button>
@@ -199,9 +202,13 @@ function screenAngle() {
   if (typeof window.orientation === "number") return ({ 0: 0, 90: 90, "-90": 270, 180: 180 })[window.orientation] ?? 90;
   return innerHeight > innerWidth ? 0 : 90;
 }
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function updateComp() {
   comp = 0; const orientPref = effOrient();
-  if (orientPref !== "off") {       // iPhone : pas de vrai verrou -> on tourne le dessin a l'inverse de l'ecran (meme si le verrou « a dit oui »)
+  if (IOS && !window.RSIMNative) {     /* iPhone / iPad : pas de verrou. Dash paysage + telephone tenu en portrait -> on le tourne d'1/4 de tour ; sinon droit */
+    const dashLand = orientPref === "off" ? null : ANG[orientPref] % 180 !== 0, scrLand = innerWidth > innerHeight;
+    comp = dashLand === null || dashLand === scrLand ? 0 : 90;
+  } else if (orientPref !== "off") {       // iPhone : pas de vrai verrou -> on tourne le dessin a l'inverse de l'ecran (meme si le verrou « a dit oui »)
     comp = ((screenAngle() - ANG[orientPref]) % 360 + 360) % 360;
     if (nativeLock && comp && innerHeight <= innerWidth === (ANG[orientPref] % 180 !== 0)) comp = 0;   // Android verrouille : rien a compenser
   }
@@ -210,8 +217,11 @@ function updateComp() {
   if (li) li.textContent = orientPref === "off" ? "rotation libre" : nativeLock ? "verrou natif actif ✔" : "verrou par compensation (bloque aussi la rotation auto Android)";
   resize();
 }
-if (screen.orientation) screen.orientation.addEventListener("change", updateComp);
-addEventListener("orientationchange", () => setTimeout(updateComp, 60));          // iPhone
+/* apres une rotation, iPhone donne la nouvelle taille d'ecran en retard : on remesure plusieurs fois (sinon dash flou / trop grand / trop petit) */
+const reMeasure = () => [60, 250, 600, 1200].forEach(ms => setTimeout(updateComp, ms));
+if (screen.orientation) screen.orientation.addEventListener("change", reMeasure);
+addEventListener("orientationchange", reMeasure);          // iPhone
+if (window.visualViewport) visualViewport.addEventListener("resize", () => setTimeout(updateComp, 30));
 addEventListener("resize", () => { const c0 = comp; updateComp(); if (c0 !== comp) resize(); });
 
 /* Ecran d'un autre format que la box (iPad 4:3 pour une box 16:9) : au lieu d'etirer (boutons ronds ovales, textes deformes),
@@ -696,6 +706,7 @@ function fillSelects() {
 const $m = id => document.getElementById(id);
 async function openMenu() {
   if (PLACE) { PLACE = false; return; }                         // appui long en mode placement = fin
+  if (!EMBED) { const b = document.getElementById("bMore"); if (b) { if (navigator.vibrate) navigator.vibrate(15); b.click(); return; } }   /* un seul menu : le meme que ⚙ (fermer = ✕ ou toucher a cote) */
   $m("place").style.display = curView && curView.kind === "fam" && curView.p && curView.p.family === "simhub" ? "" : "none";
   $m("carname").textContent = frame.connected ? "[" + frame.game + "] " + (frame.car || "?") : "Aucun jeu connecté";
   $m("how").textContent = frame.connected ? "page 1 : " + frame.how : "";
@@ -777,6 +788,8 @@ if (!EMBED) {
   const pops = ["more", "drawer", "addDlg", "editPop", "pgDlg", "devPop", "scalePop"], hidePops = () => { pops.forEach(i => $m(i).style.display = "none"); $m("shade").style.display = "none"; };
   const showPop = i => { hidePops(); $m(i).style.display = "block"; $m("shade").style.display = "block"; };
   $m("shade").onclick = hidePops;
+  $m("mX").onclick = hidePops;
+  $m("mEdit").onclick = () => { hidePops(); $m("bEdit").click(); };
   const loadLV = async () => { try { LV = await (await fetch("api/live", { cache: "no-store" })).json(); } catch (e) {} };
   const gameOf = () => (frame.connected && frame.game) || frame.liveGame || (LV && LV.game) || "";
   function barSub() {
