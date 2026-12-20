@@ -71,9 +71,11 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
 .seg { display:flex; background:#111317; border-radius:10px; padding:3px; }
 .seg button { all:unset; cursor:pointer; padding:8px 12px; border-radius:8px; font-size:14px; color:#c9ced6; }
 .seg button.on { background:var(--w); color:#0b0b0b; }
-.pgl { display:flex; flex-direction:column; gap:6px; }
-.pg { display:flex; align-items:center; gap:8px; background:#111317; border-radius:10px; padding:8px 10px; }
-.pg b { width:24px; text-align:center; } .pg span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pgl { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; }
+.pg { display:flex; flex-direction:column; gap:6px; background:#111317; border-radius:10px; padding:8px; }
+.pg canvas { width:100%; background:#000; border-radius:8px; }
+.pg .auto { aspect-ratio:16/9; border-radius:8px; background:#1d2026; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--m); font-size:13px; padding:8px; }
+.pg .ln { display:flex; align-items:center; gap:6px; } .pg .ln b { width:20px; } .pg .ln span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
 .pg button { all:unset; cursor:pointer; padding:4px 8px; border-radius:6px; background:#262a31; font-size:13px; } .pg button:disabled { opacity:.3; cursor:default; }
 .dev select { background:#111317; color:#fff; border:1px solid var(--l); border-radius:10px; padding:10px; font-family:inherit; font-size:14px; }
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:var(--w); color:#0b0b0b; padding:12px 20px; border-radius:12px; font-size:15px; display:none; z-index:9; max-width:80vw; }
@@ -278,8 +280,8 @@ function scrRender() {
     const el = document.createElement("div"); el.className = "dev";
     el.innerHTML = `<div class="hd"><span class="${d.online ? "ok" : "off"}">●</span><input class="nm" value="${(d.name || "Écran " + d.code).replace(/"/g, "&quot;")}" aria-label="Nom de l'écran">
       <div class="seg"><button data-m="common" class="${own ? "" : "on"}">Pages communes</button><button data-m="own" class="${own ? "on" : ""}">Pages de cet écran</button></div></div>
-      <div class="pgl">${list.length ? list.map((id, i) => `<div class="pg"><b>${i + 1}</b><span>${pname(id).replace(/</g, "&lt;")}</span>
-        <button data-u="${i}" ${i ? "" : "disabled"} aria-label="Monter">▲</button><button data-d="${i}" ${i < list.length - 1 ? "" : "disabled"} aria-label="Descendre">▼</button><button data-x="${i}" ${list.length > 1 || own ? "" : "disabled"} aria-label="Retirer">✕</button></div>`).join("")
+      <div class="pgl">${list.length ? list.map((id, i) => `<div class="pg"><div data-pv="${i}"></div><div class="ln"><b>${i + 1}</b><span>${pname(id).replace(/</g, "&lt;")}</span></div>
+        <div class="ln"><span></span><button data-u="${i}" ${i ? "" : "disabled"} aria-label="Avant">◀</button><button data-d="${i}" ${i < list.length - 1 ? "" : "disabled"} aria-label="Après">▶</button><button data-x="${i}" ${list.length > 1 || own ? "" : "disabled"} aria-label="Retirer">✕</button></div></div>`).join("")
         : '<span style="color:var(--m);font-size:14px">Aucune page : ajoute un dash.</span>'}</div>
       <select class="add">${opts}</select>
       ${own ? "" : '<span style="color:var(--m);font-size:13px">Pages communes : les mêmes sur tous les écrans qui les utilisent.</span>'}`;
@@ -287,6 +289,12 @@ function scrRender() {
       if (own) { const sets = Object.assign({}, d.sets || {}); sets["*"] = nl; await devPostPc({ action: "update", code: d.code, sets }); }
       else { const main = nl[0] || "auto"; await post("api/action", { action: main === "auto" ? "dash_auto" : "dash:" + main }); await post("api/live", { pages: nl.slice(1) }); LIVE = await (await fetch("api/live")).json(); }
       scrSig = ""; await goRefresh(); };
+    el.querySelectorAll("[data-pv]").forEach(box => { const id = list[+box.dataset.pv];      /* apercu de chaque page */
+      const f = state.frame || {}, aid = id === "auto" && f.connected ? (state.assign || {})[f.game + "|" + f.car] : null, p = profiles.find(x => x.id === (aid || id));
+      if (!p) { box.className = "auto"; box.textContent = id === "auto" ? "Dash de la voiture : il change tout seul selon la voiture du jeu" : pname(id); return; }
+      const dsh = p.family === "custom" ? customs[p.id.slice(7)] : null, a = dsh ? (dsh.w ? [dsh.w, dsh.h] : RSIMM.isMulti(dsh) ? [1600, 900] : [RSIMC.W, RSIMC.H]) : (RSIM.ASPECT && RSIM.ASPECT[p.family]) || [1600, 900];
+      const cv = document.createElement("canvas"); cv.width = 400; cv.height = Math.round(400 * a[1] / a[0]); box.appendChild(cv);
+      const paint = () => { try { drawThumb(cv, p, sample, 1); } catch (e) {} }; paint(); if (p.family === "simhub") { setTimeout(paint, 1200); setTimeout(paint, 3000); } });
     el.querySelector(".nm").onchange = async e => { await devPostPc({ action: "update", code: d.code, name: e.target.value }); scrSig = ""; goRefresh(); };
     el.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
       const m = b.dataset.m === "own" ? "pages" : "auto"; if ((m === "pages") === own) return;

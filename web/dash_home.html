@@ -43,7 +43,7 @@
 <script>/* appli telephone : s'ouvre direct sur le dash (facon SIM Dashboard) ; l'accueil = index.html?home */
 if (window.RSIMNative && !/[?&]home\b/.test(location.search)) {
   /* 1er lancement de l'appli telephone : compte RSC (trouve le PC tout seul) avant le dash */
-  let first = false; try { first = !localStorage.getItem("rsimPC") && !localStorage.getItem("rscAccAsked"); if (first) localStorage.setItem("rscAccAsked", "1"); } catch (e) {}
+  let first = false; try { first = !localStorage.getItem("rscAccAsked"); if (first) localStorage.setItem("rscAccAsked", "1"); } catch (e) {}
   location.replace(first ? "settings.html?first=1" : "live.html"); }
 /* PC (souris) : nouvelle interface ; l'ancien accueil reste joignable avec ?old */
 else if (!window.RSIMNative && !matchMedia("(pointer:coarse)").matches && !/[?&]old\b/.test(location.search)) (window.top !== window ? window.top : window).location.replace("pc.html");</script>
