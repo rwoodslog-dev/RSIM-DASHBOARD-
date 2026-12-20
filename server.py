@@ -3337,7 +3337,7 @@ def main():
     print(" En attente d'un jeu (AC/ACC/AC Rally, LMU, AMS2, RaceRoom, EA WRC, DiRT Rally, BeamNG)...")
     print("=" * 52)
     if not a.no_browser:
-        threading.Timer(1.0, open_app_window, args=("http://localhost:%d/index.html" % a.port,)).start()
+        threading.Timer(1.0, open_app_window, args=("http://localhost:%d/pc.html" % a.port,)).start()   # nouvelle interface PC
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
