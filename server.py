@@ -579,10 +579,18 @@ class State:
                 continue
             if any(m.lower() in hay for m in p.get("match", [])):
                 return p["id"], "auto"
+        ok = {p["id"] for p in self.all_profiles()}
+        def dispo(v, rally):                                   # dash par defaut retire (« Trier les dashs de base ») -> un dash garde
+            if v in ok:
+                return v
+            for alt in (["d169_rally", "rally_generic"] if rally else []) + ["gt3_generic", "universal", "d169_minimal"]:
+                if alt in ok:
+                    return alt
+            return next(iter(sorted(ok)), v)
         for k, v in self.cars.get("defaults", {}).items():
             if k != "*" and k.lower() in game.lower():
-                return v, "défaut jeu"
-        return self.cars.get("defaults", {}).get("*", "universal"), "défaut"
+                return dispo(v, "rally" in k.lower()), "défaut jeu"
+        return dispo(self.cars.get("defaults", {}).get("*", "universal"), "rally" in game.lower()), "défaut"
 
     def remember(self, game, car, cls):
         if not car or car.startswith("model_-"):              # RaceRoom sans voiture (menus)

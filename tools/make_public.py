@@ -77,6 +77,11 @@ def main():
     cars = json.load(open(os.path.join(dst, "cars.json"), encoding="utf-8"))
     avant = len(cars.get("profiles", []))
     cars["profiles"] = [p for p in cars.get("profiles", []) if p.get("id") not in retires]
+    ok = {p["id"] for p in cars["profiles"]}
+    for k, v in list(cars.get("defaults", {}).items()):       # dash par defaut retire -> un dash garde
+        if v not in ok:
+            alts = (["d169_rally", "rally_generic"] if "rally" in k.lower() else []) + ["gt3_generic", "universal", "d169_minimal"]
+            cars["defaults"][k] = next((a for a in alts if a in ok), next(iter(sorted(ok)), v))
     json.dump(cars, open(os.path.join(dst, "cars.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     for d in ("dashboards", "buttonboxes"):
         for fn in os.listdir(os.path.join(dst, d)) if os.path.isdir(os.path.join(dst, d)) else []:
