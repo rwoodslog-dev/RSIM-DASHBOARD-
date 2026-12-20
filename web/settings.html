@@ -34,6 +34,7 @@
     <h2>Mon compte RSC</h2>
     <div class="hint" id="accHint">Connecte-toi avec le même compte que sur ton PC : le téléphone trouve ton PC tout seul.</div>
     <div id="accForm">
+      <div class="row" id="accGRow" hidden><button class="pri" id="accG" style="flex:1">Continuer avec Google</button></div>
       <div class="row"><input id="accMail" type="email" placeholder="E-mail" autocomplete="email" autocapitalize="off"></div>
       <div class="row"><input id="accPass" type="password" placeholder="Mot de passe" autocomplete="current-password"></div>
       <div class="row"><button class="pri" id="accGo">Se connecter</button><button id="accNew">Créer un compte</button><button id="accSkip">Plus tard</button></div>
@@ -136,7 +137,9 @@ async function accInit() {
   await new Promise(r => { if (window.supabase) return r(); const e = document.createElement("script"); e.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"; e.onload = e.onerror = r; document.head.appendChild(e); });
   const C = window.RSC_ONLINE || {};
   if (!C.url || !C.key || !window.supabase) { $("accHint").textContent = "Compte indisponible (pas d'Internet ?) : utilise la recherche sur le Wi-Fi ci-dessous."; $("accForm").hidden = true; return false; }
-  SBA = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true } });
+  SBA = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "implicit" } });
+  if (window.RSIMNative && RSIMNative.openExternal) $("accGRow").hidden = false;     /* appli Android : Google via le navigateur du telephone */
+  if (Q.get("auth")) await new Promise(r => setTimeout(r, 400));                       // retour de Google : la session arrive par l'adresse
   const { data } = await SBA.auth.getSession(); accUI(data.session && data.session.user);
   return !!(data.session && data.session.user);
 }
@@ -159,9 +162,15 @@ $("accNew").onclick = async () => { const { data, error } = await SBA.auth.signU
   if (data && data.session) { accUI(data.user); accFind(); } };
 $("accSkip").onclick = () => { $("secAcc").hidden = true; if (Q.get("first") && window.RSIMNative) { location.href = "live.html"; return; } if (Q.get("first") && !localStorage.getItem("rsimPC")) scan(); };
 $("accFind").onclick = accFind;
+$("accG").onclick = async () => {
+  const { data, error } = await SBA.auth.signInWithOAuth({ provider: "google", options: { redirectTo: "rscdashboard://auth", skipBrowserRedirect: true } });
+  if (error || !data || !data.url) { $("accRes").innerHTML = '<span class="ko">Connexion Google impossible' + (error ? " : " + error.message : "") + "</span>"; return; }
+  $("accRes").innerHTML = '<span class="hint">Connecte-toi dans le navigateur, puis l\'appli revient toute seule.</span>';
+  RSIMNative.openExternal(data.url); };
 $("accQuit").onclick = async () => { await SBA.auth.signOut(); accUI(null); $("accRes").textContent = ""; };
 (async () => {                                                    // 1er lancement : le compte d'abord, sinon recherche sur le Wi-Fi
   const logged = await accInit().catch(() => false);
+  if (Q.get("auth") && logged) { if (await accFind()) setTimeout(() => location.href = "live.html", 900); return; }   // connecte avec Google -> PC trouve -> dash
   if (Q.get("first") && !RSIMAPI.servedByAgent && !localStorage.getItem("rsimPC")) { if (logged) { if (!(await accFind())) scan(); } else if ($("secAcc").hidden || $("accForm").hidden) scan(); }
 })();
 $("start").value = localStorage.getItem("rsimStart") || "home";

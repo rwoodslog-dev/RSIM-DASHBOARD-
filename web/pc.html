@@ -162,7 +162,7 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
       <h1 class="t">Réglages</h1>
       <div class="card" style="flex-direction:row;justify-content:space-between;align-items:center;gap:16px">
         <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:18px">Mon compte RSC</b><span style="color:var(--m)" id="accTxt">Connecte-toi : ton téléphone trouvera ce PC tout seul (même compte), et tu pourras partager tes dashs.</span></div>
-        <a class="btn" id="accB" href="enligne.html">Se connecter</a>
+        <a class="btn" id="accB" href="enligne.html" onclick="if(this.textContent==='Se connecter'){event.preventDefault();document.getElementById('login').hidden=false;}">Se connecter</a>
       </div>
       <div class="card" style="flex-direction:row;justify-content:space-between;align-items:center;gap:16px">
         <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:18px">Mode avancé</b><span style="color:var(--m)">Pour les connaisseurs : overlays en jeu, appareils en détail, button box, webcams, radio, ancienne interface.</span></div>
@@ -178,6 +178,16 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
     </section>
   </main>
 </div>
+<div id="login" hidden style="position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;padding:20px">
+  <div style="background:var(--p);border-radius:18px;padding:30px;max-width:460px;width:100%;display:flex;flex-direction:column;gap:14px;text-align:center">
+    <img src="img/rsc_logo_w.png" alt="RSC" style="width:110px;align-self:center">
+    <b class="t" style="font-size:26px">Bienvenue</b>
+    <span style="color:var(--m);font-size:16px">Connecte-toi une fois à ton compte RSC. Ensuite, ton téléphone connecté au même compte trouvera ce PC tout seul.</span>
+    <button class="btn" id="lgG">Se connecter avec Google</button>
+    <span id="lgMsg" style="color:#e8d9b0;font-size:14px"></span>
+    <a class="btn2" href="enligne.html" style="text-decoration:none">Avec un e-mail</a>
+    <button class="btn2" id="lgSkip" style="background:none;color:var(--m)">Plus tard</button>
+  </div></div>
 <div id="big" hidden style="position:fixed;inset:0;z-index:20;background:#000;display:flex;align-items:center;justify-content:center"><canvas id="bigCv" style="max-width:100%;max-height:100%"></canvas>
   <button class="btn" id="bigX" style="position:absolute;top:16px;right:16px">✕ Fermer</button></div>
 <div class="toast" id="toast"></div>
@@ -450,6 +460,31 @@ async function account() {
   try { await SBC.from("rsc_pcs").upsert({ user_id: u.id, pc_id: id, name: "PC", url, updated_at: new Date().toISOString() }); } catch (e) {}
 }
 setTimeout(account, 3000); setInterval(account, 600000);
+/* 1re ouverture : se connecter une fois (Google s'ouvre dans Chrome, puis la session revient dans l'appli) */
+async function firstLogin() {
+  const CFG = window.RSC_ONLINE || {}; if (!CFG.url || !window.supabase) return;
+  SBC = SBC || window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true } });
+  let u = null; try { const { data } = await SBC.auth.getSession(); u = data.session && data.session.user; } catch (e) {}
+  let asked = false; try { asked = localStorage.getItem("rscPcAsked") === "1"; } catch (e) {}
+  if (!u && !asked) $("login").hidden = false;
+}
+let lgT = 0;
+$("lgG").onclick = () => {
+  post("api/action", { action: "openpc:nav:enligne.html#browser" }).catch(() => {});
+  $("lgMsg").textContent = "Connecte-toi dans Chrome qui vient de s'ouvrir, puis reviens ici : ça se fait tout seul.";
+  clearInterval(lgT); const t0 = Date.now();
+  lgT = setInterval(async () => {
+    if (Date.now() - t0 > 300000) { clearInterval(lgT); $("lgMsg").textContent = "Pas de connexion reçue : réessaie."; return; }
+    let j = {}; try { j = await (await fetch("api/site/session", { cache: "no-store" })).json(); } catch (e) { return; }
+    if (!j.access_token) return; clearInterval(lgT);
+    const { error } = await SBC.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
+    if (error) { $("lgMsg").textContent = "Connexion impossible : " + error.message; return; }
+    try { localStorage.setItem("rscPcAsked", "1"); } catch (e) {}
+    $("login").hidden = true; toast("Connecté à ton compte RSC"); account();
+  }, 2000);
+};
+$("lgSkip").onclick = () => { try { localStorage.setItem("rscPcAsked", "1"); } catch (e) {} $("login").hidden = true; };
+setTimeout(firstLogin, 1500);
 
 /* ---------- 5. reglages : mode avance ---------- */
 function advSet(on) { $("advT").classList.toggle("on", on); $("advL").hidden = !on; try { localStorage.setItem("rscAdv", on ? "1" : "0"); } catch (e) {} }

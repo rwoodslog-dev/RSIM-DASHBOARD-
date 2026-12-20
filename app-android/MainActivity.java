@@ -108,7 +108,15 @@ public class MainActivity extends BridgeActivity {
             }
 
             @JavascriptInterface
-            public void volNav(boolean on) { VOLNAV = on; }        // dash en direct : boutons volume + / - = page suivante / precedente
+            public void volNav(boolean on) { VOLNAV = on; }
+
+            /* connexion Google : la page s'ouvre dans le navigateur du telephone (Google refuse les WebView), retour par rscdashboard://auth */
+            @JavascriptInterface
+            public void openExternal(String url) {
+                runOnUiThread(() -> {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { }
+                });
+            }        // dash en direct : boutons volume + / - = page suivante / precedente
 
             /* ---- mises a jour automatiques (Parametres > Mises a jour) ---- */
             @JavascriptInterface
@@ -308,6 +316,11 @@ public class MainActivity extends BridgeActivity {
     private void route(Intent it, long delay) {
         if (it == null) return;
         Uri u = it.getData();
+        if (u != null && "rscdashboard".equals(u.getScheme()) && "auth".equals(u.getHost())) {      // retour de la connexion Google
+            final String frag = u.getEncodedFragment() != null ? "#" + u.getEncodedFragment() : "", q = u.getEncodedQuery() != null ? "&" + u.getEncodedQuery() : "";
+            if (getBridge() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().loadUrl("http://localhost/settings.html?auth=1" + q + frag), delay);
+            return;
+        }
         if (u == null || !"rsim".equals(u.getScheme())) return;
         final String page = "remote".equals(u.getHost()) ? "remote.html" : "dash".equals(u.getHost()) ? "live.html?show=live" : null;
         if (page == null || getBridge() == null) return;
