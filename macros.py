@@ -547,6 +547,23 @@ class Macros:
         self._set_ffb(self.current_ffb + FFB_STEP * k)
         return True
 
+    def track_key(self, combo):
+        """Touche envoyee depuis un bouton / voyant du dash (key:NUM5...) : si c'est la touche FFB+/FFB-/TC+/TC-/ABS+/ABS-
+        du jeu, le niveau suivi bouge comme pour la macro (le % FFB affiche reste juste)."""
+        nk = lambda v: "+".join(x.strip().upper() for x in str(v or "").split("+") if x.strip())
+        c = nk(combo)
+        if not c:
+            return
+        try:
+            game = (self.frame_fn() or {}).get("game") or ""
+        except Exception:
+            game = ""
+        for mid in ("ffb_plus", "ffb_minus") + tuple(TRACK):
+            d = self.defs.get(mid)
+            if d and nk(self.key_for(d, "key", game)) == c:
+                self._track(mid, 1)
+                return
+
     def _track(self, mid, k):
         """Un appui sur TC+/TC-/ABS+/ABS-/FFB+/FFB- fait evoluer le niveau suivi (borne comme le jeu)."""
         if mid in ("ffb_plus", "ffb_minus") and self.current_ffb is not None:

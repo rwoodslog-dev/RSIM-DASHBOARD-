@@ -519,6 +519,12 @@ class State:
                 return False
         elif act.startswith("key:"):
             inputs.send_keys(act[4:])
+            m = getattr(self, "macros", None)
+            if m:                                       # voyant / bouton du dash sur la touche FFB+/FFB- (ou TC/ABS) : le % suivi bouge aussi
+                try:
+                    m.track_key(act[4:])
+                except Exception as e:
+                    print("  ! suivi touche :", e)
         elif act.startswith("keydown:"):
             inputs.key_state(act[8:], False)
         elif act.startswith("keyup:"):
