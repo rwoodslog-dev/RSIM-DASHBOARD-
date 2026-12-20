@@ -113,6 +113,8 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
           <canvas id="sCv" width="1600" height="900"></canvas>
           <b class="t" style="font-size:22px" id="sName"></b>
           <span id="sSub" style="color:var(--m);font-size:14px"></span>
+          <span style="color:var(--m);font-size:12px">Aperçu avec une fausse télémétrie (le dash bouge comme en course)</span>
+          <button class="btn2" id="sFull">⛶ Voir en grand</button>
           <button class="btn" id="sUse">Mettre sur mon téléphone</button>
           <button class="btn2" id="sCar" hidden></button>
           <div class="row2"><button class="btn2" id="sEdit">Modifier</button><button class="btn2" id="sShare">Partager</button></div>
@@ -152,6 +154,8 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
     </section>
   </main>
 </div>
+<div id="big" hidden style="position:fixed;inset:0;z-index:20;background:#000;display:flex;align-items:center;justify-content:center"><canvas id="bigCv" style="max-width:100%;max-height:100%"></canvas>
+  <button class="btn" id="bigX" style="position:absolute;top:16px;right:16px">✕ Fermer</button></div>
 <div class="toast" id="toast"></div>
 <script src="api.js"></script>
 <script src="carimg.js"></script>
@@ -318,6 +322,28 @@ async function dLoad() {
   try { LIVE = await (await fetch("api/live")).json(); } catch (e) {}
   dRender();
 }
+
+/* ---------- apercu anime : fausse telemetrie (tour de circuit / speciale simule) ---------- */
+function fakeTele(t) {
+  const cyc = t % 24, ph = cyc / 24, acc = (cyc % 6) / 6;                    // 4 rapports qui montent puis freinage
+  const gear = cyc < 18 ? 1 + Math.floor(cyc / 4.5) + 1 : Math.max(2, 5 - Math.floor((cyc - 18) / 1.5));
+  const braking = cyc >= 18, rpm = braking ? 4200 + 1800 * Math.sin(cyc * 5) ** 2 : 3800 + 4100 * ((cyc % 4.5) / 4.5);
+  const speed = braking ? 210 - (cyc - 18) * 28 : 40 + cyc * 9.5;
+  return Object.assign({}, sample, { gear, rpm, maxRpm: 8000, shiftRpm: 7600, speed, throttle: braking ? 0 : 1, brake: braking ? 0.8 : 0,
+    steer: Math.sin(t * 0.9) * 0.4, cur: 30 + (t % 90), delta: Math.sin(t / 7) * 0.4, lapPct: ph, dist: ph * 12000, trackLen: 12000,
+    fuel: 42.6 - ph * 3, tyreT: [70 + 10 * Math.sin(t), 82, 90, 101], tcActive: braking && cyc % 2 < 0.4, absActive: braking && cyc % 1 < 0.3,
+    gLat: Math.sin(t * 0.9) * 1.4, gLon: braking ? -1.1 : 0.4, ffbPct: 70 + Math.round(10 * Math.sin(t / 5)) });
+}
+let animT0 = performance.now();
+function anim() {
+  const t = (performance.now() - animT0) / 1000, d = fakeTele(t);
+  if (dSel && !$("dSide").hidden && $("s-dash").classList.contains("on")) { try { drawThumb($("sCv"), dSel, d, t); } catch (e) {} }
+  if (!$("big").hidden && dSel) { try { drawThumb($("bigCv"), dSel, d, t); } catch (e) {} }
+  setTimeout(() => requestAnimationFrame(anim), 33);
+}
+$("sFull").onclick = () => { const a = $("sCv"); $("bigCv").width = 1600; $("bigCv").height = Math.round(1600 * a.height / a.width); $("big").hidden = false; };
+$("bigX").onclick = () => { $("big").hidden = true; };
+requestAnimationFrame(anim);
 
 /* ---------- 5. reglages : mode avance ---------- */
 function advSet(on) { $("advT").classList.toggle("on", on); $("advL").hidden = !on; try { localStorage.setItem("rscAdv", on ? "1" : "0"); } catch (e) {} }
