@@ -511,6 +511,102 @@ def profiles(root):
     return out
 
 
+
+# ---- reinstaller ses dashs SimHub : dossier de SimHub (DashTemplates), fichiers .simhubdash du PC, sauvegarde RSC
+def _home():
+    return os.path.expanduser("~")
+
+
+def find_sources(root):
+    """Liste ce qu'on peut (re)importer : [{key, title, src, kind, have}]."""
+    have = set(os.listdir(root)) if os.path.isdir(root) else set()
+    out, seen = [], set()
+
+    def add(key, title, src, kind):
+        if key in seen:
+            return
+        seen.add(key)
+        out.append({"key": key, "title": title, "src": src, "kind": kind, "have": slug(title) in have})
+    # 1. SimHub installe : chaque dossier de DashTemplates = un dash
+    bases = []
+    for env in ("ProgramFiles(x86)", "ProgramFiles", "ProgramW6432"):
+        if os.environ.get(env):
+            bases.append(os.path.join(os.environ[env], "SimHub"))
+    for drv in "CDEFG":
+        bases += [drv + r":\SimHub", drv + r":\Program Files (x86)\SimHub", drv + r":\Program Files\SimHub", drv + r":\Jeux\SimHub", drv + r":\Games\SimHub"]
+    for b in bases:
+        dt = os.path.join(b, "DashTemplates")
+        if not os.path.isdir(dt):
+            continue
+        for did in sorted(os.listdir(dt)):
+            f = os.path.join(dt, did)
+            try:
+                if os.path.isdir(f) and any(n.lower().endswith(".djson") for n in os.listdir(f)):
+                    add("dir:" + os.path.normcase(f), did, f, "SimHub")
+            except OSError:
+                pass
+    # 2. fichiers .simhubdash rangés sur le PC (Téléchargements, Bureau, Documents)
+    h = _home()
+    for top in ("Downloads", "Desktop", "Documents", "OneDrive\\Bureau", "OneDrive\\Desktop", "OneDrive\\Documents", "Téléchargements"):
+        d0 = os.path.join(h, top)
+        if not os.path.isdir(d0):
+            continue
+        for dp, dn, fn in os.walk(d0):
+            if dp[len(d0):].count(os.sep) >= 3:
+                dn[:] = []
+            dn[:] = [x for x in dn if not x.startswith(".") and x.lower() not in ("node_modules", "simhub")]
+            for n in fn:
+                if n.lower().endswith(".simhubdash"):
+                    add("file:" + os.path.normcase(os.path.join(dp, n)), n[:-11], os.path.join(dp, n), "Fichier")
+    # 3. sauvegarde RSC (Documents\RSC_sauvegarde\*.zip qui contiennent simhub/<dash>/rsim.json)
+    sv = os.path.join(h, "Documents", "RSC_sauvegarde")
+    if os.path.isdir(sv):
+        for n in sorted(os.listdir(sv), reverse=True):
+            if not n.lower().endswith(".zip"):
+                continue
+            try:
+                z = zipfile.ZipFile(os.path.join(sv, n))
+                for m in z.namelist():
+                    pm = m.replace("\\", "/").split("/")
+                    if len(pm) >= 3 and pm[-1] == "rsim.json" and pm[-3].lower() == "simhub":
+                        try:
+                            t = json.loads(z.read(m).decode("utf-8-sig")).get("title") or pm[-2]
+                        except Exception:
+                            t = pm[-2]
+                        add("bak:" + pm[-2], t, os.path.join(sv, n) + "|" + "/".join(pm[:-1]), "Sauvegarde")
+            except Exception:
+                pass
+    return out
+
+
+def import_source(root, src, kind):
+    """Importe une source de find_sources. Renvoie la fiche rsim.json."""
+    if kind == "Sauvegarde":
+        zp, pre = src.split("|", 1)
+        z = zipfile.ZipFile(zp)
+        did = pre.rsplit("/", 1)[-1]
+        out = os.path.join(root, did)
+        for m in z.namelist():
+            mm = m.replace("\\", "/")
+            if mm.startswith(pre + "/") and not mm.endswith("/"):
+                fp = os.path.normpath(os.path.join(out, mm[len(pre) + 1:]))
+                if not fp.startswith(os.path.normpath(out)):
+                    continue
+                os.makedirs(os.path.dirname(fp), exist_ok=True)
+                with open(fp, "wb") as f:
+                    f.write(z.read(m))
+        return json.load(open(os.path.join(out, "rsim.json"), encoding="utf-8"))
+    if kind == "SimHub":                                   # dossier de SimHub -> zip en memoire
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for dp, dn, fn in os.walk(src):
+                for n in fn:
+                    fp = os.path.join(dp, n)
+                    z.write(fp, os.path.relpath(fp, os.path.dirname(src)))
+        return convert(buf.getvalue(), root, name=os.path.basename(src))
+    with open(src, "rb") as f:
+        return import_any(f.read(), root, fname=os.path.basename(src))[0][0]
+
 if __name__ == "__main__":
     import sys
     print(convert(open(sys.argv[1], "rb").read(), sys.argv[2], match=sys.argv[3:] or None))

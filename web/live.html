@@ -97,7 +97,6 @@
   <button id="mEdit" style="background:#f2f2f2;color:#0b0b0b;font-weight:800"><i>✏</i>Modifier ce dash</button>
   <button id="mAdd"><i>＋</i>Ajouter une page</button>
   <button id="mPages"><i>☰</i>Gérer les pages</button>
-  <button id="mCar"><i>🚘</i>Mode CarPlay (navigation, radio, YouTube…)</button>
   <button id="mDel"><i>🗑</i><span>Supprimer la page</span></button>
   <button id="mDevSel"><i>📱</i><div>Choisir l'appareil<small id="mDevS" style="display:block;color:#999;font-size:13px;margin-top:2px"></small></div></button>
   <button id="mDisp"><i>🖥</i>Affichage (orientation, écran)</button>
@@ -366,6 +365,10 @@ function loop(ts) {
       if (d.profile !== devProfSeen) { devProfSeen = d.profile; devPage = 0; }
       d = Object.assign({}, d, { page: devPage });
     }
+    if (!cpPage && (devLock === "carplay" || devLock === "camgt3")) { cpPage = devLock; d = Object.assign({}, d, { profile: d.autoProfile || "universal", page: 0 }); }
+    if (!cpPage && !devSet && !devLock && d.profile === "custom:__live") {              // pages communes : « Écran Auto (CarPlay) » est un dash comme un autre
+      const L = getCustom("__live"), pp = L && L.pages; if (pp && pp.length) { const pg = pp[(((d.page || 0) % pp.length) + pp.length) % pp.length];
+        if (pg && (pg.ref === "carplay" || pg.ref === "camgt3")) cpPage = pg.ref; } }
     cpEmbed(cpPage);
     const v = curView = RSIMM.resolve(d, getCustom, cars.profiles);
     if (v.kind === "custom" && SUBPG[v.dsh.id]) { const n = (v.dsh.pages || []).length || 1; v.page = ((v.page || 0) + SUBPG[v.dsh.id]) % n; }
@@ -731,7 +734,7 @@ function profOptions() {
   const groups = {}, CATS = cars.categories || [];
   (cars.profiles || []).forEach(p => { if (!RSIMAPI.inMode(p) || p.id === "custom:__live" || p.cat === "Multi-pages" || /^▤/.test(p.name || "")) return; (groups[p.cat || "Génériques"] = groups[p.cat || "Génériques"] || []).push(p); });
   const order = [...CATS.filter(c => groups[c]), ...Object.keys(groups).filter(c => !CATS.includes(c))];
-  return order.map(c => `<optgroup label="${c}">` + groups[c].map(p => `<option value="${p.id}">${p.name}</option>`).join("") + "</optgroup>").join("");
+  return '<optgroup label="Écrans"><option value="carplay">🚘 Écran Auto (CarPlay)</option></optgroup>' + order.map(c => `<optgroup label="${c}">` + groups[c].map(p => `<option value="${p.id}">${p.name}</option>`).join("") + "</optgroup>").join("");
 }
 function fillSelects() {
   const o = profOptions();
@@ -866,7 +869,7 @@ if (!EMBED) {
     $m("pgList").querySelectorAll("[data-u]").forEach(b => b.onclick = () => { const i = +b.dataset.u; [PGS[i - 1], PGS[i]] = [PGS[i], PGS[i - 1]]; pgDraw(); });
     $m("pgList").querySelectorAll("[data-d]").forEach(b => b.onclick = () => { const i = +b.dataset.d; [PGS[i + 1], PGS[i]] = [PGS[i], PGS[i + 1]]; pgDraw(); });
     $m("pgList").querySelectorAll("[data-x]").forEach(b => b.onclick = () => { PGS.splice(+b.dataset.x, 1); pgDraw(); }); };
-  $m("mCar").onclick = async () => { try { if (frame && frame.carplayDev && frame.carplayDev === DEVC) await sendAct("carplay_on"); } catch (e) {} location.href = "carplay.html"; };   // l'ecran CarPlay se choisit dans Parametres > Appareils
+  if ($m("mCar")) $m("mCar").onclick = async () => { try { if (frame && frame.carplayDev && frame.carplayDev === DEVC) await sendAct("carplay_on"); } catch (e) {} location.href = "carplay.html"; };   // l'ecran CarPlay se choisit dans Parametres > Appareils
   $m("mPages").onclick = async () => {
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
     const e = G && (G.games || []).find(g => g.game === G.cur);

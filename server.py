@@ -267,8 +267,14 @@ class State:
         return out
 
     def _profiles(self):
-        try:
-            sh = shimport.profiles(SIMHUB)            # dashs SimHub en premier : leurs voitures associees passent avant
+        try:                                          # dashs SimHub en premier : leurs voitures associees passent avant
+            mt = os.path.getmtime(SIMHUB) if os.path.isdir(SIMHUB) else 0
+            c = getattr(self, "_shc", None)
+            if c and c[0] == mt and c[1] == self.dash_rev and time.time() - c[2] < 30:
+                sh = c[3]
+            else:
+                sh = shimport.profiles(SIMHUB)
+                self._shc = (mt, self.dash_rev, time.time(), sh)
         except Exception as e:
             print("  ! Dashs SimHub :", e)
             sh = []
@@ -287,6 +293,8 @@ class State:
         AP = {"auto:delta": "Delta", "auto:board": "Classement", "auto:stats": "Voiture", "auto:map": "Circuit", "auto:radar": "Radar"}
         if ref in AP:                                                  # pages aux couleurs du dash auto
             return AP[ref]
+        if ref in ("carplay", "camgt3"):                               # ecrans plein ecran : dashs comme les autres
+            return {"carplay": "Écran Auto (CarPlay)", "camgt3": "Caméra arrière GT3"}[ref]
         p = next((x for x in self.all_profiles() if x["id"] == ref), None)
         return re.sub(r"^[★🎛▤] ", "", p["name"]) if p else ref
 
@@ -1278,6 +1286,8 @@ def make_handler(st):
             q = parse_qs(urlparse(self.path).query)
             if p in ("/editor", "/buttons"):
                 return self.static("buttons.html")
+            if p == "/api/dashboards" and (q.get("full") or [""])[0]:     # tous les dashs complets en une seule fois (appli PC plus rapide)
+                return self.send(200, {k: v for k, v in st.dashes.items()})
             if p == "/api/dashboards":
                 return self.send(200, [{"id": k, "name": v.get("name", k), "pages": len(v.get("pages", [])),
                                         "mode": mode_of(dict(v, id=k, cat=v.get("category") or "Mes dashboards perso"))} for k, v in st.dashes.items()])
@@ -1686,6 +1696,23 @@ def make_handler(st):
         def do_POST(self):
             n = int(self.headers.get("Content-Length") or 0)
             u = urlparse(self.path)
+            if u.path == "/api/simhub/sources":        # ce qu'on peut reinstaller (SimHub installe, .simhubdash du PC, sauvegarde RSC)
+                try:
+                    return self.send(200, {"ok": True, "list": shimport.find_sources(SIMHUB)})
+                except Exception as e:
+                    return self.send(200, {"ok": False, "error": str(e), "list": []})
+            if u.path == "/api/simhub/reinstall":      # {items:[{src, kind}]}
+                b = json.loads(self.rfile.read(n) or b"{}")
+                ok, bad = [], []
+                os.makedirs(SIMHUB, exist_ok=True)
+                for it in (b.get("items") or [])[:200]:
+                    try:
+                        info = shimport.import_source(SIMHUB, it.get("src", ""), it.get("kind", ""))
+                        ok.append(info.get("title") or "?")
+                    except Exception as e:
+                        bad.append("%s : %s" % (os.path.basename(str(it.get("src", "")).split("|")[-1]), e))
+                st.dash_rev += 1
+                return self.send(200, {"ok": True, "done": ok, "errors": bad})
             if u.path == "/api/simhub/import":         # dashboard SimHub (.simhubdash ou .zip) envoye tel quel
                 q = parse_qs(u.query)
                 match = [m.strip() for m in (q.get("match") or [""])[0].split(",") if m.strip()] or None
@@ -2247,7 +2274,12 @@ def make_handler(st):
             if p == "/api/carphoto":                       # {game, car, data: "data:image/jpeg;base64,..."} | {game, car, delete: true} | {game, car, grab: true}
                 return self.send(200, car_photo_set(st, data))
             if p == "/api/dashboard/delete":
-                st.delete_dash(data.get("id", ""))
+                did = data.get("id", "")
+                st.delete_dash(did)
+                if did in st.dashes:                       # dash fourni avec l'appli : on le range dans les retires
+                    st.hidden_dash().add("custom:" + did)
+                    save_json(HIDDEN_DASH, sorted(st.hidden_dash()))
+                    st.dash_rev += 1
                 return self.send(200, {"ok": True})
             if p == "/api/account" and self.client_address[0] in ("127.0.0.1", "::1"):   # {access_token, refresh_token} : garde en memoire 5 min, jamais sur le disque
                 ses = data.get("session") or {}

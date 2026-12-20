@@ -48,6 +48,12 @@ h1.t { font-size:38px; }
 #dGrid { flex:1; display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:16px; align-content:start; }
 .dc { cursor:pointer; display:flex; flex-direction:column; gap:7px; }
 .dc canvas { width:100%; background:#000; border-radius:12px; border:2px solid transparent; }
+#shR { position:fixed; inset:0; z-index:80; background:rgba(0,0,0,.7); display:flex; align-items:center; justify-content:center; }
+#shR[hidden] { display:none; }
+#shR .p { background:#15171b; border-radius:16px; padding:20px; width:min(640px,92vw); max-height:84vh; display:flex; flex-direction:column; gap:10px; }
+#shR .l { overflow:auto; display:flex; flex-direction:column; gap:4px; min-height:80px; }
+#shR label { display:flex; gap:10px; align-items:center; padding:8px 10px; background:#1d2026; border-radius:10px; cursor:pointer; }
+#shR label small { color:var(--m); margin-left:auto; white-space:nowrap; }
 .dc.sel canvas { border-color:var(--w); }
 .dc span { font-size:14px; }
 .dc small { font-size:12px; color:var(--m); }
@@ -126,6 +132,10 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
     <section id="s-dash">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:16px"><h1 class="t">Dashs</h1><a class="btn" href="editor.html?back=pc">＋ Créer un dash</a></div>
       <div class="chips" id="dChips"></div>
+      <div id="shR" hidden><div class="p"><b style="font-size:20px">Réinstaller mes dashs SimHub</b>
+        <span id="shRMsg" style="color:var(--m);font-size:14px">Recherche sur ton PC…</span>
+        <div class="l" id="shRL"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn2" id="shRAll">Tout cocher</button><button class="btn2" id="shRX">Fermer</button><button class="btn" id="shRGo">Installer</button></div></div></div>
       <div id="dWrap">
         <div id="dGrid"></div>
         <aside id="dSide" hidden>
@@ -276,14 +286,14 @@ async function goRefresh() {
 /* ---------- mes ecrans : pages par appareil (simple) ---------- */
 let scrSig = "";
 const devPostPc = b => post("api/devices", b);
-const pname = id => id === "auto" ? "Dash de la voiture (automatique)" : clean((profiles.find(p => p.id === id) || {}).name || (id.startsWith("custom:") && customs[id.slice(7)] && customs[id.slice(7)].name) || id);
+const pname = id => id === "auto" ? "Dash de la voiture (automatique)" : id === "carplay" ? "Écran Auto (CarPlay)" : clean((profiles.find(p => p.id === id) || {}).name || (id.startsWith("custom:") && customs[id.slice(7)] && customs[id.slice(7)].name) || id);
 function scrRender() {
   const dv = (DEV.devices || []).filter(d => d.role !== "remote" && d.role !== "box" && (d.online || d.role || d.ip || d.name));   // pas l'emplacement vide du QR code
   const sig = JSON.stringify([dv.map(d => [d.code, d.name, d.mode, d.sets, d.online]), LIVE.main, LIVE.extra, profiles.length]);
   if (sig === scrSig) return; scrSig = sig;
   const L = $("scrL"); L.innerHTML = "";
   if (!dv.length) { L.innerHTML = '<span style="color:var(--m)">Aucun écran pour l\'instant : scanne le code ci-dessous avec ton téléphone.</span>'; return; }
-  const opts = '<option value="">＋ Ajouter une page…</option><option value="auto">Dash de la voiture (automatique)</option>' + profiles.filter(p => !isBox(p)).map(p => `<option value="${p.id}">${clean(p.name).replace(/</g, "&lt;")}</option>`).join("");
+  const opts = '<option value="">＋ Ajouter une page…</option><option value="auto">Dash de la voiture (automatique)</option><option value="carplay">Écran Auto (CarPlay)</option>' + profiles.filter(p => !isBox(p)).map(p => `<option value="${p.id}">${clean(p.name).replace(/</g, "&lt;")}</option>`).join("");
   const common = [LIVE.main || "auto"].concat(LIVE.extra || []);
   dv.forEach(d => {
     const own = d.mode === "pages", list = own ? ((d.sets || {})["*"] || []) : common;
@@ -300,7 +310,7 @@ function scrRender() {
       else { const main = nl[0] || "auto"; await post("api/action", { action: main === "auto" ? "dash_auto" : "dash:" + main }); await post("api/live", { pages: nl.slice(1) }); LIVE = await (await fetch("api/live")).json(); }
       scrSig = ""; await goRefresh(); };
     el.querySelectorAll("[data-pv]").forEach(box => { const id = list[+box.dataset.pv];      /* apercu de chaque page */
-      const f = state.frame || {}, aid = id === "auto" && f.connected ? (state.assign || {})[f.game + "|" + f.car] : null, p = profiles.find(x => x.id === (aid || id));
+      const f = state.frame || {}, aid = id === "auto" && f.connected ? (state.assign || {})[f.game + "|" + f.car] : null, p = id === "carplay" ? CARPLAY : profiles.find(x => x.id === (aid || id));
       if (!p) { box.className = "auto"; box.textContent = id === "auto" ? "Dash de la voiture : il change tout seul selon la voiture du jeu" : pname(id); return; }
       const dsh = p.family === "custom" ? customs[p.id.slice(7)] : null, a = dsh ? (dsh.w ? [dsh.w, dsh.h] : RSIMM.isMulti(dsh) ? [1600, 900] : [RSIMC.W, RSIMC.H]) : (RSIM.ASPECT && RSIM.ASPECT[p.family]) || [1600, 900];
       const cv = document.createElement("canvas"); cv.width = 400; cv.height = Math.round(400 * a[1] / a[0]); box.appendChild(cv);
@@ -320,8 +330,23 @@ function scrRender() {
 $("gFixB").onclick = async () => { const r = await post("api/fixtel"); toast(r.msg || "C'est fait"); };
 
 /* ---------- 2. dashs : une seule galerie ---------- */
+const CARPLAY = { id: "carplay", name: "Écran Auto (CarPlay)", family: "carplay", cat: "RSC", game: "Navigation · radio · YouTube · caméra" };
+function drawCarplay(c, W, H, t) {
+  const s = W / 1600; c.save(); c.scale(s, s); const h = H / s;
+  const g = c.createLinearGradient(0, 0, 1600, h); g.addColorStop(0, "#0d1b2a"); g.addColorStop(1, "#05080c"); c.fillStyle = g; c.fillRect(0, 0, 1600, h);
+  c.fillStyle = "#11161d"; c.fillRect(0, 0, 150, h);                                   // barre d'applis
+  ["#2f9e44", "#1c7ed6", "#e03131", "#f08c00"].forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.roundRect(30, 40 + i * 130, 90, 90, 22); c.fill(); });
+  c.fillStyle = "#1a2430"; c.beginPath(); c.roundRect(190, 40, 860, h - 80, 26); c.fill();   // carte
+  c.strokeStyle = "#3b4a5c"; c.lineWidth = 10; c.beginPath(); c.moveTo(260, h - 120); c.bezierCurveTo(450, 200, 700, h - 100, 980, 120); c.stroke();
+  c.strokeStyle = "#4dabf7"; c.lineWidth = 16; c.beginPath(); c.moveTo(260, h - 120); c.bezierCurveTo(450, 200, 600, h - 160, 640, h / 2); c.stroke();
+  const k = (t % 6) / 6; c.fillStyle = "#fff"; c.beginPath(); c.arc(260 + 380 * k, h - 120 - (h / 2 - 120) * k, 18, 0, 7); c.fill();
+  c.fillStyle = "#1a2430"; c.beginPath(); c.roundRect(1090, 40, 470, (h - 120) / 2, 26); c.fill(); c.beginPath(); c.roundRect(1090, 80 + (h - 120) / 2, 470, (h - 120) / 2, 26); c.fill();
+  c.fillStyle = "#fff"; c.font = "700 56px Roboto, sans-serif"; c.fillText("187", 1130, 130); c.font = "28px Roboto, sans-serif"; c.fillStyle = "#9fb3c8"; c.fillText("km/h", 1240, 130);
+  c.fillText("📻  Radio · Nostalgie", 1130, 120 + (h - 120) / 2 + 40); c.restore();
+}
 function drawThumb(cv, p, d, t, pg) {
   const c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height);
+  if (p.family === "carplay") return drawCarplay(c, cv.width, cv.height, t);
   if (p.family === "custom") { const dsh = customs[p.id.slice(7)]; if (!dsh) return;
     if (RSIMM.isMulti(dsh)) { const dd = Object.assign({}, d, { profile: p.id, page: Math.floor(t / 2), autoProfile: "d169_gt3oem" });
       const v = RSIMM.resolve(dd, id => customs[id], profiles); if (v.kind === "loading") return;
@@ -349,7 +374,7 @@ function dGroups() {
   const G = [];
   if (gm) G.push(["Pour " + gm, profiles.filter(forGame)]);
   G.push(["Les miens", profiles.filter(isMine)]);
-  G.push(["RSC", profiles.filter(p => !isMine(p) && p.family !== "simhub" && !isBox(p))]);
+  G.push(["RSC", [CARPLAY].concat(profiles.filter(p => !isMine(p) && p.family !== "simhub" && !isBox(p)))]);
   G.push(["SimHub", profiles.filter(p => p.family === "simhub")]);
   return G.filter(g => g[1].length || g[0] === "Les miens");
 }
@@ -380,8 +405,20 @@ function dGrid() {
     d.ondragover = e => { e.preventDefault(); d.classList.add("hov"); }; d.ondragleave = () => d.classList.remove("hov");
     d.ondrop = e => { e.preventDefault(); d.classList.remove("hov"); shImport([...e.dataTransfer.files]); };
     g.appendChild(d); }
-  thumbs.forEach(([cv, p]) => { try { drawThumb(cv, p, sample, 1); } catch (e) {} });
+  if (dTab === "SimHub") { const b = document.createElement("div"); b.className = "drop"; b.textContent = "↻ Réinstaller mes dashs SimHub (cherche sur ton PC)"; b.onclick = shReOpen; g.appendChild(b); }
+  thumbsDraw();
 }
+let thIO = null;
+function thumbsDraw() {
+  const paint = (cv, p) => { try { drawThumb(cv, p, sample, 1); } catch (e) {} };
+  const go = cv => { const it = thumbs.find(x => x[0] === cv); if (!it || cv._done) return; cv._done = 1; paint(it[0], it[1]);
+    [700, 2000, 5000].forEach(ms => setTimeout(() => { if (cv.isConnected) paint(it[0], it[1]); }, ms)); };
+  if (thIO) thIO.disconnect();
+  if (!window.IntersectionObserver) { thumbs.forEach(([cv]) => go(cv)); return; }
+  thIO = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { thIO.unobserve(e.target); go(e.target); } }), { rootMargin: "300px" });
+  thumbs.forEach(([cv]) => thIO.observe(cv));
+}
+try { document.fonts && document.fonts.ready.then(() => thumbs.forEach(([cv, p]) => { if (cv._done) try { drawThumb(cv, p, sample, 1); } catch (e) {} })); } catch (e) {}
 function dSide() {
   const p = dSel; $("dSide").hidden = !p; if (!p) return;
   const dsh = p.family === "custom" ? customs[p.id.slice(7)] : null, a = dsh ? (dsh.w ? [dsh.w, dsh.h] : RSIMM.isMulti(dsh) ? [1600, 900] : [RSIMC.W, RSIMC.H]) : (RSIM.ASPECT && RSIM.ASPECT[p.family]) || [1600, 900];
@@ -394,7 +431,7 @@ function dSide() {
       b.onclick = () => { dPg = i; dSide(); }; sp.appendChild(b); }); } else dPg = null;
   if (p.family === "simhub" && !pgs.length && RSIM.SIMHUB) setTimeout(() => { if (dSel === p && pagesOf(p).length) dSide(); }, 1200);   // ecrans connus apres chargement
   $("sSub").textContent = [p.game, (p.match || []).slice(0, 4).join(", ")].filter(Boolean).join(" · ") || p.cat || "";
-  const f = state.frame || {}; $("sCar").hidden = !f.connected;
+  const f = state.frame || {}; $("sCar").hidden = !f.connected || p.family === "carplay";
   if (f.connected) $("sCar").textContent = "Toujours pour la " + (f.car || "voiture en cours");
   $("sUse").textContent = LIVE.main === p.id ? "✓ Sur mon téléphone" : "Mettre sur mon téléphone";
   $("sEdit").hidden = !dsh || isBox(p); $("sShare").hidden = !dsh; $("sDel").hidden = !(dsh && isMine(p) || p.family === "simhub");
@@ -405,8 +442,11 @@ $("sCar").onclick = async () => { const f = state.frame; await post("api/assign"
 $("sEdit").onclick = () => location.href = "editor.html?back=pc&id=" + encodeURIComponent(dSel.id.slice(7));
 $("sShare").onclick = () => location.href = "enligne.html";
 $("sDel").onclick = async () => { if (!confirm("Supprimer « " + clean(dSel.name) + " » ?")) return;
-  if (dSel.family === "simhub") await post("api/simhub/delete", { id: dSel.id }); else await post("api/dashboard/delete", { id: dSel.id.slice(7) });
-  toast("Supprimé"); dSel = null; dSide(); await dLoad(); };
+  const del = dSel; dSel = null; profiles = profiles.filter(p => p.id !== del.id); if (del.family === "custom") delete customs[del.id.slice(7)];
+  dSide(); dGrid(); scrSig = "";
+  try { const r = del.family === "simhub" ? await post("api/simhub/delete", { id: del.id }) : await post("api/dashboard/delete", { id: del.id.slice(7) });
+    toast(r && r.ok === false ? "Suppression impossible : " + (r.error || "") : "Supprimé"); } catch (e) { toast("Suppression impossible"); }
+  dLoad(); };
 async function shImport(files) {
   const ok = [], bad = [];
   for (const f of files) { toast("Import de " + f.name + "…");
@@ -414,12 +454,34 @@ async function shImport(files) {
       if (!j.ok) throw new Error(j.error || "erreur"); (j.dashes || []).forEach(d => ok.push(d.title)); } catch (e) { bad.push(f.name + " : " + e.message); } }
   toast((ok.length ? "✓ " + ok.join(", ") : "") + (bad.length ? "  ✕ " + bad.join(" · ") : "")); if (ok.length) { dTab = "SimHub"; await dLoad(); }
 }
+let shSrc = [];
+async function shReOpen() {
+  $("shR").hidden = false; $("shRL").innerHTML = ""; $("shRMsg").textContent = "Recherche sur ton PC (SimHub, Téléchargements, Bureau, Documents, sauvegarde RSC)…";
+  let r = {}; try { r = await post("api/simhub/sources"); } catch (e) {}
+  shSrc = r.list || [];
+  if (!shSrc.length) { $("shRMsg").textContent = "Aucun dash SimHub trouvé sur ce PC. Glisse tes fichiers .simhubdash dans la case de la galerie."; return; }
+  $("shRMsg").textContent = shSrc.length + " dashs trouvés. Coche ceux à installer :";
+  shSrc.forEach((x, i) => { const l = document.createElement("label");
+    l.innerHTML = `<input type="checkbox" data-i="${i}" ${x.have ? "" : "checked"}><span></span><small></small>`;
+    l.querySelector("span").textContent = x.title; l.querySelector("small").textContent = (x.have ? "déjà là · " : "") + { SimHub: "dossier SimHub", Fichier: "fichier du PC", Sauvegarde: "ta sauvegarde" }[x.kind]; $("shRL").appendChild(l); });
+}
+$("shRX").onclick = () => { $("shR").hidden = true; };
+$("shRAll").onclick = () => { const b = [...$("shRL").querySelectorAll("input")], on = b.some(x => !x.checked); b.forEach(x => x.checked = on); };
+$("shRGo").onclick = async () => {
+  const items = [...$("shRL").querySelectorAll("input:checked")].map(x => shSrc[+x.dataset.i]).map(x => ({ src: x.src, kind: x.kind }));
+  if (!items.length) return; $("shRMsg").textContent = "Installation de " + items.length + " dashs… (ça peut prendre une minute)"; $("shRGo").disabled = true;
+  let r = {}; try { r = await post("api/simhub/reinstall", { items }); } catch (e) {}
+  $("shRGo").disabled = false; $("shR").hidden = true;
+  toast("✓ " + ((r.done || []).length) + " dashs SimHub installés" + ((r.errors || []).length ? " · ✕ " + r.errors.length + " en erreur" : "")); dTab = "SimHub"; await dLoad();
+};
 $("shFile").onchange = e => { shImport([...e.target.files]); e.target.value = ""; };
 async function dLoad() {
-  const cj = await (await fetch("cars.json")).json();
+  const cj = await (await fetch("cars.json", { cache: "no-store" })).json();
   profiles = cj.profiles.filter(p => RSIMAPI.inMode(p) && p.cat !== "Multi-pages" && !/^▤/.test(p.name || "") && p.id !== "custom:__live");
-  const list = await (await fetch("api/dashboards")).json(); customs = {};
-  await Promise.all(list.map(async x => customs[x.id] = await (await fetch("api/dashboard?id=" + encodeURIComponent(x.id))).json()));
+  let all = null; try { all = await (await fetch("api/dashboards?full=1", { cache: "no-store" })).json(); } catch (e) {}
+  if (all && !Array.isArray(all) && typeof all === "object") customs = all;
+  else { const list = await (await fetch("api/dashboards")).json(); customs = {};
+    await Promise.all(list.map(async x => { try { customs[x.id] = await (await fetch("api/dashboard?id=" + encodeURIComponent(x.id))).json(); } catch (e) {} })); }
   try { LIVE = await (await fetch("api/live")).json(); } catch (e) {}
   dRender();
 }
