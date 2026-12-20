@@ -61,3 +61,17 @@ create policy "rsc supprimer" on storage.objects for delete to authenticated
 
 -- Te mettre admin (apres t'etre connecte une fois sur le site) : remplace l'e-mail puis Run
 -- insert into public.rsc_admins (user_id) select id from auth.users where email = 'TON_EMAIL@exemple.fr';
+
+-- ---------------------------------------------------------------------------------------------
+-- Ajout d12/2026 : « Mes PC » — le PC (connecte a ton compte) note son adresse sur le Wi-Fi,
+-- le telephone (connecte au meme compte) la retrouve tout seul au premier lancement.
+create table if not exists public.rsc_pcs (
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  pc_id text not null,
+  name text,
+  url text,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, pc_id));
+alter table public.rsc_pcs enable row level security;
+drop policy if exists "mes pc" on public.rsc_pcs;
+create policy "mes pc" on public.rsc_pcs for all using (user_id = auth.uid()) with check (user_id = auth.uid());

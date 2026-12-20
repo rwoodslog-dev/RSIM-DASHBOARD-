@@ -64,6 +64,18 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
 .toggle { width:52px; height:28px; border-radius:14px; background:#3a3e46; position:relative; cursor:pointer; flex-shrink:0; border:0; }
 .toggle::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:11px; background:#fff; transition:left .15s; }
 .toggle.on { background:var(--w); } .toggle.on::after { left:27px; background:#0b0b0b; }
+.dev { background:var(--p2); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:10px; }
+.dev .hd { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.dev input.nm { background:transparent; border:1px solid transparent; color:#fff; font-family:inherit; font-weight:700; font-size:18px; padding:4px 6px; border-radius:8px; min-width:0; flex:1; }
+.dev input.nm:hover, .dev input.nm:focus { border-color:var(--l); }
+.seg { display:flex; background:#111317; border-radius:10px; padding:3px; }
+.seg button { all:unset; cursor:pointer; padding:8px 12px; border-radius:8px; font-size:14px; color:#c9ced6; }
+.seg button.on { background:var(--w); color:#0b0b0b; }
+.pgl { display:flex; flex-direction:column; gap:6px; }
+.pg { display:flex; align-items:center; gap:8px; background:#111317; border-radius:10px; padding:8px 10px; }
+.pg b { width:24px; text-align:center; } .pg span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pg button { all:unset; cursor:pointer; padding:4px 8px; border-radius:6px; background:#262a31; font-size:13px; } .pg button:disabled { opacity:.3; cursor:default; }
+.dev select { background:#111317; color:#fff; border:1px solid var(--l); border-radius:10px; padding:10px; font-family:inherit; font-size:14px; }
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:var(--w); color:#0b0b0b; padding:12px 20px; border-radius:12px; font-size:15px; display:none; z-index:9; max-width:80vw; }
 @media (max-width:900px) { nav { width:72px; } nav button span, nav .brand b { display:none; } .grid3 { grid-template-columns:1fr; } #dWrap { flex-direction:column; } aside { width:100%; position:static; } }
 </style>
@@ -92,6 +104,11 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
       <div class="card warn" id="gFix" hidden>
         <b style="font-size:18px">Un souci ? RSC le répare pour toi</b>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:16px"><span id="gFixTxt" style="color:#e8d9b0"></span><button class="btn" id="gFixB">Réparer</button></div>
+      </div>
+      <div class="card" id="scr">
+        <b style="font-size:20px">Mes écrans et leurs pages</b>
+        <span style="color:var(--m);font-size:15px">Chaque téléphone ou tablette peut afficher ses propres pages. On passe d'une page à l'autre en glissant sur l'écran ou avec le bouton du volant.</span>
+        <div id="scrL" style="display:flex;flex-direction:column;gap:12px;margin-top:6px"></div>
       </div>
       <div class="card" style="flex-direction:row;align-items:center;gap:24px">
         <div class="qr"><canvas id="gQr"></canvas></div>
@@ -142,6 +159,10 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
     <section id="s-set">
       <h1 class="t">Réglages</h1>
       <div class="card" style="flex-direction:row;justify-content:space-between;align-items:center;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:18px">Mon compte RSC</b><span style="color:var(--m)" id="accTxt">Connecte-toi : ton téléphone trouvera ce PC tout seul (même compte), et tu pourras partager tes dashs.</span></div>
+        <a class="btn" id="accB" href="enligne.html">Se connecter</a>
+      </div>
+      <div class="card" style="flex-direction:row;justify-content:space-between;align-items:center;gap:16px">
         <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:18px">Mode avancé</b><span style="color:var(--m)">Pour les connaisseurs : overlays en jeu, appareils en détail, button box, webcams, radio, ancienne interface.</span></div>
         <button class="toggle" id="advT" aria-label="Mode avancé"></button>
       </div>
@@ -163,6 +184,8 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
 <script src="rsim.js"></script>
 <script src="rsim_plus.js"></script>
 <script src="qrcode.js"></script>
+<script src="rsc-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script>
 "use strict";
 RSIMC.loadFonts();
@@ -177,8 +200,12 @@ let state = { frame: {} }, DEV = { devices: [] }, profiles = [], customs = {}, L
 
 /* ---------- navigation : 1 rubrique = 1 endroit ; pages existantes integrees sans leur en-tete ---------- */
 function embed(fr, src) {
-  if (fr.dataset.cur === src) return; fr.dataset.cur = src; fr.src = src;
-  fr.onload = () => { try { const d = fr.contentDocument, s = d.createElement("style");
+  if (!fr._back) { const b = document.createElement("button"); b.className = "btn2"; b.textContent = "‹ Retour"; b.hidden = true; b.style.alignSelf = "flex-start";
+    b.onclick = () => { b.hidden = true; fr.src = fr.dataset.cur; }; fr.parentNode.insertBefore(b, fr); fr._back = b; }
+  if (fr.dataset.cur === src) { if (!fr._back.hidden) { fr._back.hidden = true; fr.src = src; } return; } fr.dataset.cur = src; fr.src = src;
+  fr.onload = () => { try { const here = fr.contentWindow.location, base = new URL(fr.dataset.cur, location.href);   /* un reglage ouvert dans la page : bouton Retour */
+      fr._back.hidden = here.pathname === base.pathname && here.search === base.search; } catch (e) {}
+    try { const d = fr.contentDocument, s = d.createElement("style");
     s.textContent = "header, .gnav, .ui-back, a.homeb, #bar { display:none !important; } body { padding-top:0 !important; background:#0c0d10 !important; } body::before { display:none !important; }";
     s.textContent += " :root, html[data-mode] { --a:#f2f2f2 !important; --r:#f2f2f2 !important; --r2:#f2f2f2 !important; --ui-red:#f2f2f2 !important; }"
       + " .pri, button.pri { background:#f2f2f2 !important; border-color:#f2f2f2 !important; color:#0b0b0b !important; }";
@@ -230,8 +257,47 @@ async function goRefresh() {
   let free = dv.find(d => !d.online);                                    // code a scanner : un appareil pas encore relie
   if (!free && !addingDev) { addingDev = true; try { await post("api/devices", { action: "add" }); DEV = await (await fetch("api/devices")).json(); } catch (e) {} addingDev = false;
     free = (DEV.devices || []).find(d => d.role !== "remote" && !d.online); }
+  if (profiles.length && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("#scrL"))) scrRender();
   if (free) { const url = (DEV.phoneUrl || state.phoneUrl || location.origin).replace(/\/$/, "") + "/d/" + free.code;
     if (url !== qrFor) { qrFor = url; qr($("gQr"), url); $("gQrUrl").textContent = url; } }
+}
+/* ---------- mes ecrans : pages par appareil (simple) ---------- */
+let scrSig = "";
+const devPostPc = b => post("api/devices", b);
+const pname = id => id === "auto" ? "Dash de la voiture (automatique)" : clean((profiles.find(p => p.id === id) || {}).name || (id.startsWith("custom:") && customs[id.slice(7)] && customs[id.slice(7)].name) || id);
+function scrRender() {
+  const dv = (DEV.devices || []).filter(d => d.role !== "remote" && d.role !== "box" && (d.online || d.role || d.ip || d.name));   // pas l'emplacement vide du QR code
+  const sig = JSON.stringify([dv.map(d => [d.code, d.name, d.mode, d.sets, d.online]), LIVE.main, LIVE.extra, profiles.length]);
+  if (sig === scrSig) return; scrSig = sig;
+  const L = $("scrL"); L.innerHTML = "";
+  if (!dv.length) { L.innerHTML = '<span style="color:var(--m)">Aucun écran pour l\'instant : scanne le code ci-dessous avec ton téléphone.</span>'; return; }
+  const opts = '<option value="">＋ Ajouter une page…</option><option value="auto">Dash de la voiture (automatique)</option>' + profiles.filter(p => !isBox(p)).map(p => `<option value="${p.id}">${clean(p.name).replace(/</g, "&lt;")}</option>`).join("");
+  const common = [LIVE.main || "auto"].concat(LIVE.extra || []);
+  dv.forEach(d => {
+    const own = d.mode === "pages", list = own ? ((d.sets || {})["*"] || []) : common;
+    const el = document.createElement("div"); el.className = "dev";
+    el.innerHTML = `<div class="hd"><span class="${d.online ? "ok" : "off"}">●</span><input class="nm" value="${(d.name || "Écran " + d.code).replace(/"/g, "&quot;")}" aria-label="Nom de l'écran">
+      <div class="seg"><button data-m="common" class="${own ? "" : "on"}">Pages communes</button><button data-m="own" class="${own ? "on" : ""}">Pages de cet écran</button></div></div>
+      <div class="pgl">${list.length ? list.map((id, i) => `<div class="pg"><b>${i + 1}</b><span>${pname(id).replace(/</g, "&lt;")}</span>
+        <button data-u="${i}" ${i ? "" : "disabled"} aria-label="Monter">▲</button><button data-d="${i}" ${i < list.length - 1 ? "" : "disabled"} aria-label="Descendre">▼</button><button data-x="${i}" ${list.length > 1 || own ? "" : "disabled"} aria-label="Retirer">✕</button></div>`).join("")
+        : '<span style="color:var(--m);font-size:14px">Aucune page : ajoute un dash.</span>'}</div>
+      <select class="add">${opts}</select>
+      ${own ? "" : '<span style="color:var(--m);font-size:13px">Pages communes : les mêmes sur tous les écrans qui les utilisent.</span>'}`;
+    const saveList = async nl => {
+      if (own) { const sets = Object.assign({}, d.sets || {}); sets["*"] = nl; await devPostPc({ action: "update", code: d.code, sets }); }
+      else { const main = nl[0] || "auto"; await post("api/action", { action: main === "auto" ? "dash_auto" : "dash:" + main }); await post("api/live", { pages: nl.slice(1) }); LIVE = await (await fetch("api/live")).json(); }
+      scrSig = ""; await goRefresh(); };
+    el.querySelector(".nm").onchange = async e => { await devPostPc({ action: "update", code: d.code, name: e.target.value }); scrSig = ""; goRefresh(); };
+    el.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
+      const m = b.dataset.m === "own" ? "pages" : "auto"; if ((m === "pages") === own) return;
+      const f = { action: "update", code: d.code, mode: m };
+      if (m === "pages" && !((d.sets || {})["*"] || []).length) f.sets = Object.assign({}, d.sets || {}, { "*": common.slice() });   // on part des pages communes
+      await devPostPc(f); scrSig = ""; goRefresh(); });
+    el.querySelector(".add").onchange = e => { if (e.target.value) saveList(list.concat([e.target.value])); };
+    el.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { const nl = list.slice(); nl.splice(+b.dataset.x, 1); saveList(nl); });
+    el.querySelectorAll("[data-u]").forEach(b => b.onclick = () => { const nl = list.slice(), i = +b.dataset.u; [nl[i - 1], nl[i]] = [nl[i], nl[i - 1]]; saveList(nl); });
+    el.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { const nl = list.slice(), i = +b.dataset.d; [nl[i + 1], nl[i]] = [nl[i], nl[i + 1]]; saveList(nl); });
+    L.appendChild(el); });
 }
 $("gFixB").onclick = async () => { const r = await post("api/fixtel"); toast(r.msg || "C'est fait"); };
 
@@ -361,6 +427,21 @@ function anim() {
 $("sFull").onclick = () => { const a = $("sCv"); $("bigCv").width = 1600; $("bigCv").height = Math.round(1600 * a.height / a.width); $("big").hidden = false; };
 $("bigX").onclick = () => { $("big").hidden = true; };
 requestAnimationFrame(anim);
+
+/* ---------- compte RSC : ce PC note son adresse Wi-Fi sur ton compte -> le telephone le retrouve tout seul ---------- */
+let SBC = null;
+async function account() {
+  const CFG = window.RSC_ONLINE || {}; if (!CFG.url || !CFG.key || !window.supabase) return;
+  SBC = SBC || window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true } });
+  let u = null; try { const { data } = await SBC.auth.getSession(); u = data.session && data.session.user; } catch (e) {}
+  if (!u) { $("accTxt").textContent = "Connecte-toi : ton téléphone trouvera ce PC tout seul (même compte), et tu pourras partager tes dashs."; $("accB").textContent = "Se connecter"; return; }
+  $("accTxt").textContent = "Connecté : " + (u.email || "") + " · ce PC est visible par tes téléphones connectés au même compte.";
+  $("accB").textContent = "Mon compte";
+  const url = (DEV.phoneUrl || state.phoneUrl || "").replace(/\/$/, ""); if (!url) return;
+  let id = ""; try { id = localStorage.getItem("rscPcId") || ""; if (!id) { id = "pc-" + Math.random().toString(36).slice(2, 10); localStorage.setItem("rscPcId", id); } } catch (e) { id = "pc"; }
+  try { await SBC.from("rsc_pcs").upsert({ user_id: u.id, pc_id: id, name: "PC", url, updated_at: new Date().toISOString() }); } catch (e) {}
+}
+setTimeout(account, 3000); setInterval(account, 600000);
 
 /* ---------- 5. reglages : mode avance ---------- */
 function advSet(on) { $("advT").classList.toggle("on", on); $("advL").hidden = !on; try { localStorage.setItem("rscAdv", on ? "1" : "0"); } catch (e) {} }

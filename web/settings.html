@@ -30,6 +30,17 @@
 <body>
 <header><a href="index.html?home">⌂ Menu</a><h1>Réglages</h1></header>
 <main>
+  <section id="secAcc" hidden>
+    <h2>Mon compte RSC</h2>
+    <div class="hint" id="accHint">Connecte-toi avec le même compte que sur ton PC : le téléphone trouve ton PC tout seul.</div>
+    <div id="accForm">
+      <div class="row"><input id="accMail" type="email" placeholder="E-mail" autocomplete="email" autocapitalize="off"></div>
+      <div class="row"><input id="accPass" type="password" placeholder="Mot de passe" autocomplete="current-password"></div>
+      <div class="row"><button class="pri" id="accGo">Se connecter</button><button id="accNew">Créer un compte</button><button id="accSkip">Plus tard</button></div>
+    </div>
+    <div class="row" id="accOut" hidden><button id="accFind">🔍 Trouver mon PC</button><button id="accQuit">Se déconnecter</button></div>
+    <div id="accRes" style="margin-top:8px"></div>
+  </section>
   <section id="secPC">
     <h2>Connexion au PC (RSIM Agent)</h2>
     <div class="hint" id="mode"></div>
@@ -116,7 +127,43 @@ async function test() {
     else if (Q.get("first")) setTimeout(() => location.href = window.RSIMNative ? "live.html" : "index.html?home", 800);
   } else $("res").innerHTML = '<span class="ko">✖ Pas de réponse. Vérifie que RSC Dashboard tourne sur le PC, le même Wi-Fi, et le pare-feu Windows (port 8890).</span>';
 }
-if (Q.get("first") && !RSIMAPI.servedByAgent && !localStorage.getItem("rsimPC")) scan();   // 1er lancement : on cherche tout seul
+/* ---- compte RSC (telephone) : meme compte que le PC -> l'adresse du PC est retrouvee toute seule (table rsc_pcs) ---- */
+let SBA = null;
+async function accInit() {
+  if (RSIMAPI.servedByAgent) return false;
+  $("secAcc").hidden = false;
+  await new Promise(r => { if (window.RSC_ONLINE) return r(); const e = document.createElement("script"); e.src = "rsc-config.js"; e.onload = e.onerror = r; document.head.appendChild(e); });
+  await new Promise(r => { if (window.supabase) return r(); const e = document.createElement("script"); e.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"; e.onload = e.onerror = r; document.head.appendChild(e); });
+  const C = window.RSC_ONLINE || {};
+  if (!C.url || !C.key || !window.supabase) { $("accHint").textContent = "Compte indisponible (pas d'Internet ?) : utilise la recherche sur le Wi-Fi ci-dessous."; $("accForm").hidden = true; return false; }
+  SBA = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true } });
+  const { data } = await SBA.auth.getSession(); accUI(data.session && data.session.user);
+  return !!(data.session && data.session.user);
+}
+function accUI(u) { $("accForm").hidden = !!u; $("accOut").hidden = !u;
+  $("accHint").textContent = u ? "Connecté : " + (u.email || "") : "Connecte-toi avec le même compte que sur ton PC : le téléphone trouve ton PC tout seul."; }
+async function accFind() {
+  $("accRes").innerHTML = '<span class="hint">Recherche de ton PC…</span>';
+  let rows = []; try { const r = await SBA.from("rsc_pcs").select("url,name,updated_at").order("updated_at", { ascending: false }); rows = r.data || []; } catch (e) {}
+  for (const x of rows) { const u = RSIMAPI.norm(x.url || ""); if (u && await RSIMAPI.ping(u)) { $("accRes").innerHTML = '<span class="ok">✔ PC trouvé grâce à ton compte</span>'; $("pc").value = u; test(); return true; } }
+  $("accRes").innerHTML = rows.length ? '<span class="ko">Ton PC ne répond pas : lance RSC Dashboard sur le PC et mets le téléphone sur le même Wi-Fi.</span>'
+    : '<span class="ko">Aucun PC sur ce compte : sur le PC, va dans Réglages › Mon compte RSC et connecte-toi.</span>';
+  return false;
+}
+$("accGo").onclick = async () => { $("accRes").innerHTML = '<span class="hint">Connexion…</span>';
+  const { data, error } = await SBA.auth.signInWithPassword({ email: $("accMail").value.trim(), password: $("accPass").value });
+  if (error) { $("accRes").innerHTML = '<span class="ko">Connexion impossible : ' + error.message + "</span>"; return; }
+  accUI(data.user); if (!(await accFind())) scan(); };
+$("accNew").onclick = async () => { const { data, error } = await SBA.auth.signUp({ email: $("accMail").value.trim(), password: $("accPass").value, options: { emailRedirectTo: (window.RSC_ONLINE || {}).site } });
+  $("accRes").innerHTML = error ? '<span class="ko">Création impossible : ' + error.message + "</span>" : data.session ? '<span class="ok">Compte créé ✔</span>' : '<span class="hint">Compte créé : clique le lien reçu par e-mail, puis connecte-toi ici.</span>';
+  if (data && data.session) { accUI(data.user); accFind(); } };
+$("accSkip").onclick = () => { $("secAcc").hidden = true; if (Q.get("first") && window.RSIMNative) { location.href = "live.html"; return; } if (Q.get("first") && !localStorage.getItem("rsimPC")) scan(); };
+$("accFind").onclick = accFind;
+$("accQuit").onclick = async () => { await SBA.auth.signOut(); accUI(null); $("accRes").textContent = ""; };
+(async () => {                                                    // 1er lancement : le compte d'abord, sinon recherche sur le Wi-Fi
+  const logged = await accInit().catch(() => false);
+  if (Q.get("first") && !RSIMAPI.servedByAgent && !localStorage.getItem("rsimPC")) { if (logged) { if (!(await accFind())) scan(); } else if ($("secAcc").hidden || $("accForm").hidden) scan(); }
+})();
 $("start").value = localStorage.getItem("rsimStart") || "home";
 /* ---- hors-ligne ---- */
 function offInfo() {
