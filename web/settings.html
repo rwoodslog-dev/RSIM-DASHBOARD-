@@ -28,7 +28,7 @@
 <link rel="stylesheet" href="rsc.css">
 </head>
 <body>
-<header><a href="index.html?home">⌂ Menu</a><h1>Réglages</h1></header>
+<header><a href="index.html?home" id="hdBack">⌂ Menu</a><h1 id="hdT">Réglages</h1></header>
 <main>
   <section id="secAcc" hidden>
     <h2>Mon compte RSC</h2>
@@ -55,17 +55,17 @@
       <li>Le téléphone doit être sur le <b>même Wi-Fi</b> que le PC. Astuce : IP fixe pour le PC dans ta box.</li>
     </ol>
   </section>
-  <section>
+  <section class="pcOnly">
     <h2>Écrans</h2>
     <div class="row"><a class="btn" href="hub.html#devices" style="display:inline-flex;align-items:center;padding:10px 14px;text-decoration:none">Appareils (téléphones, tablettes)</a>
       <a class="btn" href="hub.html#idle" style="display:inline-flex;align-items:center;padding:10px 14px;text-decoration:none">Écran d'attente</a></div>
     <div class="hint" style="margin-top:8px">Quel appareil affiche quoi, et ce qui s'affiche quand aucun jeu ne tourne.</div>
   </section>
-  <section>
+  <section class="pcOnly">
     <h2>Au lancement de l'appli</h2>
     <div class="row"><select id="start"><option value="home">Ouvrir l'accueil RSC Dashboard</option><option value="live">Ouvrir directement le dash en direct</option><option value="remote">Ouvrir directement la télécommande</option></select></div>
   </section>
-  <section>
+  <section class="pcOnly">
     <h2>Dash en direct</h2>
     <div class="row"><select id="orient">
       <option value="landscape-primary">Orientation : paysage (boutons à droite)</option>
@@ -131,6 +131,9 @@ async function test() {
 /* ---- compte RSC (telephone) : meme compte que le PC -> l'adresse du PC est retrouvee toute seule (table rsc_pcs) ---- */
 let SBA = null;
 const NATIVE = !!(window.RSIMNative || RSIMAPI.isApp);
+/* appli du telephone : seulement le compte, la connexion au PC, la synchro et les mises a jour (le reste se regle sur le PC) */
+const KIOSK = NATIVE || localStorage.getItem("rscKiosk") === "1" || new URLSearchParams(location.search).has("sync");
+if (KIOSK) { document.querySelectorAll(".pcOnly").forEach(x => x.style.display = "none"); $("hdBack").textContent = "‹ Dash"; $("hdBack").href = "live.html"; $("hdT").textContent = "Synchronisation"; }
 async function accInit() {
   if (RSIMAPI.servedByAgent && !NATIVE) return false;                 // navigateur du PC : le compte se gere dans l'appli PC
   $("secAcc").hidden = false;

@@ -1046,7 +1046,12 @@ def make_handler(st):
                     return self.send(404, {"error": "appareil inconnu"})
                 if code not in st.devs.seen:
                     print("  > appareil %s connecte : %s" % (code, self.client_address[0]), flush=True)
-                st.devs.hello(code, self.client_address[0], self.headers.get("User-Agent"))
+                qd = parse_qs(urlparse(self.path).query)
+                try:
+                    sw_, sh_ = int(float((qd.get("w") or ["0"])[0])), int(float((qd.get("h") or ["0"])[0]))
+                except ValueError:
+                    sw_ = sh_ = 0
+                st.devs.hello(code, self.client_address[0], self.headers.get("User-Agent"), sw_, sh_)
                 with st.lock:
                     fr = dict(st.frame)
                 return self.send(200, st.devs.resolve(dv, fr, st.last_game))

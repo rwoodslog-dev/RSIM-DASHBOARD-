@@ -29,8 +29,19 @@ def box_for_game(game):
     return None
 
 
+def _view(v):
+    try:
+        l, t, r, b = (min(1.0, max(0.0, float(v[k]))) for k in ("l", "t", "r", "b"))
+    except Exception:
+        return None
+    if r - l < 0.2 or b - t < 0.2 or (l < 0.003 and t < 0.003 and r > 0.997 and b > 0.997):
+        return None
+    return {"l": round(l, 4), "t": round(t, 4), "r": round(r, 4), "b": round(b, 4)}
+
+
 class Devices:
     def __init__(self, path):
+        self.tmp = {}
         self.path = path
         self.lock = threading.Lock()
         try:
@@ -88,6 +99,16 @@ class Devices:
                     self.d["carplayDev"] = code
                 elif self.d.get("carplayDev") == code:
                     self.d["carplayDev"] = ""
+            if "kind" in fields and fields["kind"] in ("android", "ios", ""):   # cadre affiche sur le PC (detecte tout seul sinon)
+                dv["kind"] = fields["kind"]
+            if "viewTmp" in fields:                     # « Gerer la vue » : apercu en direct sur le telephone, pas enregistre
+                v = _view(fields["viewTmp"])
+                self.tmp[code] = (v, time.time()) if v else None
+                if "view" not in fields:
+                    return dv
+            if "view" in fields:                        # zone de l'ecran ou s'affiche le dash (fractions gauche/haut/droite/bas), None = tout l'ecran
+                dv["view"] = _view(fields["view"])
+                self.tmp[code] = None
             if "sync" in fields:                        # pages : suivent le volant / la box (communes) ou propres a cet appareil
                 dv["sync"] = bool(fields["sync"])
             for k in ("name", "role", "mode", "profile"):
@@ -107,8 +128,8 @@ class Devices:
             self.d["devices"] = [x for x in self.d["devices"] if x["code"] != code]
             self.save()
 
-    def hello(self, code, ip, ua):
-        self.seen[code] = {"at": time.time(), "ip": ip, "ua": (ua or "")[:160]}
+    def hello(self, code, ip, ua, w=0, h=0):
+        self.seen[code] = {"at": time.time(), "ip": ip, "ua": (ua or "")[:160], "w": w or self.seen.get(code, {}).get("w", 0), "h": h or self.seen.get(code, {}).get("h", 0)}
 
     def resolve(self, dv, frame, last_game):
         """Ce que l'appareil doit afficher maintenant."""
@@ -121,6 +142,11 @@ class Devices:
                "set": dv.get("_set"),
                "sync": bool(dv.get("sync", dv.get("code") == "1")),   # par defaut seul le 1er appareil suit les pages du volant
                "page": self.pages.get(dv["code"], [0, 0])[0], "pageAt": self.pages.get(dv["code"], [0, 0])[1]}
+        t = (getattr(self, "tmp", {}) or {}).get(dv["code"])
+        if t and time.time() - t[1] < 20:
+            out["view"], out["viewLive"] = t[0], True
+        else:
+            out["view"] = dv.get("view")
         game = frame.get("game") if frame.get("connected") else last_game
         if role == "box":
             if dv.get("mode") == "manual" and dv.get("profile"):
@@ -138,7 +164,9 @@ class Devices:
         out = []
         for dv in self.d["devices"]:
             s = self.seen.get(dv["code"], {})
-            out.append(dict(dv, online=now - s.get("at", 0) < 8, ip=s.get("ip", ""), ua=s.get("ua", ""),
+            ua = s.get("ua", "")
+            out.append(dict(dv, online=now - s.get("at", 0) < 8, ip=s.get("ip", ""), ua=ua, sw=s.get("w", 0), sh=s.get("h", 0),
+                            kindAuto="ios" if re.search(r"iPhone|iPad|iPod", ua) else "android",
                             sync=bool(dv.get("sync", dv.get("code") == "1")), carplay=dv["code"] == self.d.get("carplayDev")))
         return out
 

@@ -36,6 +36,13 @@
   #bar .bt b em { color: #f2f2f2; font-style: italic; }
   #bar .bt small { font-size: 14px; font-weight: 600; color: #bbb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body:not(.nobar) #recDot { top: 50px !important; } #menu { z-index: 40; } body:not(.nobar) #tap { display: none !important; }
+  body.kiosk #bar, body.kiosk #tap, body.kiosk #rscD, body.kiosk #menu, body.kiosk .pop { display: none !important; }
+  #syncB { display: none; position: fixed; right: 12px; bottom: 12px; z-index: 55; width: 46px; height: 46px; border-radius: 50%; border: 1px solid #ffffff33;
+    background: #121418cc; color: #fff; font: 24px/44px Roboto, sans-serif; text-align: center; opacity: .45; transition: opacity .3s; -webkit-tap-highlight-color: transparent; }
+  body.kiosk #syncB { display: block; } #syncB.on { opacity: 1; } #syncB.run { animation: syR 1s linear infinite; }
+  #syncB::after { content: ""; position: absolute; right: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #2fd36b; border: 2px solid #121418; }
+  #syncB.ko::after { background: #f5a623; } @keyframes syR { to { transform: rotate(360deg); } }
+  #syncT { display: none; position: fixed; right: 66px; bottom: 18px; z-index: 55; background: #f2f2f2; color: #0b0b0b; font: 15px Roboto, sans-serif; padding: 8px 12px; border-radius: 10px; }
   body.nobar #bar { display: none; } #homeBtn { display: none !important; }
   /* nouvelle interface (systeme C) : ☰ = tiroir simple, 4 choix */
   #rscD { position:fixed; inset:0; z-index:60; display:none; background:rgba(0,0,0,.55); }
@@ -128,6 +135,7 @@
   <div class="addc"><button id="addAuto"><b>🚗</b>Page auto<small>le dash de la voiture, choisi tout seul</small></button>
     <button id="addLib"><b>▦</b>Ajouter un dash<small>bibliothèque : aperçus, catégories, supprimer</small></button></div>
   <div class="row"><button id="addNew">＋ Créer un dash vide</button><button id="addNo">Annuler</button></div></div>
+<button id="syncB" aria-label="Synchroniser avec le PC (appui long : réglages)">⟳</button><div id="syncT"></div>
 <div id="recDot" title="Vidéo en cours" style="position:fixed;left:10px;top:10px;width:16px;height:16px;border-radius:50%;background:#ff1a1a;box-shadow:0 0 10px #ff1a1a;z-index:50;display:none;pointer-events:none"></div>
 <div id="shotFlash" style="position:fixed;inset:0;background:#fff;opacity:0;z-index:49;pointer-events:none;transition:opacity .35s"></div>
 <div id="rscD"><div class="p">
@@ -208,6 +216,11 @@ fetch("cars.json").then(r => r.json()).then(fillProfiles).catch(() => {}); }
 let fitPref = localStorage.getItem("fit") || "fill";
 const EMBED_ = new URLSearchParams(location.search).has("embed");
 if (EMBED_ || localStorage.getItem("barOff") === "1") document.body.classList.add("nobar");
+/* appli du telephone : le dash, rien d'autre (tout se regle sur le PC) ; seul un bouton de synchro reste */
+const KIOSK = !EMBED_ && (!!window.RSIMNative || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
+  || /[?&]kiosk\b/.test(location.search) || localStorage.getItem("rscKiosk") === "1");
+if (KIOSK) { try { localStorage.setItem("rscKiosk", "1"); } catch (e) {} document.body.classList.add("kiosk", "nobar"); }
+let VIEW = null; try { VIEW = JSON.parse(localStorage.getItem("rscView") || "null"); } catch (e) {}   // zone de l'ecran reglee sur le PC (« Gerer la vue »)
 let orientPref = localStorage.getItem("orient") || "landscape-primary", nativeLock = false, comp = 0;
 const ANG = { "portrait-primary": 0, "landscape-primary": 90, "portrait-secondary": 180, "landscape-secondary": 270 };
 /* dash portrait (plus haut que large) : le verrou passe en portrait tout seul */
@@ -262,6 +275,7 @@ const KEEP_SHAPE = w => ["knob", "lamp", "stick", "leds", "gear7", "image", "arc
 function adaptDash(dsh) {
   let sw = innerWidth, sh = innerHeight;
   if (comp === 90 || comp === 270) [sw, sh] = [sh, sw];
+  if (VIEW && !EMBED_) { sw *= VIEW.r - VIEW.l; sh *= VIEW.b - VIEW.t; }
   const W = dsh.w || 1600, H = dsh.h || 900, TH = Math.round(W * sh / sw), k = TH / H;
   if ((H > W) !== (sh > sw)) return dsh;            // dash portrait sur ecran encore en paysage (ou l'inverse) : on attend le verrou
   if (Math.abs(k - 1) < 0.06) return dsh;
@@ -295,6 +309,14 @@ function resize() {
   const BAR = 0;          /* barre par-dessus le dash (facon SIM Dashboard) : memes proportions que dans l'editeur */
   sh -= BAR; cv.style.top = "calc(50% + " + BAR / 2 + "px)";
   let cw = sw, ch = sh;
+  if (VIEW && !EMBED_) {                                   // zone reglee sur le PC : le dash remplit exactement ce cadre
+    try { localStorage.setItem("dashArea", JSON.stringify([sw * (VIEW.r - VIEW.l), sh * (VIEW.b - VIEW.t)])); } catch (e) {}
+    cv.style.width = cw + "px"; cv.style.height = ch + "px"; cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    const vx = VIEW.r - VIEW.l, vy = VIEW.b - VIEW.t;
+    ctx.setTransform(cv.width / LW * vx, 0, 0, cv.height / LH * vy, VIEW.l * cv.width, VIEW.t * cv.height);
+    SC._fx = vx; SC._fy = vy; SC._ox = VIEW.l * LW; SC._oy = VIEW.t * LH; return;
+  }
+  SC._fy = 0;
   if (fitPref === "fit") { const s = Math.min(sw / LW, sh / LH); cw = LW * s; ch = LH * s; }
   cv.style.width = cw + "px"; cv.style.height = ch + "px";
   cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
@@ -441,7 +463,7 @@ function toCanvas(e) {
   const a = -comp * Math.PI / 180, rx = nx * Math.cos(a) - ny * Math.sin(a), ry = nx * Math.sin(a) + ny * Math.cos(a);
   const sw = (comp === 90 || comp === 270) ? r.height : r.width, sh = (comp === 90 || comp === 270) ? r.width : r.height;
   const fx = SC._fx || 1;                                       // mise a l'echelle : on revient dans le repere du dash
-  return [((rx / sw + 0.5) * LW - (SC._ox || 0)) / fx, ((ry / sh + 0.5) * LH - (SC._oy || 0)) / fx];
+  return [((rx / sw + 0.5) * LW - (SC._ox || 0)) / fx, ((ry / sh + 0.5) * LH - (SC._oy || 0)) / (SC._fy || fx)];
 }
 let savedProf = null;
 /* plusieurs appareils : chacun peut afficher son propre dash / sa box (memorise sur l'appareil).
@@ -455,7 +477,7 @@ if (devLock === "remote") { if (qShow === null) location.replace("remote.html");
 /* appareil gere depuis le PC (adresse /d/<code>) : le PC decide du role et de ce qui s'affiche */
 const DEVC = EMBED ? "" : (new URLSearchParams(location.search).get("dev") || localStorage.getItem("rsimDevSel") || "").replace(/\W/g, "");   // ?dev= ou appareil choisi dans le menu
 if (DEVC) { localStorage.setItem("rsimDev", DEVC); devLock = ""; }
-let devRev = -1, devSync = DEVC === "1", devProfSeen = null, devLocalAt = 0;
+let devRev = -1, devSync = DEVC === "1", devProfSeen = null, devLocalAt = 0, devFast = 0;
 function devTurn(dl) {                                    // page suivante / precedente de CET appareil (les autres ecrans du meme appareil suivent)
   devPage += dl; devLocalAt = performance.now();
   if (DEVC) fetch("api/devices", { method: "POST", body: JSON.stringify({ action: "page", code: DEVC, page: devPage }) }).catch(() => {});
@@ -464,7 +486,8 @@ let devSet = null;                                          // pages perso de ce
 const ownPages = () => !!devLock || !!devSet || (!!DEVC && !devSync);   // cet appareil tourne ses pages tout seul (pas celles du volant)
 async function devPoll() {
   try {
-    const r = await fetch("api/device?id=" + DEVC, { cache: "no-store" });
+    let qw = innerWidth, qh = innerHeight; if (comp === 90 || comp === 270) [qw, qh] = [qh, qw];
+    const r = await fetch("api/device?id=" + DEVC + "&w=" + Math.round(qw) + "&h=" + Math.round(qh), { cache: "no-store" });
     if (r.status === 404) { location.replace("device.html?dev=" + DEVC); return; }
     const j = await r.json();
     if (!j.offline) try { localStorage.setItem("rsimDevInfo:" + DEVC, JSON.stringify(j)); } catch (e) { }   // reouvrable hors-ligne
@@ -473,6 +496,10 @@ async function devPoll() {
     const want = j.show || "";
     if (want !== devLock) { devLock = want; devPage = 0; }
     devRev = j.rev;
+    if ("view" in j && JSON.stringify(j.view || null) !== JSON.stringify(VIEW)) { VIEW = j.view || null;
+      if (!j.viewLive) try { localStorage.setItem("rscView", JSON.stringify(VIEW)); } catch (e) {}
+      resize(); }
+    if (j.viewLive && !devFast) { devFast = setTimeout(() => { devFast = 0; devPoll(); }, 250); }   // reglage en cours sur le PC : apercu en direct
     if (typeof j.sync === "boolean" && j.sync !== devSync) { devSync = j.sync; devPage = 0; }
     const ns = Array.isArray(j.set) && j.set.length ? j.set : null;
     if (JSON.stringify(ns) !== JSON.stringify(devSet)) { devSet = ns; }
@@ -651,7 +678,7 @@ function stickMove(w, x, y) {
 }
 let swipe = null, shTap = null;
 cv.addEventListener("pointerdown", e => {
-  longDone = false; if (!EMBED) pressT = setTimeout(() => { longDone = true; openMenu(); }, 700);
+  longDone = false; if (!EMBED && !KIOSK) pressT = setTimeout(() => { longDone = true; openMenu(); }, 700);
   const [x, y] = toCanvas(e); swipe = { id: e.pointerId, x, y, t: performance.now() };
   const v = curView;
   if (PLACE && v && v.kind === "fam" && v.p && v.p.family === "simhub") {          // mode placement : on deplace le repere touche
@@ -931,7 +958,7 @@ if (!EMBED) {
     try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) {} resize(); };
   /* double appui sur le dash : barre cachee (plein ecran) / barre de retour */
   let dt = null;
-  cv.addEventListener("pointerdown", e => { if (dt && performance.now() - dt.t < 330 && Math.hypot(e.clientX - dt.x, e.clientY - dt.y) < 50) {
+  cv.addEventListener("pointerdown", e => { if (KIOSK) return; if (dt && performance.now() - dt.t < 330 && Math.hypot(e.clientX - dt.x, e.clientY - dt.y) < 50) {
       dt = null; if (document.body.classList.contains("nobar")) { document.body.classList.remove("nobar"); localStorage.removeItem("barOff"); resize(); }
       else { document.body.classList.add("nobar"); localStorage.setItem("barOff", "1"); $m("tap").style.display = "none";
         try { document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {}); } catch (e2) {} resize(); }
@@ -971,6 +998,25 @@ if (!EMBED) {
       box.appendChild(b); });
   });
 }
+/* ---- appli du telephone : bouton de synchro (appui = synchroniser avec le PC, appui long = reglages de la synchro) ---- */
+if (KIOSK) (() => {
+  const B = document.getElementById("syncB"), T = document.getElementById("syncT");
+  const say = (m, ms) => { T.textContent = m; T.style.display = "block"; clearTimeout(say.t); say.t = setTimeout(() => T.style.display = "none", ms || 2500); };
+  const wake = () => { B.classList.add("on"); clearTimeout(wake.t); wake.t = setTimeout(() => B.classList.remove("on"), 3000); };
+  const st = () => { const ok = !RSIMAPI.offline && performance.now() - (lastMsg || 0) < 5000; B.classList.toggle("ko", !ok); };
+  setInterval(st, 2000); st(); wake();
+  let lp = null, lpDone = false;
+  B.addEventListener("pointerdown", e => { e.stopPropagation(); wake(); lpDone = false;
+    lp = setTimeout(() => { lpDone = true; if (navigator.vibrate) navigator.vibrate(20); location.href = "settings.html?sync=1"; }, 700); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(ev => B.addEventListener(ev, e => { e.stopPropagation(); clearTimeout(lp); }));
+  B.addEventListener("click", async e => { e.stopPropagation(); if (lpDone || B.classList.contains("run")) return;
+    if (RSIMAPI.offline || !RSIMAPI.base) { say("Recherche du PC…"); location.href = "index.html?online"; return; }
+    B.classList.add("run"); say("Synchronisation…", 60000);
+    try { await RSIMAPI.sync(); if (RSIMAPI.shCache) await RSIMAPI.shCache(null); say("✓ Synchronisé avec le PC"); }
+    catch (er) { say("PC introuvable · appui long pour les réglages", 4000); }
+    B.classList.remove("run"); st(); });
+  document.addEventListener("pointerdown", wake, true);
+})();
 </script>
 </body>
 </html>
