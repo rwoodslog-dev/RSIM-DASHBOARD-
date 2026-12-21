@@ -324,11 +324,9 @@ async function goRefresh() {
   $("gDevSt").className = on.length ? "ok" : "off";
   const fix = f.memBlocked || f.noData; $("gFix").hidden = !fix || f.connected;
   if (fix) $("gFixTxt").textContent = f.memBlocked ? fix + " tourne en administrateur : RSC ne peut pas lire ses données." : fix + " est lancé mais n'envoie pas ses données au dash.";
-  let free = dv.find(d => !d.online);                                    // code a scanner : un appareil pas encore relie
-  if (!free && !addingDev) { addingDev = true; try { await post("api/devices", { action: "add" }); DEV = await (await fetch("api/devices")).json(); } catch (e) {} addingDev = false;
-    free = (DEV.devices || []).find(d => d.role !== "remote" && !d.online); }
+  /* d275 : plus d'appareil cree d'avance (c'etait la cause des doublons) : le code « Ajouter » ouvre /d/new, l'appareil se cree au scan (reconnu par son adresse) */
   if (profiles.length && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("#scrL"))) scrRender();
-  if (free) { const url = (DEV.phoneUrl || state.phoneUrl || location.origin).replace(/\/$/, "") + "/d/" + free.code;
+  { const url = (DEV.phoneUrl || state.phoneUrl || location.origin).replace(/\/$/, "") + "/d/new";
     if (url !== qrFor) { qrFor = url; qr($("gQr"), url); qr($("gQr2"), url); $("gQrUrl").textContent = url; } }
 }
 /* ---------- mes ecrans : pages par appareil (simple) ---------- */

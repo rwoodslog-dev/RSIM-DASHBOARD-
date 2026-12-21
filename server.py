@@ -1098,8 +1098,12 @@ def make_handler(st):
                 return ws_serve(self, st)
             if re.match(r"^/d/\w{1,12}/?$", p):         # adresse propre a chaque appareil
                 print("  > appareil %s ouvert depuis %s (%s)" % (p, self.client_address[0], (self.headers.get("User-Agent") or "")[:80]), flush=True)
+                code = p.strip("/").split("/")[1]
+                if code == "new":                          # d275 : code « Ajouter un telephone » : cree l'appareil au scan (ou reprend celui de cette adresse)
+                    ua = self.headers.get("User-Agent") or ""
+                    code = st.devs.auto("", "ios" if re.search(r"iPhone|iPad|iPod", ua) else "android", self.client_address[0])["code"]
                 self.send_response(302)
-                self.send_header("Location", "/device.html?dev=" + p.strip("/").split("/")[1])
+                self.send_header("Location", "/device.html?dev=" + code)
                 self.end_headers()
                 return
             if p == "/device.webmanifest":                 # raccourci ecran d'accueil qui rouvre CET appareil
