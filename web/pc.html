@@ -340,7 +340,7 @@ function pagePv(box, id) {
       if (!p) { box.className = "auto"; box.textContent = id === "auto" ? "Dash de la voiture : il change tout seul selon la voiture du jeu" : pname(id); return; }
       const dsh = p.family === "custom" ? customs[p.id.slice(7)] : null, a = dsh ? (dsh.w ? [dsh.w, dsh.h] : RSIMM.isMulti(dsh) ? [1600, 900] : [RSIMC.W, RSIMC.H]) : (RSIM.ASPECT && RSIM.ASPECT[p.family]) || [1600, 900];
       const cv = document.createElement("canvas"); cv.width = 400; cv.height = Math.round(400 * a[1] / a[0]); box.appendChild(cv);
-      const paint = () => { try { drawThumb(cv, p, sample, 1); } catch (e) {} }; paint(); if (p.family === "simhub") { setTimeout(paint, 1200); setTimeout(paint, 3000); } }
+      const paint = () => { try { drawThumb(cv, p, sample, 1); } catch (e) {} }; paint(); if (p.family === "simhub" || p.family === "carplay") { setTimeout(paint, 1200); setTimeout(paint, 3000); } }
 /* d268 : choisir un dash a ajouter : page avec les apercus de tous les dashs + recherche */
 function pickDash(scrName, done) {
   const M = $("pkM"); $("pkT").textContent = "Ajouter un dash à « " + scrName + " »"; $("pkQ").value = ""; M.hidden = false;
@@ -465,7 +465,12 @@ $("gFixB").onclick = async () => { const r = await post("api/fixtel"); toast(r.m
 
 /* ---------- 2. dashs : une seule galerie ---------- */
 const CARPLAY = { id: "carplay", name: "Écran Auto (CarPlay)", family: "carplay", cat: "RSC", game: "Navigation · radio · YouTube · caméra" };
+const CPIMG = new Image(); CPIMG.src = "rsc/carplay_apercu.webp";       /* d268 : apercu = le vrai ecran CarPlay */
 function drawCarplay(c, W, H, t) {
+  if (CPIMG.complete && CPIMG.naturalWidth) { const k = Math.max(W / CPIMG.naturalWidth, H / CPIMG.naturalHeight), w = CPIMG.naturalWidth * k, h = CPIMG.naturalHeight * k; c.drawImage(CPIMG, (W - w) / 2, (H - h) / 2, w, h);
+    const d = new Date(), s = W / 1600; c.save(); c.fillStyle = "#1e2350"; c.fillRect(0, 0, 160 * s, 40 * s); c.fillStyle = "#fff"; c.font = 24 * s + "px Roboto,sans-serif"; c.textBaseline = "middle";
+    c.fillText(String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"), 18 * s, 19 * s); c.restore(); return; }
+  if (!CPIMG._w) { CPIMG._w = 1; CPIMG.onload = () => { try { thumbsDraw(); } catch (e) {} }; }
   const s = W / 1600; c.save(); c.scale(s, s); const h = H / s;
   const g = c.createLinearGradient(0, 0, 1600, h); g.addColorStop(0, "#0d1b2a"); g.addColorStop(1, "#05080c"); c.fillStyle = g; c.fillRect(0, 0, 1600, h);
   c.fillStyle = "#11161d"; c.fillRect(0, 0, 150, h);                                   // barre d'applis
