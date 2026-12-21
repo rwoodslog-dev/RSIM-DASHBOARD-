@@ -115,7 +115,9 @@
      "h": 304,
      "skin": "rsc",
      "color": "#ff2a1a",
-     "tapLabel": "OK"
+     "mode": "mouse",
+     "sens": 2.2,
+     "text": "SOURIS"
     }
    ]
   }

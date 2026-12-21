@@ -246,6 +246,7 @@
         .concat((C.FONT_LIST || []).filter(f => !/^7 Segments|^Matrice LED|^RSC /.test(f)).map(f => [f, f]));
       if (k === "align" && /^rsc/.test(T)) return [["left", "À gauche"], ["center", "Centré"], ["right", "À droite"]];
       if (k === "model" && T === "rscfond") return Object.keys(FONDS).map(i => [i, FONDS[i]]);
+      if (k === "mode" && T === "pad") return [["fleches", "Flèches + Entrée (menus)"], ["mouse", "Souris du PC (tape = clic, appui long = clic droit, double tape + glisser = maintenir)"]];
       if (k === "model" && T === "rscmanette") return [["sport", "Sport (bandes LED)"], ["minimal", "Minimaliste"], ["futur", "Futuriste (3 zones)"]];
       if (k === "inner") return [["m1", "Écran noir"], ["m2", "Écran rouge"]];
       if (k === "frame" && T === "rscgear") return [["m1", "Boîtier noir (3 LED)"], ["m2", "Boîtier carbone (1 LED)"]].concat(Object.keys(GEAR.frames || {}).map(f => [f, "Boîtier " + GEAR.frames[f].n.toLowerCase() + " (3 LED)"])).concat([["", "Sans cadre"]]);

@@ -669,7 +669,14 @@ function localOr(a, v) {
   sendAct(a);
 }
 const held = {};   // pointerId -> widget (boutons "maintenu")
-const padG = {};   // gestes sur le pave tactile (fleches / Entree)
+const padG = {};   // gestes sur le pave tactile (fleches / Entree, ou souris du PC)
+/* d280 : trackpad en mode souris -> deplace le curseur du PC (WebSocket, repli HTTP) */
+let mws = null, mwsT = 0, macc = [0, 0], msend = false;
+function mwsOpen() { if (EMBED || (mws && mws.readyState < 2)) return; try { mws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  mws.onclose = () => { mws = null; }; mws.onerror = () => { try { mws.close(); } catch (e) {} }; } catch (e) { mws = null; } }
+const minp = o => { if (mws && mws.readyState === 1) { try { mws.send(JSON.stringify(o)); return Promise.resolve(); } catch (e) {} } mwsOpen(); return fetch("api/input", { method: "POST", body: JSON.stringify(o) }).catch(() => {}); };
+setInterval(async () => { if (msend) return; const dx = Math.round(macc[0]), dy = Math.round(macc[1]); if (!dx && !dy) return; macc[0] -= dx; macc[1] -= dy;
+  if (mws && mws.readyState === 1) { minp({ t: "move", dx, dy }); return; } msend = true; await minp({ t: "move", dx, dy }); msend = false; }, 8);
 let PLACE = false, placing = null;   // mode "placer les reperes" des dashs SimHub
 const stickG = {}; // joysticks (un par pouce)
 function stickMove(w, x, y) {
@@ -704,7 +711,9 @@ cv.addEventListener("pointerdown", e => {
     if (w) {
       clearTimeout(pressT); swipe = null; lastPress = { dash: v.dsh, x, y, t: performance.now() / 1000 };
       if (w.vibrate !== false && navigator.vibrate) navigator.vibrate(25);
-      if (w.type === "pad") { padG[e.pointerId] = { w, x, y, x0: x, y0: y, t0: performance.now(), moved: false }; return; }
+      if (w.type === "pad") { padG[e.pointerId] = { w, x, y, x0: x, y0: y, cx: e.clientX, cy: e.clientY, t0: performance.now(), moved: false };
+        if (w.mode === "mouse") { mwsOpen(); const now = performance.now(); if (now - (w._lastTap || 0) < 260) { padG[e.pointerId].drag = true; minp({ t: "btn", b: "left", down: true }); if (navigator.vibrate) navigator.vibrate(20); } }
+        return; }
       if (w.type === "stick") { stickG[e.pointerId] = w; stickMove(w, x, y); return; }
       w._tapL = RSIMC.local ? RSIMC.local(w, x, y) : [x, y];                            // point touche dans le repere de l'element (boitier chrono)
       if (w.type === "dial") { const [lx] = w._tapL; w._tapSide = lx >= w.x + w.w / 2 ? 1 : -1; }   // molette : cote touche
@@ -719,6 +728,9 @@ cv.addEventListener("pointermove", e => {   // glisser = changer de page (ecrans
   if (placing === e.pointerId) { const [x, y] = toCanvas(e); RSIM.SIMHUB.editMove(x, y); return; }
   if (stickG[e.pointerId]) { const [x, y] = toCanvas(e); stickMove(stickG[e.pointerId], x, y); return; }
   const pg = padG[e.pointerId];
+  if (pg && pg.w.mode === "mouse") { const s = +(pg.w.sens || 2.2), ddx = e.clientX - pg.cx, ddy = e.clientY - pg.cy; pg.cx = e.clientX; pg.cy = e.clientY;
+    const acc = Math.min(3, 1 + Math.hypot(ddx, ddy) / 12);                  // acceleration : geste rapide = curseur plus loin
+    macc[0] += ddx * s * acc; macc[1] += ddy * s * acc; if (Math.hypot(ddx, ddy) > 2) pg.moved = true; pg.w._flash = { dir: "MOVE", t: performance.now() / 1000 }; return; }
   if (pg) { const [x, y] = toCanvas(e), dx = x - pg.x, dy = y - pg.y, st = pg.w.stepPx || 80;
     if (Math.abs(dx) > st || Math.abs(dy) > st) {
       const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "RIGHT" : "LEFT") : (dy > 0 ? "DOWN" : "UP");
@@ -755,6 +767,11 @@ function release(e) {
   const sw = stickG[e.pointerId];
   if (sw) { delete stickG[e.pointerId]; stickMove(sw, sw.x + sw.w / 2, sw.y + sw.h / 2); return; }   // pouce leve : retour au centre, touches relachees
   const pg = padG[e.pointerId];
+  if (pg && pg.w.mode === "mouse") { delete padG[e.pointerId]; const dt = performance.now() - pg.t0;
+    if (pg.drag) { minp({ t: "btn", b: "left", down: false }); return; }
+    if (!pg.moved && e.type === "pointerup") { const right = dt > 500;                 // tape = clic gauche, appui long = clic droit
+      minp({ t: "click", b: right ? "right" : "left" }); pg.w._lastTap = right ? 0 : performance.now(); pg.w._flash = { dir: "TAP", t: performance.now() / 1000 }; if (navigator.vibrate) navigator.vibrate(right ? 35 : 15); }
+    return; }
   if (pg) { delete padG[e.pointerId];
     if (!pg.moved && performance.now() - pg.t0 < 450) { sendAct("key:" + (pg.w.tapKey || "ENTER")); pg.w._flash = { dir: "TAP", t: performance.now() / 1000 }; if (navigator.vibrate) navigator.vibrate(20); }
     return; }

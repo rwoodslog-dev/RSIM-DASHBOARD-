@@ -222,7 +222,7 @@ def manette(model, mode):
     else:   # trackpad
         dpad(hl); btns_in(hr)
         tw = (hr[0] - (hl[0] + hl[2])) * 0.8; th = ph * 0.36
-        out.append(wid("pad", W / 2 - tw / 2, py + ph * 0.58, tw, th, skin="rsc", color="#ff2a1a", tapLabel="OK"))
+        out.append(wid("pad", W / 2 - tw / 2, py + ph * 0.58, tw, th, skin="rsc", color="#ff2a1a", mode="mouse", sens=2.2, text="SOURIS"))
     lab = {"joy": "joystick + boutons", "dpad": "flèches + boutons", "both": "joystick + flèches", "pad": "trackpad + flèches + boutons"}[mode]
     nm = {"sport": "sport", "minimal": "minimaliste", "futur": "futuriste"}[model]
     return {"id": "rsc_manette_%s_%s" % (model, mode), "name": "RSC Manette · %s (%s)" % (lab, nm), "category": "Manettes", "w": W, "h": H, "bg": "#000000",
