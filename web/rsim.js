@@ -461,10 +461,16 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   const W = 1000, H = 450;
 
   /* ---- polices proposees (Google Fonts, repli systeme si pas d'internet) ---- */
+  /* d273 : polices en plus (chargees une par une : une police absente ne bloque pas les autres) + polices RSC (fichiers de l'appli) */
+  const EXTRA_FONTS = ["Anton", "Oswald", "Montserrat", "Poppins", "Inter", "Lato", "Kanit", "Titillium Web", "Racing Sans One", "Black Ops One", "Bungee", "Archivo Black", "Saira", "Sarpanch",
+    "Quantico", "Electrolize", "Aldrich", "Jura", "Play", "Righteous", "Staatliches", "Big Shoulders Display", "Changa", "Fjalla One", "Barlow", "Squada One", "Turret Road", "VT323",
+    "Press Start 2P", "Major Mono Display", "Nova Mono", "Syncopate", "Bai Jamjuree", "Goldman", "Tomorrow", "Iceland", "Wallpoet", "Monoton", "Space Grotesk", "Sora", "Lexend", "Unbounded"];
+  const FONT_BASE = ((document.currentScript && document.currentScript.src) || "").replace(/[^\/]*$/, "");
   const FONT_LIST = ["Roboto", "Roboto Mono", "Roboto Condensed", "Orbitron", "Rajdhani", "Oxanium", "Share Tech Mono",
     "Michroma", "Bebas Neue", "Exo 2", "Teko", "Saira Condensed", "Russo One", "Chakra Petch", "Audiowide",
-    "Barlow Condensed", "JetBrains Mono", "Arial", "Georgia", "Courier New", "7 Segments", "7 Segments penchés", "Matrice LED"];
-  const SYSTEM = ["Arial", "Georgia", "Courier New", "7 Segments", "7 Segments penchés", "Matrice LED"];
+    "Barlow Condensed", "JetBrains Mono", "Arial", "Georgia", "Courier New", "7 Segments", "7 Segments penchés", "Matrice LED",
+    "RSC Titre", "RSC Texte"].concat(EXTRA_FONTS);
+  const SYSTEM = ["Arial", "Georgia", "Courier New", "7 Segments", "7 Segments penchés", "Matrice LED", "RSC Titre", "RSC Texte"].concat(EXTRA_FONTS);
   /* polices numeriques dessinees (comme l'afficheur de rapport) : chiffres, - . : et quelques lettres */
   const DIGI = { "7 Segments": "seg", "7 Segments penchés": "segi", "Matrice LED": "dot" };
   const SG = { "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg",
@@ -515,6 +521,11 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     const l = document.createElement("link"); l.id = "rsim-gfonts"; l.rel = "stylesheet";
     l.href = "https://fonts.googleapis.com/css2?" + fams.join("&") + "&display=swap";
     document.head.appendChild(l);
+    EXTRA_FONTS.forEach(f => { const e = document.createElement("link"); e.rel = "stylesheet"; e.href = "https://fonts.googleapis.com/css2?family=" + f.replace(/ /g, "+") + "&display=swap"; document.head.appendChild(e); });
+    const st = document.createElement("style");                    // polices RSC (logo / titres de l'appli)
+    st.textContent = '@font-face{font-family:"RSC Titre";src:url("' + FONT_BASE + 'fonts/rsc/RSC-Titre.woff2") format("woff2");font-weight:100 900;font-display:swap}' +
+      '@font-face{font-family:"RSC Texte";src:url("' + FONT_BASE + 'fonts/rsc/RSC-Texte.woff2") format("woff2");font-weight:100 900;font-display:swap}';
+    document.head.appendChild(st);
   }
   const fontCss = (f, size, bold) => { const it = /^i:/.test(f || ""); if (it) f = f.slice(2);          // "i:Police" = italique (themes SimHub)
     return `${it ? "italic " : ""}${bold ? 700 : 400} ${size}px "${f || "Roboto"}", "Roboto", Arial, sans-serif`; };
