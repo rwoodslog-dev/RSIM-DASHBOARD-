@@ -175,6 +175,7 @@ $("accG").onclick = async () => {
 $("accQuit").onclick = async () => { await SBA.auth.signOut(); accUI(null); $("accRes").textContent = ""; };
 (async () => {                                                    // 1er lancement : le compte d'abord, sinon recherche sur le Wi-Fi
   const logged = await accInit().catch(() => false);
+  if (KIOSK && logged && !Q.get("auth") && !(await RSIMAPI.ping(RSIMAPI.norm(localStorage.getItem("rsimPC") || "")).catch(() => false))) { if (!(await accFind())) scan(); }   // d265 : telephone sans PC -> le retrouve par le compte, sinon sur le Wi-Fi
   if (Q.get("auth") && logged) { if (await accFind()) setTimeout(() => location.href = "live.html", 900); return; }   // connecte avec Google -> PC trouve -> dash
   if (Q.get("first") && (!RSIMAPI.servedByAgent || NATIVE) && !localStorage.getItem("rsimPC") && !RSIMAPI.servedByAgent) { if (logged) { if (!(await accFind())) scan(); } else if ($("secAcc").hidden || $("accForm").hidden) scan(); }
 })();
