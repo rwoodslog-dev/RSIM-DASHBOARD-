@@ -563,7 +563,7 @@ function idleFetch(g) {
 }
 function hasCtrls(dsh, pg) {
   const n = (dsh.pages || []).length || 1, p = (dsh.pages || [])[(((pg || 0) % n) + n) % n];
-  return !!(p && (p.widgets || []).some(w => ["button", "switch", "knob", "dial", "laptimer"].includes(w.type)));
+  return !!(p && (p.widgets || []).some(w => ["button", "switch", "knob", "dial", "laptimer", "rscbtn"].includes(w.type)));
 }
 /* ecran d'attente : un appui le cache 60 s (le dash revient, ses boutons marchent) ; cet appui ne declenche rien */
 addEventListener("pointerdown", e => { if (IDL.showing) { IDL.wakeUntil = performance.now() / 1000 + 60; IDL.showing = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);

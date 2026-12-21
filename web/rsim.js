@@ -1208,7 +1208,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     const page = (dash.pages || [])[pageIdx] || { widgets: [] };
     for (let i = page.widgets.length - 1; i >= 0; i--) {
       const w = page.widgets[i];
-      if ((w.type === "button" || w.type === "switch" || w.type === "knob" || w.type === "dial" || w.type === "laptimer" || w.type === "pad" || w.type === "stick" || (w.type === "lamp" && (w.key || w.act))) && inside(w, x, y)) return w;
+      if ((w.type === "button" || w.type === "switch" || w.type === "knob" || w.type === "dial" || w.type === "laptimer" || w.type === "pad" || w.type === "stick" || w.type === "rscbtn" || ((w.type === "lamp" || w.type === "rscvoyant") && (w.key || w.act))) && inside(w, x, y)) return w;
     }
     return null;
   }
@@ -2259,7 +2259,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   /* boutons / fonds en photo (images gardees sur le PC seulement : web/img/sd/index.json) */
   try {
     fetch("img/sd/index.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => {
-      if (!j || !Array.isArray(j.items) || CAT.some(c => c[0] === "Boutons réels")) return;
+      if (!j || !Array.isArray(j.items) || CAT.some(c => c[0] === "Boutons réels") || CAT.some(c => c[0] === "Boutons photo")) return;   // d264 : remplaces par les boutons photo
       const it = j.items.map(o => [o.name, o.kind === "bg" ? "image" : o.kind === "switch" ? "switch" : "button",
         o.kind === "bg" ? { src: "img/sd/" + o.file, w: 1000, h: 450, fit: "cover" }
           : o.kind === "switch" ? { style: "image", src: "img/sd/" + o.file, w: o.w || 120, h: o.h || 200, color: o.glow || "#ff5a14", label: "" }

@@ -1461,3 +1461,7 @@
     C.CATALOG.splice(at, 0, ["Voyants cliquables", "👆", CLICK], ["Fonds réactifs", "⚡", REACT], ["Cartes transparentes", "🗺", MAPS]);
   }
 })();
+
+/* d264 : elements photo RSC (boutons, voyants, rapports, instruments, matrices LED, cadrans, voitures, cadres, habillage, fonds) */
+(function () { try { if (window.RSIMC && !document.querySelector('script[data-rscw]')) { const s = document.createElement("script"); s.dataset.rscw = "1"; s.charset = "utf-8";
+  s.src = ((document.currentScript && document.currentScript.src) || "").replace(/[^\/]*$/, "") + "rsc/rsc_widgets.js"; document.head.appendChild(s); } } catch (e) {} })();

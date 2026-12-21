@@ -365,6 +365,7 @@ function newWidget(type, extra) {
 }
 /* catalogue simplifie : les elements du meme style sont ensemble (tous les voyants, tous les compteurs...) + une recherche sur tout */
 const CAT_GROUPS = [
+  ["Photo réaliste (nouveau)", "📷", ["rscbtn", "rscvoyant", "rscgear", "rscinstr", "rscmatrix", "rscdial", "rsccar", "rsctyres", "rscframe", "rsctrim"]],
   ["Rapport et régime", "⚙", ["gear", "gear7", "leds", "rpmflex", "rpmcurve", "reactbg"]],
   ["Compteurs à aiguille", "⏲", ["gauge"]],
   ["Chiffres et textes", "123", ["value", "label"]],
@@ -437,7 +438,7 @@ let KEYS = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q",
   "NUM0","NUM1","NUM2","NUM3","NUM4","NUM5","NUM6","NUM7","NUM8","NUM9","NUMPLUS","NUMMINUS","NUMSTAR","NUMSLASH","NUMDOT","NUMENTER"];
 fetch("api/bindings").then(r => r.json()).then(j => { if (j && j.keys && j.keys.length) KEYS = j.keys; }).catch(() => {});
 const MODS = [["", "—"], ["LCTRL", "Ctrl"], ["LSHIFT", "Maj"], ["LALT", "Alt"], ["RCTRL", "Ctrl droit"], ["RSHIFT", "Maj droite"], ["RALT", "Alt Gr"]];
-const CTRL_T = ["button", "switch", "knob", "dial", "laptimer", "lamp"];  // elements qu'on touche : toujours une touche a assigner
+const CTRL_T = ["button", "switch", "knob", "dial", "laptimer", "lamp", "rscbtn", "rscvoyant"];  // elements qu'on touche : toujours une touche a assigner
 const codeToKey = e => { const c = e.code || ""; let m;
   if ((m = /^Key([A-Z])$/.exec(c))) return m[1]; if ((m = /^Digit(\d)$/.exec(c))) return m[1]; if ((m = /^Numpad(\d)$/.exec(c))) return "NUM" + m[1]; if (/^F\d{1,2}$/.test(c)) return c;
   return ({ Space: "SPACE", Enter: "ENTER", Escape: "ESC", Tab: "TAB", Backspace: "BACKSPACE", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT",
@@ -687,13 +688,14 @@ function style() {
     const KK = w.type === "dial" ? ["keyPlus", "mod1Plus", "keyMinus", "mod1Minus"] : w.type === "laptimer" ? ["keyUp", "keyDown", "key"] : ["key", "mod1", "mod2"];   // molette : touche + et touche -
     ["mod1", "mod2", "key", "keyPlus", "mod1Plus", "mod2Plus", "keyMinus", "mod1Minus", "mod2Minus", "keyUp", "keyDown"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });
     keys.splice(5, 0, ...KK); }
-  if (w.type === "button" || w.type === "lamp") { ["when", "holdSec"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });       /* facon d'appuyer : en tete des reglages */
+  if (w.type === "button" || w.type === "lamp" || w.type === "rscbtn" || w.type === "rscvoyant") { ["when", "holdSec"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });       /* facon d'appuyer : en tete des reglages */
     keys.splice(5, 0, "when"); if (w.when === "timed") keys.splice(6, 0, "holdSec"); }
-  if (w.type === "lamp" && !keys.includes("act")) keys.splice(5, 0, "act");           /* d01 : voyant cliquable = touche du jeu OU action RSIM */
+  if ((w.type === "lamp" || w.type === "rscvoyant" || w.type === "rscbtn") && !keys.includes("act")) keys.splice(5, 0, "act");           /* d01 : voyant cliquable = touche du jeu OU action RSIM */
   const isMap = ["gps", "stagemap", "trackmap"].includes(w.type);
   const inp = k => { const v = w[k];
+    const RO = RSIMC.OPTS && RSIMC.OPTS(w, k); if (RO) { const L1 = RO.some(o => o[0] === (v ?? "")) ? RO : RO.concat([[v ?? "", String(v ?? "")]]); return `<select data-k="${k}">${L1.map(([a, b]) => `<option value="${esc(a)}" ${a === (v ?? "") ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`; }
     const OPT = (list, cur) => list.map(([a, b]) => `<option value="${esc(a)}" ${a === (cur ?? "") ? "selected" : ""}>${esc(b)}</option>`).join("");
-    if (k === "act" && w.type === "lamp") return `<select data-k="act">${OPT((RSIMC.D01 || {}).ACTS || [["", "Touche du jeu"]], v || "")}</select>`;
+    if (k === "act" && (w.type === "lamp" || w.type === "rscvoyant" || w.type === "rscbtn")) return `<select data-k="act">${OPT((RSIMC.D01 || {}).ACTS || [["", "Touche du jeu"]], v || "")}</select>`;
     if (k === "trigger" && w.type === "reactbg") return `<select data-k="trigger">${OPT((RSIMC.D01 || {}).TRIGGERS || [], v || "shift")}</select>`;
     if (k === "fx" && w.type === "reactbg") return `<select data-k="fx">${OPT((RSIMC.D01 || {}).FX || [], v || "fill")}</select>`;
     if (k === "carShape") return `<select data-k="carShape">${OPT(RSIMC.CAR_SHAPES || [["default", "Flèche d'origine"]], v || "default")}</select>`;
@@ -731,7 +733,7 @@ function style() {
     if ((/color|^bg$|border$|Color/.test(k) || w.type === "gauge" || w.type === "clock") && (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v))) return `<input type="color" data-k="${k}" value="${esc(v)}">`;
     return `<input type="${typeof v === "number" ? "number" : "text"}" data-k="${k}" value="${esc(v)}">`; };
   $("props").innerHTML = (w.type === "radar" ? carUI(w) : "") + (GRADT.includes(w.type) ? gradUI(w) : "") + (w.type === "stageprog" ? curUI(w) : "") + (isMap ? carUI(w) : "") + (hasImg ? `<div class="img">${w.type === "laptimer" ? '<b style="display:block;margin-bottom:4px">Logo sous l\'écran (remplace le nom)</b>' : ""}${w.src ? `<img src="${esc(w.src)}">` : '<span style="color:var(--m)">' + (w.type === "laptimer" ? "Pas de logo : le nom est affiché" : "Pas encore d\'image") + '</span>'}<button id="pImg" class="pri">${TOUCH ? "📷 Choisir dans la galerie" : "🖼 Choisir une image"}</button>${w.type === "laptimer" && w.src ? '<button id="pImgDel">✕ Enlever le logo</button>' : ""}
-      ${TOUCH ? "" : '<span style="color:var(--m);font-size:12.5px">ou glisse-dépose un fichier sur le dash</span>'}</div>` : "") + keys.map(k => { const L0 = ((w.type === "gauge" || w.type === "clock") && GLAB[k]) || LAB[k] || k; return `<label class="${typeof w[k] === "boolean" ? "cb" : ""}">${typeof w[k] === "boolean" ? inp(k) + esc(L0) : esc(L0) + inp(k)}</label>`; }).join("");
+      ${TOUCH ? "" : '<span style="color:var(--m);font-size:12.5px">ou glisse-dépose un fichier sur le dash</span>'}</div>` : "") + keys.map(k => { const L0 = ((w.type === "gauge" || w.type === "clock") && GLAB[k]) || ((RSIMC.RSC_LAB || {})[k] && /^rsc/.test(w.type) ? RSIMC.RSC_LAB[k] : 0) || LAB[k] || k; return `<label class="${typeof w[k] === "boolean" ? "cb" : ""}">${typeof w[k] === "boolean" ? inp(k) + esc(L0) : esc(L0) + inp(k)}</label>`; }).join("");
   $("props").querySelectorAll("[data-nog]").forEach(b => b.onclick = () => { w.bg2 = ""; style(); });
   $("props").querySelectorAll("[data-nof]").forEach(b => b.onclick = () => { snap(); w.face2 = ""; style(); });
   if (w.type === "gauge") { const se = $("props").querySelector('[data-k="style"]');          /* changer de style : couleurs, aiguille, lunette du style choisi */
