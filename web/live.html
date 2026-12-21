@@ -694,7 +694,7 @@ function stickMove(w, x, y) {
 }
 let swipe = null, shTap = null;
 cv.addEventListener("pointerdown", e => {
-  longDone = false; if (!EMBED && !KIOSK) pressT = setTimeout(() => { longDone = true; openMenu(); }, 700);
+  longDone = false; if (!EMBED && !KIOSK && !LOCKED) pressT = setTimeout(() => { longDone = true; openMenu(); }, 700);
   const [x, y] = toCanvas(e); swipe = { id: e.pointerId, x, y, t: performance.now() };
   const v = curView;
   if (PLACE && v && v.kind === "fam" && v.p && v.p.family === "simhub") {          // mode placement : on deplace le repere touche
@@ -742,15 +742,28 @@ cv.addEventListener("pointermove", e => {   // glisser = changer de page (ecrans
   if (Math.abs(dx) > 15 || Math.abs(dy) > 15) clearTimeout(pressT);
   if (Math.abs(dx) > 25 || Math.abs(dy) > 25) shTap = null;                        // c'est un glisser, pas un appui
   if (Math.abs(dx) > LW * 0.09 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-    swipe = null;
+    swipe = null; if (LOCKED) return;                 // d281 : manette verrouillee = pas de changement de dash en glissant
     if ((curView && curView.multi) || (devSet && devSet.length > 1)) { if (navigator.vibrate) navigator.vibrate(15);
       if (ownPages()) devTurn(dx < 0 ? 1 : -1); else sendAct(dx < 0 ? "page_next" : "page_prev"); }
   }
 });
 /* boutons volume du telephone (appli Android) : + = page suivante, - = page precedente */
 let VOLK = { up: "page", down: "page" };          // d279 : reglage par appareil sur le PC (page, aucune, ou touche du jeu)
+/* d281 : appui long sur volume - = verrouiller / deverrouiller l'ecran (plus de glisser vers un autre dash, plus de menu) */
+let LOCKED = false, volT = 0, volLong = false;
+function setLock(on) { LOCKED = on; if (navigator.vibrate) navigator.vibrate(on ? [40, 60, 40] : 80);
+  let b = document.getElementById("lockB"); if (!b) { b = document.createElement("div"); b.id = "lockB";
+    b.style.cssText = "position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:60;background:rgba(0,0,0,.75);color:#fff;border:1px solid #e10600;border-radius:16px;padding:5px 14px;font:700 13px sans-serif;pointer-events:none;transition:opacity .4s";
+    document.body.appendChild(b); }
+  b.textContent = on ? "🔒 Verrouillé · appui long sur volume − pour débloquer" : "🔓 Déverrouillé"; b.style.opacity = 1; clearTimeout(b.h);
+  b.h = setTimeout(() => { b.style.opacity = on ? 0.35 : 0; if (on) b.textContent = "🔒"; }, 2200); }
+window.rsimVolEv = (d, down) => { if (EMBED) return;      // nouvelle appli : appui ET relachement (permet l'appui long)
+  if (d > 0) { if (down) rsimVol(1); return; }
+  if (down) { volLong = false; clearTimeout(volT); volT = setTimeout(() => { volLong = true; setLock(!LOCKED); }, 650); return; }
+  clearTimeout(volT); if (!volLong) rsimVol(-1); };
 window.rsimVol = d => { const a = d > 0 ? VOLK.up : VOLK.down; if (EMBED) return;
   if (a && a !== "page") { if (a === "none") return; if (navigator.vibrate) navigator.vibrate(15); sendAct("key:" + a); return; }
+  if (LOCKED) return;
   if (!curView || (!curView.multi && !(devSet && devSet.length > 1))) return; if (navigator.vibrate) navigator.vibrate(15);
   if (ownPages()) devTurn(d > 0 ? 1 : -1); else sendAct(d > 0 ? "page_next" : "page_prev"); };
 try { if (!EMBED && window.RSIMNative && RSIMNative.volNav) { RSIMNative.volNav(true); addEventListener("pagehide", () => RSIMNative.volNav(false)); } } catch (e) {}

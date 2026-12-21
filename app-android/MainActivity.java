@@ -51,8 +51,11 @@ public class MainActivity extends BridgeActivity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if (VOLNAV && (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            int dd = k == KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1;               // appui et relachement : permet l'appui long sur volume - (verrouillage)
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0)
-                getBridge().getWebView().evaluateJavascript("window.rsimVol&&rsimVol(" + (k == KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1) + ")", null);
+                getBridge().getWebView().evaluateJavascript("window.rsimVolEv?rsimVolEv(" + dd + ",1):(window.rsimVol&&rsimVol(" + dd + "))", null);
+            else if (e.getAction() == KeyEvent.ACTION_UP)
+                getBridge().getWebView().evaluateJavascript("window.rsimVolEv&&rsimVolEv(" + dd + ",0)", null);
             return true;                                                    // le volume ne bouge pas pendant le dash
         }
         return super.dispatchKeyEvent(e);
