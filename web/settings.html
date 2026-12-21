@@ -23,6 +23,10 @@
   .first { background:#12233d; border-color:#1d6fe0; }
   #upLog li { padding:6px 0; border-top:1px solid var(--b); } #upLog b { color:var(--t); } #upLog .new b { color:#ffcc33; }
   #upLog .tag { font-size:11px; border-radius:6px; padding:1px 6px; margin-left:6px; background:#163; color:var(--g); } #upLog .new .tag { background:#432; color:#ffcc33; }
+[hidden] { display:none !important; }                       /* d277 : les blocs caches le restent (boutons du compte affiches a tort) */
+body.welcome section:not(#secAcc) { display:none !important; } body.welcome #hdBack { visibility:hidden; }
+body.welcome #secAcc { margin-top:6vh; border:0; background:transparent; } body.welcome #secAcc h2 { display:none; }
+.wlc { text-align:center; margin:0 0 18px; } .wlc img { width:120px; height:auto; } .wlc b { display:block; font:700 26px "RSC Titre", sans-serif; margin-top:10px; letter-spacing:1px; } .wlc span { color:#9aa1ab; font-size:15px; }
 </style>
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="rsc.css">
@@ -31,6 +35,7 @@
 <header><a href="index.html?home" id="hdBack">⌂ Menu</a><h1 id="hdT">Réglages</h1></header>
 <main>
   <section id="secAcc" hidden>
+    <div class="wlc" id="wlc" hidden><img src="img/rsc_logo_w.png" alt="RSC"><b>BIENVENUE</b><span>Connecte-toi avec ton compte RSC : ton téléphone retrouvera ton PC tout seul.</span></div>
     <h2>Mon compte RSC</h2>
     <div class="hint" id="accHint">Connecte-toi avec le même compte que sur ton PC : le téléphone trouve ton PC tout seul.</div>
     <div id="accForm">
@@ -99,6 +104,9 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
+/* d277 : 1re ouverture de l'appli = page de connexion seule (bienvenue), le reste des reglages vient apres */
+if (Q.get("first")) { document.body.classList.add("welcome"); document.addEventListener("DOMContentLoaded", () => { const w = document.getElementById("wlc"); if (w) w.hidden = false;
+  const t = document.getElementById("hdT"); if (t) t.textContent = "Connexion"; }); }
 if (Q.get("first") || Q.get("from")) { $("secPC").classList.add("first"); }
 $("mode").textContent = RSIMAPI.servedByAgent
   ? "Tu utilises l'appli servie directement par ton PC : rien à régler ici (adresse : " + location.host + ")."
@@ -140,7 +148,7 @@ async function accInit() {
   await new Promise(r => { if (window.RSC_ONLINE) return r(); const e = document.createElement("script"); e.src = "rsc-config.js"; e.onload = e.onerror = r; document.head.appendChild(e); });
   await new Promise(r => { if (window.supabase) return r(); const e = document.createElement("script"); e.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"; e.onload = e.onerror = r; document.head.appendChild(e); });
   const C = window.RSC_ONLINE || {};
-  if (!C.url || !C.key || !window.supabase) { $("accHint").textContent = "Compte indisponible (pas d'Internet ?) : utilise la recherche sur le Wi-Fi ci-dessous."; $("accForm").hidden = true; return false; }
+  if (!C.url || !C.key || !window.supabase) { $("accHint").textContent = "Compte indisponible (pas d'Internet ?) : utilise la recherche sur le Wi-Fi ci-dessous."; $("accForm").hidden = true; document.body.classList.remove("welcome"); return false; }
   SBA = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "implicit" } });
   if (window.RSIMNative && RSIMNative.openExternal) $("accGRow").hidden = false;     /* appli Android : Google via le navigateur du telephone */
   if (Q.get("auth")) await new Promise(r => setTimeout(r, 400));                       // retour de Google : la session arrive par l'adresse
@@ -161,7 +169,7 @@ async function accFind() {
 $("accGo").onclick = async () => { $("accRes").innerHTML = '<span class="hint">Connexion…</span>';
   const { data, error } = await SBA.auth.signInWithPassword({ email: $("accMail").value.trim(), password: $("accPass").value });
   if (error) { $("accRes").innerHTML = '<span class="ko">Connexion impossible : ' + error.message + "</span>"; return; }
-  accUI(data.user); if (!(await accFind())) scan(); };
+  accUI(data.user); const ok = await accFind(); if (Q.get("first")) { setTimeout(() => location.href = "live.html", ok ? 900 : 2500); return; } if (!ok) scan(); };
 $("accNew").onclick = async () => { const { data, error } = await SBA.auth.signUp({ email: $("accMail").value.trim(), password: $("accPass").value, options: { emailRedirectTo: (window.RSC_ONLINE || {}).site } });
   $("accRes").innerHTML = error ? '<span class="ko">Création impossible : ' + error.message + "</span>" : data.session ? '<span class="ok">Compte créé ✔</span>' : '<span class="hint">Compte créé : clique le lien reçu par e-mail, puis connecte-toi ici.</span>';
   if (data && data.session) { accUI(data.user); accFind(); } };
@@ -176,7 +184,7 @@ $("accQuit").onclick = async () => { await SBA.auth.signOut(); accUI(null); $("a
 (async () => {                                                    // 1er lancement : le compte d'abord, sinon recherche sur le Wi-Fi
   const logged = await accInit().catch(() => false);
   if (KIOSK && logged && !Q.get("auth") && !(await RSIMAPI.ping(RSIMAPI.norm(localStorage.getItem("rsimPC") || "")).catch(() => false))) { if (!(await accFind())) scan(); }   // d265 : telephone sans PC -> le retrouve par le compte, sinon sur le Wi-Fi
-  if (Q.get("auth") && logged) { if (await accFind()) setTimeout(() => location.href = "live.html", 900); return; }   // connecte avec Google -> PC trouve -> dash
+  if (Q.get("auth") && logged) { const ok = await accFind(); setTimeout(() => location.href = "live.html", ok ? 900 : 2500); return; }   // d277 : apres Google -> le dash, PC trouve ou non   // connecte avec Google -> PC trouve -> dash
   if (Q.get("first") && (!RSIMAPI.servedByAgent || NATIVE) && !localStorage.getItem("rsimPC") && !RSIMAPI.servedByAgent) { if (logged) { if (!(await accFind())) scan(); } else if ($("secAcc").hidden || $("accForm").hidden) scan(); }
 })();
 $("start").value = localStorage.getItem("rsimStart") || "home";
