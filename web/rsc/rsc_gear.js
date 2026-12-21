@@ -13,6 +13,13 @@ function tinted(img, m, n, col) {                                 // segment bla
   return (TC[key] = cv);
 }
 /* o.frame : boitier "m1" (noir 3 LED), "m2" (carbone) ou "" (sans boitier) ; o.inner : ecran "m1" (noir) ou "m2" (rouge) */
+function gearText(c, wi, ch, col, I, o) {        // rapport ecrit avec la police choisie (au lieu des segments photo)
+  const g = c.createLinearGradient(0, wi[1], 0, wi[1] + wi[3]); g.addColorStop(0, "#0c0d0f"); g.addColorStop(1, "#040405"); c.fillStyle = g; c.fillRect(wi[0], wi[1], wi[2], wi[3]);
+  c.save(); c.globalAlpha = 0.08; c.fillStyle = col; c.fillRect(wi[0], wi[1], wi[2], wi[3]); c.restore();
+  let fs = wi[3] * 0.82; c.font = o.fontCss(fs); const tw = c.measureText(ch).width; if (tw > wi[2] * 0.86) { fs *= wi[2] * 0.86 / tw; c.font = o.fontCss(fs); }
+  const al = o.align || "center"; c.save(); c.textAlign = al; c.textBaseline = "middle"; c.fillStyle = col; c.shadowColor = col; c.shadowBlur = 18 * I; c.globalAlpha = Math.min(1, 0.3 + 0.7 * I);
+  c.fillText(ch, al === "center" ? wi[0] + wi[2] / 2 : al === "left" ? wi[0] + wi[2] * 0.08 : wi[0] + wi[2] * 0.92, wi[1] + wi[3] / 2 + fs * 0.04); c.restore();
+}
 function draw(c, img, m, cx, cy, scale, st, dt, o) {
   o = o || {}; st = st || {}; dt = dt == null ? 1 / 60 : dt; const fr = o.frame === undefined ? m : o.frame, inn = o.inner || m, gi = G[inn]; if (!gi || !img || !img.complete) return;
   const ch = String(st.gear == null ? "N" : st.gear).toUpperCase(), on = SEG[ch] != null ? SEG[ch] : SEG["8"], A = st.A || (st.A = {}), col = o.color || "#ff2a1a";
@@ -24,8 +31,9 @@ function draw(c, img, m, cx, cy, scale, st, dt, o) {
   if (FX) {                                                  /* boitier matiere : ecran dessous, boitier par-dessus, LED dessinees */
     const wi2 = WIN[inn], T2 = FX.win, W2 = FX.w, H2 = FX.h; c.save(); c.translate(cx - W2 * scale / 2, cy - H2 * scale / 2); c.scale(scale, scale);
     c.save(); c.beginPath(); c.rect(T2[0] - 3, T2[1] - 3, T2[2] + 6, T2[3] + 6); c.clip(); c.translate(T2[0] - 3, T2[1] - 3); c.scale((T2[2] + 6) / wi2[2], (T2[3] + 6) / wi2[3]); c.translate(-wi2[0], -wi2[1]);
+    if (o.fontCss) gearText(c, wi2, ch, col, I, o); else {
     c.drawImage(img, gi.off[0] + wi2[0], gi.off[1] + wi2[1], wi2[2], wi2[3], wi2[0], wi2[1], wi2[2], wi2[3]);
-    "abcdefg".split("").forEach(n => { const t = on.indexOf(n) >= 0 ? 1 : 0; A[n] = A[n] == null ? t : A[n] + (t - A[n]) * Math.min(1, dt * 28); lit(inn, n, A[n], col); }); c.restore();
+    "abcdefg".split("").forEach(n => { const t = on.indexOf(n) >= 0 ? 1 : 0; A[n] = A[n] == null ? t : A[n] + (t - A[n]) * Math.min(1, dt * 28); lit(inn, n, A[n], col); }); } c.restore();
     if (o.frameImg && o.frameImg.complete) c.drawImage(o.frameImg, FX.x, 0, W2, H2, 0, 0, W2, H2);
     const lc = o.ledColors || ["#2fe05a", "#ffb020", "#ff2a1a"]; FX.leds.forEach((L, i) => { const want = st.leds ? (st.leds[i] ? 1 : 0) : 0; A["F" + i] = A["F" + i] == null ? want : A["F" + i] + (want - A["F" + i]) * Math.min(1, dt * 30);
       const a = Math.min(1, A["F" + i] * I); if (a < 0.01) return; const cl = lc[i % lc.length], g = c.createRadialGradient(L[0], L[1], 0, L[0], L[1], L[2] * 2.2);
@@ -39,8 +47,9 @@ function draw(c, img, m, cx, cy, scale, st, dt, o) {
   if (fr) { const g = G[fr]; c.drawImage(img, g.off[0], g.off[1], g.w, g.h, 0, 0, g.w, g.h); T = WIN[fr].slice(0, 4); }
   c.save(); c.beginPath(); if (c.roundRect) c.roundRect(T[0], T[1], T[2], T[3], Math.min(T[2], T[3]) * wi[4]); else c.rect(T[0], T[1], T[2], T[3]); c.clip();
   c.translate(T[0], T[1]); c.scale(T[2] / wi[2], T[3] / wi[3]); c.translate(-wi[0], -wi[1]);
+  if (o.fontCss) gearText(c, wi, ch, col, I, o); else {
   c.drawImage(img, gi.off[0] + wi[0], gi.off[1] + wi[1], wi[2], wi[3], wi[0], wi[1], wi[2], wi[3]);
-  "abcdefg".split("").forEach(n => { const t = on.indexOf(n) >= 0 ? 1 : 0; A[n] = A[n] == null ? t : A[n] + (t - A[n]) * Math.min(1, dt * 28); lit(inn, n, A[n], col); });
+  "abcdefg".split("").forEach(n => { const t = on.indexOf(n) >= 0 ? 1 : 0; A[n] = A[n] == null ? t : A[n] + (t - A[n]) * Math.min(1, dt * 28); lit(inn, n, A[n], col); }); }
   c.restore();
   if (fr) { const g = G[fr], leds = Object.keys(g.el).filter(n => n.indexOf("led") === 0).sort(), lc = o.ledColors || ["#2fe05a", "#ffb020", "#ff2a1a"];
     leds.forEach((n, i) => { const want = st.leds ? (st.leds[i] ? 1 : 0) : 0; A["L" + n] = A["L" + n] == null ? want : A["L" + n] + (want - A["L" + n]) * Math.min(1, dt * 30);

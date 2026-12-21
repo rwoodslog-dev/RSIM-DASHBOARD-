@@ -50,8 +50,10 @@ function draw(c, img, id, cx, cy, scale, st, dt, o) {
   else { frame(c, img, it, 0); const p = it.p[0]; lit(c, img, id, 0, o.backlight == null ? 0.22 : o.backlight, col, 0);
     const txt = String(st.text == null ? "" : st.text); c.save(); c.beginPath(); c.rect(p[0], p[1], p[2], p[3]); c.clip(); const tc = o.textColor || col; c.fillStyle = tc; c.shadowColor = tc; c.shadowBlur = 10 * INT; c.globalAlpha = Math.min(1, 0.35 + 0.65 * INT);
     const fs = id === "ecran_gear" ? p[3] * 0.82 : p[3] * 0.62, ff = id === "ecran_seg" ? "'DSEG7 Classic','Share Tech Mono',monospace" : id === "ecran_gear" ? "'Russo One','Roboto Condensed',sans-serif" : "'Share Tech Mono','Roboto Mono',monospace";
-    c.font = (id === "ecran_lcd" ? "400 " : "700 ") + fs + "px " + ff; let w = c.measureText(txt).width, f2 = fs; if (w > p[2] * 0.9) { f2 = fs * p[2] * 0.9 / w; c.font = (id === "ecran_lcd" ? "400 " : "700 ") + f2 + "px " + ff; }
-    c.textAlign = id === "ecran_gear" ? "center" : "right"; c.textBaseline = "middle"; c.fillText(txt, id === "ecran_gear" ? p[0] + p[2] / 2 : p[0] + p[2] * 0.94, p[1] + p[3] / 2 + f2 * 0.04); c.restore();
+    const FN = z => o.fontCss ? o.fontCss(z) : (id === "ecran_lcd" ? "400 " : "700 ") + z + "px " + ff;   // police au choix
+    c.font = FN(fs); let w = c.measureText(txt).width, f2 = fs; if (w > p[2] * 0.9) { f2 = fs * p[2] * 0.9 / w; c.font = FN(f2); }
+    const al = o.align || (id === "ecran_gear" ? "center" : "right"); c.textAlign = al; c.textBaseline = "middle";
+    c.fillText(txt, al === "center" ? p[0] + p[2] / 2 : al === "left" ? p[0] + p[2] * 0.06 : p[0] + p[2] * 0.94, p[1] + p[3] / 2 + f2 * 0.04); c.restore();
     c.save(); c.globalCompositeOperation = "screen"; c.globalAlpha = 0.5; frame(c, img, it, 0); c.restore(); }
   c.restore();
 }

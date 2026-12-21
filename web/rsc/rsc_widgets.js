@@ -23,6 +23,7 @@
   const place = (c, w, sw, sh, fn) => { if (w.stretch) { c.save(); c.translate(w.x + w.w / 2, w.y + w.h / 2); c.scale(w.w / sw, w.h / sh); fn(0, 0, 1); c.restore(); } else fn(w.x + w.w / 2, w.y + w.h / 2, fit(w, sw, sh)); };
   /* fond derriere l'element : transparent ou couleur au choix (coins arrondis) */
   const back = (c, w) => { if (!w.bgOn) return; c.save(); C.H_.rrect(c, w.x, w.y, w.w, w.h, num(w.radius)); c.fillStyle = w.bgColor || "#000000"; c.fill(); c.restore(); };
+  const fcss = w => w.font ? (z => C.H_.fontCss(w.font, z, w.bold !== false)) : null;   // d272 : police au choix
   const inten = w => w.intensity == null || w.intensity === "" ? 1 : clamp(num(w.intensity), 0, 2);
   /* pictogramme (icones de l'appli + les 7000 icones mdi) dans la zone (x, y, s) */
   function icoFn(name) { if (name && /^mdi:/.test(name) && C.ICONS && !window.RSIM_MDI && C.mdiReady) C.mdiReady(); return name && C.ICONS && C.ICONS[name] ? (c, x, y, s, col) => C.ICONS[name](c, x, y, s / 0.8, col) : null; }
@@ -63,7 +64,7 @@
       const inn = w.inner || "m1", fr = w.frame === undefined ? inn : w.frame, st = S(w), dt = dtOf(w, t), g = +d.gear;
       st.gear = isNaN(g) ? "N" : g < 0 ? "R" : g === 0 ? "N" : String(g); st.leds = GEAR.ledsFor((GEAR.frames || {})[fr] ? "m1" : (fr || inn), rpmFrac(d), true, t);
       const [sw, sh] = GEAR.size(inn, fr);
-      const o = { color: hexOf(w.color), ledColor: hexOf(w.ledColor || w.color), frame: fr, inner: inn, intensity: inten(w), frameImg: img("gearframes.webp") }; back(c, w);
+      const o = { color: hexOf(w.color), ledColor: hexOf(w.ledColor || w.color), frame: fr, inner: inn, intensity: inten(w), frameImg: img("gearframes.webp"), fontCss: fcss(w), align: w.align || "center" }; back(c, w);
       if (w.stretch !== false) { c.save(); c.translate(w.x + w.w / 2, w.y + w.h / 2); c.scale(w.w / sw, w.h / sh); GEAR.draw(c, img("gears.webp"), inn, 0, 0, 1, st, dt, o); c.restore(); return; }   // d267 : s'etire a la taille choisie
       GEAR.draw(c, img("gears.webp"), inn, w.x + w.w / 2, w.y + w.h / 2, fit(w, sw, sh), st, dt, o);
     };
@@ -77,7 +78,7 @@
       else if (id === "compteur" || id === "compteur_p") { st.value = frac(w, d); Object.assign(o, { max: num(w.max) / (num(w.div) || 1), min: num(w.min) / (num(w.div) || 1), ticks: num(w.ticks) || 8, redFrom: num(w.redFrom) || 0.85, unit: w.unit || "" }); }
       else if (id === "ecran_gear") { const g = +d.gear; st.text = isNaN(g) ? "N" : g < 0 ? "R" : g === 0 ? "N" : String(g); }
       else { const x = v(d, w.field); st.text = x == null ? "" : C.fmt(x, { format: w.format || "num", decimals: num(w.decimals) }); if (w.suffix) st.text += w.suffix; }
-      o.intensity = inten(w); if (w.textSame === false && w.textColor) o.textColor = w.textColor; back(c, w); place(c, w, it.w, it.h, (x, y, s) => INS.draw(c, img("instr.webp"), id, x, y, s, st, dt, o));
+      o.intensity = inten(w); o.fontCss = fcss(w); if (w.align) o.align = w.align; if (w.textSame === false && w.textColor) o.textColor = w.textColor; back(c, w); place(c, w, it.w, it.h, (x, y, s) => INS.draw(c, img("instr.webp"), id, x, y, s, st, dt, o));
     };
     /* ---------- matrices de LED : messages (PIT, compte a rebours, FFB, TC, ABS...), texte libre ou valeur ---------- */
     function autoMsg(w, d, t) {
@@ -146,10 +147,10 @@
       let sx = w.w / e.w, sy = w.h / e.h, ox = w.x, oy = w.y; if (w.stretch === false) { sx = sy = Math.min(sx, sy); ox = w.x + (w.w - e.w * sx) / 2; oy = w.y + (w.h - e.h * sy) / 2; }
       c.save(); c.translate(ox, oy); c.scale(sx, sy);
       if (k === "ecran") { const r = e.win; screen(c, r, col, I); const x = v(d, w.field || "speed"); let s0 = x == null ? "" : C.fmt(x, { format: w.format || "num", decimals: num(w.decimals) }) + (w.suffix || "");
-        const tc = w.textSame === false && w.textColor ? w.textColor : col; c.save(); c.beginPath(); c.rect(r[0], r[1], r[2], r[3]); c.clip(); let fs = r[3] * 0.62; const ff = w.font7 === false ? "'Roboto Condensed',sans-serif" : "'DSEG7 Classic','Share Tech Mono',monospace";
-        c.font = "700 " + fs + "px " + ff; const tw = c.measureText(s0).width; if (tw > r[2] * 0.88) { fs *= r[2] * 0.88 / tw; c.font = "700 " + fs + "px " + ff; }
-        c.textAlign = w.align === "center" ? "center" : "right"; c.textBaseline = "middle"; c.fillStyle = tc; c.shadowColor = tc; c.shadowBlur = 12 * I; c.globalAlpha = Math.min(1, 0.35 + 0.65 * I);
-        c.fillText(s0, w.align === "center" ? r[0] + r[2] / 2 : r[0] + r[2] * 0.95, r[1] + r[3] / 2); c.restore(); }
+        const tc = w.textSame === false && w.textColor ? w.textColor : col; c.save(); c.beginPath(); c.rect(r[0], r[1], r[2], r[3]); c.clip(); let fs = r[3] * 0.62; const FC = fcss(w) || (z => "700 " + z + "px 'DSEG7 Classic','Share Tech Mono',monospace"), al = w.align || "right";
+        c.font = FC(fs); const tw = c.measureText(s0).width; if (tw > r[2] * 0.88) { fs *= r[2] * 0.88 / tw; c.font = FC(fs); }
+        c.textAlign = al; c.textBaseline = "middle"; c.fillStyle = tc; c.shadowColor = tc; c.shadowBlur = 12 * I; c.globalAlpha = Math.min(1, 0.35 + 0.65 * I);
+        c.fillText(s0, al === "center" ? r[0] + r[2] / 2 : al === "left" ? r[0] + r[2] * 0.05 : r[0] + r[2] * 0.95, r[1] + r[3] / 2); c.restore(); }
       else if (k === "jauge") { const r = e.win; screen(c, r, null, 0); const q = w.field ? frac(w, d) : (v(d, "fuelFrac") || 0); st.q = st.q == null ? q : st.q + (q - st.q) * Math.min(1, dt * 6);
         const h = r[3] * clamp(st.q, 0, 1), fc = st.q < 0.15 ? hexOf(w.lowColor || "#ff2a1a") : col; c.save(); c.globalAlpha = Math.min(1, I); c.shadowColor = fc; c.shadowBlur = 10 * I;
         const g = c.createLinearGradient(r[0], 0, r[0] + r[2], 0); g.addColorStop(0, fc); g.addColorStop(0.5, "#ffffff"); g.addColorStop(1, fc); c.fillStyle = fc; c.fillRect(r[0] + 2, r[1] + r[3] - h, r[2] - 4, h);
@@ -170,20 +171,20 @@
     Object.assign(DEFAULTS, {
       rscbtn: { w: 150, h: 150, model: "start_noir", color: "#ff2a1a", text: "", icon: "", latch: true, positions: 6, field: "", op: "==", v: 1, key: "", act: "" , intensity: 1, stretch: false, bgOn: false, bgColor: "#000000", radius: 8 },
       rscvoyant: { w: 90, h: 90, model: "v_rond", color: "#ff8a1a", mode: "icone", icon: "abs", text: "", field: "absActive", op: "==", v: 1, blink: false , intensity: 1, stretch: false, bgOn: false, bgColor: "#000000", radius: 8 },
-      rscgear: { w: 220, h: 240, inner: "m1", frame: "m1", color: "#ff2a1a", ledColor: "#ff2a1a", stretch: true , intensity: 1, bgOn: false, bgColor: "#000000", radius: 8 },
-      rscinstr: { w: 420, h: 84, model: "shift10", color: "#ff2a1a", field: "", min: 0, max: 100, start: 0.6 , intensity: 1, textSame: true, textColor: "#ffffff", stretch: true, bgOn: false, bgColor: "#000000", radius: 8 },
+      rscgear: { w: 220, h: 240, inner: "m1", frame: "m1", color: "#ff2a1a", ledColor: "#ff2a1a", stretch: true , intensity: 1, bgOn: false, bgColor: "#000000", radius: 8 , font: "", align: "center" },
+      rscinstr: { w: 420, h: 84, model: "shift10", color: "#ff2a1a", field: "", min: 0, max: 100, start: 0.6 , intensity: 1, textSame: true, textColor: "#ffffff", stretch: true, bgOn: false, bgColor: "#000000", radius: 8 , font: "", align: "right" },
       rscmatrix: { w: 600, h: 120, model: "matrice_1", color: "#ff2a1a", content: "auto", text: "PIT", field: "", speed: 12, every: 3 , intensity: 1, stretch: true, bgOn: false, bgColor: "#000000", radius: 8 },
       rscdial: { w: 260, h: 260, model: "blanc", field: "speed", min: 0, max: 280, ticks: 7, redFrom: 2, unit: "km/h", div: 1 , stretch: false, bgOn: false, bgColor: "#000000", radius: 8 },
       rsccar: { w: 300, h: 420, model: "gt", color: "#c8102e", finish: "", number: "", tyre: "", out: 0.2, lights: "auto", halo: "xenon" },
       rsctyres: { w: 300, h: 200, tyre: "", center: "chassis" },
       rscframe: { w: 1000, h: 450, model: "demi_ovale_carbone" },
-      rscbox: { w: 600, h: 50, model: "alu", kind: "shift", color: "#ff2a1a", field: "", min: 0, max: 100, start: 0.6, intensity: 1, stretch: true, content: "auto", text: "PIT", textSame: true, textColor: "#ffffff", bgOn: false, bgColor: "#000000", radius: 8 },
+      rscbox: { w: 600, h: 50, model: "alu", kind: "shift", color: "#ff2a1a", field: "", min: 0, max: 100, start: 0.6, intensity: 1, stretch: true, content: "auto", text: "PIT", textSame: true, textColor: "#ffffff", bgOn: false, bgColor: "#000000", radius: 8 , font: "", align: "right" },
       rsctrim: { w: 240, h: 110, model: "plaque_alu", text: "" , bgOn: false, bgColor: "#000000", radius: 8 },
     });
     C.RSC_LAB = { model: "Modèle", color: "Couleur", ledColor: "Couleur des LED", text: "Texte", icon: "Icône", latch: "Reste allumé après l'appui", positions: "Nombre de positions", field: "Allumé / valeur selon",
       op: "Condition", v: "Valeur", mode: "Rendu de la lumière", blink: "Clignote", inner: "Écran", frame: "Boîtier", start: "Début des LED (0 à 1)", content: "Contenu", speed: "Vitesse de défilement", every: "Secondes par message",
       min: "Minimum", max: "Maximum", maxField: "Maximum selon", ticks: "Graduations", redFrom: "Zone rouge (0 à 1)", unit: "Unité", div: "Diviser par", finish: "Peinture", number: "Numéro", tyre: "Pneus", out: "Sortie des pneus (0 à 1)",
-      kind: "Type", lights: "Phares", stretch: "Étirer à la taille du cadre", intensity: "Luminosité (0 à 2)", textSame: "Chiffres de la même couleur que l'écran", textColor: "Couleur des chiffres", bgOn: "Fond derrière", bgColor: "Couleur du fond", radius: "Arrondi du fond", halo: "Faisceau des phares", center: "Milieu", suffix: "Après la valeur", format: "Format", decimals: "Décimales", lowColor: "Couleur réserve", shift: "Seuil (0 à 1)" };
+      font: "Police", align: "Alignement", kind: "Type", lights: "Phares", stretch: "Étirer à la taille du cadre", intensity: "Luminosité (0 à 2)", textSame: "Chiffres de la même couleur que l'écran", textColor: "Couleur des chiffres", bgOn: "Fond derrière", bgColor: "Couleur du fond", radius: "Arrondi du fond", halo: "Faisceau des phares", center: "Milieu", suffix: "Après la valeur", format: "Format", decimals: "Décimales", lowColor: "Couleur réserve", shift: "Seuil (0 à 1)" };
     C.FULLW = (C.FULLW || []).concat(["rscframe"]);
     const old = C.OPTS; C.OPTS = (w, k) => {                        // listes de choix pour l'editeur
       const r = old ? old(w, k) : null; if (r) return r; const T = w.type;
@@ -198,6 +199,8 @@
       if ((k === "field" || k === "maxField") && /^rsc/.test(T)) return [["", k === "maxField" ? "— nombre « max » —" : "— aucune —"]].concat((C.FIELDS || []).map(f => [f[0], f[1]]));
       if (k === "model" && T === "rscbox") return Object.keys(BX).map(i => [i, BXN[i] || i]);
       if (k === "kind" && T === "rscbox") return [["shift", "Shift lights (9 LED)"], ["ecran", "Écran (valeur)"], ["matrice", "Matrice LED (messages)"], ["jauge", "Jauge (carburant)"]];
+      if (k === "font" && /^rsc/.test(T)) return [["", T === "rscgear" ? "D'origine (segments photo)" : "D'origine"]].concat((C.FONT_LIST || []).map(f => [f, f]));
+      if (k === "align" && /^rsc/.test(T)) return [["left", "À gauche"], ["center", "Centré"], ["right", "À droite"]];
       if (k === "inner") return [["m1", "Écran noir"], ["m2", "Écran rouge"]];
       if (k === "frame" && T === "rscgear") return [["m1", "Boîtier noir (3 LED)"], ["m2", "Boîtier carbone (1 LED)"]].concat(Object.keys(GEAR.frames || {}).map(f => [f, "Boîtier " + GEAR.frames[f].n.toLowerCase() + " (3 LED)"])).concat([["", "Sans cadre"]]);
       if (k === "mode" && (T === "rscvoyant" || T === "rscbtn")) return [["icone", "Icône lumineuse"], ["verre", "Verre coloré"]];
