@@ -25,7 +25,7 @@ function deco(c, d, L, W, H, fill, glow, s) {
   if (d.logo && d.logo.complete && d.logo.naturalWidth) { const r = Math.min(bw * 0.8 / d.logo.naturalWidth, bh * 0.8 / d.logo.naturalHeight), w = d.logo.naturalWidth * r, h = d.logo.naturalHeight * r;
     if (!glow) { c.globalAlpha = 0.35; if (okF) c.filter = "grayscale(1)"; } c.drawImage(d.logo, bx - w / 2, by - h / 2, w, h); }
   else if (d.text) { const FF = d.font ? "'" + d.font + "',sans-serif" : "'Roboto Condensed','Arial Narrow',sans-serif"; if (d.color && fill.indexOf("rgba(12,12,14") < 0) { c.fillStyle = d.color; if (glow) c.shadowColor = d.color; }
-    let fs = bh * 0.5; c.font = "700 " + fs + "px " + FF; const tw = c.measureText(d.text).width; if (tw > bw * 0.84) { fs *= bw * 0.84 / tw; c.font = "700 " + fs + "px " + FF; }
+    let fs = bh * 0.5 * (d.size || 1); c.font = "700 " + fs + "px " + FF; const tw = c.measureText(d.text).width; if (tw > bw * 0.84) { fs *= bw * 0.84 / tw; c.font = "700 " + fs + "px " + FF; }
     c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(d.text, bx, by + fs * 0.04); }
   else if (d.fn) { d.fn(c, bx, by, m * 0.66, fill); }
   else if (d.icon) { const src = d.icon; let p = P2[src]; if (!p) { try { p = P2[src] = new Path2D(src); } catch (e) { c.restore(); return; } }

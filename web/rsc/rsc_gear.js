@@ -16,7 +16,7 @@ function tinted(img, m, n, col) {                                 // segment bla
 function gearText(c, wi, ch, col, I, o) {        // rapport ecrit avec la police choisie (au lieu des segments photo)
   const g = c.createLinearGradient(0, wi[1], 0, wi[1] + wi[3]); g.addColorStop(0, "#0c0d0f"); g.addColorStop(1, "#040405"); c.fillStyle = g; c.fillRect(wi[0], wi[1], wi[2], wi[3]);
   c.save(); c.globalAlpha = 0.08; c.fillStyle = col; c.fillRect(wi[0], wi[1], wi[2], wi[3]); c.restore();
-  let fs = wi[3] * 0.82; c.font = o.fontCss(fs); const tw = c.measureText(ch).width; if (tw > wi[2] * 0.86) { fs *= wi[2] * 0.86 / tw; c.font = o.fontCss(fs); }
+  let fs = wi[3] * 0.82 * (o.textScale || 1); c.font = o.fontCss(fs); const tw = c.measureText(ch).width; if (tw > wi[2] * 0.86) { fs *= wi[2] * 0.86 / tw; c.font = o.fontCss(fs); }
   const al = o.align || "center"; c.save(); c.textAlign = al; c.textBaseline = "middle"; c.fillStyle = col; c.shadowColor = col; c.shadowBlur = 18 * I; c.globalAlpha = Math.min(1, 0.3 + 0.7 * I);
   c.fillText(ch, al === "center" ? wi[0] + wi[2] / 2 : al === "left" ? wi[0] + wi[2] * 0.08 : wi[0] + wi[2] * 0.92, wi[1] + wi[3] / 2 + fs * 0.04); c.restore();
 }
