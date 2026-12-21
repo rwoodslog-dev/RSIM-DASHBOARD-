@@ -484,7 +484,9 @@ function devTurn(dl) {                                    // page suivante / pre
 }
 /* d266 : l'appli du telephone s'inscrit toute seule comme appareil du PC (elle apparait dans Appareils, sans QR) */
 if (!DEVC && KIOSK && !EMBED) (async () => { try {
-  let uid = localStorage.getItem("rscUid"); if (!uid) { uid = "u" + Math.random().toString(36).slice(2, 12); localStorage.setItem("rscUid", uid); }
+  let uid = ""; try { uid = (window.RSIMNative && RSIMNative.getPref && RSIMNative.getPref("rscUid")) || ""; } catch (e) {}      // d274 : garde dans l'appli (ne se perd plus)
+  uid = uid || localStorage.getItem("rscUid") || ""; if (!uid) uid = "u" + Math.random().toString(36).slice(2, 12);
+  localStorage.setItem("rscUid", uid); try { window.RSIMNative && RSIMNative.setPref && RSIMNative.setPref("rscUid", uid); } catch (e) {}
   const r = await fetch("api/devices", { method: "POST", body: JSON.stringify({ action: "auto", uid, kind: /iPhone|iPad|iPod/.test(navigator.userAgent) ? "ios" : "android" }) });
   const j = await r.json(); if (j && j.code) { localStorage.setItem("rsimDevSel", j.code); localStorage.setItem("rsimDev", j.code); location.replace("live.html?dev=" + j.code); }
 } catch (e) {} })();

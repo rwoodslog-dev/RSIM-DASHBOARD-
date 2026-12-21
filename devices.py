@@ -75,21 +75,37 @@ class Devices:
             self.save()
             return dv
 
-    def auto(self, uid, kind=""):
-        """Telephone / tablette qui se connecte tout seul : retrouve son appareil (uid) ou en cree un (role dash)."""
+    def auto(self, uid, kind="", ip=""):
+        """Telephone / tablette qui se connecte tout seul : retrouve son appareil (uid, sinon meme adresse IP) ou en cree un (role dash).
+        d274 : l'appli du telephone peut perdre son uid a la fermeture -> on reconnait aussi l'appareil par son adresse IP (plus de doublons)."""
         with self.lock:
             dv = next((x for x in self.d["devices"] if uid and x.get("uid") == uid), None)
+            if not dv and ip:
+                dv = next((x for x in self.d["devices"] if x.get("ip") == ip and x.get("role") in (None, "dash")), None)
+            if not dv and ip:                                   # appareils deja crees sans IP notee : vus a cette adresse, sinon le plus ancien
+                dv = next((x for x in self.d["devices"] if x.get("uid") and not x.get("ip") and self.seen.get(x["code"], {}).get("ip") == ip), None) \
+                    or next((x for x in self.d["devices"] if x.get("uid") and not x.get("ip") and x.get("role") == "dash"), None)
             if dv:
+                ch = dv.get("uid") != uid or (ip and dv.get("ip") != ip)
+                dv["uid"] = uid or dv.get("uid")
+                if ip:
+                    dv["ip"] = ip
+                if ch:
+                    self.save()
                 return dv
             free = next((x for x in self.d["devices"] if not x.get("uid") and x.get("role") in (None, "dash")), None)   # ecran deja cree sur le PC (QR) : le telephone le prend
             if free:
                 free["uid"] = uid
                 free["role"] = "dash"
+                if ip:
+                    free["ip"] = ip
                 self.save()
                 return free
         dv = self.add("dash")
         with self.lock:
             dv["uid"] = uid
+            if ip:
+                dv["ip"] = ip
             dv["name"] = ("iPhone" if kind == "ios" else "Téléphone") + (" %s" % dv["code"] if dv["code"] != "1" else "")
             self.save()
         return dv

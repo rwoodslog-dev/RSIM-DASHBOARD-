@@ -113,6 +113,7 @@ public class MainActivity extends BridgeActivity {
             /* reglages gardes par l'appli elle-meme (communs a toutes les pages, celles du telephone comme celles servies par le PC) */
             @JavascriptInterface public String pref(String k) { return getSharedPreferences("rsc", MODE_PRIVATE).getString(k, ""); }
             @JavascriptInterface public void setPref(String k, String v) { getSharedPreferences("rsc", MODE_PRIVATE).edit().putString(k, v).apply(); }
+            @JavascriptInterface public String getPref(String k) { return getSharedPreferences("rsc", MODE_PRIVATE).getString(k, ""); }
 
             /* connexion Google : la page s'ouvre dans le navigateur du telephone (Google refuse les WebView), retour par rscdashboard://auth */
             @JavascriptInterface
