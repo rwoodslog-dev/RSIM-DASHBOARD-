@@ -213,6 +213,10 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
           <a href="hub.html#dashes">Bibliothèque complète</a><a href="enligne.html">Dashs en ligne</a><a href="sub.html">Radio</a><a href="index.html?old">Ancienne interface</a>
         </div>
       </div>
+      <div class="card" id="lgDrop" style="flex-direction:row;justify-content:space-between;align-items:center;gap:16px;border:2px dashed #3a3f48">
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:18px">Logos</b><span style="color:var(--m)" id="lgTxt">Glisse ici un pack de logos (.zip) ou des images (png, svg, webp) : ils s'ajoutent aux éléments de l'éditeur, dans toute l'appli.</span></div>
+        <label class="btn" style="cursor:pointer">Choisir…<input type="file" id="lgIn" accept=".zip,.png,.svg,.webp,.jpg,.jpeg" multiple hidden></label>
+      </div>
       <iframe class="emb" id="fSet" title="Réglages" data-f="settings.html" style="height:calc(100vh - 330px)"></iframe>
     </section>
   </main>
@@ -647,6 +651,15 @@ $("sFull").onclick = () => { const a = $("sCv"); $("bigCv").width = 1600; $("big
 $("bigX").onclick = () => { $("big").hidden = true; };
 requestAnimationFrame(anim);
 
+/* ---------- d269 : logos par glisser-deposer (pack .zip ou images) ---------- */
+async function lgSend(files) { let add = 0, err = ""; $("lgTxt").textContent = "Ajout des logos…";
+  for (const f of files) { try { const r = await (await fetch("api/logos/import", { method: "POST", headers: { "X-Name": encodeURIComponent(f.name) }, body: f })).json(); if (r.ok) add += r.added || 0; else err = r.error || "erreur"; } catch (e) { err = String(e); } }
+  $("lgTxt").textContent = err && !add ? "Impossible : " + err : "✓ " + add + " logo" + (add > 1 ? "s" : "") + " ajouté" + (add > 1 ? "s" : "") + ". Ils sont dans l'éditeur (Logos auto, Marques & sponsors, Stickers, Mes logos).";
+  if (add) toast(add + " logos ajoutés"); }
+(() => { const z = $("lgDrop"); if (!z) return; $("lgIn").onchange = e => lgSend([...e.target.files]);
+  ["dragenter", "dragover"].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.style.borderColor = "#fff"; }));
+  ["dragleave", "drop"].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.style.borderColor = "#3a3f48"; }));
+  z.addEventListener("drop", e => lgSend([...e.dataTransfer.files])); })();
 /* ---------- compte RSC : ce PC note son adresse Wi-Fi sur ton compte -> le telephone le retrouve tout seul ---------- */
 let SBC = null;
 async function account() {

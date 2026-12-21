@@ -2252,6 +2252,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       if ((j.sponsors || []).length) add.push(["Marques & sponsors", "🏷", [].concat(...j.sponsors.map(o => [[o.name, "image", { src: "img/logos/" + o.file, fit: "contain", w: 200, h: 200 }],
         ...(o.variants || []).map(v => [o.name + (v === "_blanc" ? " (blanc)" : " (noir)"), "image", { src: "img/logos/" + o.file.replace(".svg", v + ".svg"), fit: "contain", w: 200, h: 200 }])]))]);
       if ((j.stickers || []).length) add.push(["Stickers", "🏁", j.stickers.map(o => [o.name, "image", { src: "img/logos/" + o.file, fit: "contain", w: 320, h: 110 }])]);
+      if ((j.mine || []).length) add.push(["Mes logos", "⭐", j.mine.map(o => [o.name, "image", { src: "img/logos/" + o.file, fit: "contain", w: 220, h: 220 }])]);   // d269 : logos ajoutes par glisser-deposer
       CAT.splice(at, 0, ...add);
       if (window.RSIMC_onCat) window.RSIMC_onCat();
     }).catch(() => {});

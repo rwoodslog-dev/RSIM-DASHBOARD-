@@ -19,6 +19,11 @@
   const newPress = w => { const s = S(w); if (w._pressed && w._pressed !== s.pk) { s.pk = w._pressed; return true; } return false; };
   const tc = t => (t == null ? null : t > 200 ? t - 273.15 : t);
   const fit = (w, sw, sh) => Math.min(w.w / sw, w.h / sh);
+  /* d269 : etire a la taille du cadre (largeur et hauteur libres) ou garde les proportions */
+  const place = (c, w, sw, sh, fn) => { if (w.stretch) { c.save(); c.translate(w.x + w.w / 2, w.y + w.h / 2); c.scale(w.w / sw, w.h / sh); fn(0, 0, 1); c.restore(); } else fn(w.x + w.w / 2, w.y + w.h / 2, fit(w, sw, sh)); };
+  /* fond derriere l'element : transparent ou couleur au choix (coins arrondis) */
+  const back = (c, w) => { if (!w.bgOn) return; c.save(); C.H_.rrect(c, w.x, w.y, w.w, w.h, num(w.radius)); c.fillStyle = w.bgColor || "#000000"; c.fill(); c.restore(); };
+  const inten = w => w.intensity == null || w.intensity === "" ? 1 : clamp(num(w.intensity), 0, 2);
   /* pictogramme (icones de l'appli + les 7000 icones mdi) dans la zone (x, y, s) */
   function icoFn(name) { if (name && /^mdi:/.test(name) && C.ICONS && !window.RSIM_MDI && C.mdiReady) C.mdiReady(); return name && C.ICONS && C.ICONS[name] ? (c, x, y, s, col) => C.ICONS[name](c, x, y, s / 0.8, col) : null; }
 
@@ -43,7 +48,7 @@
       else st.v = lit != null ? (lit ? 1 : 0) : (S(w).on ? 1 : 0);
       if (k === "pushsq" || k === "lamp") st.deco = w.text ? { text: w.text } : w.icon ? { fn: icoFn(w.icon) } : null;
       if (w.mode) st.mode = w.mode;
-      const s = fit(w, sp.w, sp.h2); BTN.draw(c, img("boutons.webp"), id, w.x + w.w / 2, w.y + w.h / 2, s, st, t, dt, w.color);
+      st.intensity = inten(w); back(c, w); place(c, w, sp.w, sp.h2, (x, y, s) => BTN.draw(c, img("boutons.webp"), id, x, y, s, st, t, dt, w.color));
     };
     /* ---------- voyant photo : base, couleur, icone / texte, allume par la telemetrie ---------- */
     R.rscvoyant = (c, w, d, t) => {
@@ -51,16 +56,16 @@
       let on = C.lampOn(w, d); if (on && w.blink) on = (t * 2.2) % 1 < 0.55;
       st.v = on ? 1 : 0; st.down = press(w, t); st.mode = w.mode || (id === "b_carre" ? "verre" : "icone");
       st.deco = w.text ? { text: w.text } : w.icon ? { fn: icoFn(w.icon) } : null;
-      BTN.draw(c, img("boutons.webp"), id, w.x + w.w / 2, w.y + w.h / 2, fit(w, sp.w, sp.h2), st, t, dt, w.color);
+      st.intensity = inten(w); back(c, w); place(c, w, sp.w, sp.h2, (x, y, s) => BTN.draw(c, img("boutons.webp"), id, x, y, s, st, t, dt, w.color));
     };
     /* ---------- indicateur de rapport 7 segments (cadres et ecrans combinables) ---------- */
     R.rscgear = (c, w, d, t) => {
       const inn = w.inner || "m1", fr = w.frame === undefined ? inn : w.frame, st = S(w), dt = dtOf(w, t), g = +d.gear;
       st.gear = isNaN(g) ? "N" : g < 0 ? "R" : g === 0 ? "N" : String(g); st.leds = GEAR.ledsFor(inn, rpmFrac(d), true, t);
       const [sw, sh] = GEAR.size(inn, fr);
-      const o = { color: hexOf(w.color), ledColor: hexOf(w.ledColor || w.color), frame: fr, inner: inn };
+      const o = { color: hexOf(w.color), ledColor: hexOf(w.ledColor || w.color), frame: fr, inner: inn, intensity: inten(w) }; back(c, w);
       if (w.stretch !== false) { c.save(); c.translate(w.x + w.w / 2, w.y + w.h / 2); c.scale(w.w / sw, w.h / sh); GEAR.draw(c, img("gears.webp"), inn, 0, 0, 1, st, dt, o); c.restore(); return; }   // d267 : s'etire a la taille choisie
-      GEAR.draw(c, img("gears.webp"), inn, w.x + w.w / 2, w.y + w.h / 2, fit(w, sw, sh), st, dt, { color: hexOf(w.color), ledColor: hexOf(w.ledColor || w.color), frame: fr, inner: inn });
+      GEAR.draw(c, img("gears.webp"), inn, w.x + w.w / 2, w.y + w.h / 2, fit(w, sw, sh), st, dt, o);
     };
     /* ---------- instruments : shift lights, LED, jauge, compteurs, ecrans ---------- */
     R.rscinstr = (c, w, d, t) => {
@@ -72,7 +77,7 @@
       else if (id === "compteur" || id === "compteur_p") { st.value = frac(w, d); Object.assign(o, { max: num(w.max) / (num(w.div) || 1), min: num(w.min) / (num(w.div) || 1), ticks: num(w.ticks) || 8, redFrom: num(w.redFrom) || 0.85, unit: w.unit || "" }); }
       else if (id === "ecran_gear") { const g = +d.gear; st.text = isNaN(g) ? "N" : g < 0 ? "R" : g === 0 ? "N" : String(g); }
       else { const x = v(d, w.field); st.text = x == null ? "" : C.fmt(x, { format: w.format || "num", decimals: num(w.decimals) }); if (w.suffix) st.text += w.suffix; }
-      INS.draw(c, img("instr.webp"), id, w.x + w.w / 2, w.y + w.h / 2, fit(w, it.w, it.h), st, dt, o);
+      o.intensity = inten(w); if (w.textSame === false && w.textColor) o.textColor = w.textColor; back(c, w); place(c, w, it.w, it.h, (x, y, s) => INS.draw(c, img("instr.webp"), id, x, y, s, st, dt, o));
     };
     /* ---------- matrices de LED : messages (PIT, compte a rebours, FFB, TC, ABS...), texte libre ou valeur ---------- */
     function autoMsg(w, d, t) {
@@ -89,15 +94,16 @@
       const id = w.model || "matrice_1", st = S(w), dt = dtOf(w, t);
       let txt = w.content === "text" ? (w.text || "") : w.content === "field" ? (() => { const x = v(d, w.field); return x == null ? "" : C.fmt(x, { format: w.format || "num", decimals: num(w.decimals) }) + (w.suffix || ""); })() : autoMsg(w, d, t);
       if (txt !== st._last) { st._last = txt; st._t0 = t; } st.text = txt; st.t = t - (st._t0 || 0);
-      const o = { color: hexOf(w.color), speed: num(w.speed) || 12 };
-      if (id === "ecran_matrice") { const it = INS.items[id]; INS.draw(c, img("instr.webp"), id, w.x + w.w / 2, w.y + w.h / 2, fit(w, it.w, it.h), st, dt, o); return; }
-      const m = MX.items[id]; if (!m) return; MX.draw(c, img("matrices.webp"), id, w.x + w.w / 2, w.y + w.h / 2, fit(w, m.w, m.h), st, dt, o);
+      const o = { color: hexOf(w.color), speed: num(w.speed) || 12, intensity: inten(w) }; back(c, w);
+      if (id === "ecran_matrice") { const it = INS.items[id]; place(c, w, it.w, it.h, (x, y, s) => INS.draw(c, img("instr.webp"), id, x, y, s, st, dt, o)); return; }
+      const m = MX.items[id]; if (!m) return; place(c, w, m.w, m.h, (x, y, s) => MX.draw(c, img("matrices.webp"), id, x, y, s, st, dt, o));
     };
     /* ---------- cadrans photo ---------- */
     R.rscdial = (c, w, d, t) => {
       const s = w.model || "blanc"; if (!DIAL.styles[s]) return; const demi = s === "demi", size = Math.min(w.w, w.h * (demi ? 1.85 : 1)) * 0.98;
       const q = frac(w, d), dd = S(w); dd.q = dd.q == null ? q : dd.q + (q - dd.q) * Math.min(1, dtOf(w, t) * 12);
-      DIAL.draw(c, img("cadrans.webp"), s, w.x + w.w / 2, w.y + w.h / 2, size, dd.q, { min: num(w.min) / (num(w.div) || 1), max: num(w.max) / (num(w.div) || 1), ticks: num(w.ticks) || 8, redFrom: num(w.redFrom) || 2, unit: w.unit || "" });
+      back(c, w); const D0 = DIAL.styles[s].bague, dw = D0.w, dh = demi ? D0.h : D0.h; const draw1 = (x, y, sz) => DIAL.draw(c, img("cadrans.webp"), s, x, y, sz, dd.q, { min: num(w.min) / (num(w.div) || 1), max: num(w.max) / (num(w.div) || 1), ticks: num(w.ticks) || 8, redFrom: num(w.redFrom) || 2, unit: w.unit || "" });
+      if (w.stretch) { c.save(); c.translate(w.x + w.w / 2, w.y + w.h / 2); c.scale(w.w / dw, w.h / dh); draw1(0, 0, dw); c.restore(); } else draw1(w.x + w.w / 2, w.y + w.h / 2, size);
     };
     /* ---------- pneus : voiture vue du dessus (temperature, usure, phares, feux stop) ou vue classique ---------- */
     const TYRE = d => ({ temp: [0, 1, 2, 3].map(i => tc((d.tyreT || [])[i])), wear: [0, 1, 2, 3].map(i => { const x = (d.tyreWear || [])[i]; return x == null ? 1 : x > 1.5 ? x / 100 : x; }) });
@@ -123,26 +129,26 @@
   bague_chrome: "Bague chrome", bague_noire: "Bague noire", etiquette: "Étiquette", pastille: "Pastille logo", grille_ronde: "Grille ronde", grille_rect: "Grille rectangle", cache: "Cache rabattable", plaque_vis: "Plaque vissée" };
     function engrave(c, s, x, y, ww, hh, light) { let fs = hh * 0.42; c.font = "700 " + fs + "px 'Roboto Condensed','Arial Narrow',sans-serif"; const tw = c.measureText(s).width; if (tw > ww * 0.84) { fs *= ww * 0.84 / tw; c.font = "700 " + fs + "px 'Roboto Condensed','Arial Narrow',sans-serif"; }
       c.textAlign = "center"; c.textBaseline = "middle"; if (light) { c.fillStyle = "#d9dde3"; c.fillText(s, x, y); return; } c.fillStyle = "rgba(255,255,255,.18)"; c.fillText(s, x, y + 1.5); c.fillStyle = "rgba(0,0,0,.75)"; c.fillText(s, x, y); }
-    R.rsctrim = (c, w, d, t) => { const k = w.model || "plaque_alu", r = HAB[k]; if (!r) return; const im = img("habillage.webp"); if (!im.complete) return;
+    R.rsctrim = (c, w, d, t) => { const k = w.model || "plaque_alu", r = HAB[k]; if (!r) return; const im = img("habillage.webp"); if (!im.complete) return; back(c, w);
       c.drawImage(im, r[0], r[1], r[2], r[3], w.x, w.y, w.w, w.h); if (w.text) engrave(c, w.text, w.x + w.w / 2, w.y + w.h / 2, w.w, w.h, k === "plaque_noire" || k === "etiquette"); };
 
     /* ---------- reglages par defaut ---------- */
     Object.assign(DEFAULTS, {
-      rscbtn: { w: 150, h: 150, model: "start_noir", color: "#ff2a1a", text: "", icon: "", latch: true, positions: 6, field: "", op: "==", v: 1, key: "", act: "" },
-      rscvoyant: { w: 90, h: 90, model: "v_rond", color: "#ff8a1a", mode: "icone", icon: "abs", text: "", field: "absActive", op: "==", v: 1, blink: false },
-      rscgear: { w: 220, h: 240, inner: "m1", frame: "m1", color: "#ff2a1a", ledColor: "#ff2a1a", stretch: true },
-      rscinstr: { w: 420, h: 84, model: "shift10", color: "#ff2a1a", field: "", min: 0, max: 100, start: 0.6 },
-      rscmatrix: { w: 600, h: 120, model: "matrice_1", color: "#ff2a1a", content: "auto", text: "PIT", field: "", speed: 12, every: 3 },
-      rscdial: { w: 260, h: 260, model: "blanc", field: "speed", min: 0, max: 280, ticks: 7, redFrom: 2, unit: "km/h", div: 1 },
+      rscbtn: { w: 150, h: 150, model: "start_noir", color: "#ff2a1a", text: "", icon: "", latch: true, positions: 6, field: "", op: "==", v: 1, key: "", act: "" , intensity: 1, stretch: false, bgOn: false, bgColor: "#000000", radius: 8 },
+      rscvoyant: { w: 90, h: 90, model: "v_rond", color: "#ff8a1a", mode: "icone", icon: "abs", text: "", field: "absActive", op: "==", v: 1, blink: false , intensity: 1, stretch: false, bgOn: false, bgColor: "#000000", radius: 8 },
+      rscgear: { w: 220, h: 240, inner: "m1", frame: "m1", color: "#ff2a1a", ledColor: "#ff2a1a", stretch: true , intensity: 1, bgOn: false, bgColor: "#000000", radius: 8 },
+      rscinstr: { w: 420, h: 84, model: "shift10", color: "#ff2a1a", field: "", min: 0, max: 100, start: 0.6 , intensity: 1, textSame: true, textColor: "#ffffff", stretch: true, bgOn: false, bgColor: "#000000", radius: 8 },
+      rscmatrix: { w: 600, h: 120, model: "matrice_1", color: "#ff2a1a", content: "auto", text: "PIT", field: "", speed: 12, every: 3 , intensity: 1, stretch: true, bgOn: false, bgColor: "#000000", radius: 8 },
+      rscdial: { w: 260, h: 260, model: "blanc", field: "speed", min: 0, max: 280, ticks: 7, redFrom: 2, unit: "km/h", div: 1 , stretch: false, bgOn: false, bgColor: "#000000", radius: 8 },
       rsccar: { w: 300, h: 420, model: "gt", color: "#c8102e", finish: "", number: "", tyre: "", out: 0.2, lights: "auto", halo: "xenon" },
       rsctyres: { w: 300, h: 200, tyre: "", center: "chassis" },
       rscframe: { w: 1000, h: 450, model: "demi_ovale_carbone" },
-      rsctrim: { w: 240, h: 110, model: "plaque_alu", text: "" },
+      rsctrim: { w: 240, h: 110, model: "plaque_alu", text: "" , bgOn: false, bgColor: "#000000", radius: 8 },
     });
     C.RSC_LAB = { model: "Modèle", color: "Couleur", ledColor: "Couleur des LED", text: "Texte", icon: "Icône", latch: "Reste allumé après l'appui", positions: "Nombre de positions", field: "Allumé / valeur selon",
       op: "Condition", v: "Valeur", mode: "Rendu de la lumière", blink: "Clignote", inner: "Écran", frame: "Boîtier", start: "Début des LED (0 à 1)", content: "Contenu", speed: "Vitesse de défilement", every: "Secondes par message",
       min: "Minimum", max: "Maximum", maxField: "Maximum selon", ticks: "Graduations", redFrom: "Zone rouge (0 à 1)", unit: "Unité", div: "Diviser par", finish: "Peinture", number: "Numéro", tyre: "Pneus", out: "Sortie des pneus (0 à 1)",
-      lights: "Phares", stretch: "Étirer à la taille du cadre", halo: "Faisceau des phares", center: "Milieu", suffix: "Après la valeur", format: "Format", decimals: "Décimales", lowColor: "Couleur réserve", shift: "Seuil (0 à 1)" };
+      lights: "Phares", stretch: "Étirer à la taille du cadre", intensity: "Luminosité (0 à 2)", textSame: "Chiffres de la même couleur que l'écran", textColor: "Couleur des chiffres", bgOn: "Fond derrière", bgColor: "Couleur du fond", radius: "Arrondi du fond", halo: "Faisceau des phares", center: "Milieu", suffix: "Après la valeur", format: "Format", decimals: "Décimales", lowColor: "Couleur réserve", shift: "Seuil (0 à 1)" };
     C.FULLW = (C.FULLW || []).concat(["rscframe"]);
     const old = C.OPTS; C.OPTS = (w, k) => {                        // listes de choix pour l'editeur
       const r = old ? old(w, k) : null; if (r) return r; const T = w.type;

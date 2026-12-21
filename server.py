@@ -156,6 +156,76 @@ def ws_serve(h, st):
                 pass
 
 
+def import_logos(data, name=""):
+    """d269 : ajoute un pack de logos dans web/img/logos (fusionne index.json, n'ecrase rien d'existant)."""
+    import io, zipfile
+    dst = os.path.join(WEB, "img", "logos")
+    os.makedirs(dst, exist_ok=True)
+    ip = os.path.join(dst, "index.json")
+    try:
+        idx = json.load(open(ip, encoding="utf-8"))
+    except Exception:
+        idx = {}
+    for k in ("cars", "sponsors", "stickers", "mine"):
+        idx.setdefault(k, [])
+    have = {e.get("file") for k in idx if isinstance(idx[k], list) for e in idx[k]}
+    img_ext = (".png", ".svg", ".webp", ".jpg", ".jpeg")
+    added = 0
+
+    def put(rel, raw):
+        rel = rel.replace("\\", "/").lstrip("/")
+        if ".." in rel.split("/"):
+            return
+        fp = os.path.join(dst, *rel.split("/"))
+        os.makedirs(os.path.dirname(fp), exist_ok=True)
+        if not os.path.exists(fp):
+            with open(fp, "wb") as fh:
+                fh.write(raw)
+
+    def loose(base, raw):
+        nonlocal added
+        f = "mine/" + base
+        put(f, raw)
+        if f not in have:
+            idx["mine"].append({"file": f, "name": os.path.splitext(base)[0].replace("_", " ")})
+            have.add(f)
+            added += 1
+
+    try:
+        if data[:2] == b"PK":
+            z = zipfile.ZipFile(io.BytesIO(data))
+            names = [x for x in z.namelist() if not x.endswith("/")]
+            ix = next((x for x in names if x.lower().endswith("index.json")), None)
+            if ix:
+                pre = ix[: -len("index.json")]
+                src = json.loads(z.read(ix).decode("utf-8-sig"))
+                for k in ("cars", "sponsors", "stickers", "mine"):
+                    for e in src.get(k, []) or []:
+                        f = e.get("file")
+                        if not f:
+                            continue
+                        for ff in [f] + [f.replace(".svg", v + ".svg") for v in e.get("variants", []) or []]:
+                            if pre + ff in names:
+                                put(ff, z.read(pre + ff))
+                        if f not in have:
+                            idx[k].append(e)
+                            have.add(f)
+                            added += 1
+            else:
+                for x in names:
+                    if x.lower().endswith(img_ext):
+                        loose(os.path.basename(x), z.read(x))
+        elif name.lower().endswith(img_ext):
+            loose(os.path.basename(name), data)
+        else:
+            return {"ok": False, "error": "Glisse un fichier .zip de logos ou une image (png, svg, webp, jpg)."}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    with open(ip, "w", encoding="utf-8") as fh:
+        json.dump(idx, fh, ensure_ascii=False)
+    return {"ok": True, "added": added, "total": sum(len(v) for v in idx.values() if isinstance(v, list))}
+
+
 def load_json(path, default):
     try:
         with open(path, encoding="utf-8") as f:
@@ -1890,6 +1960,8 @@ def make_handler(st):
                 if r.get("ok"):
                     print("  > Réglages LMU :", b.get("do"), r)
                 return self.send(200, r)
+            if u.path == "/api/logos/import":          # d269 : pack de logos glisse-depose (zip : index.json + cars/ sponsors/ stickers/, ou images en vrac)
+                return self.send(200, import_logos(self.rfile.read(n), unquote(self.headers.get("X-Name") or "")))
             if u.path == "/api/devices":               # gestion des appareils depuis le PC
                 b = json.loads(self.rfile.read(n) or b"{}")
                 a = b.get("action")

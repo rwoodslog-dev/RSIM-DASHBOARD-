@@ -37,7 +37,7 @@ function fr(c, img, sp, i, a, W, H) { if (a <= 0.003) return; const f = sp.f[Mat
 function mix(c, img, sp, x, W, H) { const i = Math.floor(x), k = x - i; fr(c, img, sp, i, 1, W, H); if (k > 0.003) fr(c, img, sp, i + 1, k, W, H); }
 function draw(c, img, id, cx, cy, scale, st, t, dt, col) {
   const sp = S[id]; if (!sp || !img || !img.complete) return; st = st || {}; step(st, dt == null ? 1 / 60 : dt);
-  const W = sp.w * scale, H = sp.h2 * scale, on = st.a || 0, pr = st.pa || 0, k = sp.k;
+  const IN = st.intensity == null ? 1 : Math.max(0, +st.intensity), W = sp.w * scale, H = sp.h2 * scale, on = Math.min(1, (st.a || 0) * Math.min(1, IN)), pr = st.pa || 0, k = sp.k;
   c.save(); c.translate(cx, cy); const f = okF ? colFilter(sp, col) : ""; if (f) c.filter = f;
   if (k === "push" || k === "rocker3") { c.scale(1 - 0.03 * pr, 1 - 0.03 * pr); fr(c, img, sp, 0, 1, W, H); fr(c, img, sp, 1, pr * (1 - on), W, H); fr(c, img, sp, 2, on, W, H); }
   else if (k === "push2" || k === "rocker2") { c.scale(1 - 0.04 * pr, 1 - 0.04 * pr); if (okF && pr > 0.01) c.filter = (f + " brightness(" + (1 - 0.18 * pr) + ")").trim(); fr(c, img, sp, 0, 1, W, H); fr(c, img, sp, 1, on, W, H); }
@@ -51,10 +51,10 @@ function draw(c, img, id, cx, cy, scale, st, t, dt, col) {
     if (k === "pushsq") { c.scale(1 - 0.03 * pr, 1 - 0.03 * pr); fr(c, img, sp, 0, 1, W, H); fr(c, img, sp, 1, pr * (1 - on), W, H); } else fr(c, img, sp, 0, 1, W, H);
     if (verre && on > 0.01) { fr(c, img, sp, 2, on, W, H); c.save(); lensPath(c, L, W, H); c.clip(); c.globalCompositeOperation = "multiply"; c.globalAlpha = on; c.fillStyle = lc; c.fillRect(-W / 2, -H / 2, W, H); c.restore(); }
     if (!verre && on > 0.01) { c.save(); lensPath(c, L, W, H); c.clip(); const [bx, by, bw, bh] = lensBox(L, W, H), g = c.createRadialGradient(bx, by, 0, bx, by, Math.max(bw, bh) * 0.7);
-      g.addColorStop(0, lc); g.addColorStop(1, "rgba(0,0,0,0)"); c.globalCompositeOperation = "lighter"; c.globalAlpha = 0.28 * on; c.fillStyle = g; c.fillRect(-W / 2, -H / 2, W, H); c.restore(); }
+      g.addColorStop(0, lc); g.addColorStop(1, "rgba(0,0,0,0)"); c.globalCompositeOperation = "lighter"; c.globalAlpha = Math.min(1, 0.28 * on * IN); c.fillStyle = g; c.fillRect(-W / 2, -H / 2, W, H); c.restore(); }
     const off = k === "pushsq" ? "rgba(225,228,233,0.85)" : "rgba(190,196,204,0.2)";
     if (on < 0.99) { c.save(); c.globalAlpha = 1 - on; deco(c, d, L, W, H, off, null, scale); c.restore(); }
-    if (on > 0.01) { c.save(); c.globalAlpha = on; deco(c, d, L, W, H, verre ? "rgba(12,12,14,0.86)" : lc, verre ? null : lc, scale); c.restore(); } }
+    if (on > 0.01) { c.save(); c.globalAlpha = on; deco(c, d, L, W, H, verre ? "rgba(12,12,14,0.86)" : lc, verre ? null : lc, scale * IN); c.restore(); } }
   else if (k === "func") { c.scale(1 - 0.05 * pr, 1 - 0.05 * pr); fr(c, img, sp, 0, 1, W, H);
     if (on > 0.01) { const lc = ledCss(col || "orange"); c.filter = "none"; c.globalCompositeOperation = "lighter"; c.globalAlpha = on; c.strokeStyle = lc; c.lineWidth = 3 * scale; c.shadowColor = lc; c.shadowBlur = 14 * scale;
       c.beginPath(); c.arc(0, -H * 0.005, Math.min(W, H) * 0.44, 0, 7); c.stroke(); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; } }

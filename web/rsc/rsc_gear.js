@@ -2,7 +2,7 @@
 "use strict";
 /* RSC Dashboard : afficheurs de rapport a 7 segments (photo), chaque segment s'allume tout seul, couleur au choix */
 const G = {"m1":{"w":495,"h":732,"el":{"a":[145,168,262,109,328,734],"b":[309,200,126,210,990,0],"f":[88,203,124,206,1118,0],"g":[139,354,219,108,854,734],"e":[66,409,122,204,1369,0],"c":[287,409,123,206,1244,0],"d":[93,535,260,109,592,734],"led1":[74,31,109,111,109,734],"led2":[196,30,107,112,0,734],"led3":[319,31,106,110,220,734]},"off":[0,0]},"m2":{"w":491,"h":732,"el":{"a":[168,118,200,97,1075,734],"f":[121,145,112,180,1493,0],"b":[283,147,110,179,1607,0],"g":[168,276,159,97,1277,734],"e":[102,323,111,173,1719,0],"c":[264,325,109,173,1832,0],"d":[130,428,195,97,1438,734],"led1":[197,577,95,93,1635,734]},"off":[497,0]}};
-const WIN = { m1: [59, 159, 378, 519, 0.05], m2: [81, 97, 334, 453, 0.06] };   // fenetre de l'afficheur dans chaque boitier (x, y, l, h, arrondi)
+const WIN = { m1: [59, 159, 378, 519, 0.05], m2: [81, 84, 334, 466, 0.07] };   // fenetre de l'afficheur dans chaque boitier (x, y, l, h, arrondi)
 const SEG = { "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg",
   R: "eg", N: "ceg", "-": "g", " ": "", P: "abefg", E: "adefg", L: "def" };
 const TC = {};
@@ -15,8 +15,9 @@ function tinted(img, m, n, col) {                                 // segment bla
 function draw(c, img, m, cx, cy, scale, st, dt, o) {
   o = o || {}; st = st || {}; dt = dt == null ? 1 / 60 : dt; const fr = o.frame === undefined ? m : o.frame, inn = o.inner || m, gi = G[inn]; if (!gi || !img || !img.complete) return;
   const ch = String(st.gear == null ? "N" : st.gear).toUpperCase(), on = SEG[ch] != null ? SEG[ch] : SEG["8"], A = st.A || (st.A = {}), col = o.color || "#ff2a1a";
-  const lit = (mm, n, a, colr) => { if (a < 0.01) return; const e = G[mm].el[n]; c.globalAlpha = a; c.shadowColor = colr; c.shadowBlur = 14;
-    c.drawImage(tinted(img, mm, n, colr), e[0], e[1]); c.shadowBlur = 0; c.globalCompositeOperation = "screen"; c.globalAlpha = a * 0.22;
+  const I = o.intensity == null ? 1 : Math.max(0, +o.intensity);      // luminosite (0 a 2)
+  const lit = (mm, n, a, colr) => { if (a < 0.01 || I <= 0) return; const e = G[mm].el[n]; c.globalAlpha = Math.min(1, a * I); c.shadowColor = colr; c.shadowBlur = 14 * I;
+    c.drawImage(tinted(img, mm, n, colr), e[0], e[1]); if (I > 1) { c.globalCompositeOperation = "lighter"; c.globalAlpha = a * (I - 1) * 0.6; c.drawImage(tinted(img, mm, n, colr), e[0], e[1]); c.globalCompositeOperation = "source-over"; } c.shadowBlur = 0; c.globalCompositeOperation = "screen"; c.globalAlpha = a * 0.22;
     c.drawImage(img, e[4], e[5], e[2], e[3], e[0], e[1], e[2], e[3]); c.globalCompositeOperation = "source-over"; c.globalAlpha = 1; };
   const wi = WIN[inn]; let W, H; if (fr) { W = G[fr].w; H = G[fr].h; } else { W = wi[2]; H = wi[3]; }
   c.save(); c.translate(cx - W * scale / 2, cy - H * scale / 2); c.scale(scale, scale);
