@@ -75,6 +75,25 @@ class Devices:
             self.save()
             return dv
 
+    def auto(self, uid, kind=""):
+        """Telephone / tablette qui se connecte tout seul : retrouve son appareil (uid) ou en cree un (role dash)."""
+        with self.lock:
+            dv = next((x for x in self.d["devices"] if uid and x.get("uid") == uid), None)
+            if dv:
+                return dv
+            free = next((x for x in self.d["devices"] if not x.get("uid") and x.get("role") in (None, "dash")), None)   # ecran deja cree sur le PC (QR) : le telephone le prend
+            if free:
+                free["uid"] = uid
+                free["role"] = "dash"
+                self.save()
+                return free
+        dv = self.add("dash")
+        with self.lock:
+            dv["uid"] = uid
+            dv["name"] = ("iPhone" if kind == "ios" else "Téléphone") + (" %s" % dv["code"] if dv["code"] != "1" else "")
+            self.save()
+        return dv
+
     def setup(self, count):
         """Assistant : 'combien d'appareils ?' -> complete la liste jusqu'a count."""
         count = max(1, min(8, int(count)))

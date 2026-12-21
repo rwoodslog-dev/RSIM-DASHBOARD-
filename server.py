@@ -1902,6 +1902,8 @@ def make_handler(st):
                         return self.send(404, {"ok": False})
                 elif a == "delete":
                     st.devs.delete(str(b.get("code")))
+                elif a == "auto":                          # d266 : l'appli du telephone s'inscrit toute seule (une fois, reconnue par son uid)
+                    return self.send(200, {"ok": True, "code": st.devs.auto(str(b.get("uid") or "")[:40], str(b.get("kind") or ""))["code"]})
                 elif a == "page":                          # un telephone tourne la page de son appareil
                     st.devs.pages[str(b.get("code"))] = [int(b.get("page") or 0), time.time()]
                     return self.send(200, {"ok": True})

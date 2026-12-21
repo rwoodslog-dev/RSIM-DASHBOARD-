@@ -417,7 +417,12 @@ function scrRender() {
       else { const main = nl[0] || "auto"; await post("api/action", { action: main === "auto" ? "dash_auto" : "dash:" + main }); await post("api/live", { pages: nl.slice(1) }); LIVE = await (await fetch("api/live")).json(); }
       scrSig = ""; await goRefresh(); };
     el.querySelectorAll("[data-pv]").forEach(box => { const id = list[+box.dataset.pv];      /* apercu de chaque page */
-      const f = state.frame || {}, aid = id === "auto" && f.connected ? (state.assign || {})[f.game + "|" + f.car] : null, p = id === "carplay" ? CARPLAY : profiles.find(x => x.id === (aid || id));
+      const f = state.frame || {}, aid = id === "auto" && f.connected ? ((state.assign || {})[f.game + "|" + f.car] || f.autoProfile) : null, p = id === "carplay" ? CARPLAY : profiles.find(x => x.id === (aid || id));
+      if (!p && window.RSIMM && RSIMM.AUTOPG && RSIMM.AUTOPG[id]) {       /* d266 : apercu des pages Delta, Voiture, Circuit, Classement, Radar */
+        const base = profiles.find(x => x.id === ((state.assign || {})[f.game + "|" + f.car] || f.autoProfile)) || profiles.find(x => x.family !== "custom" && x.family !== "simhub");
+        const cv = document.createElement("canvas"); cv.width = 400; cv.height = 225; box.appendChild(cv);
+        const paint = () => { try { const dsh = RSIMM.autoPage(id, base, sample), c = cv.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 400, 225); c.scale(400 / 1600, 225 / 900); RSIMC.draw(c, sample, dsh, 0, 1); } catch (e) {} };
+        paint(); setTimeout(paint, 800); setTimeout(paint, 2500); return; }
       if (!p) { box.className = "auto"; box.textContent = id === "auto" ? "Dash de la voiture : il change tout seul selon la voiture du jeu" : pname(id); return; }
       const dsh = p.family === "custom" ? customs[p.id.slice(7)] : null, a = dsh ? (dsh.w ? [dsh.w, dsh.h] : RSIMM.isMulti(dsh) ? [1600, 900] : [RSIMC.W, RSIMC.H]) : (RSIM.ASPECT && RSIM.ASPECT[p.family]) || [1600, 900];
       const cv = document.createElement("canvas"); cv.width = 400; cv.height = Math.round(400 * a[1] / a[0]); box.appendChild(cv);
