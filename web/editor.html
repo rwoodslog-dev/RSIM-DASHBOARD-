@@ -110,6 +110,7 @@
   .fmt button.on, .lay div.on { background:#26292f !important; }
   .sheet { border-top-color:#2b2f36 !important; }
   #rotDlg { border-top-color:#f2f2f2 !important; }
+.cpk { display:flex; flex-wrap:wrap; gap:5px; align-items:center; } .cpk button { width:24px; height:24px; border-radius:50%; border:2px solid #2a2e36; padding:0; cursor:pointer; } .cpk button.on { border-color:#fff; box-shadow:0 0 0 2px #fff; } .cpk input[type=color] { width:34px; height:28px; padding:0; border:1px solid #444; border-radius:6px; background:none; }
 </style>
 <link rel="stylesheet" href="rsc.css">
 </head>
@@ -445,6 +446,8 @@ const codeToKey = e => { const c = e.code || ""; let m;
     Home: "HOME", End: "END", PageUp: "PGUP", PageDown: "PGDN", Insert: "INSERT", Delete: "DELETE", NumpadAdd: "NUMPLUS", NumpadSubtract: "NUMMINUS",
     NumpadMultiply: "NUMSTAR", NumpadDivide: "NUMSLASH", NumpadDecimal: "NUMDOT", NumpadEnter: "NUMENTER", Minus: "MINUS", Equal: "EQUALS", Comma: "COMMA",
     Period: "PERIOD", Slash: "SLASH", Semicolon: "SEMICOLON", Quote: "APOS", BracketLeft: "LBRACKET", BracketRight: "RBRACKET", Backslash: "BACKSLASH", Backquote: "GRAVE" })[c] || ""; };
+const PALETTE = ["#ff2a1a", "#ff8a1a", "#ffd21a", "#22d04a", "#1fd6c8", "#2a7cff", "#9b4dff", "#ff4fa8", "#ffffff", "#9aa1ab", "#3a3f48", "#000000"];   // d274 : pastilles de couleur
+const COLN = { rouge: "#ff2a1a", orange: "#ff8a1a", jaune: "#ffd21a", vert: "#22d04a", turquoise: "#1fd6c8", bleu: "#2a7cff", violet: "#9b4dff", rose: "#ff4fa8", blanc: "#ffffff" };
 const SKIP = ["carSrc", "meSrc", "oppSrc", "id", "type", "rules", "showIf", "zones", "zone1", "zone2", "zoneColor1", "zoneColor2", "dyf", "dash", "family"];
 /* ---------- courbe de regime : degrade a plusieurs couleurs (facon SIM Dashboard) ---------- */
 let GSEL = 0;
@@ -730,11 +733,14 @@ function style() {
     if (k === "fit") return `<select data-k="fit">${["contain", "cover", "stretch"].map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
     if (k === "align" || k === "labelAlign") return `<select data-k="${k}">${["left", "center", "right"].map(a => `<option ${a === v ? "selected" : ""}>${a}</option>`).join("")}</select>`;
     if (typeof v === "boolean") return `<input type="checkbox" data-k="${k}" ${v ? "checked" : ""}>`;
-    if ((/color|^bg$|border$|Color/.test(k) || w.type === "gauge" || w.type === "clock") && (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v))) return `<input type="color" data-k="${k}" value="${esc(v)}">`;
+    if ((/color|^bg$|border$|Color|^tint$/.test(k) || w.type === "gauge" || w.type === "clock") && typeof v === "string" && (/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(v) || COLN[v] || (v === "" && /^rsc/.test(w.type)))) {   /* d274 : couleurs en pastilles a cliquer + nuancier */
+      const hx = COLN[v] || (/^#[0-9a-f]{3}$/i.test(v) ? "#" + v.slice(1).split("").map(x => x + x).join("") : v) || "#ffffff";
+      return `<span class="cpk">${PALETTE.map(c => `<button type="button" data-sw="${k}" data-c="${c}" title="${c}" style="background:${c}" class="${c.toLowerCase() === hx.toLowerCase() ? "on" : ""}"></button>`).join("")}<input type="color" data-k="${k}" value="${esc(hx)}" title="Autre couleur"></span>`; }
     return `<input type="${typeof v === "number" ? "number" : "text"}" data-k="${k}" value="${esc(v)}">`; };
   $("props").innerHTML = (w.type === "radar" ? carUI(w) : "") + (GRADT.includes(w.type) ? gradUI(w) : "") + (w.type === "stageprog" ? curUI(w) : "") + (isMap ? carUI(w) : "") + (hasImg ? `<div class="img">${w.type === "laptimer" ? '<b style="display:block;margin-bottom:4px">Logo sous l\'écran (remplace le nom)</b>' : ""}${w.src ? `<img src="${esc(w.src)}">` : '<span style="color:var(--m)">' + (w.type === "laptimer" ? "Pas de logo : le nom est affiché" : "Pas encore d\'image") + '</span>'}<button id="pImg" class="pri">${TOUCH ? "📷 Choisir dans la galerie" : "🖼 Choisir une image"}</button>${w.type === "laptimer" && w.src ? '<button id="pImgDel">✕ Enlever le logo</button>' : ""}
       ${TOUCH ? "" : '<span style="color:var(--m);font-size:12.5px">ou glisse-dépose un fichier sur le dash</span>'}</div>` : "") + keys.map(k => { const L0 = ((w.type === "gauge" || w.type === "clock") && GLAB[k]) || ((RSIMC.RSC_LAB || {})[k] && /^rsc/.test(w.type) ? RSIMC.RSC_LAB[k] : 0) || LAB[k] || k; return `<label class="${typeof w[k] === "boolean" ? "cb" : ""}">${typeof w[k] === "boolean" ? inp(k) + esc(L0) : esc(L0) + inp(k)}</label>`; }).join("");
   $("props").querySelectorAll("[data-nog]").forEach(b => b.onclick = () => { w.bg2 = ""; style(); });
+  $("props").querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { snap(); w[b.dataset.sw] = b.dataset.c; style(); try { draw(); } catch (e) {} });
   $("props").querySelectorAll("[data-nof]").forEach(b => b.onclick = () => { snap(); w.face2 = ""; style(); });
   if (w.type === "gauge") { const se = $("props").querySelector('[data-k="style"]');          /* changer de style : couleurs, aiguille, lunette du style choisi */
     if (se) se.addEventListener("change", () => { snap(); Object.assign(w, (RSIMC.GAUGE_STYLES || {})[w.style] || {}); style(); }); }
