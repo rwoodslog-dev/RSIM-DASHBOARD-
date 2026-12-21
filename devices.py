@@ -134,6 +134,9 @@ class Devices:
                     self.d["carplayDev"] = code
                 elif self.d.get("carplayDev") == code:
                     self.d["carplayDev"] = ""
+            for vk in ("volUp", "volDown"):              # d279 : boutons volume du telephone = page ou touche du jeu
+                if vk in fields:
+                    dv[vk] = str(fields[vk] or "page")[:40]
             if "kind" in fields and fields["kind"] in ("android", "ios", ""):   # cadre affiche sur le PC (detecte tout seul sinon)
                 dv["kind"] = fields["kind"]
             if "viewTmp" in fields:                     # « Gerer la vue » : apercu en direct sur le telephone, pas enregistre
@@ -174,7 +177,7 @@ class Devices:
             k = next((k for k in sets if k != "*" and g and (k.lower() == g or k.lower() in g or g in k.lower())), "*")
             dv = dict(dv, _set=[x for x in sets.get(k, []) if x])
         out = {"code": dv["code"], "name": dv.get("name"), "role": role, "mode": dv.get("mode", "auto"), "rev": dv.get("rev", 0),
-               "set": dv.get("_set"),
+               "set": dv.get("_set"), "volUp": dv.get("volUp", "page"), "volDown": dv.get("volDown", "page"),
                "sync": bool(dv.get("sync", dv.get("code") == "1")),   # par defaut seul le 1er appareil suit les pages du volant
                "page": self.pages.get(dv["code"], [0, 0])[0], "pageAt": self.pages.get(dv["code"], [0, 0])[1]}
         t = (getattr(self, "tmp", {}) or {}).get(dv["code"])

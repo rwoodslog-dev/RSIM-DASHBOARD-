@@ -1219,7 +1219,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     const page = (dash.pages || [])[pageIdx] || { widgets: [] };
     for (let i = page.widgets.length - 1; i >= 0; i--) {
       const w = page.widgets[i];
-      if ((w.type === "button" || w.type === "switch" || w.type === "knob" || w.type === "dial" || w.type === "laptimer" || w.type === "pad" || w.type === "stick" || w.type === "rscbtn" || ((w.type === "lamp" || w.type === "rscvoyant") && (w.key || w.act))) && inside(w, x, y)) return w;
+      if ((w.type === "button" || w.type === "switch" || w.type === "knob" || w.type === "dial" || w.type === "laptimer" || w.type === "pad" || w.type === "stick" || w.type === "rscbtn" || w.type === "rscdpad" || w.type === "rscpadbtn" || ((w.type === "lamp" || w.type === "rscvoyant") && (w.key || w.act))) && inside(w, x, y)) return w;
     }
     return null;
   }

@@ -504,6 +504,7 @@ async function devPoll() {
     const want = j.show || "";
     if (want !== devLock) { devLock = want; devPage = 0; }
     devRev = j.rev;
+    if (j.volUp || j.volDown) VOLK = { up: j.volUp || "page", down: j.volDown || "page" };
     if ("view" in j && JSON.stringify(j.view || null) !== JSON.stringify(VIEW)) { VIEW = j.view || null;
       if (!j.viewLive) try { localStorage.setItem("rscView", JSON.stringify(VIEW)); } catch (e) {}
       resize(); }
@@ -571,7 +572,7 @@ function idleFetch(g) {
 }
 function hasCtrls(dsh, pg) {
   const n = (dsh.pages || []).length || 1, p = (dsh.pages || [])[(((pg || 0) % n) + n) % n];
-  return !!(p && (p.widgets || []).some(w => ["button", "switch", "knob", "dial", "laptimer", "rscbtn"].includes(w.type)));
+  return !!(p && (p.widgets || []).some(w => ["button", "switch", "knob", "dial", "laptimer", "rscbtn", "rscdpad", "rscpadbtn", "stick", "pad"].includes(w.type)));
 }
 /* ecran d'attente : un appui le cache 60 s (le dash revient, ses boutons marchent) ; cet appui ne declenche rien */
 addEventListener("pointerdown", e => { if (IDL.showing) { IDL.wakeUntil = performance.now() / 1000 + 60; IDL.showing = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
@@ -735,7 +736,10 @@ cv.addEventListener("pointermove", e => {   // glisser = changer de page (ecrans
   }
 });
 /* boutons volume du telephone (appli Android) : + = page suivante, - = page precedente */
-window.rsimVol = d => { if (EMBED || !curView || (!curView.multi && !(devSet && devSet.length > 1))) return; if (navigator.vibrate) navigator.vibrate(15);
+let VOLK = { up: "page", down: "page" };          // d279 : reglage par appareil sur le PC (page, aucune, ou touche du jeu)
+window.rsimVol = d => { const a = d > 0 ? VOLK.up : VOLK.down; if (EMBED) return;
+  if (a && a !== "page") { if (a === "none") return; if (navigator.vibrate) navigator.vibrate(15); sendAct("key:" + a); return; }
+  if (!curView || (!curView.multi && !(devSet && devSet.length > 1))) return; if (navigator.vibrate) navigator.vibrate(15);
   if (ownPages()) devTurn(d > 0 ? 1 : -1); else sendAct(d > 0 ? "page_next" : "page_prev"); };
 try { if (!EMBED && window.RSIMNative && RSIMNative.volNav) { RSIMNative.volNav(true); addEventListener("pagehide", () => RSIMNative.volNav(false)); } } catch (e) {}
 let gpsTap = null;

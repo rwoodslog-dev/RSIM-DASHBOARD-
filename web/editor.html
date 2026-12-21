@@ -366,7 +366,7 @@ function newWidget(type, extra) {
 }
 /* catalogue simplifie : les elements du meme style sont ensemble (tous les voyants, tous les compteurs...) + une recherche sur tout */
 const CAT_GROUPS = [
-  ["Photo réaliste (nouveau)", "📷", ["rscbtn", "rscvoyant", "rscgear", "rscinstr", "rscmatrix", "rscbox", "rscdial", "rsccar", "rsctyres", "rscframe", "rscfond", "rsctrim"]],
+  ["Photo réaliste (nouveau)", "📷", ["rscbtn", "rscvoyant", "rscgear", "rscinstr", "rscmatrix", "rscbox", "rscdial", "rsccar", "rsctyres", "rscframe", "rscfond", "rsctrim", "rscmanette", "rscdpad", "rscpadbtn"]],
   ["Rapport et régime", "⚙", ["gear", "gear7", "leds", "rpmflex", "rpmcurve", "reactbg"]],
   ["Compteurs à aiguille", "⏲", ["gauge"]],
   ["Chiffres et textes", "123", ["value", "label"]],
@@ -439,7 +439,7 @@ let KEYS = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q",
   "NUM0","NUM1","NUM2","NUM3","NUM4","NUM5","NUM6","NUM7","NUM8","NUM9","NUMPLUS","NUMMINUS","NUMSTAR","NUMSLASH","NUMDOT","NUMENTER"];
 fetch("api/bindings").then(r => r.json()).then(j => { if (j && j.keys && j.keys.length) KEYS = j.keys; }).catch(() => {});
 const MODS = [["", "—"], ["LCTRL", "Ctrl"], ["LSHIFT", "Maj"], ["LALT", "Alt"], ["RCTRL", "Ctrl droit"], ["RSHIFT", "Maj droite"], ["RALT", "Alt Gr"]];
-const CTRL_T = ["button", "switch", "knob", "dial", "laptimer", "lamp", "rscbtn", "rscvoyant"];  // elements qu'on touche : toujours une touche a assigner
+const CTRL_T = ["button", "switch", "knob", "dial", "laptimer", "lamp", "rscbtn", "rscvoyant", "rscpadbtn"];  // elements qu'on touche : toujours une touche a assigner
 const codeToKey = e => { const c = e.code || ""; let m;
   if ((m = /^Key([A-Z])$/.exec(c))) return m[1]; if ((m = /^Digit(\d)$/.exec(c))) return m[1]; if ((m = /^Numpad(\d)$/.exec(c))) return "NUM" + m[1]; if (/^F\d{1,2}$/.test(c)) return c;
   return ({ Space: "SPACE", Enter: "ENTER", Escape: "ESC", Tab: "TAB", Backspace: "BACKSPACE", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT",

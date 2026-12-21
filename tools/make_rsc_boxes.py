@@ -183,5 +183,57 @@ def main():
     json.dump(keys, open(os.path.join(dst, "_touches.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and len(sys.argv) <= 2:
     main()
+
+
+# ---------------- d279 : manettes (telephone a l'horizontale) ----------------
+FP = json.load(open(os.path.join(SRC, "tools", "manette_facades.json"), encoding="utf-8")) if os.path.exists(os.path.join(SRC, "tools", "manette_facades.json")) else {}
+
+
+def manette(model, mode):
+    NUM[0] = 0
+    W, H, out = 2000, 900, []
+    m = FP[model]; k = 1900 / m["w"]; pw, ph = m["w"] * k, m["h"] * k; px, py = (W - pw) / 2, (H - ph) / 2
+    out.append(wid("rscfond", 0, 0, W, H, model="carbone_forge", light=0.3))
+    out.append(wid("rscmanette", px, py, pw, ph, model=model))
+    hl, hr = [[px + h[0] * k, py + h[1] * k, h[2] * k, h[3] * k] for h in m["holes"]]
+    def inset(h, f):
+        s = min(h[2], h[3]) * f
+        return h[0] + (h[2] - s) / 2, h[1] + (h[3] - s) / 2, s
+    def buttons(cx, cy, r, s):
+        for (t, key, dx, dy, v) in (("MENU", "TAB", 0, -1, 1), ("RETOUR", "ESC", -1, 0, 2), ("OK", "ENTER", 1, 0, 3), ("ESPACE", "SPACE", 0, 1, 4)):
+            out.append(wid("rscpadbtn", cx + dx * r - s / 2, cy + dy * r - s / 2, s, s, text=t, font=FONT, color="#ffffff", textSize=100, variant=v, key=key, act="", when="press"))
+    def stick(h):
+        x, y, s = inset(h, 0.9); out.append(wid("stick", x, y, s, s, skin="rsc", color="#ff2a1a", dead=0.3))
+    def dpad(h):
+        x, y, s = inset(h, 0.86); out.append(wid("rscdpad", x, y, s, s, keyUp="UP", keyDown="DOWN", keyLeft="LEFT", keyRight="RIGHT", keyOk="ENTER"))
+    def btns_in(h):
+        cx, cy = h[0] + h[2] / 2, h[1] + h[3] / 2; s = min(h[2], h[3]) * 0.34; buttons(cx, cy, min(h[2], h[3]) * 0.3, s)
+    if mode == "joy":
+        stick(hl); btns_in(hr)
+    elif mode == "dpad":
+        dpad(hl); btns_in(hr)
+    elif mode == "both":
+        stick(hl); dpad(hr)
+        s = 120; cx = W / 2; cy = py + ph * 0.78
+        for i, (t, key, v) in enumerate((("RETOUR", "ESC", 2), ("MENU", "TAB", 1), ("ESPACE", "SPACE", 4), ("OK", "ENTER", 3))):
+            out.append(wid("rscpadbtn", cx - 2 * (s + 14) + i * (s + 14) + 7, cy - s / 2, s, s, text=t, font=FONT, color="#ffffff", variant=v, key=key, act="", when="press"))
+    else:   # trackpad
+        dpad(hl); btns_in(hr)
+        tw = (hr[0] - (hl[0] + hl[2])) * 0.8; th = ph * 0.36
+        out.append(wid("pad", W / 2 - tw / 2, py + ph * 0.58, tw, th, skin="rsc", color="#ff2a1a", tapLabel="OK"))
+    lab = {"joy": "joystick + boutons", "dpad": "flèches + boutons", "both": "joystick + flèches", "pad": "trackpad + flèches + boutons"}[mode]
+    nm = {"sport": "sport", "minimal": "minimaliste", "futur": "futuriste"}[model]
+    return {"id": "rsc_manette_%s_%s" % (model, mode), "name": "RSC Manette · %s (%s)" % (lab, nm), "category": "Manettes", "w": W, "h": H, "bg": "#000000",
+            "note": "Téléphone à l'horizontale : se balader dans les menus des jeux (flèches, Entrée, Échap, Tab, Espace).", "pages": [{"name": "Manette", "widgets": out}]}
+
+
+def main_manettes(dst):
+    for model, mode in (("sport", "joy"), ("minimal", "joy"), ("futur", "joy"), ("sport", "dpad"), ("sport", "both"), ("sport", "pad")):
+        d = manette(model, mode)
+        json.dump(d, open(os.path.join(dst, d["id"] + ".json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
+if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[2] == "manettes":
+    main_manettes(sys.argv[1])

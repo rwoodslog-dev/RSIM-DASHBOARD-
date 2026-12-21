@@ -1,0 +1,110 @@
+{
+ "id": "rsc_manette_minimal_joy",
+ "name": "RSC Manette · joystick + boutons (minimaliste)",
+ "category": "Manettes",
+ "w": 2000,
+ "h": 900,
+ "bg": "#000000",
+ "note": "Téléphone à l'horizontale : se balader dans les menus des jeux (flèches, Entrée, Échap, Tab, Espace).",
+ "pages": [
+  {
+   "name": "Manette",
+   "widgets": [
+    {
+     "id": "r0001",
+     "type": "rscfond",
+     "x": 0,
+     "y": 0,
+     "w": 2000,
+     "h": 900,
+     "model": "carbone_forge",
+     "light": 0.3
+    },
+    {
+     "id": "r0002",
+     "type": "rscmanette",
+     "x": 50,
+     "y": 32,
+     "w": 1900,
+     "h": 836,
+     "model": "minimal"
+    },
+    {
+     "id": "r0003",
+     "type": "stick",
+     "x": 188,
+     "y": 241,
+     "w": 374,
+     "h": 374,
+     "skin": "rsc",
+     "color": "#ff2a1a",
+     "dead": 0.3
+    },
+    {
+     "id": "r0004",
+     "type": "rscpadbtn",
+     "x": 1554,
+     "y": 235,
+     "w": 141,
+     "h": 141,
+     "text": "MENU",
+     "font": "RSC Titre",
+     "color": "#ffffff",
+     "textSize": 100,
+     "variant": 1,
+     "key": "TAB",
+     "act": "",
+     "when": "press"
+    },
+    {
+     "id": "r0005",
+     "type": "rscpadbtn",
+     "x": 1430,
+     "y": 359,
+     "w": 141,
+     "h": 141,
+     "text": "RETOUR",
+     "font": "RSC Titre",
+     "color": "#ffffff",
+     "textSize": 100,
+     "variant": 2,
+     "key": "ESC",
+     "act": "",
+     "when": "press"
+    },
+    {
+     "id": "r0006",
+     "type": "rscpadbtn",
+     "x": 1678,
+     "y": 359,
+     "w": 141,
+     "h": 141,
+     "text": "OK",
+     "font": "RSC Titre",
+     "color": "#ffffff",
+     "textSize": 100,
+     "variant": 3,
+     "key": "ENTER",
+     "act": "",
+     "when": "press"
+    },
+    {
+     "id": "r0007",
+     "type": "rscpadbtn",
+     "x": 1554,
+     "y": 483,
+     "w": 141,
+     "h": 141,
+     "text": "ESPACE",
+     "font": "RSC Titre",
+     "color": "#ffffff",
+     "textSize": 100,
+     "variant": 4,
+     "key": "SPACE",
+     "act": "",
+     "when": "press"
+    }
+   ]
+  }
+ ]
+}

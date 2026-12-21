@@ -1,0 +1,119 @@
+{
+ "id": "rsc_manette_sport_both",
+ "name": "RSC Manette · joystick + flèches (sport)",
+ "category": "Manettes",
+ "w": 2000,
+ "h": 900,
+ "bg": "#000000",
+ "note": "Téléphone à l'horizontale : se balader dans les menus des jeux (flèches, Entrée, Échap, Tab, Espace).",
+ "pages": [
+  {
+   "name": "Manette",
+   "widgets": [
+    {
+     "id": "r0001",
+     "type": "rscfond",
+     "x": 0,
+     "y": 0,
+     "w": 2000,
+     "h": 900,
+     "model": "carbone_forge",
+     "light": 0.3
+    },
+    {
+     "id": "r0002",
+     "type": "rscmanette",
+     "x": 50,
+     "y": 28,
+     "w": 1900,
+     "h": 845,
+     "model": "sport"
+    },
+    {
+     "id": "r0003",
+     "type": "stick",
+     "x": 188,
+     "y": 239,
+     "w": 362,
+     "h": 362,
+     "skin": "rsc",
+     "color": "#ff2a1a",
+     "dead": 0.3
+    },
+    {
+     "id": "r0004",
+     "type": "rscdpad",
+     "x": 1456,
+     "y": 248,
+     "w": 349,
+     "h": 349,
+     "keyUp": "UP",
+     "keyDown": "DOWN",
+     "keyLeft": "LEFT",
+     "keyRight": "RIGHT",
+     "keyOk": "ENTER"
+    },
+    {
+     "id": "r0005",
+     "type": "rscpadbtn",
+     "x": 739,
+     "y": 626,
+     "w": 120,
+     "h": 120,
+     "text": "RETOUR",
+     "font": "RSC Titre",
+     "color": "#ffffff",
+     "variant": 2,
+     "key": "ESC",
+     "act": "",
+     "when": "press"
+    },
+    {
+     "id": "r0006",
+     "type": "rscpadbtn",
+     "x": 873,
+     "y": 626,
+     "w": 120,
+     "h": 120,
+     "text": "MENU",
+     "font": "RSC Titre",
+     "color": "#ffffff",
+     "variant": 1,
+     "key": "TAB",
+     "act": "",
+     "when": "press"
+    },
+    {
+     "id": "r0007",
+     "type": "rscpadbtn",
+     "x": 1007,
+     "y": 626,
+     "w": 120,
+     "h": 120,
+     "text": "ESPACE",
+     "font": "RSC Titre",
+     "color": "#ffffff",
+     "variant": 4,
+     "key": "SPACE",
+     "act": "",
+     "when": "press"
+    },
+    {
+     "id": "r0008",
+     "type": "rscpadbtn",
+     "x": 1141,
+     "y": 626,
+     "w": 120,
+     "h": 120,
+     "text": "OK",
+     "font": "RSC Titre",
+     "color": "#ffffff",
+     "variant": 3,
+     "key": "ENTER",
+     "act": "",
+     "when": "press"
+    }
+   ]
+  }
+ ]
+}

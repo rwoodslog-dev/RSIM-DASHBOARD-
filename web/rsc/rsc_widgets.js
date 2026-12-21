@@ -181,6 +181,31 @@
       else if (b > 1) { c.globalCompositeOperation = "screen"; c.fillStyle = "rgba(255,255,255," + ((b - 1) * 0.55) + ")"; c.fillRect(w.x, w.y, w.w, w.h); }
       if (w.tintOn) { c.globalCompositeOperation = "soft-light"; c.globalAlpha = 0.6; c.fillStyle = w.tint || "#ff2a1a"; c.fillRect(w.x, w.y, w.w, w.h); }
       c.restore(); };
+    /* ---------- d279 : manette (facade carbone forge RSC, joystick, croix, trackpad, boutons) ---------- */
+    const MP = {"base": [0, 0, 360, 352], "knob": [364, 0, 360, 358], "dpad": [728, 0, 360, 354], "dpad_up": [1092, 0, 360, 351], "track": [1456, 0, 360, 242], "track_on": [1820, 0, 360, 259], "b1": [2184, 0, 340, 331], "b2": [2528, 0, 337, 331], "b3": [2869, 0, 338, 331], "b4": [3211, 0, 337, 330], "b1p": [3552, 0, 340, 331], "b2p": [3896, 0, 337, 331], "b3p": [4237, 0, 338, 331], "b4p": [4579, 0, 337, 331]}, MF = {"sport": {"w": 1280, "h": 569, "holes": [[78, 129, 274, 271], [928, 129, 273, 273]]}, "minimal": {"w": 1280, "h": 563, "holes": [[77, 127, 284, 280], [919, 128, 283, 279]]}, "futur": {"w": 1280, "h": 579, "holes": [[78, 137, 278, 276], [925, 137, 278, 276]]}};
+    const part = (c, k, x, y, w, h, rot) => { const r = MP[k], im = img("manette.webp"); if (!r || !im.complete) return; if (rot) { c.save(); c.translate(x + w / 2, y + h / 2); c.rotate(rot); c.drawImage(im, r[0], r[1], r[2], r[3], -w / 2, -h / 2, w, h); c.restore(); } else c.drawImage(im, r[0], r[1], r[2], r[3], x, y, w, h); };
+    R.rscmanette = (c, w, d, t) => { const m = MF[w.model || "sport"]; if (!m) return; const im = img("manette_" + (w.model || "sport") + ".webp"); if (!im.complete || !im.naturalWidth) return;
+      const k = Math.min(w.w / m.w, w.h / m.h); c.drawImage(im, w.x + (w.w - m.w * k) / 2, w.y + (w.h - m.h * k) / 2, m.w * k, m.h * k); };
+    const oldStick = R.stick, oldPad = R.pad;
+    R.stick = (c, w, d, t) => { if (w.skin !== "rsc") return oldStick(c, w, d, t);
+      const s = Math.min(w.w, w.h), x = w.x + (w.w - s) / 2, y = w.y + (w.h - s) / 2; part(c, "base", x, y, s, s);
+      const kr = s * 0.62, kx = x + s / 2 + (w._kx || 0) * s * 0.2 - kr / 2, ky = y + s / 2 + (w._ky || 0) * s * 0.2 - kr / 2;
+      const on = w._dirs || {}; if (Object.keys(on).length) { c.save(); c.globalCompositeOperation = "lighter"; const g = c.createRadialGradient(x + s / 2, y + s / 2, s * 0.3, x + s / 2, y + s / 2, s * 0.5); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, (w.color || "#ff2a1a") + "88"); c.fillStyle = g; c.beginPath(); c.arc(x + s / 2, y + s / 2, s * 0.5, 0, 7); c.fill(); c.restore(); }
+      c.save(); c.shadowColor = "rgba(0,0,0,.7)"; c.shadowBlur = s * 0.06; c.shadowOffsetY = s * 0.02; part(c, "knob", kx, ky, kr, kr); c.restore(); };
+    R.pad = (c, w, d, t) => { if (w.skin !== "rsc") return oldPad(c, w, d, t); const fl = w._flash && t - w._flash.t < 0.3;
+      part(c, fl ? "track_on" : "track", w.x, w.y, w.w, w.h); if (w.text) { c.save(); c.font = C.H_.fontCss(w.font || "RSC Titre", Math.min(w.w, w.h) * 0.1, true); c.fillStyle = "rgba(255,255,255,.25)"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(w.text, w.x + w.w / 2, w.y + w.h / 2); c.restore(); } };
+    const dpadDir = w => { if (!w._tapL) return null; const dx = w._tapL[0] - (w.x + w.w / 2), dy = w._tapL[1] - (w.y + w.h / 2); if (Math.hypot(dx, dy) < Math.min(w.w, w.h) * 0.12) return "OK"; return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "RIGHT" : "LEFT") : (dy > 0 ? "DOWN" : "UP"); };
+    R.rscdpad = (c, w, d, t) => { const s = Math.min(w.w, w.h), x = w.x + (w.w - s) / 2, y = w.y + (w.h - s) / 2, dn = press(w, t) || w._down, dir = dn ? dpadDir(w) : null;
+      const rot = { UP: 0, RIGHT: Math.PI / 2, DOWN: Math.PI, LEFT: -Math.PI / 2 }[dir];
+      if (rot != null) part(c, "dpad_up", x, y, s, s, rot); else part(c, "dpad", x, y, s, s); };
+    R.rscpadbtn = (c, w, d, t) => { const s = Math.min(w.w, w.h), x = w.x + (w.w - s) / 2, y = w.y + (w.h - s) / 2, dn = press(w, t) || w._down, n = clamp(Math.round(num(w.variant) || 1), 1, 4);
+      part(c, "b" + n + (dn ? "p" : ""), x, y, s, s);
+      if (w.text) { let fs = s * 0.2 * tsz(w); c.save(); c.font = C.H_.fontCss(w.font || "RSC Titre", fs, true); const tw = c.measureText(w.text).width; if (tw > s * 0.66) { fs *= s * 0.66 / tw; c.font = C.H_.fontCss(w.font || "RSC Titre", fs, true); }
+        const col = hexOf(w.color || "#ffffff"); c.fillStyle = col; c.shadowColor = col; c.shadowBlur = dn ? 14 : 4; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(w.text, x + s / 2, y + s / 2 + (dn ? s * 0.015 : 0)); c.restore(); } };
+    const oldPA = C.pressActions;
+    C.pressActions = (w, phase, d) => { if (w.type === "rscdpad") { if (phase !== "down") return []; const dir = dpadDir(w) || "OK";
+        const k = { UP: w.keyUp || "UP", DOWN: w.keyDown || "DOWN", LEFT: w.keyLeft || "LEFT", RIGHT: w.keyRight || "RIGHT", OK: w.keyOk || "ENTER" }[dir]; return k ? ["key:" + k] : []; }
+      return oldPA(w, phase, d); };
     /* ---------- reglages par defaut ---------- */
     Object.assign(DEFAULTS, {
       rscbtn: { w: 150, h: 150, model: "start_noir", color: "#ff2a1a", text: "", icon: "", latch: true, positions: 6, field: "", op: "==", v: 1, key: "", act: "" , intensity: 1, stretch: false, bgOn: false, bgColor: "#000000", radius: 8 , font: "", textSame: true, textColor: "#ffffff" , textSize: 100 },
@@ -194,6 +219,9 @@
       rscframe: { w: 1000, h: 450, model: "demi_ovale_carbone" },
       rscbox: { w: 600, h: 50, model: "alu", kind: "shift", color: "#ff2a1a", field: "", min: 0, max: 100, start: 0.6, intensity: 1, stretch: true, content: "auto", text: "PIT", textSame: true, textColor: "#ffffff", bgOn: false, bgColor: "#000000", radius: 8 , font: "", align: "right"  , textSize: 100 },
       rscfond: { w: 1000, h: 450, model: "carbone_mat", light: 1, tintOn: false, tint: "#ff2a1a", radius: 0 },
+      rscmanette: { w: 1280, h: 570, model: "sport" },
+      rscdpad: { w: 270, h: 270, keyUp: "UP", keyDown: "DOWN", keyLeft: "LEFT", keyRight: "RIGHT", keyOk: "ENTER" },
+      rscpadbtn: { w: 120, h: 120, text: "OK", font: "RSC Titre", color: "#ffffff", textSize: 100, variant: 1, key: "ENTER", act: "", when: "press" },
       rsctrim: { w: 240, h: 110, model: "plaque_alu", text: "" , bgOn: false, bgColor: "#000000", radius: 8 , font: "", textSame: true, textColor: "#ffffff", align: "center" , textSize: 100 },
     });
     C.RSC_LAB = { model: "Modèle", color: "Couleur", ledColor: "Couleur des LED", text: "Texte", icon: "Icône", latch: "Reste allumé après l'appui", positions: "Nombre de positions", field: "Allumé / valeur selon",
@@ -218,6 +246,7 @@
         .concat((C.FONT_LIST || []).filter(f => !/^7 Segments|^Matrice LED|^RSC /.test(f)).map(f => [f, f]));
       if (k === "align" && /^rsc/.test(T)) return [["left", "À gauche"], ["center", "Centré"], ["right", "À droite"]];
       if (k === "model" && T === "rscfond") return Object.keys(FONDS).map(i => [i, FONDS[i]]);
+      if (k === "model" && T === "rscmanette") return [["sport", "Sport (bandes LED)"], ["minimal", "Minimaliste"], ["futur", "Futuriste (3 zones)"]];
       if (k === "inner") return [["m1", "Écran noir"], ["m2", "Écran rouge"]];
       if (k === "frame" && T === "rscgear") return [["m1", "Boîtier noir (3 LED)"], ["m2", "Boîtier carbone (1 LED)"]].concat(Object.keys(GEAR.frames || {}).map(f => [f, "Boîtier " + GEAR.frames[f].n.toLowerCase() + " (3 LED)"])).concat([["", "Sans cadre"]]);
       if (k === "mode" && (T === "rscvoyant" || T === "rscbtn")) return [["icone", "Icône lumineuse"], ["verre", "Verre coloré"]];
