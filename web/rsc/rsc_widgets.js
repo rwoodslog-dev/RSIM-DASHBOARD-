@@ -61,9 +61,9 @@
     /* ---------- indicateur de rapport 7 segments (cadres et ecrans combinables) ---------- */
     R.rscgear = (c, w, d, t) => {
       const inn = w.inner || "m1", fr = w.frame === undefined ? inn : w.frame, st = S(w), dt = dtOf(w, t), g = +d.gear;
-      st.gear = isNaN(g) ? "N" : g < 0 ? "R" : g === 0 ? "N" : String(g); st.leds = GEAR.ledsFor(inn, rpmFrac(d), true, t);
+      st.gear = isNaN(g) ? "N" : g < 0 ? "R" : g === 0 ? "N" : String(g); st.leds = GEAR.ledsFor((GEAR.frames || {})[fr] ? "m1" : (fr || inn), rpmFrac(d), true, t);
       const [sw, sh] = GEAR.size(inn, fr);
-      const o = { color: hexOf(w.color), ledColor: hexOf(w.ledColor || w.color), frame: fr, inner: inn, intensity: inten(w) }; back(c, w);
+      const o = { color: hexOf(w.color), ledColor: hexOf(w.ledColor || w.color), frame: fr, inner: inn, intensity: inten(w), frameImg: img("gearframes.webp") }; back(c, w);
       if (w.stretch !== false) { c.save(); c.translate(w.x + w.w / 2, w.y + w.h / 2); c.scale(w.w / sw, w.h / sh); GEAR.draw(c, img("gears.webp"), inn, 0, 0, 1, st, dt, o); c.restore(); return; }   // d267 : s'etire a la taille choisie
       GEAR.draw(c, img("gears.webp"), inn, w.x + w.w / 2, w.y + w.h / 2, fit(w, sw, sh), st, dt, o);
     };
@@ -162,7 +162,7 @@
       if (k === "model" && T === "rsctrim") return Object.keys(HAB).map(i => [i, HABN[i] || i]);
       if ((k === "field" || k === "maxField") && /^rsc/.test(T)) return [["", k === "maxField" ? "— nombre « max » —" : "— aucune —"]].concat((C.FIELDS || []).map(f => [f[0], f[1]]));
       if (k === "inner") return [["m1", "Écran noir"], ["m2", "Écran rouge"]];
-      if (k === "frame" && T === "rscgear") return [["m1", "Boîtier noir (3 LED)"], ["m2", "Boîtier carbone (1 LED)"], ["", "Sans cadre"]];
+      if (k === "frame" && T === "rscgear") return [["m1", "Boîtier noir (3 LED)"], ["m2", "Boîtier carbone (1 LED)"]].concat(Object.keys(GEAR.frames || {}).map(f => [f, "Boîtier " + GEAR.frames[f].n.toLowerCase() + " (3 LED)"])).concat([["", "Sans cadre"]]);
       if (k === "mode" && (T === "rscvoyant" || T === "rscbtn")) return [["icone", "Icône lumineuse"], ["verre", "Verre coloré"]];
       if (k === "content") return [["auto", "Automatique (PIT, FFB, TC, ABS, carburant...)"], ["text", "Texte fixe"], ["field", "Valeur de télémétrie"]];
       if (k === "finish") return [["", "Couleur d'origine"], ["mat", "Peinture mate"], ["brillant", "Peinture brillante"]];
@@ -188,7 +188,7 @@
     const voy = [].concat(...PRE.map(([cat, items]) => items.map(([name, base, icon, col, text]) => { const f = LAMPF[name] || [""], sp = BTN.sprites[base], k = Math.min(90 / sp.w, 90 / sp.h2);
       return [name, "rscvoyant", { model: base, w: Math.round(sp.w * k), h: Math.round(sp.h2 * k), color: pal(col), icon: icon ? "mdi:" + icon : "", text: text || "", field: f[0], op: f[1] || "==", v: f[2] === undefined ? 1 : f[2], mode: base === "b_carre" ? "verre" : "icone" }]; })));
     const gears = [["Rapport · boîtier noir", { inner: "m1", frame: "m1" }], ["Rapport · boîtier carbone", { inner: "m2", frame: "m2" }], ["Rapport · écran noir seul", { inner: "m1", frame: "", w: 150, h: 200 }],
-      ["Rapport · écran rouge seul", { inner: "m2", frame: "", w: 150, h: 200 }], ["Rapport · carbone + écran noir", { inner: "m1", frame: "m2" }], ["Rapport · noir + écran rouge", { inner: "m2", frame: "m1" }]].map(([n, o]) => [n, "rscgear", o]);
+      ["Rapport · écran rouge seul", { inner: "m2", frame: "", w: 150, h: 200 }], ["Rapport · carbone + écran noir", { inner: "m1", frame: "m2" }], ["Rapport · noir + écran rouge", { inner: "m2", frame: "m1" }]].concat([].concat(...Object.keys(GEAR.frames || {}).map(f => [["Rapport · " + GEAR.frames[f].n.toLowerCase() + " + écran noir", { inner: "m1", frame: f, w: 200, h: 340 }], ["Rapport · " + GEAR.frames[f].n.toLowerCase() + " + écran rouge", { inner: "m2", frame: f, w: 200, h: 340 }]]))).map(([n, o]) => [n, "rscgear", o]);
     const ins = [["Shift lights 10 LED", { model: "shift10", w: 500, h: 100 }], ["Shift lights 5 LED", { model: "shift5", w: 360, h: 100 }], ["LED shift ronde", { model: "led_rond", w: 110, h: 110 }], ["LED shift carrée", { model: "led_carre", w: 110, h: 110 }],
       ["Jauge carburant", { model: "jauge", w: 70, h: 160, field: "fuelFrac", min: 0, max: 1 }], ["Compte-tours", { model: "compteur", w: 260, h: 260, field: "rpm", max: 9000, maxField: "maxRpm", div: 1000, ticks: 9, unit: "x1000 tr/min" }],
       ["Température d'eau", { model: "compteur_p", w: 180, h: 180, field: "water", min: 40, max: 140, ticks: 5, redFrom: 0.8, unit: "°C" }], ["Écran rapport", { model: "ecran_gear", w: 150, h: 145 }],
