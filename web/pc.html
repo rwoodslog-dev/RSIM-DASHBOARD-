@@ -81,6 +81,8 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
 .pg { display:flex; flex-direction:column; gap:6px; background:#111317; border-radius:10px; padding:8px; }
 .pgAdd { align-items:center; justify-content:center; min-height:150px; border:2px dashed #3a3f48; background:transparent; color:#c9ced6; cursor:pointer; font-family:inherit; }
 .pgAdd span { font-size:46px; line-height:1; } .pgAdd small { font-size:14px; } .pgAdd:hover { border-color:#fff; color:#fff; }
+.pks { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 2px; } .pks button { padding:6px 14px; border-radius:16px; border:1px solid #2a2e36; background:#15181d; color:#c9ced6; font:inherit; font-size:14px; cursor:pointer; }
+.pks button.on { background:#f2f2f2; color:#111; border-color:#f2f2f2; } #pkG .pkg.big { grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); }
 #pkG h3 { margin:14px 0 8px; font-size:15px; color:#c9ced6; } .pkg { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px; }
 .pk { display:flex; flex-direction:column; gap:6px; background:#111317; border:1px solid #2a2e36; border-radius:10px; padding:8px; color:#fff; font-family:inherit; font-size:14px; text-align:left; cursor:pointer; }
 .pk:hover { border-color:#fff; } .pk [data-pv] { aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; color:var(--m); font-size:12px; text-align:center; overflow:hidden; } .pk [data-pv] canvas { width:100%; height:auto; }
@@ -142,7 +144,8 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
         <div style="display:flex;justify-content:space-between;align-items:center;gap:16px"><span id="gFixTxt" style="color:#e8d9b0"></span><button class="btn" id="gFixB">Réparer</button></div>
       </div>
       <div class="card" id="scr">
-        <b style="font-size:20px">Mes écrans et leurs pages</b>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><b style="font-size:20px;flex:1">Mes écrans et leurs pages</b>
+          <button id="pvB" class="btn" type="button" title="Fait rouler une voiture de démo pour voir tes dashs bouger sur le téléphone, sans lancer de jeu">▶ Aperçu sans jeu</button></div>
         <span style="color:var(--m);font-size:15px">Chaque téléphone ou tablette peut afficher ses propres pages. On passe d'une page à l'autre en glissant sur l'écran ou avec le bouton du volant.</span>
         <div id="scrL" style="display:flex;flex-direction:column;gap:12px;margin-top:6px"></div>
       </div>
@@ -176,7 +179,7 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
           <button class="btn2" id="sFull">⛶ Voir en grand</button>
           <button class="btn" id="sUse">Mettre sur mon téléphone</button>
           <button class="btn2" id="sCar" hidden></button>
-          <div class="row2"><button class="btn2" id="sEdit">Modifier</button><button class="btn2" id="sShare">Partager</button></div>
+          <div class="row2"><button class="btn2" id="sEdit">Modifier</button><button class="btn2" id="sReset" hidden title="Revenir à la version fournie avec l'appli">↺ Réinitialiser</button><button class="btn2" id="sShare">Partager</button></div>
           <button class="btn2 dan" id="sDel">Supprimer</button>
         </aside>
       </div>
@@ -232,7 +235,7 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
     <button class="btn2" id="lgSkip" style="background:none;color:var(--m)">Plus tard</button>
   </div></div>
 <div id="pkM" class="mod" hidden><div class="p" style="width:1100px;height:86vh"><div style="display:flex;gap:10px;align-items:center"><b id="pkT" style="font-size:18px;flex:1"></b><button id="pkX" type="button" style="padding:8px 16px;border-radius:10px;border:1px solid var(--l);background:#1b1f26;color:#fff;font-family:inherit;cursor:pointer">Fermer</button></div>
-  <input id="pkQ" type="search" placeholder="Chercher un dash…"><div id="pkG" style="overflow:auto;flex:1"></div></div></div>
+  <input id="pkQ" type="search" placeholder="Chercher un dash…"><div id="pkS" class="pks"></div><div id="pkG" style="overflow:auto;flex:1"></div></div></div>
 <div id="devM" class="mod" hidden><div class="p" style="width:420px">
   <b style="font-size:20px">Paramètres de l'écran</b>
   <label>Nom<input id="dmN"></label>
@@ -350,10 +353,18 @@ function pagePv(box, id) {
 function pickDash(scrName, done) {
   const M = $("pkM"); $("pkT").textContent = "Ajouter un dash à « " + scrName + " »"; $("pkQ").value = ""; M.hidden = false;
   const auto = ["auto", "carplay"].concat(window.RSIMM && RSIMM.AUTOPG ? Object.keys(RSIMM.AUTOPG) : []);
-  const all = auto.map(id => ({ id, n: pname(id), g: "Pages automatiques" })).concat(profiles.filter(p => !isBox(p)).map(p => ({ id: p.id, n: clean(p.name), g: p.family === "custom" ? "Mes dashs" : p.family === "simhub" ? "Dashs SimHub" : "Dashs de base" })));
-  const draw = () => { const q = $("pkQ").value.trim().toLowerCase(), L = all.filter(x => !q || x.n.toLowerCase().includes(q)), G = $("pkG"); G.innerHTML = "";
-    ["Mes dashs", "Pages automatiques", "Dashs de base", "Dashs SimHub"].forEach(g => { const it = L.filter(x => x.g === g); if (!it.length) return;
-      const h = document.createElement("h3"); h.textContent = g; G.appendChild(h); const gr = document.createElement("div"); gr.className = "pkg"; G.appendChild(gr);
+  /* d283 : bibliotheque visuelle — familles facon vraies voitures en grand, filtres par style */
+  const FAMG = "Familles RSC · comme les vraies voitures", PHG = "Dashs photo RSC par jeu";
+  const grp = p => p.family === "custom" ? (/^RSC (GT3|Rallye|Tourisme|Drift|Monoplace)/.test(p.name || "") || /Familles RSC/.test(p.cat || "") ? FAMG : /^RSC /.test(p.name || "") || /Dashs RSC/.test(p.cat || "") ? PHG : "Mes dashs")
+    : p.family === "simhub" ? "Dashs SimHub" : "Dashs de base";
+  const all = auto.map(id => ({ id, n: pname(id), g: "Pages automatiques" })).concat(profiles.filter(p => !isBox(p)).map(p => ({ id: p.id, n: clean(p.name), g: grp(p) })));
+  const STY = [["", "Tous"], ["gt3|gt |gt$|lmgt|ffb", "GT / GT3"], ["rall|wrc|stage", "Rallye"], ["vintage|tourisme|classic|ancien|retro", "Vintage / tourisme"], ["drift", "Drift"], ["mono|f1|formula|formule", "Monoplace"], ["@mine", "Mes dashs"]];
+  let sty = ""; $("pkS").innerHTML = STY.map(([k, n]) => `<button type="button" data-s="${k}" class="${k === sty ? "on" : ""}">${n}</button>`).join("");
+  $("pkS").querySelectorAll("[data-s]").forEach(b => b.onclick = () => { sty = b.dataset.s; $("pkS").querySelectorAll("[data-s]").forEach(x => x.classList.toggle("on", x === b)); draw(); });
+  const draw = () => { const q = $("pkQ").value.trim().toLowerCase(), re = sty && sty !== "@mine" ? new RegExp(sty, "i") : null;
+    const L = all.filter(x => (!q || x.n.toLowerCase().includes(q)) && (!sty || (sty === "@mine" ? x.g === "Mes dashs" : re.test(x.n)))), G = $("pkG"); G.innerHTML = "";
+    [FAMG, "Mes dashs", PHG, "Pages automatiques", "Dashs de base", "Dashs SimHub"].forEach(g => { const it = L.filter(x => x.g === g); if (!it.length) return;
+      const h = document.createElement("h3"); h.textContent = g; G.appendChild(h); const gr = document.createElement("div"); gr.className = "pkg" + (g === FAMG ? " big" : ""); G.appendChild(gr);
       it.forEach(x => { const b = document.createElement("button"); b.type = "button"; b.className = "pk"; b.innerHTML = '<div data-pv></div><span></span>'; b.querySelector("span").textContent = x.n;
         gr.appendChild(b); new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { o.disconnect(); pagePv(b.querySelector("[data-pv]"), x.id); } }).observe(b);
         b.onclick = async () => { M.hidden = true; await done(x.id); toast("Ajouté : " + x.n); }; }); });
@@ -578,12 +589,20 @@ function dSide() {
   const f = state.frame || {}; $("sCar").hidden = !f.connected || p.family === "carplay";
   if (f.connected) $("sCar").textContent = "Toujours pour la " + (f.car || "voiture en cours");
   $("sUse").textContent = LIVE.main === p.id ? "✓ Sur mon téléphone" : "Mettre sur mon téléphone";
-  $("sEdit").hidden = !dsh || isBox(p); $("sShare").hidden = !dsh; $("sDel").hidden = !(dsh && isMine(p) || p.family === "simhub");
+  $("sEdit").hidden = ["carplay", "auto"].includes(p.family) || /^auto/.test(p.id); $("sReset").hidden = !(dsh && p.builtin && p.modified); $("sShare").hidden = !dsh; $("sDel").hidden = !(dsh && isMine(p) || p.family === "simhub");
 }
 $("sUse").onclick = async () => { await post("api/action", { action: "dash:" + dSel.id }); LIVE = await (await fetch("api/live")).json(); toast("« " + clean(dSel.name) + " » est sur ton téléphone"); dGrid(); dSide(); };
 $("sCar").onclick = async () => { const f = state.frame; await post("api/assign", { game: f.game, car: f.car, profile: dSel.id }); await post("api/action", { action: "dash_auto" });
   LIVE = await (await fetch("api/live")).json(); toast("« " + clean(dSel.name) + " » pour " + f.car); dSide(); };
-$("sEdit").onclick = () => location.href = "editor.html?back=pc&id=" + encodeURIComponent(dSel.id.slice(7));
+$("sEdit").onclick = async () => { const p = dSel; if (p.family === "custom") return location.href = "editor.html?back=pc&id=" + encodeURIComponent(p.id.slice(7));
+  /* d283 : dash de base / SimHub -> copie modifiable : le dash d'origine devient un element (deplacable, redimensionnable) sur lequel on ajoute ce qu'on veut */
+  const a = (RSIM.ASPECT && RSIM.ASPECT[p.family]) || (p.aspect === "16:9" ? [1600, 900] : [1000, 450]), W = a[0], H = a[1];
+  const copy = { name: clean(p.name) + " (perso)", w: W, h: H, base: p.id, pages: [{ widgets: [{ id: "base", type: "dashref", x: 0, y: 0, w: W, h: H, family: p.family, theme: p.theme || {}, profile: p.id, lock: true }] }] };
+  try { const j = await (await fetch("api/dashboard", { method: "POST", body: JSON.stringify(copy) })).json();
+    if (j && j.id) { toast("Copie modifiable créée"); location.href = "editor.html?back=pc&id=" + encodeURIComponent(j.id); return; } } catch (e) {}
+  toast("Impossible de créer la copie (PC hors ligne ?)"); };
+$("sReset").onclick = async () => { const p = dSel; if (!confirm("Remettre « " + clean(p.name) + " » comme à l'origine ? Tes modifications seront perdues.")) return;
+  await post("api/dashboard/delete", { id: p.id.slice(7) }); toast("↺ Dash réinitialisé"); setTimeout(() => location.reload(), 600); };
 $("sShare").onclick = () => location.href = "enligne.html";
 $("sDel").onclick = async () => { if (!confirm("Supprimer « " + clean(dSel.name) + " » ?")) return;
   const del = dSel; dSel = null; profiles = profiles.filter(p => p.id !== del.id); if (del.family === "custom") delete customs[del.id.slice(7)];
@@ -712,6 +731,11 @@ advSet((() => { try { return localStorage.getItem("rscAdv") === "1"; } catch (e)
   let s0 = "go"; try { s0 = (location.hash || "").slice(1) || localStorage.getItem("pcTab") || "go"; } catch (e) {}
   if (document.querySelector('nav button[data-s="' + s0 + '"]')) show(s0);
 })();
+/* d283 : apercu sans jeu (tour de demo envoye a tous les ecrans) */
+(() => { const B = document.getElementById("pvB"); if (!B) return; let on = false;
+  const show = () => { B.textContent = on ? "■ Arrêter l'aperçu" : "▶ Aperçu sans jeu"; B.style.background = on ? "#e10600" : ""; B.style.color = on ? "#fff" : ""; };
+  B.onclick = async () => { try { const r = await (await fetch("api/preview", { method: "POST", body: JSON.stringify({ on: !on }) })).json(); on = !!r.on; } catch (e) { on = false; }
+    show(); toast(on ? "Aperçu lancé : tes écrans affichent un tour de démo" : "Aperçu arrêté"); }; show(); })();
 </script>
 </body>
 </html>

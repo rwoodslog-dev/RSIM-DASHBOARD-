@@ -95,6 +95,11 @@
   body.sd .side .del { background:#e53935; color:#fff; } body.sd .side .sty { background:#7cc21b; color:#fff; }
   body.sd .side #sCol { width:58px; height:58px; margin-left:-7px; background:#9e9e9e; color:#fff; font-size:22px; }
   body.sd .side.col button:not(#sCol) { display:none; }
+  /* d283 : barre sur 2 colonnes si l'ecran est bas ; boutons actifs ; panneau de reglages a droite en paysage (l'element reste touchable) */
+  body.sd .side { flex-wrap:wrap-reverse; max-height:calc(100vh - 70px); align-content:flex-start; }
+  .side button.act { background:#f2f2f2 !important; color:#111 !important; box-shadow:0 0 0 2px #e10600, 0 2px 8px #000; }
+  #bGrid.on { background:#f2f2f2; color:#111; border-radius:8px; }
+  @media (orientation: landscape) { #shSty, #shLay { left:auto; top:0; width:min(440px, 46vw); max-height:none; border-radius:14px 0 0 14px; border-top:0; border-left:2px solid #2b2f36; } }
   #rotDlg { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:30; background:#111; border:1px solid #2a2a2a; border-top:2px solid #e10600; border-radius:10px;
     padding:16px 18px; width:min(300px, 90vw); display:none; text-align:center; box-shadow:0 10px 40px #000; } #rotDlg.on { display:block; }
   #rotDlg .rv { font:800 40px Rajdhani,"Titillium Web",sans-serif; margin:4px 0 8px; } #rotDlg input { padding:0; }
@@ -119,7 +124,7 @@
   <button id="hBack" title="Retour">←</button>
   <div class="t"><h1 id="hT">Éditeur de dash</h1><small id="hS">Crée ou modifie un dash</small></div>
   <span id="hAct" style="display:none;gap:6px">
-    <button id="bUndo" title="Annuler (Ctrl+Z)">↶</button><button id="bDup" title="Dupliquer l'élément">⧉</button><button id="bLay" title="Calques">◫</button><button id="bFull" title="Plein écran : rendu final (Échap pour revenir)">⛶</button><button id="bSave" title="Enregistrer">✓</button><button id="bMenu" title="Menu">⋮</button></span>
+    <button id="bUndo" title="Annuler (Ctrl+Z)">↶</button><button id="bDup" title="Dupliquer l'élément">⧉</button><button id="bLay" title="Calques">◫</button><button id="bGrid" title="Maillage : aucun / grossier / moyen / fin">▦</button><button id="bFull" title="Plein écran : rendu final (Échap pour revenir)">⛶</button><button id="bSave" title="Enregistrer">✓</button><button id="bMenu" title="Menu">⋮</button></span>
 </header>
 
 <div id="home">
@@ -132,9 +137,9 @@
     <canvas id="cv" width="1000" height="450"></canvas>
     <div class="side" id="side" style="display:none">
       <button class="del" id="sDel" title="Supprimer">🗑</button><button class="sty" id="sSty" title="Style / réglages">🎨</button>
-      <button id="sDup" title="Dupliquer">⧉</button><button id="sBig" title="Agrandir">⤢</button><button id="sSmall" title="Réduire">⤡</button><button id="sTop" title="Mettre devant (calque au-dessus)">⬆</button><button id="sBot" title="Mettre derrière (calque en dessous)">⬇</button><button id="sRot" title="Rotation">⟳</button><button id="sCol" title="Replier / déplier">▬</button>
+      <button id="sDup" title="Dupliquer">⧉</button><button id="sBig" title="Agrandir">⤢</button><button id="sSmall" title="Réduire">⤡</button><button id="sTop" title="Mettre devant (calque au-dessus)">⬆</button><button id="sBot" title="Mettre derrière (calque en dessous)">⬇</button><button id="sRot" title="Rotation">⟳</button><button id="sLock" title="Verrouiller (ne bouge plus)">🔓</button><button id="sMul" title="Sélection multiple">☐</button><button id="sCopy" title="Copier (pour coller dans ce dash ou un autre)">📋</button><button id="sCol" title="Replier / déplier la barre">▬</button>
     </div>
-    <div class="fabm" id="fabm"><button id="fImg">📷 Image de la galerie</button><button id="fAdd">🧩 Ajouter un élément</button><button id="fPage">📄 Ajouter une page</button></div>
+    <div class="fabm" id="fabm"><button id="fImg">📷 Image de la galerie</button><button id="fAdd">🧩 Ajouter un élément</button><button id="fPage">📄 Ajouter une page</button><button id="fPaste" style="display:none">📋 Coller</button><button id="fMul">☐ Sélection multiple</button></div>
     <button class="fab" id="fab">＋</button>
   </div>
   <div class="pbar"><button id="pPrev">◀</button><div class="dots" id="dots"></div><span id="pN" style="color:var(--m);font-size:13px"></span><button id="pNext">▶</button></div>
@@ -251,7 +256,22 @@ function open(d) {
   history.replaceState(null, "", "editor.html?id=" + encodeURIComponent(D.id) + (Q.get("back") ? "&back=" + Q.get("back") : "")); ui();
 }
 const snap = (D_) => HIST.push(JSON.stringify(D_ || D)) > 40 && HIST.shift();
+/* d283 : selection multiple, verrou, copier/coller entre dashs, maillage */
+let MULTI = false, SELS = new Set(), GRID = +(localStorage.getItem("edGrid") || 0), STYW = null;
+const GRIDS = [0, 100, 50, 20];                                       /* pas du maillage pour un dash de 1000 px de large */
+const gstep = () => GRID ? Math.max(4, Math.round(GRIDS[GRID] * (D ? (D.w || 1000) : 1000) / 1000)) : 0;
+const selList = () => { if (!D) return []; const ws = page().widgets, ids = new Set(SELS); if (SEL) ids.add(SEL); return ws.filter(w => ids.has(w.id)); };
+const CLIPK = "rsc_clip";
 function ui() {
+  if (!SEL) { SELS.clear(); } else if (!MULTI) { SELS.clear(); }
+  { const w = SEL && page().widgets.find(x => x.id === SEL);
+    if ($("shSty").classList.contains("on")) { if (!w) sheet(null); else if (STYW !== SEL) style(); }          /* reglages ouverts : ils suivent l'element touche */
+    if ($("rotDlg").classList.contains("on")) { if (!w) $("rotDlg").classList.remove("on"); else { $("rotR").value = +w.rot || 0; $("rotV").textContent = (+w.rot || 0) + "°"; } }
+    $("sLock").textContent = w && w.lock ? "🔒" : "🔓"; $("sLock").classList.toggle("act", !!(w && w.lock));
+    $("sMul").classList.toggle("act", MULTI); $("fMul").textContent = (MULTI ? "☑" : "☐") + " Sélection multiple" + (MULTI ? " (activée)" : "");
+    $("sMul").textContent = MULTI ? "☑" : "☐"; let clip = null; try { clip = JSON.parse(localStorage.getItem(CLIPK) || "null"); } catch (e) {}
+    $("fPaste").style.display = clip && clip.ws && clip.ws.length ? "block" : "none"; if (clip && clip.ws) $("fPaste").textContent = "📋 Coller (" + clip.ws.length + " élément" + (clip.ws.length > 1 ? "s" : "") + ")";
+    $("bGrid").classList.toggle("on", !!GRID); $("bGrid").textContent = ["▦", "▦¹", "▦²", "▦³"][GRID]; }
   $("side").style.display = SEL ? "flex" : "none"; $("bDup").classList.toggle("on", !!SEL); document.body.classList.toggle("hasSel", !!SEL);
   $("dots").innerHTML = D.pages.map((p, i) => `<i class="${i === PG ? "on" : ""}" data-p="${i}" title="Page ${i + 1}"></i>`).join("");
   $("dots").querySelectorAll("[data-p]").forEach(i => i.onclick = () => { PG = +i.dataset.p; SEL = null; ui(); });
@@ -267,6 +287,13 @@ function frame(ts) {
       const st = 40, W = cv.width, H = cv.height, a = 5; cx.save(); cx.strokeStyle = "rgba(255,255,255,.16)"; cx.lineWidth = 1.2; cx.beginPath();
       for (let x = st; x < W; x += st) for (let y = st; y < H; y += st) { cx.moveTo(x - a, y); cx.lineTo(x + a, y); cx.moveTo(x, y - a); cx.lineTo(x, y + a); }
       cx.stroke(); cx.restore(); }
+    if (GRID) { const gs = gstep(), W = cv.width, H = cv.height; cx.save(); cx.lineWidth = 1; cx.beginPath();     /* maillage */
+      for (let x = gs; x < W; x += gs) { cx.moveTo(x + 0.5, 0); cx.lineTo(x + 0.5, H); } for (let y = gs; y < H; y += gs) { cx.moveTo(0, y + 0.5); cx.lineTo(W, y + 0.5); }
+      cx.strokeStyle = GRID === 3 ? "rgba(255,255,255,.10)" : "rgba(255,255,255,.18)"; cx.stroke();
+      cx.beginPath(); cx.moveTo(W / 2, 0); cx.lineTo(W / 2, H); cx.moveTo(0, H / 2); cx.lineTo(W, H / 2); cx.strokeStyle = "rgba(225,6,0,.45)"; cx.stroke(); cx.restore(); }
+    selList().forEach(o => { if (o.id === SEL) return; cx.save(); if (+o.rot) { const ox = o.x + o.w / 2, oy = o.y + o.h / 2; cx.translate(ox, oy); cx.rotate(+o.rot * Math.PI / 180); cx.translate(-ox, -oy); }
+      cx.strokeStyle = "#7cc21b"; cx.lineWidth = Math.max(2, cv.width / 400); cx.setLineDash([8, 6]); cx.strokeRect(o.x, o.y, o.w, o.h); cx.restore(); });
+    page().widgets.forEach(o => { if (!o.lock) return; cx.save(); cx.font = Math.round(Math.max(14, cv.width / 60)) + "px sans-serif"; cx.globalAlpha = o.id === SEL ? 1 : 0.55; cx.fillText("🔒", o.x + 2, o.y + Math.max(14, cv.width / 60)); cx.restore(); });
     const w = SEL && page().widgets.find(x => x.id === SEL);
     if (document.body.classList.contains("sd")) { const sd = $("side"), left = w && (w.x + w.w / 2) > (D.w || 1000) / 2;      /* boutons du cote oppose a l'element */
       sd.style.left = left ? "max(12px, env(safe-area-inset-left))" : "auto"; sd.style.right = left ? "auto" : "max(12px, env(safe-area-inset-right))"; }
@@ -298,26 +325,38 @@ cv.onpointerdown = e => {
   if (s && s.type === "rpmflex" && s.shape === "custom" && RSIMC.rpmHandles) {          /* poignee de la courbe libre sous le doigt */
     const hh = RSIMC.rpmHandles(s).map(h => [h, Math.hypot(h[0] - x, h[1] - y)]).filter(a => a[1] < hR() * 1.6).sort((a, b) => a[1] - b[1])[0];
     if (hh) { snap(); drag = { w: s, mode: "pt", k: hh[0][2], n: hh[0][3] }; cv.setPointerCapture(e.pointerId); return; } }
-  if (s) { const [lx, ly] = L(s); if (Math.abs(lx - (s.x + s.w)) < g && Math.abs(ly - (s.y + s.h)) < g) { snap(); drag = { w: s, mode: "size", x, y, w0: s.w, h0: s.h }; cv.setPointerCapture(e.pointerId); return; } }
+  if (s && !s.lock && !MULTI) { const [lx, ly] = L(s); if (Math.abs(lx - (s.x + s.w)) < g && Math.abs(ly - (s.y + s.h)) < g) { snap(); drag = { w: s, mode: "size", x, y, w0: s.w, h0: s.h }; cv.setPointerCapture(e.pointerId); return; } }
   /* element touche : le plus petit sous le doigt, meme s'il est dessous dans les calques ; re-toucher au meme endroit = l'element suivant en dessous */
   const hits = ws.filter((w, i) => IN(w) && !(w.type === "panel" && i === 0 && ws.length > 1 && ws.slice(1).some(IN))).sort((a, b) => a.w * a.h - b.w * b.h);
   const now = performance.now(), dbl = TAP0 && now - TAP0.t < 320 && Math.hypot(e.clientX - TAP0.x, e.clientY - TAP0.y) < 40;
   TAP0 = dbl ? null : { t: now, x: e.clientX, y: e.clientY };
   if (dbl && document.body.classList.contains("sd")) { document.body.classList.toggle("nobarE"); return; }       /* double appui : cache / remet le bandeau */
+  if (MULTI) {                                                /* selection multiple : toucher = ajouter / retirer ; glisser un element choisi = deplacer le groupe */
+    const h = hits[0] || null; if (!h) { SEL = null; SELS.clear(); ui(); return; }
+    const inSel = h.id === SEL || SELS.has(h.id);
+    if (!inSel) { if (SEL) SELS.add(SEL); SELS.add(h.id); SEL = h.id; ui(); }
+    const grp = selList().filter(o => !o.lock); snap(); drag = { w: h, mode: "group", x, y, grp: grp.map(o => [o, o.x, o.y]), moved: false, toggle: inSel ? h.id : null };
+    cv.setPointerCapture(e.pointerId); return; }
   const again = !!(s && hits.includes(s));                 /* deja choisi : on le garde (pour le deplacer) ; simple appui sans bouger = element suivant dessous */
   const hitW = again ? s : hits[0] || null;
   PICK0 = again && hits.length > 1 ? hits[(hits.indexOf(s) + 1) % hits.length] : null;
   SEL = hitW ? hitW.id : null; ui();
-  if (hitW) { snap(); drag = { w: hitW, mode: "move", x, y, x0: hitW.x, y0: hitW.y, moved: false }; cv.setPointerCapture(e.pointerId); }
+  if (hitW) { snap(); drag = { w: hitW, mode: hitW.lock ? "locked" : "move", x, y, x0: hitW.x, y0: hitW.y, moved: false }; cv.setPointerCapture(e.pointerId); }
 };
-cv.onpointermove = e => { if (!drag) return; const [x, y] = toC(e), w = drag.w, st = 5;
-  if (drag.mode === "move" && !drag.moved && Math.hypot(x - drag.x, y - drag.y) < 12) return;     /* petit tremblement du doigt = appui, pas un deplacement */
+cv.onpointermove = e => { if (!drag) return; const [x, y] = toC(e), w = drag.w, st = gstep() || 5;
+  if ((drag.mode === "move" || drag.mode === "group" || drag.mode === "locked") && !drag.moved && Math.hypot(x - drag.x, y - drag.y) < 12) return;
+  if (drag.mode === "locked") { if (!drag.warned) { drag.warned = 1; toast("🔒 Élément verrouillé : déverrouille-le pour le déplacer"); } return; }
+  if (drag.mode === "group") { const dx = x - drag.x, dy = y - drag.y; drag.grp.forEach(([o, x0, y0]) => { o.x = Math.round((x0 + dx) / st) * st; o.y = Math.round((y0 + dy) / st) * st; }); drag.moved = true; return; }     /* petit tremblement du doigt = appui, pas un deplacement */
   if (drag.mode === "pt") { const arr = drag.k === "o" ? w.pts : w.pin, cl = v => Math.max(-0.5, Math.min(1.5, v));
     arr[drag.n * 2] = Math.round(cl((x - w.x) / w.w) * 1000) / 1000; arr[drag.n * 2 + 1] = Math.round(cl((y - w.y) / w.h) * 1000) / 1000; return; }
   if (drag.mode === "move") { w.x = Math.round((drag.x0 + x - drag.x) / st) * st; w.y = Math.round((drag.y0 + y - drag.y) / st) * st; drag.moved = true; }
   else { const a = -(+w.rot || 0) * Math.PI / 180, dx = x - drag.x, dy = y - drag.y, lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
     w.w = Math.max(20, Math.round((drag.w0 + lx) / st) * st); w.h = Math.max(14, Math.round((drag.h0 + ly) / st) * st); } };
-cv.onpointerup = cv.onpointercancel = e => { const tap = drag && drag.mode === "move" && !drag.moved;
+cv.onpointerup = cv.onpointercancel = e => {
+  if (drag && drag.mode === "group") { const g = drag; drag = null; if (!g.moved) { HIST.pop();
+      if (g.toggle && e.type === "pointerup") { SELS.delete(g.toggle); if (SEL === g.toggle) SEL = [...SELS].pop() || null; SELS.delete(SEL); ui(); } } return; }
+  if (drag && drag.mode === "locked") { if (!drag.moved) HIST.pop(); drag = null; return; }
+  const tap = drag && drag.mode === "move" && !drag.moved;
   if (tap) HIST.pop(); drag = null;
   if (tap && e.type === "pointerup" && PICK0) { SEL = PICK0.id; PICK0 = null; ui(); } };
 addEventListener("keydown", e => { if (!D || /INPUT|SELECT/.test(document.activeElement.tagName)) return;
@@ -326,13 +365,34 @@ addEventListener("keydown", e => { if (!D || /INPUT|SELECT/.test(document.active
   if (!w) return; const st = e.shiftKey ? 20 : 5;
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); $("sDel").click(); }
   const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
-  if (mv) { e.preventDefault(); snap(); w.x += mv[0]; w.y += mv[1]; } });
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") { e.preventDefault(); $("sCopy").click(); return; }
+  if (mv) { e.preventDefault(); snap(); selList().filter(o => !o.lock).forEach(o => { o.x += mv[0]; o.y += mv[1]; }); } });
+addEventListener("keydown", e => { if (!D || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") { e.preventDefault(); paste(); } });
 function undo() { const s = HIST.pop(); if (!s) return toast("Rien à annuler"); const id = D.id; D = JSON.parse(s); D.id = id; if (PG >= D.pages.length) PG = 0; SEL = null; ui(); }
 $("bUndo").onclick = undo;
 /* barre laterale de l'element choisi */
 const cur = () => SEL && page().widgets.find(x => x.id === SEL);
-$("sDel").onclick = () => { snap(); page().widgets = page().widgets.filter(w => w.id !== SEL); SEL = null; ui(); };
-$("sDup").onclick = () => { const w = cur(); if (!w) return; snap(); const n = JSON.parse(JSON.stringify(w)); n.id = uid(); n.x += 20; n.y += 20; page().widgets.push(n); SEL = n.id; ui(); };
+$("sDel").onclick = () => { snap(); const ids = new Set(selList().map(o => o.id)); page().widgets = page().widgets.filter(w => !ids.has(w.id)); SEL = null; SELS.clear(); ui(); };
+$("sDup").onclick = () => { const L0 = selList(); if (!L0.length) return; snap(); const nw = L0.map(w => { const n = JSON.parse(JSON.stringify(w)); n.id = uid(); n.x += 20; n.y += 20; delete n.lock; return n; });
+  page().widgets.push(...nw); SELS = new Set(nw.map(n => n.id)); SEL = nw[nw.length - 1].id; SELS.delete(SEL); ui(); };
+$("sLock").onclick = () => { const L0 = selList(); if (!L0.length) return; snap(); const on = !cur().lock; L0.forEach(o => { if (on) o.lock = true; else delete o.lock; }); ui();
+  toast(on ? "🔒 Verrouillé : il ne bougera plus (les réglages restent modifiables)" : "🔓 Déverrouillé"); };
+const mulSet = on => { MULTI = on; if (!on) SELS.clear(); ui(); toast(on ? "☑ Sélection multiple : touche les éléments à ajouter (re-toucher = retirer)" : "Sélection simple"); };
+$("sMul").onclick = () => mulSet(!MULTI);
+$("fMul").onclick = () => { $("fabm").classList.remove("on"); mulSet(!MULTI); };
+$("sCopy").onclick = () => { const L0 = selList(); if (!L0.length) return;          /* presse-papier partage entre tous les dashs (touches assignees comprises) */
+  try { localStorage.setItem(CLIPK, JSON.stringify({ w: D.w || 1000, h: D.h || 450, ws: L0.map(o => JSON.parse(JSON.stringify(o))) })); } catch (e) { return toast("Copie impossible (mémoire pleine)"); }
+  ui(); toast("📋 " + L0.length + " élément" + (L0.length > 1 ? "s copiés" : " copié") + " : ouvre un dash puis ＋ › Coller"); };
+function paste() { let clip = null; try { clip = JSON.parse(localStorage.getItem(CLIPK) || "null"); } catch (e) {} if (!clip || !clip.ws || !clip.ws.length) return toast("Rien à coller");
+  snap(); const W = D.w || 1000, H = D.h || 450, k = Math.min(W / (clip.w || W), H / (clip.h || H), 1), ws = page().widgets;
+  const nw = clip.ws.map(o => { const n = JSON.parse(JSON.stringify(o)); n.id = uid(); if (k < 1) { n.x *= k; n.y *= k; n.w *= k; n.h *= k; }
+    if (ws.some(q => q.x === n.x && q.y === n.y && q.type === n.type)) { n.x += 20; n.y += 20; }
+    n.x = Math.round(Math.max(0, Math.min(W - Math.min(n.w, W), n.x))); n.y = Math.round(Math.max(0, Math.min(H - Math.min(n.h, H), n.y))); n.w = Math.round(n.w); n.h = Math.round(n.h); return n; });
+  ws.push(...nw); SELS = new Set(nw.map(n => n.id)); SEL = nw[nw.length - 1].id; SELS.delete(SEL); if (nw.length > 1) MULTI = true; ui(); toast("📋 " + nw.length + " élément" + (nw.length > 1 ? "s collés" : " collé")); }
+$("fPaste").onclick = () => { $("fabm").classList.remove("on"); paste(); };
+$("bGrid").onclick = () => { GRID = (GRID + 1) % 4; try { localStorage.setItem("edGrid", GRID); } catch (e) {} ui();
+  toast(["Maillage désactivé", "Maillage grossier (les éléments s'y accrochent)", "Maillage moyen", "Maillage fin"][GRID]); };
 const scale = k => { const w = cur(); if (!w) return; snap(); const cxm = w.x + w.w / 2, cym = w.y + w.h / 2; w.w = Math.round(w.w * k); w.h = Math.round(w.h * k);
   w.x = Math.round(cxm - w.w / 2); w.y = Math.round(cym - w.h / 2); if (w.size) w.size = Math.round(w.size * k); };
 $("sBig").onclick = () => scale(1.1); $("sSmall").onclick = () => scale(1 / 1.1);
@@ -340,7 +400,7 @@ $("sTop").onclick = () => { const w = cur(); if (!w) return; snap(); page().widg
 $("sBot").onclick = () => { const w = cur(); if (!w) return; snap(); const ws = page().widgets, i = ws.indexOf(w); if (i > 0) { ws.splice(i, 1); ws.splice(i - 1, 0, w); } };   /* un cran vers l'arriere */
 $("sSty").onclick = () => style();
 $("sRot").onclick = () => { const w = cur(); if (!w) return; snap(); $("rotR").value = +w.rot || 0; $("rotV").textContent = (+w.rot || 0) + "°"; $("rotDlg").classList.add("on"); };
-const rotSet = v => { const w = cur(); if (!w) return; v = ((Math.round(+v) % 360) + 360) % 360; if (v) w.rot = v; else delete w.rot; $("rotR").value = v; $("rotV").textContent = v + "°"; };
+const rotSet = v => { const L0 = selList(); if (!L0.length) return; v = ((Math.round(+v) % 360) + 360) % 360; L0.forEach(w => { if (v) w.rot = v; else delete w.rot; }); $("rotR").value = v; $("rotV").textContent = v + "°"; };
 $("rotR").oninput = e => rotSet(e.target.value);
 document.querySelectorAll("[data-rq]").forEach(b => b.onclick = () => rotSet(b.dataset.rq));
 $("rotOk").onclick = () => $("rotDlg").classList.remove("on");
@@ -366,7 +426,8 @@ function newWidget(type, extra) {
 }
 /* catalogue simplifie : les elements du meme style sont ensemble (tous les voyants, tous les compteurs...) + une recherche sur tout */
 const CAT_GROUPS = [
-  ["Photo réaliste (nouveau)", "📷", ["rscbtn", "rscvoyant", "rscgear", "rscinstr", "rscmatrix", "rscbox", "rscdial", "rsccar", "rsctyres", "rscframe", "rscfond", "rsctrim", "rscmanette", "rscdpad", "rscpadbtn"]],
+  ["Photo réaliste (nouveau)", "📷", ["rscbtn", "rscvoyant", "rscgear", "rscinstr", "rscmatrix", "rscbox", "rscdial", "rsccar", "rsctyres", "rscframe", "rscfond", "rsctrim"]],
+  ["Éléments manette", "🎮", ["rscmanette", "rscdpad", "rscpadbtn", "stick", "pad"]],
   ["Rapport et régime", "⚙", ["gear", "gear7", "leds", "rpmflex", "rpmcurve", "reactbg"]],
   ["Compteurs à aiguille", "⏲", ["gauge"]],
   ["Chiffres et textes", "123", ["value", "label"]],
@@ -671,7 +732,7 @@ function gradWire(w) {
   bar.onpointerup = bar.onpointercancel = () => { if (dg && dg.moved) { const s0 = g[dg.i]; g.sort((a, b) => a[0] - b[0]); GSEL = g.indexOf(s0); redraw(); } dg = null; };
 }
 function style() {
-  const w = cur(); if (!w) return;
+  const w = cur(); if (!w) return; STYW = w.id;
   $("styT").textContent = "Réglages · " + w.type;
   if (w.rot === undefined) w.rot = 0;
   if (w.type === "gauge" || w.type === "clock") { const D0 = (RSIMC.DEFAULTS || {})[w.type] || {};       /* anciens elements : tous les reglages proposes */
@@ -867,7 +928,7 @@ document.addEventListener("fullscreenchange", () => { if (!document.fullscreenEl
 $("bMenu").onclick = () => {
   $("menu").innerHTML = `<button id="mRen">✏ Renommer le dash</button><button id="mBg">🎨 Couleur de fond de la page</button><button id="mOri">📱 Passer en ${(D.h || 450) > (D.w || 1000) ? "paysage" : "portrait"}</button><button id="mDelP">🗑 Supprimer la page ${PG + 1}</button>
     <button id="mUse">▶ Mettre en page 1 du dash (téléphone)</button><button id="mAddL">＋ Ajouter à mes pages</button><button id="mFull">⛶ Plein écran</button><button id="mOv">🖥 Ajouter aux overlays (écran du PC)</button>
-    <button id="mHelp">❓ Aide</button><button id="mDel" style="color:#ff8a80">🗑 Supprimer ce dash</button>`;
+    <button id="mHelp">❓ Aide</button>${D._builtin ? '<button id="mReset">↺ Réinitialiser (version d\'origine de l\'appli)</button>' : '<button id="mDel" style="color:#ff8a80">🗑 Supprimer ce dash</button>'}`;
   $("mOv").onclick = async () => { if (!(await save())) return;          /* plein ecran : choisi dans la bibliotheque ; petit : ajoute aux overlays en plus */
     if ((D.w || 0) < 1280) await fetch("api/overlays", { method: "POST", body: JSON.stringify({ do: "add", name: D.name, dash: D.id, games: ["*"], pos: "bottomright" }) }).catch(() => null);
     location.href = "overlays.html"; };
@@ -886,7 +947,10 @@ $("bMenu").onclick = () => {
   $("mAddL").onclick = async () => { await save(); if (window.AUTO_ADDED !== D.id) await post("api/action", { action: "live_add:custom:" + D.id }); toast("Ajouté à tes pages"); sheet(null); };
   $("mFull").onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); sheet(null); };
   $("mHelp").onclick = () => alert("＋ : ajouter un élément ou une page.\nToucher un élément : le choisir (cadre rouge). Le glisser pour le déplacer, tirer le coin en bas à droite pour le redimensionner.\n🎨 : ses réglages (donnée affichée, couleurs, police…). ⤢ ⤡ : plus grand / plus petit. ⧉ : dupliquer. ⬆ / ⬇ : calque devant / derrière. ⛶ : plein écran (rendu final).\n◫ : les calques de la page. ↶ : annuler. ✓ : enregistrer.\nAu clavier : flèches = déplacer (Maj = plus vite), Suppr = supprimer, Ctrl+Z = annuler.");
-  $("mDel").onclick = async () => { if (!confirm("Supprimer « " + D.name + " » ?")) return; await post("api/dashboard/delete", { id: D.id }); LIST = []; D = null; history.replaceState(null, "", "editor.html"); home(); sheet(null); };
+  if ($("mReset")) $("mReset").onclick = async () => { if (!D._modified && SAVED === JSON.stringify(D)) return toast("Ce dash est déjà dans sa version d'origine");
+    if (!confirm("Remettre « " + D.name + " » comme à l'origine ? Tes modifications seront perdues.")) return; await post("api/dashboard/delete", { id: D.id });
+    const id = D.id; D = null; sheet(null); try { const j = await (await fetch("api/dashboard?id=" + encodeURIComponent(id), { cache: "no-store" })).json(); if (j && j.pages) { open(j); toast("↺ Dash réinitialisé"); return; } } catch (e) {} home(); };
+  if ($("mDel")) $("mDel").onclick = async () => { if (!confirm("Supprimer « " + D.name + " » ?")) return; await post("api/dashboard/delete", { id: D.id }); LIST = []; D = null; history.replaceState(null, "", "editor.html"); home(); sheet(null); };
   sheet("shMenu");
 };
 async function save() { try { const r = await post("api/dashboard", D); if (r && r.id) D.id = r.id; try { if (r && r.id && sessionStorage.getItem("rsimAddPage")) { sessionStorage.removeItem("rsimAddPage");      /* « nouvelle page vide » depuis le dash : ce dash devient une page du jeu */

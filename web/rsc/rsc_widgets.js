@@ -115,9 +115,9 @@
       st.temp = ty.temp; st.wear = ty.wear; st.brake = clamp(num(d.brake), 0, 1);
       const lights = w.lights === "auto" ? !!(d.lights || (+d.lightsStage || 0) >= 1) : w.lights !== "off";
       const HI = ["chaud", "xenon", "barre", "vintage"].indexOf(w.halo || "xenon"), haloH = w.halo === "aucun" ? 0 : 1.4;
-      const sc = Math.min(w.w / (a.w + 120), w.h / (a.h * (1 + (lights ? haloH * 0.55 : 0))));
+      const sc = Math.min(w.w / (a.w + 120), w.h / (a.h * (1 + (lights && k !== "mono" ? haloH * 0.42 : 0))));
       const cy = w.y + w.h - a.h * sc / 2 - 4;
-      AUTO.draw(c, img("autos.webp"), k, w.x + w.w / 2, cy, sc, st, { color: w.finish ? w.color : "", finish: w.finish || "", lights, halo: HI >= 0 && haloH ? img("halos.webp") : null, haloIdx: HI,
+      AUTO.draw(c, img("autos.webp"), k, w.x + w.w / 2, cy, sc, st, { color: w.finish ? w.color : "", finish: w.finish || "", lights, halo: HI >= 0 && haloH ? true : null, haloIdx: HI,
         number: w.number || "", fontFam: w.font || "", labelColor: tcol(w), textScale: tsz(w), tyre: w.tyre || (k === "mono" ? "mono" : "gt"), out: clamp(num(w.out), 0, 1) });
     };
     R.rsctyres = (c, w, d, t) => {
@@ -306,9 +306,16 @@
     { const i = CATALOG.findIndex(x => x[0] === "Boutons réels"); if (i >= 0) CATALOG.splice(i, 1); }      // anciens boutons decoupes : remplaces
     const boxes = [].concat(...Object.keys(BX).map(mm => [["Shift lights · " + BXN[mm], { model: mm, kind: "shift", w: 600, h: 50 }], ["Écran vitesse · " + BXN[mm], { model: mm, kind: "ecran", field: "speed", w: 320, h: 170 }],
       ["Matrice LED · " + BXN[mm], { model: mm, kind: "matrice", w: 700, h: 139 }], ["Jauge carburant · " + BXN[mm], { model: mm, kind: "jauge", field: "fuelFrac", min: 0, max: 1, w: 70, h: 200, color: "#22d04a" }]].map(([n, o]) => [n, "rscbox", o])));
+    /* d283 : tous les elements des manettes, a poser dans n'importe quel dash */
+    const pads = [["Façade manette sport", "rscmanette", { model: "sport", w: 900, h: 400 }], ["Façade manette minimaliste", "rscmanette", { model: "minimal", w: 900, h: 400 }], ["Façade manette futuriste", "rscmanette", { model: "futur", w: 900, h: 400 }],
+      ["Joystick RSC (flèches)", "stick", { skin: "rsc", w: 260, h: 260, color: "#ff2a1a", dead: 0.3 }], ["Croix directionnelle", "rscdpad", { w: 240, h: 240 }],
+      ["Trackpad souris du PC", "pad", { skin: "rsc", mode: "mouse", sens: 2.2, text: "SOURIS", w: 420, h: 280, color: "#ff2a1a" }], ["Trackpad flèches + Entrée", "pad", { skin: "rsc", mode: "fleches", w: 420, h: 280, color: "#ff2a1a" }],
+      ["Bouton manette OK (Entrée)", "rscpadbtn", { text: "OK", key: "ENTER", variant: 3 }], ["Bouton manette Retour (Échap)", "rscpadbtn", { text: "RETOUR", key: "ESC", variant: 2 }],
+      ["Bouton manette Menu (Tab)", "rscpadbtn", { text: "MENU", key: "TAB", variant: 1 }], ["Bouton manette Espace", "rscpadbtn", { text: "ESPACE", key: "SPACE", variant: 4 }]];
+    ["manette.webp", "manette_sport.webp", "manette_minimal.webp", "manette_futur.webp"].forEach(f => { const im = img(f); if (!im.complete) im.addEventListener("load", () => { if (window.RSIMC_onCat) window.RSIMC_onCat(); }, { once: true }); });
     const at = Math.min(CATALOG.length, 1);
     CATALOG.splice(at, 0, ["Boutons photo", "🔴", btn], ["Voyants photo", "💡", voy], ["Rapports photo", "7", gears], ["Instruments photo", "⏲", ins], ["Boîtiers assortis aux fonds", "▣", boxes], ["Matrices LED", "▦", mats], ["Cadrans photo", "◔", dials],
-      ["Voitures et pneus", "🏎", cars.concat(tyres)], ["Cadres d'écran", "▭", []], ["Fonds matières", "▩", fonds], ["Habillage", "🔩", trims]);
+      ["Voitures et pneus", "🏎", cars.concat(tyres)], ["Cadres d'écran", "▭", []], ["Fonds matières", "▩", fonds], ["Habillage", "🔩", trims], ["Manette", "🎮", pads]);
     const fillFrames = () => { const e = CATALOG.find(x => x[0] === "Cadres d'écran"); if (e && CM && !e[2].length) { e[2].push(...Object.keys(CM).map(i => [CM[i].n, "rscframe", { model: i }])); if (window.RSIMC_onCat) window.RSIMC_onCat(); } };
     fillFrames(); const t0 = setInterval(() => { if (CM) { clearInterval(t0); fillFrames(); } }, 300);
     if (window.RSIMC_onCat) window.RSIMC_onCat();

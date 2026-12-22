@@ -237,3 +237,88 @@ def main_manettes(dst):
 
 if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[2] == "manettes":
     main_manettes(sys.argv[1])
+
+
+# ---------------- d283 : familles de dashs inspirees des vraies voitures (paysage 1600x900) ----------------
+def fam_dash(fid, name, fond, mat, ws, note):
+    return {"id": "rsc_fam_" + fid, "name": "RSC " + name, "category": "Familles RSC", "style": name.split(" ")[0], "w": 1600, "h": 900, "bg": "#000000",
+            "note": note, "pages": [{"name": name, "widgets": [wid("rscfond", 0, 0, 1600, 900, model=fond, light=0.55)] + ws}]}
+
+
+def scr(mat, x, y, w, h, field, fmt="num", dec=0, col=RED, al="center", suffix=""):
+    return wid("rscbox", x, y, w, h, model=mat, kind="ecran", field=field, format=fmt, decimals=dec, align=al, font=FONT, color=col, suffix=suffix)
+
+
+def lab(x, y, w, t):
+    return wid("rsctrim", x, y, w, 40, model="plaque_noire", text=t, font=FONT, textSize=100)
+
+
+def lamps(x, y, mat_col=AMB):
+    out, X = [], x
+    for icon, f, txt, mdl, wd in (("mdi:car-brake-abs", "absActive", "", "v_rond", 80), ("mdi:car-traction-control", "tcActive", "", "v_rond", 80), ("", "limiter", "PIT", "v_rect", 128), ("mdi:car-light-dimmed", "lights", "", "v_carre", 80)):
+        out.append(wid("rscvoyant", X, y, wd, 80, model=mdl, icon=icon, text=txt, font=FONT, color=GRN if f == "lights" else mat_col, field=f, op="==", v=1)); X += wd + 14
+    return out
+
+
+def families():
+    NUM[0] = 5000
+    F = []
+    m = "carbone_brillant"     # GT3 moderne : ecran couleur, delta, reglages en direct
+    F.append(fam_dash("gt3", "GT3 moderne", "carbone_brillant", m, [
+        wid("rscbox", 300, 20, 1000, 74, model=m, kind="shift"),
+        wid("rscgear", 640, 120, 320, 470, frame=m, inner="m1", color=RED),
+        lab(40, 120, 540, "DELTA"), scr(m, 40, 164, 540, 130, "delta", "delta", 2, GRN),
+        lab(40, 310, 260, "TOUR"), scr(m, 40, 354, 260, 100, "cur", "time"), lab(320, 310, 260, "MEILLEUR"), scr(m, 320, 354, 260, 100, "best", "time"),
+        lab(40, 470, 540, "VITESSE"), scr(m, 40, 514, 540, 110, "speed"),
+        lab(1020, 120, 170, "TC"), scr(m, 1020, 164, 170, 100, "tc", col=AMB), lab(1200, 120, 170, "ABS"), scr(m, 1200, 164, 170, 100, "abs", col=AMB), lab(1380, 120, 180, "BB"), scr(m, 1380, 164, 180, 100, "bb", dec=1, col=BLU),
+        lab(1020, 280, 260, "CARBU (TOURS)"), scr(m, 1020, 324, 260, 100, "fuelLaps", dec=1, col=GRN), lab(1300, 280, 260, "POSITION"), scr(m, 1300, 324, 260, 100, "pos"),
+        wid("rsctyres", 1060, 450, 380, 260, tyre="", center="chassis", font=FONT), wid("rscbox", 1470, 450, 80, 260, model=m, kind="jauge", field="fuelFrac", min=0, max=1, color=GRN),
+        wid("rscbox", 460, 640, 680, 135, model=m, kind="matrice", content="auto", color=RED)] + lamps(40, 700), "Écran couleur de GT3 : delta en grand, réglages TC/ABS/BB, pneus et carburant."))
+    m = "carbone_forge"        # rallye moderne : compte-tours analogique, rapport enorme
+    F.append(fam_dash("rallye", "Rallye moderne", "carbone_forge", m, [
+        wid("rscinstr", 40, 110, 560, 560, model="compteur", field="rpm", max=9000, maxField="maxRpm", div=1000, ticks=9, unit="x1000", font=FONT, stretch=False),
+        wid("rscbox", 300, 20, 1000, 74, model=m, kind="shift"),
+        wid("rscgear", 650, 120, 330, 500, frame=m, inner="m1", color=RED),
+        lab(1030, 120, 530, "VITESSE"), scr(m, 1030, 164, 530, 140, "speed"),
+        lab(1030, 320, 530, "TEMPS"), scr(m, 1030, 364, 530, 120, "cur", "time"),
+        lab(1030, 500, 260, "EAU °C"), scr(m, 1030, 544, 260, 100, "water", col=AMB), lab(1300, 500, 260, "TURBO"), scr(m, 1300, 544, 260, 100, "turbo", dec=2, col=BLU),
+        wid("rscbox", 650, 650, 330, 120, model=m, kind="matrice", content="auto", color=RED),
+        wid("rsccar", 1060, 660, 260, 220, model="rallye_wrc", lights="auto", halo="barre"), wid("rscbox", 1470, 660, 80, 220, model=m, kind="jauge", field="fuelFrac", min=0, max=1, color=GRN)] + lamps(40, 760),
+        "Rallye moderne : grand compte-tours analogique, rapport énorme, eau et turbo."))
+    m = "alu"                  # tourisme annees 80/90 : deux cadrans a aiguilles
+    F.append(fam_dash("tourisme", "Tourisme vintage", "alu_brosse", m, [
+        wid("rscdial", 40, 90, 560, 560, model="blanc", field="rpm", min=0, max=8000, div=1000, ticks=8, redFrom=2, unit="x1000 tr/min", font="", stretch=False),
+        wid("rscdial", 1000, 90, 560, 560, model="blanc", field="speed", min=0, max=280, ticks=8, redFrom=0, unit="km/h", stretch=False),
+        wid("rscgear", 650, 150, 300, 420, frame=m, inner="m1", color=AMB),
+        wid("rscinstr", 640, 610, 320, 200, model="compteur_p", field="water", min=40, max=130, unit="°C eau", font=FONT, stretch=False),
+        wid("rscinstr", 1040, 690, 230, 150, model="compteur_p", field="oil", min=40, max=150, unit="°C huile", font=FONT, stretch=False),
+        wid("rscbox", 1300, 680, 70, 190, model=m, kind="jauge", field="fuelFrac", min=0, max=1, color=AMB)] + lamps(40, 740),
+        "Tourisme des années 80-90 : deux cadrans à aiguilles, températures et voyants."))
+    m = "anodise"              # drift : regime et turbo avant tout
+    F.append(fam_dash("drift", "Drift", "anodise_noir", m, [
+        wid("rscinstr", 40, 30, 1520, 110, model="shift10", start=0.75, font=FONT),
+        wid("rscdial", 40, 170, 600, 600, model="orange", field="rpm", min=0, max=9000, div=1000, ticks=9, redFrom=2, unit="x1000", stretch=False),
+        wid("rscgear", 670, 170, 300, 470, frame=m, inner="m1", color=RED),
+        lab(1000, 170, 560, "TURBO (BAR)"), scr(m, 1000, 214, 560, 160, "turbo", dec=2, col=BLU),
+        lab(1000, 390, 560, "VITESSE"), scr(m, 1000, 434, 560, 140, "speed"),
+        lab(1000, 590, 270, "EAU"), scr(m, 1000, 634, 270, 100, "water", col=AMB), lab(1290, 590, 270, "HUILE"), scr(m, 1290, 634, 270, 100, "oil", col=AMB),
+        wid("rscbox", 670, 670, 300, 110, model=m, kind="matrice", content="auto", color=RED)] + lamps(1000, 780),
+        "Drift : grand compte-tours, shift lights tardifs, turbo et températures."))
+    m = "carbone_mat"          # monoplace : compact, LED sur toute la largeur
+    F.append(fam_dash("f1", "Monoplace", "carbone_mat", m, [
+        wid("rscinstr", 40, 20, 1520, 100, model="shift10", start=0.8, font=FONT),
+        wid("rscgear", 640, 150, 320, 470, frame=m, inner="m1", color="#ffffff"),
+        lab(40, 150, 560, "DELTA"), scr(m, 40, 194, 560, 150, "delta", "delta", 3, GRN),
+        lab(40, 360, 270, "DERNIER"), scr(m, 40, 404, 270, 100, "last", "time"), lab(330, 360, 270, "MEILLEUR"), scr(m, 330, 404, 270, 100, "best", "time", col="#b23cff"),
+        lab(40, 520, 560, "VITESSE"), scr(m, 40, 564, 560, 110, "speed"),
+        lab(1000, 150, 180, "BB"), scr(m, 1000, 194, 180, 110, "bb", dec=1, col=BLU), lab(1190, 150, 180, "TC"), scr(m, 1190, 194, 180, 110, "tc", col=AMB), lab(1380, 150, 180, "MAP"), scr(m, 1380, 194, 180, 110, "map", col=GRN),
+        lab(1000, 320, 270, "POSITION"), scr(m, 1000, 364, 270, 110, "pos"), lab(1290, 320, 270, "TOUR"), scr(m, 1290, 364, 270, 110, "lap"),
+        wid("rsccar", 1060, 500, 300, 360, model="mono", lights="off"), wid("rscbox", 1440, 520, 80, 320, model=m, kind="jauge", field="fuelFrac", min=0, max=1, color=GRN),
+        wid("rscbox", 460, 680, 680, 135, model=m, kind="matrice", content="auto", color=RED)] + lamps(40, 760),
+        "Monoplace : LED sur toute la largeur, delta au millième, BB / TC / MAP."))
+    return F
+
+
+if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[2] == "familles":
+    for d in families():
+        json.dump(d, open(os.path.join(sys.argv[1], d["id"] + ".json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

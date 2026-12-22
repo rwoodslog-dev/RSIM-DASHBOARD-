@@ -306,6 +306,8 @@ class State:
                         self.dashes[dsh["id"]] = dsh
 
     def save_dash(self, dsh):
+        for k in ("_builtin", "_modified"):                      # d283 : infos d'affichage de l'editeur, pas enregistrees
+            dsh.pop(k, None)
         dsh["id"] = re.sub(r"[^a-zA-Z0-9_-]", "_", dsh.get("id") or "dash_%d" % int(time.time()))
         save_json(os.path.join(DASH_DIR, dsh["id"] + ".json"), dsh)
         self.dashes[dsh["id"]] = dsh
@@ -353,7 +355,8 @@ class State:
             prof.append({"id": "custom:" + dsh["id"], "name": ("🎛 " if dsh.get("category") == "Button box" else "▤ " if dsh.get("type") == "multi" else "★ ") + dsh.get("name", dsh["id"]),
                          "family": "custom", "cat": dsh.get("category", "Mes dashboards perso"),
                          "aspect": "16:9" if dsh.get("w") == 1600 else None, "games": [], "match": dsh.get("match", []),
-                         "builtin": dsh["id"] in getattr(self, "builtin", ()), "mode": dsh.get("mode")})
+                         "builtin": dsh["id"] in getattr(self, "builtin", ()), "mode": dsh.get("mode"),
+                         "modified": dsh["id"] in getattr(self, "builtin", ()) and os.path.isfile(os.path.join(DASH_DIR, dsh["id"] + ".json"))})
         return prof
 
     # ---- dash en direct (pages)
@@ -1002,6 +1005,13 @@ def source_loop(st):
     last_scan = 0
     while True:
         try:
+            pv = getattr(st, "preview", None)                       # d283 : apercu sans jeu (tour de demo) lance depuis le PC
+            if pv is not None and cur is None:
+                cur = pv
+            elif pv is None and cur is not None and getattr(cur, "_rsc_preview", False):
+                cur = None
+                st.publish(None)
+                continue
             if cur is None:
                 if time.time() - last_scan > 1.5:
                     last_scan = time.time()
@@ -1469,6 +1479,8 @@ def make_handler(st):
                 if (q.get("id") or [""])[0] == "__live":
                     return self.send(200, st.live_dash())
                 dsh = st.dashes.get((q.get("id") or [""])[0])
+                if dsh and dsh.get("id") in st.builtin:              # d283 : dash fourni avec l'appli -> l'editeur propose « Reinitialiser »
+                    dsh = dict(dsh, _builtin=True, _modified=os.path.isfile(os.path.join(DASH_DIR, dsh["id"] + ".json")))
                 return self.send(200 if dsh else 404, dsh or {"error": "introuvable"})
             if p == "/api/joy":
                 lp = st.joy.last_press if st.joy else None
@@ -2473,6 +2485,19 @@ def make_handler(st):
                 st.binds_rev = getattr(st, "binds_rev", 0) + 1
                 save_json(BINDS, st.binds)
                 return self.send(200, {"ok": True, "rev": st.binds_rev})
+            if p == "/api/preview":                                # d283 : apercu des dashs avec un faux tour (pas de jeu lance)
+                on = bool(data.get("on"))
+                if on and getattr(st, "preview", None) is None:
+                    d0 = telemetry.Demo()
+                    d0._rsc_preview = True
+                    try:
+                        d0.set_car("Voiture de démo", "Aperçu RSC", 8500)
+                    except Exception:
+                        pass
+                    st.preview = d0
+                elif not on:
+                    st.preview = None
+                return self.send(200, {"ok": True, "on": getattr(st, "preview", None) is not None})
             if p == "/api/demo" and st.demo:
                 prof = next((x for x in st.all_profiles() if x["id"] == data.get("profile")), None)
                 if prof:

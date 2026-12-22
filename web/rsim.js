@@ -4330,11 +4330,12 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   // points de page + nom de la page (affiche 1,5 s apres un changement)
   function overlay(c, v, W, H, t, changedAt) {
     if (!v.multi || v.multi.count < 2) return;
+    const age = t - changedAt, fa = window.RSIM_DOTS === "always" ? 1 : age < 2 ? 1 : Math.max(0, 1 - (age - 2) * 2);   // d283 : points discrets, visibles 2 s apres un changement de page
+    if (fa <= 0.01) return;
     const n = v.multi.count, r = H * 0.0065, gap = r * 3.4, x0 = W / 2 - (n - 1) * gap / 2, y = H - r * 1.7;
-    c.save();
+    c.save(); c.globalAlpha = fa;
     for (let i = 0; i < n; i++) { c.beginPath(); c.arc(x0 + i * gap, y, r, 0, Math.PI * 2);
       c.fillStyle = i === v.multi.index ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.25)"; c.fill(); }
-    const age = t - changedAt;
     if (age < 1.5) {
       const a = Math.min(1, (1.5 - age) * 2), label = (v.multi.index + 1) + " / " + n + (v.multi.name ? "  ·  " + v.multi.name : "");
       c.globalAlpha = a; c.font = "700 " + Math.round(H * 0.045) + "px Rajdhani, Roboto, sans-serif";
