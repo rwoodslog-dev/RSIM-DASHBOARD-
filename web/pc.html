@@ -177,7 +177,7 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
           <div class="chips" id="sPages" hidden></div>
           <span style="color:var(--m);font-size:12px">Aperçu avec une fausse télémétrie (le dash bouge comme en course)</span>
           <button class="btn2" id="sFull">⛶ Voir en grand</button>
-          <button class="btn" id="sUse">Mettre sur mon téléphone</button>
+          <button class="btn" id="sUse">Mettre sur un écran…</button>
           <button class="btn2" id="sCar" hidden></button>
           <div class="row2"><button class="btn2" id="sEdit">Modifier</button><button class="btn2" id="sReset" hidden title="Revenir à la version fournie avec l'appli">↺ Réinitialiser</button><button class="btn2" id="sShare">Partager</button></div>
           <button class="btn2 dan" id="sDel">Supprimer</button>
@@ -357,13 +357,14 @@ function pickDash(scrName, done) {
   const FAMG = "Familles RSC · comme les vraies voitures", PHG = "Dashs photo RSC par jeu";
   const grp = p => p.family === "custom" ? (/^RSC (GT3|Rallye|Tourisme|Drift|Monoplace)/.test(p.name || "") || /Familles RSC/.test(p.cat || "") ? FAMG : /^RSC /.test(p.name || "") || /Dashs RSC/.test(p.cat || "") ? PHG : "Mes dashs")
     : p.family === "simhub" ? "Dashs SimHub" : "Dashs de base";
-  const all = auto.map(id => ({ id, n: pname(id), g: "Pages automatiques" })).concat(profiles.filter(p => !isBox(p)).map(p => ({ id: p.id, n: clean(p.name), g: grp(p) })));
-  const STY = [["", "Tous"], ["gt3|gt |gt$|lmgt|ffb", "GT / GT3"], ["rall|wrc|stage", "Rallye"], ["vintage|tourisme|classic|ancien|retro", "Vintage / tourisme"], ["drift", "Drift"], ["mono|f1|formula|formule", "Monoplace"], ["@mine", "Mes dashs"]];
+  const BXG = "Button box et manettes";
+  const all = auto.map(id => ({ id, n: pname(id), g: "Pages automatiques" })).concat(profiles.map(p => ({ id: p.id, n: clean(p.name), g: isBox(p) || /manette/i.test(p.name || "") ? BXG : grp(p) })));
+  const STY = [["", "Tous"], ["@box", "Button box et manettes"], ["gt3|gt |gt$|lmgt|ffb", "GT / GT3"], ["rall|wrc|stage", "Rallye"], ["vintage|tourisme|classic|ancien|retro", "Vintage / tourisme"], ["drift", "Drift"], ["mono|f1|formula|formule", "Monoplace"], ["@mine", "Mes dashs"]];
   let sty = ""; $("pkS").innerHTML = STY.map(([k, n]) => `<button type="button" data-s="${k}" class="${k === sty ? "on" : ""}">${n}</button>`).join("");
   $("pkS").querySelectorAll("[data-s]").forEach(b => b.onclick = () => { sty = b.dataset.s; $("pkS").querySelectorAll("[data-s]").forEach(x => x.classList.toggle("on", x === b)); draw(); });
-  const draw = () => { const q = $("pkQ").value.trim().toLowerCase(), re = sty && sty !== "@mine" ? new RegExp(sty, "i") : null;
-    const L = all.filter(x => (!q || x.n.toLowerCase().includes(q)) && (!sty || (sty === "@mine" ? x.g === "Mes dashs" : re.test(x.n)))), G = $("pkG"); G.innerHTML = "";
-    [FAMG, "Mes dashs", PHG, "Pages automatiques", "Dashs de base", "Dashs SimHub"].forEach(g => { const it = L.filter(x => x.g === g); if (!it.length) return;
+  const draw = () => { const q = $("pkQ").value.trim().toLowerCase(), re = sty && sty[0] !== "@" ? new RegExp(sty, "i") : null;
+    const L = all.filter(x => (!q || x.n.toLowerCase().includes(q)) && (!sty || (sty === "@mine" ? x.g === "Mes dashs" : sty === "@box" ? x.g === BXG : re.test(x.n)))), G = $("pkG"); G.innerHTML = "";
+    [FAMG, "Mes dashs", PHG, BXG, "Pages automatiques", "Dashs de base", "Dashs SimHub"].forEach(g => { const it = L.filter(x => x.g === g); if (!it.length) return;
       const h = document.createElement("h3"); h.textContent = g; G.appendChild(h); const gr = document.createElement("div"); gr.className = "pkg" + (g === FAMG ? " big" : ""); G.appendChild(gr);
       it.forEach(x => { const b = document.createElement("button"); b.type = "button"; b.className = "pk"; b.innerHTML = '<div data-pv></div><span></span>'; b.querySelector("span").textContent = x.n;
         gr.appendChild(b); new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { o.disconnect(); pagePv(b.querySelector("[data-pv]"), x.id); } }).observe(b);
@@ -439,7 +440,7 @@ function scrRender() {
   if (sig === scrSig) return; scrSig = sig;
   const L = $("scrL"); L.innerHTML = "";
   if (!dv.length) { L.innerHTML = '<span style="color:var(--m)">Aucun écran pour l\'instant : scanne le code ci-dessous avec ton téléphone.</span>'; return; }
-  const opts = '<option value="">＋ Ajouter une page…</option><option value="auto">Dash de la voiture (automatique)</option><option value="carplay">Écran Auto (CarPlay)</option>' + profiles.filter(p => !isBox(p)).map(p => `<option value="${p.id}">${clean(p.name).replace(/</g, "&lt;")}</option>`).join("");
+  const opts = '<option value="">＋ Ajouter une page…</option><option value="auto">Dash de la voiture (automatique)</option><option value="carplay">Écran Auto (CarPlay)</option>' + profiles.map(p => `<option value="${p.id}">${clean(p.name).replace(/</g, "&lt;")}</option>`).join("");
   const common = [LIVE.main || "auto"].concat(LIVE.extra || []);
   dv.forEach(d => {
     const own = d.mode === "pages", list = own ? ((d.sets || {})["*"] || []) : common;
@@ -588,10 +589,34 @@ function dSide() {
   $("sSub").textContent = [p.game, (p.match || []).slice(0, 4).join(", ")].filter(Boolean).join(" · ") || p.cat || "";
   const f = state.frame || {}; $("sCar").hidden = !f.connected || p.family === "carplay";
   if (f.connected) $("sCar").textContent = "Toujours pour la " + (f.car || "voiture en cours");
-  $("sUse").textContent = LIVE.main === p.id ? "✓ Sur mon téléphone" : "Mettre sur mon téléphone";
+  { const on = scrList().filter(s => s.list.includes(p.id)).map(s => s.name); $("sUse").textContent = on.length ? "✓ Sur " + on.join(", ") + " · changer…" : "Mettre sur un écran…"; }
   $("sEdit").hidden = ["carplay", "auto"].includes(p.family) || /^auto/.test(p.id); $("sReset").hidden = !(dsh && p.builtin && p.modified); $("sShare").hidden = !dsh; $("sDel").hidden = !(dsh && isMine(p) || p.family === "simhub");
 }
-$("sUse").onclick = async () => { await post("api/action", { action: "dash:" + dSel.id }); LIVE = await (await fetch("api/live")).json(); toast("« " + clean(dSel.name) + " » est sur ton téléphone"); dGrid(); dSide(); };
+/* d288 : choisir SUR QUEL ECRAN (iPhone, Android, tablette…) on met le dash ; chaque ecran peut avoir ses propres pages */
+function scrList() { const common = [LIVE.main || "auto"].concat(LIVE.extra || []);
+  return (DEV.devices || []).filter(d => d.role !== "remote" && d.role !== "box" && (d.online || d.role || d.ip || d.name))
+    .map(d => ({ d, name: d.name || "Écran " + d.code, own: d.mode === "pages", list: d.mode === "pages" ? ((d.sets || {})["*"] || []) : common })); }
+async function putOn(s, id, first) {
+  const base = s.list.filter(x => x !== id), nl = first ? [id].concat(base) : base.concat([id]);
+  const sets = Object.assign({}, s.d.sets || {}, { "*": nl });                        /* l'ecran passe en « pages de cet ecran » : les autres ne changent pas */
+  await devPostPc({ action: "update", code: s.d.code, mode: "pages", sets }); }
+$("sUse").onclick = () => { const p = dSel, L = scrList(); let M = document.getElementById("putM");
+  if (!M) { M = document.createElement("div"); M.id = "putM"; M.className = "mod"; document.body.appendChild(M); }
+  M.hidden = false; M.innerHTML = `<div class="p" style="width:520px;max-height:86vh;overflow:auto"><div style="display:flex;align-items:center;gap:10px"><b style="font-size:19px;flex:1">Mettre « ${clean(p.name).replace(/</g, "&lt;")} » sur…</b><button type="button" id="putX" class="btn2">✕</button></div>
+    <span style="color:var(--m);font-size:14px">Chaque écran garde ses propres pages : ce que tu mets sur l'iPhone ne change pas l'Android.</span>
+    <div id="putL" style="display:flex;flex-direction:column;gap:10px;margin-top:12px"></div></div>`;
+  const box = M.querySelector("#putL");
+  if (!L.length) box.innerHTML = '<span style="color:var(--m)">Aucun écran relié : scanne le code dans Accueil › Mes écrans.</span>';
+  L.forEach(s => { const r = document.createElement("div"), has = s.list.includes(p.id), kind = (s.d.kind || s.d.kindAuto) === "ios" ? "iPhone" : "Android";
+    r.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#111317;border:1px solid #2a2e36;border-radius:12px;padding:10px 12px";
+    r.innerHTML = `<div style="flex:1;min-width:160px"><b>${s.name.replace(/</g, "&lt;")}</b><div style="color:var(--m);font-size:13px">${kind} · ${s.d.online ? "connecté" : "pas connecté"} · ${s.list.length} page${s.list.length > 1 ? "s" : ""}${has ? " · déjà dessus (page " + (s.list.indexOf(p.id) + 1) + ")" : ""}</div></div>
+      <button type="button" class="btn" data-f="1">Afficher maintenant (page 1)</button><button type="button" class="btn2" data-f="0">Ajouter à la suite</button>${has ? '<button type="button" class="btn2" data-rm="1">Retirer</button>' : ""}`;
+    r.querySelectorAll("[data-f]").forEach(b => b.onclick = async () => { await putOn(s, p.id, b.dataset.f === "1"); M.hidden = true; scrSig = ""; await goRefresh();
+      toast("« " + clean(p.name) + " » " + (b.dataset.f === "1" ? "affiché sur " : "ajouté à ") + s.name); dSide(); });
+    const rm = r.querySelector("[data-rm]"); if (rm) rm.onclick = async () => { const nl = s.list.filter(x => x !== p.id);
+      await devPostPc({ action: "update", code: s.d.code, mode: "pages", sets: Object.assign({}, s.d.sets || {}, { "*": nl.length ? nl : ["auto"] }) }); M.hidden = true; scrSig = ""; await goRefresh(); toast("Retiré de " + s.name); dSide(); };
+    box.appendChild(r); });
+  M.querySelector("#putX").onclick = () => { M.hidden = true; }; M.onclick = e => { if (e.target === M) M.hidden = true; }; };
 $("sCar").onclick = async () => { const f = state.frame; await post("api/assign", { game: f.game, car: f.car, profile: dSel.id }); await post("api/action", { action: "dash_auto" });
   LIVE = await (await fetch("api/live")).json(); toast("« " + clean(dSel.name) + " » pour " + f.car); dSide(); };
 $("sEdit").onclick = async () => { const p = dSel; if (p.family === "custom") return location.href = "editor.html?back=pc&id=" + encodeURIComponent(p.id.slice(7));
