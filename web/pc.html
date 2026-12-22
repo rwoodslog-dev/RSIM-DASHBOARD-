@@ -274,6 +274,7 @@ const sample = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, speed: 187, 
   bb: 52.4, water: 91, oil: 104, tyreT: [62, 84, 92, 107], tyreP: [1.72, 1.74, 1.69, 1.70], brakeT: [450, 460, 380, 390], lap: 7, pos: 4, cur: 41.233,
   last: 89.412, best: 88.903, delta: -0.214, ffbPct: 70 };
 let SCRG = (() => { try { return localStorage.getItem("scrG") || "*"; } catch (e) { return "*"; } })();
+const DELETED = new Map();   /* d293 : dashs supprimes a l'instant : ne reviennent pas si le PC repond encore l'ancienne liste */
 let state = { frame: {} }, DEV = { devices: [] }, profiles = [], customs = {}, LIVE = { main: "auto" };
 
 /* ---------- navigation : 1 rubrique = 1 endroit ; pages existantes integrees sans leur en-tete ---------- */
@@ -547,7 +548,7 @@ function gamesOf(p) { if (!p) return []; const out = new Set(); [p.game].concat(
   const m = /(?:rsc_(?:bb|dash)_|bbg_)(acr|acc|ac|lmu|r3e|ams2)\b/.exec(p.id || "") || /^sh:(lmgt3|acr)_/.exec(p.id || ""); if (m) out.add(GCODE[m[1]]);
   if (/^sh:/.test(p.id || "") && !out.size && /rally|r5|rally4|208|polo|i20|integrale|lancia/i.test(p.id)) out.add("AC Rally");
   return [...out]; }
-const gameOk = (p, g) => { if (!g) return true; const L = gamesOf(p); return !L.length || L.includes(g); };
+const gameOk = (p, g) => !g || gamesOf(p).includes(g);          /* d293 : filtre strict : seulement les dashs de ce jeu */
 const gameRank = (p, g) => g && gamesOf(p).includes(g) ? 0 : 1;
 let dGame = "";
 function dGroups() {
@@ -563,8 +564,8 @@ function dGroups() {
 function dRender() {
   const G = dGroups(); if (!G.some(g => g[0] === dTab)) dTab = G[0][0];
   const ch = $("dChips"); ch.innerHTML = "";
-  G.forEach(([k, l]) => { const b = document.createElement("button"); b.className = "chip" + (k === dTab ? " on" : ""); b.textContent = k + " (" + l.length + ")";
-    b.onclick = () => { dTab = k; dRender(); }; ch.appendChild(b); });
+  G.forEach(([k, l]) => { const b = document.createElement("button"); b.className = "chip" + (k === dTab && !dGame ? " on" : ""); b.textContent = k + " (" + l.length + ")";
+    b.onclick = () => { dTab = k; dGame = ""; dRender(); }; ch.appendChild(b); });
   const on = document.createElement("a"); on.className = "chip"; on.href = "enligne.html"; on.textContent = "Officiels et communauté ↗"; on.style.textDecoration = "none"; on.style.color = "#fff"; ch.appendChild(on);
   const s = document.createElement("input"); s.className = "search"; s.placeholder = "Rechercher un jeu, une voiture…"; s.value = dQ;
   s.oninput = () => { dQ = s.value; dGrid(); }; ch.appendChild(s);
@@ -577,7 +578,8 @@ function dRender() {
 function dGrid() {
   const g = $("dGrid"); g.innerHTML = ""; thumbs = [];
   const q = dQ.trim().toLowerCase();
-  const l = (dGroups().find(x => x[0] === dTab) || [, []])[1].filter(p => (!q || [p.name, p.game, p.cat, ...(p.match || []), ...(p.games || [])].join(" ").toLowerCase().includes(q)) && gameOk(p, dGame))
+  const src = dGame ? profiles : (dGroups().find(x => x[0] === dTab) || [, []])[1];     /* d293 : un jeu choisi = TOUS ses dashs (RSC, SimHub, les miens, button box) */
+  const l = src.filter(p => (!q || [p.name, p.game, p.cat, ...(p.match || []), ...(p.games || [])].join(" ").toLowerCase().includes(q)) && gameOk(p, dGame))
     .sort((a, b) => gameRank(a, dGame) - gameRank(b, dGame));
   l.forEach(p => { const el = document.createElement("div"); el.className = "dc" + (dSel && dSel.id === p.id ? " sel" : "");
     const dsh = p.family === "custom" ? customs[p.id.slice(7)] : null, a = dsh ? (dsh.w ? [dsh.w, dsh.h] : RSIMM.isMulti(dsh) ? [1600, 900] : [RSIMC.W, RSIMC.H]) : (RSIM.ASPECT && RSIM.ASPECT[p.family]) || [1600, 900];
@@ -660,8 +662,8 @@ $("sReset").onclick = async () => { const p = dSel; if (!confirm("Remettre « " 
   await post("api/dashboard/delete", { id: p.id.slice(7) }); toast("↺ Dash réinitialisé"); setTimeout(() => location.reload(), 600); };
 $("sShare").onclick = () => location.href = "enligne.html";
 $("sDel").onclick = async () => { if (!confirm("Supprimer « " + clean(dSel.name) + " » ?")) return;
-  const del = dSel; dSel = null; profiles = profiles.filter(p => p.id !== del.id); if (del.family === "custom") delete customs[del.id.slice(7)];
-  dSide(); dGrid(); scrSig = "";
+  const del = dSel; dSel = null; DELETED.set(del.id, Date.now()); profiles = profiles.filter(p => p.id !== del.id); if (del.family === "custom") delete customs[del.id.slice(7)];
+  dRender(); dSide(); scrSig = "";                                                    /* d293 : disparait tout de suite (compteurs compris), sans recharger la page */
   try { const r = del.family === "simhub" ? await post("api/simhub/delete", { id: del.id }) : await post("api/dashboard/delete", { id: del.id.slice(7) });
     toast(r && r.ok === false ? "Suppression impossible : " + (r.error || "") : "Supprimé"); } catch (e) { toast("Suppression impossible"); }
   dLoad(); };
@@ -695,7 +697,7 @@ $("shRGo").onclick = async () => {
 $("shFile").onchange = e => { shImport([...e.target.files]); e.target.value = ""; };
 async function dLoad() {
   const cj = await (await fetch("cars.json", { cache: "no-store" })).json();
-  profiles = cj.profiles.filter(p => RSIMAPI.inMode(p) && p.cat !== "Multi-pages" && !/^▤/.test(p.name || "") && p.id !== "custom:__live");
+  profiles = cj.profiles.filter(p => RSIMAPI.inMode(p) && p.cat !== "Multi-pages" && !/^▤/.test(p.name || "") && p.id !== "custom:__live" && !(Date.now() - (DELETED.get(p.id) || 0) < 120000));
   let all = null; try { all = await (await fetch("api/dashboards?full=1", { cache: "no-store" })).json(); } catch (e) {}
   if (all && !Array.isArray(all) && typeof all === "object") customs = all;
   else { const list = await (await fetch("api/dashboards")).json(); customs = {};
