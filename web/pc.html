@@ -236,7 +236,7 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
     <button class="btn2" id="lgSkip" style="background:none;color:var(--m)">Plus tard</button>
   </div></div>
 <div id="pkM" class="mod" hidden><div class="p" style="width:1100px;height:86vh"><div style="display:flex;gap:10px;align-items:center"><b id="pkT" style="font-size:18px;flex:1"></b><button id="pkX" type="button" style="padding:8px 16px;border-radius:10px;border:1px solid var(--l);background:#1b1f26;color:#fff;font-family:inherit;cursor:pointer">Fermer</button></div>
-  <input id="pkQ" type="search" placeholder="Chercher un dash…"><div id="pkS" class="pks"></div><div id="pkG" style="overflow:auto;flex:1"></div></div></div>
+  <input id="pkQ" type="search" placeholder="Chercher un dash…"><div id="pkS" class="pks"></div><div id="pkJ" class="pks"></div><div id="pkG" style="overflow:auto;flex:1"></div></div></div>
 <div id="devM" class="mod" hidden><div class="p" style="width:420px">
   <b style="font-size:20px">Paramètres de l'écran</b>
   <label>Nom<input id="dmN"></label>
@@ -367,17 +367,20 @@ function pickDash(scrName, done) {
     return added; };
   addScreens(); setTimeout(() => { if (addScreens() && !M.hidden) draw(); }, 1500); setTimeout(() => { if (addScreens() && !M.hidden) draw(); }, 4000);
   const STY = [["", "Tous"], ["@box", "Button box et manettes"], ["gt3|gt |gt$|lmgt|ffb", "GT / GT3"], ["rall|wrc|stage", "Rallye"], ["vintage|tourisme|classic|ancien|retro", "Vintage / tourisme"], ["drift", "Drift"], ["mono|f1|formula|formule", "Monoplace"], ["@mine", "Mes dashs"]];
+  let pj = SCRG && SCRG !== "*" ? (gCanon(SCRG) || SCRG) : "";                       /* d291 : filtre par jeu (celui choisi dans Pret a rouler par defaut) */
+  const pjDraw = () => { $("pkJ").innerHTML = ['<button type="button" data-j="" class="' + (pj ? "" : "on") + '">Tous les jeux</button>'].concat(GAMEF.map(g => `<button type="button" data-j="${g}" class="${g === pj ? "on" : ""}">${g}</button>`)).join("");
+    $("pkJ").querySelectorAll("[data-j]").forEach(b => b.onclick = () => { pj = b.dataset.j; pjDraw(); draw(); }); };
   let sty = ""; $("pkS").innerHTML = STY.map(([k, n]) => `<button type="button" data-s="${k}" class="${k === sty ? "on" : ""}">${n}</button>`).join("");
   $("pkS").querySelectorAll("[data-s]").forEach(b => b.onclick = () => { sty = b.dataset.s; $("pkS").querySelectorAll("[data-s]").forEach(x => x.classList.toggle("on", x === b)); draw(); });
   const draw = () => { const q = $("pkQ").value.trim().toLowerCase(), re = sty && sty[0] !== "@" ? new RegExp(sty, "i") : null;
-    const L = all.filter(x => (!q || x.n.toLowerCase().includes(q)) && (!sty || (sty === "@mine" ? x.g === "Mes dashs" : sty === "@box" ? x.g === BXG : re.test(x.n)))), G = $("pkG"); G.innerHTML = "";
+    const L = all.filter(x => (!q || x.n.toLowerCase().includes(q)) && (!sty || (sty === "@mine" ? x.g === "Mes dashs" : sty === "@box" ? x.g === BXG : re.test(x.n))) && gameOk(profiles.find(p => p.id === String(x.id).replace(/@\d+$/, "")), pj)), G = $("pkG"); G.innerHTML = "";
     [FAMG, "Mes dashs", PHG, BXG, "Pages automatiques", "Dashs de base", "Dashs SimHub"].forEach(g => { const it = L.filter(x => x.g === g); if (!it.length) return;
       const h = document.createElement("h3"); h.textContent = g; G.appendChild(h); const gr = document.createElement("div"); gr.className = "pkg" + (g === FAMG ? " big" : ""); G.appendChild(gr);
       it.forEach(x => { const b = document.createElement("button"); b.type = "button"; b.className = "pk"; b.innerHTML = '<div data-pv></div><span></span>'; b.querySelector("span").textContent = x.n;
         gr.appendChild(b); new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { o.disconnect(); pagePv(b.querySelector("[data-pv]"), x.id); } }).observe(b);
         b.onclick = async () => { M.hidden = true; await done(x.id); toast("Ajouté : " + x.n); }; }); });
     if (!L.length) G.innerHTML = '<span style="color:var(--m)">Aucun dash ne correspond.</span>'; };
-  $("pkQ").oninput = draw; $("pkX").onclick = () => { M.hidden = true; }; M.onclick = e => { if (e.target === M) M.hidden = true; }; draw(); setTimeout(() => $("pkQ").focus(), 50);
+  pjDraw(); $("pkQ").oninput = draw; $("pkX").onclick = () => { M.hidden = true; }; M.onclick = e => { if (e.target === M) M.hidden = true; }; draw(); setTimeout(() => $("pkQ").focus(), 50);
 }
 function devSettings(d) {
   $("dmN").value = d.name || ""; $("dmK").value = d.kind || ""; $("dmS").checked = !!d.sync; $("dmVU").value = d.volUp || "page"; $("dmVD").value = d.volDown || "page";
@@ -533,6 +536,20 @@ let dPg = null;
 const isBox = p => p.cat === "Button box" || /^custom:(bb|bbg)_/.test(p.id);
 const isMine = p => p.family === "custom" && !(p.builtin && p.cat === "GPS");
 let dTab = "", dQ = "", dSel = null, thumbs = [];
+/* d291 : jeu(x) de chaque dash, pour filtrer les listes par jeu (les dashs « tous jeux » restent proposes, apres) */
+const GAMEF = ["AC Rally", "ACC", "Assetto Corsa", "AC EVO", "Le Mans Ultimate", "Automobilista 2", "RaceRoom", "EA WRC", "DiRT Rally 2.0"];
+const GCODE = { acr: "AC Rally", acc: "ACC", ac: "Assetto Corsa", evo: "AC EVO", lmu: "Le Mans Ultimate", lmgt3: "Le Mans Ultimate", r3e: "RaceRoom", ams2: "Automobilista 2" };
+const gCanon = s => { s = String(s || "").toLowerCase().trim(); if (!s || /^(tous|autres|all)\b/.test(s)) return "";
+  if (/le ?mans|lmu|lmgt3|lmh/.test(s)) return "Le Mans Ultimate"; if (/competizione|^acc\b/.test(s)) return "ACC"; if (/evo/.test(s)) return "AC EVO";
+  if (/ac ?rally|^acr\b|^rally$/.test(s)) return "AC Rally"; if (/automobilista|ams2/.test(s)) return "Automobilista 2"; if (/raceroom|r3e/.test(s)) return "RaceRoom";
+  if (/ea ?wrc|^wrc/.test(s)) return "EA WRC"; if (/dirt/.test(s)) return "DiRT Rally 2.0"; if (/^assetto corsa$|^ac$/.test(s)) return "Assetto Corsa"; return ""; };
+function gamesOf(p) { if (!p) return []; const out = new Set(); [p.game].concat(p.games || []).forEach(x => { const g = gCanon(x); if (g) out.add(g); });
+  const m = /(?:rsc_(?:bb|dash)_|bbg_)(acr|acc|ac|lmu|r3e|ams2)\b/.exec(p.id || "") || /^sh:(lmgt3|acr)_/.exec(p.id || ""); if (m) out.add(GCODE[m[1]]);
+  if (/^sh:/.test(p.id || "") && !out.size && /rally|r5|rally4|208|polo|i20|integrale|lancia/i.test(p.id)) out.add("AC Rally");
+  return [...out]; }
+const gameOk = (p, g) => { if (!g) return true; const L = gamesOf(p); return !L.length || L.includes(g); };
+const gameRank = (p, g) => g && gamesOf(p).includes(g) ? 0 : 1;
+let dGame = "";
 function dGroups() {
   const f = state.frame || {}, gm = f.connected ? f.game : "";
   const forGame = p => gm && (p.game === gm || (p.games || []).includes(gm) || (p.cat || "").includes(gm));
@@ -551,17 +568,22 @@ function dRender() {
   const on = document.createElement("a"); on.className = "chip"; on.href = "enligne.html"; on.textContent = "Officiels et communauté ↗"; on.style.textDecoration = "none"; on.style.color = "#fff"; ch.appendChild(on);
   const s = document.createElement("input"); s.className = "search"; s.placeholder = "Rechercher un jeu, une voiture…"; s.value = dQ;
   s.oninput = () => { dQ = s.value; dGrid(); }; ch.appendChild(s);
+  /* d291 : filtre par jeu */
+  let gr = $("dGames"); if (!gr) { gr = document.createElement("div"); gr.id = "dGames"; gr.className = "pks"; ch.after(gr); }
+  gr.innerHTML = ['<button type="button" data-j="" class="' + (dGame ? "" : "on") + '">Tous les jeux</button>'].concat(GAMEF.map(g => `<button type="button" data-j="${g}" class="${g === dGame ? "on" : ""}">${g}</button>`)).join("");
+  gr.querySelectorAll("[data-j]").forEach(b => b.onclick = () => { dGame = b.dataset.j; dRender(); });
   dGrid();
 }
 function dGrid() {
   const g = $("dGrid"); g.innerHTML = ""; thumbs = [];
   const q = dQ.trim().toLowerCase();
-  const l = (dGroups().find(x => x[0] === dTab) || [, []])[1].filter(p => !q || [p.name, p.game, p.cat, ...(p.match || []), ...(p.games || [])].join(" ").toLowerCase().includes(q));
+  const l = (dGroups().find(x => x[0] === dTab) || [, []])[1].filter(p => (!q || [p.name, p.game, p.cat, ...(p.match || []), ...(p.games || [])].join(" ").toLowerCase().includes(q)) && gameOk(p, dGame))
+    .sort((a, b) => gameRank(a, dGame) - gameRank(b, dGame));
   l.forEach(p => { const el = document.createElement("div"); el.className = "dc" + (dSel && dSel.id === p.id ? " sel" : "");
     const dsh = p.family === "custom" ? customs[p.id.slice(7)] : null, a = dsh ? (dsh.w ? [dsh.w, dsh.h] : RSIMM.isMulti(dsh) ? [1600, 900] : [RSIMC.W, RSIMC.H]) : (RSIM.ASPECT && RSIM.ASPECT[p.family]) || [1600, 900];
     const cv = document.createElement("canvas"); cv.width = 480; cv.height = Math.round(480 * a[1] / a[0]); el.appendChild(cv); thumbs.push([cv, p]);
     const n = document.createElement("span"); n.textContent = clean(p.name) + (LIVE.main === p.id ? "  ✓" : ""); el.appendChild(n);
-    const sm = document.createElement("small"); sm.textContent = p.game || p.cat || ""; el.appendChild(sm);
+    const sm = document.createElement("small"); sm.textContent = (gamesOf(p).join(", ") || (p.family === "custom" || p.family === "simhub" ? "Tous les jeux" : p.cat || "")); el.appendChild(sm);
     { const np = pagesOf(p).length; if (np) sm.textContent += (sm.textContent ? " · " : "") + np + (p.family === "simhub" ? " écrans" : " pages"); }
     el.onclick = () => { dSel = p; dPg = null; dGrid(); dSide(); }; g.appendChild(el); });
   if (dTab === "SimHub" || dTab === "Les miens") {
