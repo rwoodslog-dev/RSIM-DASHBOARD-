@@ -259,7 +259,11 @@ const snap = (D_) => HIST.push(JSON.stringify(D_ || D)) > 40 && HIST.shift();
 /* d283 : selection multiple, verrou, copier/coller entre dashs, maillage */
 let MULTI = false, SELS = new Set(), GRID = +(localStorage.getItem("edGrid") || 0), STYW = null;
 const GRIDS = [0, 100, 50, 20];                                       /* pas du maillage pour un dash de 1000 px de large */
-const gstep = () => GRID ? Math.max(4, Math.round(GRIDS[GRID] * (D ? (D.w || 1000) : 1000) / 1000)) : 0;
+/* d287 : maillage centre (symetrique gauche / droite), pas qui tombe juste sur la largeur ; les bords et le centre des elements s'aimantent aux lignes */
+const gstep = () => { if (!GRID || !D) return 0; const W = D.w || 1000, base = GRIDS[GRID] * W / 1000, n = Math.max(1, Math.round(W / 2 / base)); return W / 2 / n; };
+const gsnap = (pos, size, mid, st) => { let best = null; [0, size].forEach(o => { const c = pos + o, g = mid + Math.round((c - mid) / st) * st, d = g - c; if (best === null || Math.abs(d) < Math.abs(best)) best = d; });
+  return Math.round((pos + best) * 100) / 100; };
+const gedge = (pos, size, mid, st) => Math.round((mid + Math.round((pos + size - mid) / st) * st - pos) * 100) / 100;   /* redimensionner : le bord droit / bas tombe sur une ligne */
 const selList = () => { if (!D) return []; const ws = page().widgets, ids = new Set(SELS); if (SEL) ids.add(SEL); return ws.filter(w => ids.has(w.id)); };
 const CLIPK = "rsc_clip";
 function ui() {
@@ -287,9 +291,9 @@ function frame(ts) {
       const st = 40, W = cv.width, H = cv.height, a = 5; cx.save(); cx.strokeStyle = "rgba(255,255,255,.16)"; cx.lineWidth = 1.2; cx.beginPath();
       for (let x = st; x < W; x += st) for (let y = st; y < H; y += st) { cx.moveTo(x - a, y); cx.lineTo(x + a, y); cx.moveTo(x, y - a); cx.lineTo(x, y + a); }
       cx.stroke(); cx.restore(); }
-    if (GRID) { const gs = gstep(), W = cv.width, H = cv.height; cx.save(); cx.lineWidth = 1; cx.beginPath();     /* maillage */
-      for (let x = gs; x < W; x += gs) { cx.moveTo(x + 0.5, 0); cx.lineTo(x + 0.5, H); } for (let y = gs; y < H; y += gs) { cx.moveTo(0, y + 0.5); cx.lineTo(W, y + 0.5); }
-      cx.strokeStyle = GRID === 3 ? "rgba(255,255,255,.10)" : "rgba(255,255,255,.18)"; cx.stroke();
+    if (GRID) { const gs = gstep(), W = cv.width, H = cv.height; cx.save(); cx.lineWidth = 1; cx.beginPath();     /* maillage (part du centre) */
+      for (let x = W / 2 - Math.floor(W / 2 / gs) * gs; x <= W; x += gs) { cx.moveTo(x, 0); cx.lineTo(x, H); } for (let y = H / 2 - Math.floor(H / 2 / gs) * gs; y <= H; y += gs) { cx.moveTo(0, y); cx.lineTo(W, y); }
+      cx.strokeStyle = "rgba(0,0,0,.55)"; cx.lineWidth = 3; cx.stroke(); cx.strokeStyle = GRID === 3 ? "rgba(255,255,255,.30)" : "rgba(255,255,255,.42)"; cx.lineWidth = 1; cx.stroke();   /* lisible sur tous les fonds */
       cx.beginPath(); cx.moveTo(W / 2, 0); cx.lineTo(W / 2, H); cx.moveTo(0, H / 2); cx.lineTo(W, H / 2); cx.strokeStyle = "rgba(225,6,0,.45)"; cx.stroke(); cx.restore(); }
     selList().forEach(o => { if (o.id === SEL) return; cx.save(); if (+o.rot) { const ox = o.x + o.w / 2, oy = o.y + o.h / 2; cx.translate(ox, oy); cx.rotate(+o.rot * Math.PI / 180); cx.translate(-ox, -oy); }
       cx.strokeStyle = "#7cc21b"; cx.lineWidth = Math.max(2, cv.width / 400); cx.setLineDash([8, 6]); cx.strokeRect(o.x, o.y, o.w, o.h); cx.restore(); });
@@ -343,15 +347,19 @@ cv.onpointerdown = e => {
   SEL = hitW ? hitW.id : null; ui();
   if (hitW) { snap(); drag = { w: hitW, mode: hitW.lock ? "locked" : "move", x, y, x0: hitW.x, y0: hitW.y, moved: false }; cv.setPointerCapture(e.pointerId); }
 };
-cv.onpointermove = e => { if (!drag) return; const [x, y] = toC(e), w = drag.w, st = gstep() || 5;
+cv.onpointermove = e => { if (!drag) return; const [x, y] = toC(e), w = drag.w, st = gstep() || 5, GS = gstep(), MX = (D.w || 1000) / 2, MY = (D.h || 450) / 2;
   if ((drag.mode === "move" || drag.mode === "group" || drag.mode === "locked") && !drag.moved && Math.hypot(x - drag.x, y - drag.y) < 12) return;
   if (drag.mode === "locked") { if (!drag.warned) { drag.warned = 1; toast("🔒 Élément verrouillé : déverrouille-le pour le déplacer"); } return; }
-  if (drag.mode === "group") { const dx = x - drag.x, dy = y - drag.y; drag.grp.forEach(([o, x0, y0]) => { o.x = Math.round((x0 + dx) / st) * st; o.y = Math.round((y0 + dy) / st) * st; }); drag.moved = true; return; }     /* petit tremblement du doigt = appui, pas un deplacement */
+  if (drag.mode === "group") { let dx = x - drag.x, dy = y - drag.y; const pr = drag.grp.find(g => g[0] === w) || drag.grp[0];     /* le groupe garde ses ecarts : on aimante l'element tenu */
+    if (pr) { if (GS) { dx = gsnap(pr[1] + dx, pr[0].w, MX, GS) - pr[1]; dy = gsnap(pr[2] + dy, pr[0].h, MY, GS) - pr[2]; } else { dx = Math.round(dx / st) * st; dy = Math.round(dy / st) * st; } }
+    drag.grp.forEach(([o, x0, y0]) => { o.x = x0 + dx; o.y = y0 + dy; }); drag.moved = true; return; }     /* petit tremblement du doigt = appui, pas un deplacement */
   if (drag.mode === "pt") { const arr = drag.k === "o" ? w.pts : w.pin, cl = v => Math.max(-0.5, Math.min(1.5, v));
     arr[drag.n * 2] = Math.round(cl((x - w.x) / w.w) * 1000) / 1000; arr[drag.n * 2 + 1] = Math.round(cl((y - w.y) / w.h) * 1000) / 1000; return; }
-  if (drag.mode === "move") { w.x = Math.round((drag.x0 + x - drag.x) / st) * st; w.y = Math.round((drag.y0 + y - drag.y) / st) * st; drag.moved = true; }
+  if (drag.mode === "move") { const nx = drag.x0 + x - drag.x, ny = drag.y0 + y - drag.y;
+    if (GS) { w.x = gsnap(nx, w.w, MX, GS); w.y = gsnap(ny, w.h, MY, GS); } else { w.x = Math.round(nx / st) * st; w.y = Math.round(ny / st) * st; } drag.moved = true; }
   else { const a = -(+w.rot || 0) * Math.PI / 180, dx = x - drag.x, dy = y - drag.y, lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
-    w.w = Math.max(20, Math.round((drag.w0 + lx) / st) * st); w.h = Math.max(14, Math.round((drag.h0 + ly) / st) * st); } };
+    if (GS && !(+w.rot)) { w.w = Math.max(GS / 2, gedge(w.x, drag.w0 + lx, MX, GS)); w.h = Math.max(GS / 2, gedge(w.y, drag.h0 + ly, MY, GS)); }
+    else { w.w = Math.max(20, Math.round((drag.w0 + lx) / st) * st); w.h = Math.max(14, Math.round((drag.h0 + ly) / st) * st); } } };
 cv.onpointerup = cv.onpointercancel = e => {
   if (drag && drag.mode === "group") { const g = drag; drag = null; if (!g.moved) { HIST.pop();
       if (g.toggle && e.type === "pointerup") { SELS.delete(g.toggle); if (SEL === g.toggle) SEL = [...SELS].pop() || null; SELS.delete(SEL); ui(); } } return; }
@@ -362,7 +370,7 @@ cv.onpointerup = cv.onpointercancel = e => {
 addEventListener("keydown", e => { if (!D || /INPUT|SELECT/.test(document.activeElement.tagName)) return;
   const w = SEL && page().widgets.find(x => x.id === SEL);
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
-  if (!w) return; const st = e.shiftKey ? 20 : 5;
+  if (!w) return; const st = gstep() ? gstep() : e.shiftKey ? 20 : 5;          /* fleches du clavier : une case du maillage */
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); $("sDel").click(); }
   const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") { e.preventDefault(); $("sCopy").click(); return; }
