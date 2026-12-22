@@ -334,7 +334,8 @@ async function goRefresh() {
   const fix = f.memBlocked || f.noData; $("gFix").hidden = !fix || f.connected;
   if (fix) $("gFixTxt").textContent = f.memBlocked ? fix + " tourne en administrateur : RSC ne peut pas lire ses données." : fix + " est lancé mais n'envoie pas ses données au dash.";
   /* d275 : plus d'appareil cree d'avance (c'etait la cause des doublons) : le code « Ajouter » ouvre /d/new, l'appareil se cree au scan (reconnu par son adresse) */
-  if (profiles.length && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("#scrL"))) scrRender();
+  { const ae = document.activeElement;                    /* d295 : on ne redessine pas pendant qu'on tape le nom d'un ecran ; un bouton clique (✕, ◀ ▶) ne bloque plus */
+    if (profiles.length && !(ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName) && ae.closest && ae.closest("#scrL"))) scrRender(); }
   { const url = (DEV.phoneUrl || state.phoneUrl || location.origin).replace(/\/$/, "") + "/d/new";
     if (url !== qrFor) { qrFor = url; qr($("gQr"), url); qr($("gQr2"), url); $("gQrUrl").textContent = url; } }
 }
@@ -481,7 +482,9 @@ function scrRender() {
       await devPostPc({ action: "delete", code: d.code }); scrSig = ""; toast("Écran supprimé"); goRefresh(); };
     el.querySelector('[data-a="set"]').onclick = () => devSettings(d);
     el.querySelector('[data-a="view"]').onclick = () => gvOpen(d, list[0]);
-    const saveList = async nl => { await devPostPc({ action: "pages", code: d.code, game: SCRG, list: nl }); scrSig = ""; await goRefresh(); };   /* d289 : liste de CET ecran pour CE jeu */
+    const saveList = async nl => { try { document.activeElement && document.activeElement.blur(); } catch (e) {}
+      const S2 = Object.assign({}, d.sets || {}); if (nl.length) S2[SCRG] = nl.slice(); else if (SCRG === "*") S2["*"] = ["auto"]; else delete S2[SCRG]; d.sets = S2; scrSig = ""; scrRender();   /* visible tout de suite */
+      await devPostPc({ action: "pages", code: d.code, game: SCRG, list: nl }); scrSig = ""; await goRefresh(); };   /* d289 : liste de CET ecran pour CE jeu */
     const ownB = el.querySelector("[data-own]"); if (ownB) ownB.onclick = () => saveList(list.slice());
     el.querySelectorAll("[data-pv]").forEach(box => pagePv(box, list[+box.dataset.pv]));      /* apercu de chaque page */
     el.querySelector(".nm").onchange = async e => { await devPostPc({ action: "update", code: d.code, name: e.target.value }); scrSig = ""; goRefresh(); };
