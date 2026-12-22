@@ -144,6 +144,13 @@
     const glowDot = (c, x, y, r, col, a) => { if (a < 0.02) return; const g = c.createRadialGradient(x, y, 0, x, y, r * 2.3); g.addColorStop(0, col); g.addColorStop(0.4, col); g.addColorStop(1, "rgba(0,0,0,0)");
       c.save(); c.globalCompositeOperation = "lighter"; c.globalAlpha = Math.min(1, a * 0.5); c.fillStyle = g; c.fillRect(x - r * 2.3, y - r * 2.3, r * 4.6, r * 4.6); c.restore();
       c.save(); c.globalAlpha = Math.min(1, a); const g2 = c.createRadialGradient(x - r * 0.3, y - r * 0.35, 0, x, y, r); g2.addColorStop(0, "#ffffff"); g2.addColorStop(0.35, col); g2.addColorStop(1, col); c.fillStyle = g2; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.restore(); };
+    const mxDraw = (c, w, d, t, st, r0, col, I, H) => { screen(c, r0, null, 0); const rows = 5, ph0 = Math.min(r0[3] / rows, H * 0.108),     // meme densite de LED que les premieres matrices (40 x 5)
+        cols = Math.max(5, Math.floor((r0[2] - ph0 * 0.8) / ph0)), r = [r0[0] + (r0[2] - cols * ph0) / 2, r0[1] + (r0[3] - rows * ph0) / 2, cols * ph0, rows * ph0], ph = ph0, pw = ph0, rd = ph0 * 0.36;
+      const txt = w.content === "text" ? (w.text || "") : w.content === "field" ? (() => { const x = v(d, w.field); return x == null ? "" : C.fmt(x, { format: w.format || "num", decimals: num(w.decimals) }) + (w.suffix || ""); })() : autoMsg(w, d, t);
+      if (txt !== st.last) { st.last = txt; st.t0 = t; } const bits = window.RSCMATRIX ? RSCMATRIX.bits(txt) : []; let off;
+      if (bits.length <= cols) off = Math.floor((cols - bits.length) / 2); else { const L = bits.length + 4, kk = Math.floor(((t - (st.t0 || 0)) * (num(w.speed) || 12)) % (L + cols)); off = cols - kk; }
+      for (let ri = 0; ri < rows; ri++) for (let ci = 0; ci < cols; ci++) { const x = r[0] + pw * (ci + 0.5), y = r[1] + ph * (ri + 0.5), bx = ci - off, on = bx >= 0 && bx < bits.length && bits[bx][ri];
+        c.fillStyle = "#1c1d20"; c.beginPath(); c.arc(x, y, rd, 0, 7); c.fill(); if (on) glowDot(c, x, y, rd, col, I); } };
     R.rscbox = (c, w, d, t) => {
       const mat = BX[w.model || "alu"] || BX.alu, k = w.kind || "shift", e = mat[k]; if (!e) return; const im = img("boitiers.webp"); if (!im.complete || !im.naturalWidth) return;
       const st = S(w), dt = dtOf(w, t), I = inten(w), col = hexOf(w.color); back(c, w);
@@ -158,12 +165,19 @@
         const h = r[3] * clamp(st.q, 0, 1), fc = st.q < 0.15 ? hexOf(w.lowColor || "#ff2a1a") : col; c.save(); c.globalAlpha = Math.min(1, I); c.shadowColor = fc; c.shadowBlur = 10 * I;
         const g = c.createLinearGradient(r[0], 0, r[0] + r[2], 0); g.addColorStop(0, fc); g.addColorStop(0.5, "#ffffff"); g.addColorStop(1, fc); c.fillStyle = fc; c.fillRect(r[0] + 2, r[1] + r[3] - h, r[2] - 4, h);
         c.globalAlpha = 0.25 * Math.min(1, I); c.fillStyle = g; c.fillRect(r[0] + 2, r[1] + r[3] - h, r[2] - 4, h); c.restore(); }
-      else if (k === "matrice") { const r = e.win; screen(c, r, null, 0); const rows = 5, ph = r[3] / rows, cols = Math.max(5, Math.floor(r[2] / ph)), pw = r[2] / cols, rd = Math.min(ph, pw) * 0.36;
-        const txt = w.content === "text" ? (w.text || "") : w.content === "field" ? (() => { const x = v(d, w.field); return x == null ? "" : C.fmt(x, { format: w.format || "num", decimals: num(w.decimals) }) + (w.suffix || ""); })() : autoMsg(w, d, t);
-        if (txt !== st.last) { st.last = txt; st.t0 = t; } const bits = window.RSCMATRIX ? RSCMATRIX.bits(txt) : []; let off;
-        if (bits.length <= cols) off = Math.floor((cols - bits.length) / 2); else { const L = bits.length + 4, kk = Math.floor(((t - (st.t0 || 0)) * (num(w.speed) || 12)) % (L + cols)); off = cols - kk; }
-        for (let ri = 0; ri < rows; ri++) for (let ci = 0; ci < cols; ci++) { const x = r[0] + pw * (ci + 0.5), y = r[1] + ph * (ri + 0.5), bx = ci - off, on = bx >= 0 && bx < bits.length && bits[bx][ri];
-          c.fillStyle = "#1c1d20"; c.beginPath(); c.arc(x, y, rd, 0, 7); c.fill(); if (on) glowDot(c, x, y, rd, col, I); } }
+      else if (k === "matrice") {                       // d282 : cadre fin (9 tranches) -> ecran aussi grand que les premieres matrices
+        c.scale(1 / sx, 1 / sy); const W = e.w * sx, H = e.h * sy, wn = e.win, sl = wn[0], stp = wn[1], sr = e.w - wn[0] - wn[2], sb = e.h - wn[1] - wn[3];
+        const f = Math.min(H * (num(w.bezel) || 0.13) / stp, W * 0.08 / sl), L = sl * f, T = stp * f, Rr = sr * f, B = sb * f, r = [L, T, W - L - Rr, H - T - B];
+        mxDraw(c, w, d, t, st, r, col, I, H);
+        const mw = wn[2], mh = wn[3], X = e.x, Y = e.y;
+        const tile = (sx0, sy0, sw, sh, dx, dy, dw, dh, horiz) => { const seg = (horiz ? sw * dh / sh : sh * dw / sw); let p = 0;   // repete la matiere (pas d'etirement)
+          while (p < (horiz ? dw : dh) - 0.5) { const n = Math.min(seg, (horiz ? dw : dh) - p), q = n / seg;
+            if (horiz) c.drawImage(im, sx0, sy0, sw * q, sh, dx + p, dy, n, dh); else c.drawImage(im, sx0, sy0, sw, sh * q, dx, dy + p, dw, n); p += n; } };
+        c.drawImage(im, X, Y, sl, stp, 0, 0, L, T); c.drawImage(im, X + e.w - sr, Y, sr, stp, W - Rr, 0, Rr, T);
+        c.drawImage(im, X, Y + e.h - sb, sl, sb, 0, H - B, L, B); c.drawImage(im, X + e.w - sr, Y + e.h - sb, sr, sb, W - Rr, H - B, Rr, B);
+        tile(X + sl, Y, mw, stp, L, 0, W - L - Rr, T, true); tile(X + sl, Y + e.h - sb, mw, sb, L, H - B, W - L - Rr, B, true);
+        tile(X, Y + stp, sl, mh, 0, T, L, H - T - B, false); tile(X + e.w - sr, Y + stp, sr, mh, W - Rr, T, Rr, H - T - B, false);
+        c.restore(); return; }
       c.drawImage(im, e.x, e.y, e.w, e.h, 0, 0, e.w, e.h);                  // le boitier par-dessus
       if (k === "shift") { const q = w.field ? frac(w, d) : rpmFrac(d), n = e.leds.length, lo = num(w.start) || 0.6, flash = q >= 0.97;
         e.leds.forEach((L, i) => { const want = flash ? ((t * 9) % 1 < 0.5 ? 1 : 0) : (q >= lo + (1 - lo) * 0.95 * i / n ? 1 : 0); st["l" + i] = st["l" + i] == null ? want : st["l" + i] + (want - st["l" + i]) * Math.min(1, dt * 40);
@@ -291,7 +305,7 @@
     const trims = Object.keys(HAB).map(i => { const r = HAB[i], k = Math.min(240 / r[2], 160 / r[3]); return [HABN[i] || i, "rsctrim", { model: i, w: Math.round(r[2] * k), h: Math.round(r[3] * k), text: /plaque|etiquette/.test(i) ? "RSC" : "" }]; });
     { const i = CATALOG.findIndex(x => x[0] === "Boutons réels"); if (i >= 0) CATALOG.splice(i, 1); }      // anciens boutons decoupes : remplaces
     const boxes = [].concat(...Object.keys(BX).map(mm => [["Shift lights · " + BXN[mm], { model: mm, kind: "shift", w: 600, h: 50 }], ["Écran vitesse · " + BXN[mm], { model: mm, kind: "ecran", field: "speed", w: 320, h: 170 }],
-      ["Matrice LED · " + BXN[mm], { model: mm, kind: "matrice", w: 520, h: 120 }], ["Jauge carburant · " + BXN[mm], { model: mm, kind: "jauge", field: "fuelFrac", min: 0, max: 1, w: 70, h: 200, color: "#22d04a" }]].map(([n, o]) => [n, "rscbox", o])));
+      ["Matrice LED · " + BXN[mm], { model: mm, kind: "matrice", w: 700, h: 139 }], ["Jauge carburant · " + BXN[mm], { model: mm, kind: "jauge", field: "fuelFrac", min: 0, max: 1, w: 70, h: 200, color: "#22d04a" }]].map(([n, o]) => [n, "rscbox", o])));
     const at = Math.min(CATALOG.length, 1);
     CATALOG.splice(at, 0, ["Boutons photo", "🔴", btn], ["Voyants photo", "💡", voy], ["Rapports photo", "7", gears], ["Instruments photo", "⏲", ins], ["Boîtiers assortis aux fonds", "▣", boxes], ["Matrices LED", "▦", mats], ["Cadrans photo", "◔", dials],
       ["Voitures et pneus", "🏎", cars.concat(tyres)], ["Cadres d'écran", "▭", []], ["Fonds matières", "▩", fonds], ["Habillage", "🔩", trims]);
