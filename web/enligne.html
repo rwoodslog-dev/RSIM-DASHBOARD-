@@ -128,7 +128,7 @@ if (LOCAL_BROWSER || PC_WIN) $("lGoogle").hidden = false;
 
 async function init() {
   if (!CFG.url || !CFG.key || !window.supabase) { $("msg").textContent = "Les dashs en ligne arrivent bientôt."; return; }
-  SB = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, detectSessionInUrl: true } });
+  SB = window.supabase.createClient(CFG.url, CFG.key, { auth: window.RSC_AUTH ? window.RSC_AUTH({ detectSessionInUrl: true }) : { persistSession: true, detectSessionInUrl: true } });
   if (IN_APP) { if (!window.RSIMAPI) await loadScripts(["api.js"]);     /* appli : le PC (installer, envoyer un de mes dashs) */
     try { const r = await fetch("api/ping", { cache: "no-store" }); PC = r.ok; } catch (e) {} }
   SB.auth.onAuthStateChange((_e, s) => { USER = s && s.user || null; who(); if (LOCAL_BROWSER && s) handoff(s); });

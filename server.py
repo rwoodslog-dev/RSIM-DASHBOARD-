@@ -68,6 +68,7 @@ LIVE_PATH = os.path.join(BASE, "live_pages.json")
 LIVE_PER_GAME = False      # RSC Dashboard : une seule suite de pages (communes) + pages par appareil si on veut ; plus de pages par jeu
 DASH_DIR = os.path.join(BASE, "dashboards")
 BB_DIR = os.path.join(BASE, "buttonboxes")      # button box fournies (modeles d'origine)
+ACC_STORE = os.path.join(BASE, "acc_session.json")   # d289 : session du compte RSC de ce PC (reste sur le PC)
 FEUX_PATH = os.path.join(BASE, "feux.json")      # d284 : phares / feux arriere places a la main (editeur des feux), garde aux mises a jour
 BINDS = os.path.join(BASE, "bindings.json")
 HIDDEN_DASH = os.path.join(BASE, "dashs_retires.json")   # dashs de base retires (panneau « Trier les dashs de base »)
@@ -290,6 +291,14 @@ class State:
         self.hk = None
         # dash en direct : page 1 = dash principal ("auto" = selon jeu + voiture, sinon dash choisi et bloque) + pages ajoutees
         self.live = load_json(LIVE_PATH, None) or {"main": "auto", "pages": []}
+        try:                                            # d289 : fin des pages communes -> chaque ecran recoit sa propre liste par jeu (une fois)
+            com = {"*": [self.live.get("main") or "auto"] + list(self.live.get("pages", []))}
+            for g, e in (self.live.get("games") or {}).items():
+                if isinstance(e, dict) and g and "/" not in g:
+                    com[g] = [e.get("main") or "auto"] + list(e.get("pages", []))
+            self.devs.migrate(com)
+        except Exception as e:
+            print("  ! migration des pages :", e, flush=True)
 
     # ---- dashboards personnalises (dossier dashboards/)
     def load_dashes(self):
@@ -1103,8 +1112,11 @@ def make_handler(st):
             p = urlparse(self.path).path
             if p in ("/", "/index.html"):
                 return self.static("dash_home.html" if LITE and os.path.isfile(os.path.join(WEB, "dash_home.html")) else "index.html")
-            if p in ("/admin", "/hub"):
-                return self.static("hub.html")
+            if p in ("/admin", "/hub"):                   # d289 : ancienne interface retiree -> nouvelle interface
+                self.send_response(302)
+                self.send_header("Location", "/pc.html")
+                self.end_headers()
+                return
             if p == "/ws" and self.headers.get("Upgrade", "").lower() == "websocket":
                 return ws_serve(self, st)
             if re.match(r"^/d/\w{1,12}/?$", p):         # adresse propre a chaque appareil
@@ -1485,6 +1497,9 @@ def make_handler(st):
                 return self.send(200 if dsh else 404, dsh or {"error": "introuvable"})
             if p == "/api/feux":
                 return self.send(200, load_json(FEUX_PATH, {}) or {})
+            if p == "/api/acc_store" and self.client_address[0] in ("127.0.0.1", "::1"):   # d289 : session du compte gardee sur CE PC (jamais envoyee ailleurs)
+                k = (parse_qs(urlparse(self.path).query).get("k") or [""])[0]
+                return self.send(200, {"v": (load_json(ACC_STORE, {}) or {}).get(k)})
             if p == "/api/joy":
                 lp = st.joy.last_press if st.joy else None
                 return self.send(200, {"devices": st.joy.devices if st.joy else [], "last": lp, "now": time.time()})
@@ -1995,6 +2010,10 @@ def make_handler(st):
                     st.devs.delete(str(b.get("code")))
                 elif a == "auto":                          # d266 : l'appli du telephone s'inscrit toute seule (une fois, reconnue par son uid)
                     return self.send(200, {"ok": True, "code": st.devs.auto(str(b.get("uid") or "")[:40], str(b.get("kind") or ""), self.client_address[0])["code"]})
+                elif a == "pages":                         # d289 : liste de dashs d'un ecran pour un jeu ("*" = Auto)
+                    if not st.devs.set_pages(str(b.get("code")), b.get("game") or "*", b.get("list") or []):
+                        return self.send(404, {"ok": False})
+                    st.dash_rev += 1
                 elif a == "page":                          # un telephone tourne la page de son appareil
                     st.devs.pages[str(b.get("code"))] = [int(b.get("page") or 0), time.time()]
                     return self.send(200, {"ok": True})
@@ -2488,6 +2507,16 @@ def make_handler(st):
                 st.binds_rev = getattr(st, "binds_rev", 0) + 1
                 save_json(BINDS, st.binds)
                 return self.send(200, {"ok": True, "rev": st.binds_rev})
+            if p == "/api/acc_store" and self.client_address[0] in ("127.0.0.1", "::1"):
+                k, v = str(data.get("k") or "")[:120], data.get("v")
+                if k:
+                    cur = load_json(ACC_STORE, {}) or {}
+                    if v:
+                        cur[k] = str(v)[:20000]
+                    else:
+                        cur.pop(k, None)
+                    save_json(ACC_STORE, cur)
+                return self.send(200, {"ok": True})
             if p == "/api/feux":                                   # d284 : enregistre les positions des feux {voiture: {f: [...], r: [...]}}
                 if isinstance(data, dict):
                     save_json(FEUX_PATH, data)

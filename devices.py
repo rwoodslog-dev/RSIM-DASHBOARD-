@@ -70,7 +70,7 @@ class Devices:
     def add(self, role=None):
         with self.lock:
             code = self._new_code()
-            dv = {"code": code, "name": "Appareil %s" % code, "role": role, "mode": "auto", "profile": "", "created": int(time.time())}
+            dv = {"code": code, "name": "Appareil %s" % code, "role": role, "mode": "pages", "sets": {"*": ["auto"]}, "profile": "", "created": int(time.time())}   # d289 : chaque ecran a ses propres dashs
             self.d["devices"].append(dv)
             self.save()
             return dv
@@ -109,6 +109,53 @@ class Devices:
             dv["name"] = ("iPhone" if kind == "ios" else "Téléphone") + (" %s" % dv["code"] if dv["code"] != "1" else "")
             self.save()
         return dv
+
+    def migrate(self, common):
+        """d289 : fin des pages communes. Chaque ecran recoit SA liste de dashs par jeu (copiee des anciennes pages communes, une seule fois)."""
+        ch = False
+        with self.lock:
+            for dv in self.d["devices"]:
+                if dv.get("role") in ("remote", "box"):
+                    continue
+                if dv.get("role") is None:
+                    dv["role"] = "dash"
+                    ch = True
+                sets = dv.get("sets") if isinstance(dv.get("sets"), dict) else {}
+                if dv.get("mode") != "pages" or not sets.get("*"):
+                    if dv.get("mode") != "pages" or not sets:
+                        for g, lst in (common or {}).items():
+                            if lst and g not in sets:
+                                sets[g] = [x for x in lst if x][:20]
+                    sets.setdefault("*", ["auto"])
+                    if not sets["*"]:
+                        sets["*"] = ["auto"]
+                    dv["sets"], dv["mode"] = sets, "pages"
+                    ch = True
+            if ch:
+                self.save()
+        return ch
+
+    def set_pages(self, code, game, lst):
+        """Liste de dashs d'un ecran pour un jeu ("*" = Auto : tous les jeux sans liste a eux). Liste vide = le jeu reprend la liste Auto."""
+        with self.lock:
+            dv = self.get(code)
+            if not dv:
+                return None
+            sets = dv.get("sets") if isinstance(dv.get("sets"), dict) else {}
+            g = str(game or "*")[:60]
+            lst = [str(x)[:80] for x in (lst or []) if x][:20]
+            if lst:
+                sets[g] = lst
+            elif g == "*":
+                sets["*"] = ["auto"]
+            else:
+                sets.pop(g, None)
+            dv["sets"], dv["mode"] = sets, "pages"
+            if dv.get("role") is None:
+                dv["role"] = "dash"
+            dv["rev"] = int(dv.get("rev", 0)) + 1
+            self.save()
+            return dv
 
     def setup(self, count):
         """Assistant : 'combien d'appareils ?' -> complete la liste jusqu'a count."""
@@ -171,12 +218,14 @@ class Devices:
 
     def resolve(self, dv, frame, last_game):
         """Ce que l'appareil doit afficher maintenant."""
-        role = dv.get("role")
-        if role == "dash" and dv.get("mode") == "pages":           # pages perso de cet appareil pour le jeu en cours (sinon « tous les jeux »)
+        role = dv.get("role") or "dash"                             # d289 : un ecran sans role = un ecran de dashs
+        k = "*"
+        if role == "dash" and dv.get("mode") != "manual":           # SES dashs pour le jeu en cours (sinon sa liste Auto)
             sets, g = dv.get("sets") or {}, ((frame.get("game") if frame.get("connected") else last_game) or "").lower()
-            k = next((k for k in sets if k != "*" and g and (k.lower() == g or k.lower() in g or g in k.lower())), "*")
-            dv = dict(dv, _set=[x for x in sets.get(k, []) if x])
-        out = {"code": dv["code"], "name": dv.get("name"), "role": role, "mode": dv.get("mode", "auto"), "rev": dv.get("rev", 0),
+            k = next((k for k in sets if k != "*" and g and k.lower() == g), None) \
+                or next((k for k in sets if k != "*" and g and len(k) > 2 and (k.lower() in g or g in k.lower())), "*")
+            dv = dict(dv, _set=[x for x in (sets.get(k) or sets.get("*") or ["auto"]) if x] or ["auto"])
+        out = {"code": dv["code"], "name": dv.get("name"), "role": role, "mode": dv.get("mode", "auto"), "rev": dv.get("rev", 0), "setKey": k,
                "set": dv.get("_set"), "volUp": dv.get("volUp", "page"), "volDown": dv.get("volDown", "page"),
                "sync": bool(dv.get("sync", dv.get("code") == "1")),   # par defaut seul le 1er appareil suit les pages du volant
                "page": self.pages.get(dv["code"], [0, 0])[0], "pageAt": self.pages.get(dv["code"], [0, 0])[1]}

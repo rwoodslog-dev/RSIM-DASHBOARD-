@@ -96,7 +96,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="tap">Touchez pour passer en plein écran</div>
-<a id="homeBtn" href="index.html?home" title="Afficher la barre">☰</a>
+<a id="homeBtn" href="#" title="Afficher la barre">☰</a>
 <div id="bar"><button id="bMenu" title="Retour au menu">☰</button><img class="lg" src="icon-192.png" alt=""><div class="bt"><b>RSC <em>Dashboard</em></b><small id="bSub">—</small></div>
   <button id="bEdit" title="Modifier la page">✏</button><button id="bMore" title="Réglages du dash">⚙</button></div>
 <div id="shade"></div>
@@ -502,13 +502,19 @@ if (!DEVC && KIOSK && !EMBED) (async () => { try {
   const j = await r.json(); if (j && j.code) { localStorage.setItem("rsimDevSel", j.code); localStorage.setItem("rsimDev", j.code); location.replace("live.html?dev=" + j.code); }
 } catch (e) {} })();
 let devSet = null;                                          // pages perso de cet appareil pour ce jeu (liste de dashs, reglee sur le PC)
+let DEVJ = null;                                            /* d289 : derniere reponse du PC pour cet ecran (liste en cours, jeu, setKey) */
+const devNames = () => { const m = { auto: "Page auto (dash de la voiture)" }; try { (cars.profiles || []).forEach(p => m[p.id] = p.name); } catch (e) {} try { [...document.getElementById("main").options].forEach(o => m[o.value] = o.textContent); } catch (e) {} return m; };
+async function devSave(list) {                              /* enregistre la liste de dashs de CET ecran pour le jeu en cours (ou Auto) */
+  list = (list || []).filter(Boolean); if (!list.length) list = ["auto"];
+  try { await fetch("api/devices", { method: "POST", body: JSON.stringify({ action: "pages", code: DEVC, game: (DEVJ && DEVJ.setKey) || "*", list }) }); } catch (e) {}
+  devSet = list; devPage = Math.min(devPage, list.length - 1); devPoll(); }
 const ownPages = () => !!devLock || !!devSet || (!!DEVC && !devSync);   // cet appareil tourne ses pages tout seul (pas celles du volant)
 async function devPoll() {
   try {
     let qw = innerWidth, qh = innerHeight; if (comp === 90 || comp === 270) [qw, qh] = [qh, qw];
     const r = await fetch("api/device?id=" + DEVC + "&w=" + Math.round(qw) + "&h=" + Math.round(qh), { cache: "no-store" });
     if (r.status === 404) { location.replace("device.html?dev=" + DEVC); return; }
-    const j = await r.json();
+    const j = await r.json(); DEVJ = j;
     if (!j.offline) try { localStorage.setItem("rsimDevInfo:" + DEVC, JSON.stringify(j)); } catch (e) { }   // reouvrable hors-ligne
     if (!j.role) { location.replace("device.html?dev=" + DEVC + "&setup"); return; }
     if (j.role === "remote") { location.replace("remote.html?dev=" + DEVC); return; }
@@ -930,7 +936,7 @@ function capInd(f) {
     requestAnimationFrame(() => { fl.style.transition = "opacity .45s"; fl.style.opacity = "0"; }); }
   if (r.snapAt !== undefined) SNAP0 = r.snapAt;
 }
-$m("home").onclick = () => location.href = "index.html?home";
+$m("home").onclick = () => location.href = "settings.html";                 /* d289 : plus d'ancien accueil */
 $m("close").onclick = () => $m("menu").style.display = "none";
 $m("place").onclick = () => { PLACE = true; $m("menu").style.display = "none"; };
 /* ---- barre facon SIM Dashboard : pages par jeu, ✏ modifier, ⋮ ajouter / supprimer une page, plein ecran ---- */
@@ -981,27 +987,33 @@ if (!EMBED) {
     $m("pgList").querySelectorAll("[data-d]").forEach(b => b.onclick = () => { const i = +b.dataset.d; [PGS[i + 1], PGS[i]] = [PGS[i], PGS[i + 1]]; pgDraw(); });
     $m("pgList").querySelectorAll("[data-x]").forEach(b => b.onclick = () => { PGS.splice(+b.dataset.x, 1); pgDraw(); }); };
   if ($m("mCar")) $m("mCar").onclick = async () => { try { if (frame && frame.carplayDev && frame.carplayDev === DEVC) await sendAct("carplay_on"); } catch (e) {} location.href = "carplay.html"; };   // l'ecran CarPlay se choisit dans Parametres > Appareils
-  $m("mPages").onclick = async () => {
+  $m("mPages").onclick = async () => { if (DEVC) { const N = devNames(), k = (DEVJ && DEVJ.setKey) || "*";
+      PGS = (devSet || ["auto"]).map(r => ({ ref: r, name: N[r] || r }));
+      $m("pgFor").textContent = "Dashs de cet écran · " + (k === "*" ? "Auto (tous les jeux)" : k) + " · ▲▼ pour l'ordre"; pgDraw(); showPop("pgDlg"); return; }
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
     const e = G && (G.games || []).find(g => g.game === G.cur);
     PGS = e ? e.pages.slice() : [{ ref: (LV && LV.main) || "auto", name: "Page 1" }].concat(((LV && LV.extra) || []).map((r, i) => ({ ref: r, name: "Page " + (i + 2) })));
     $m("pgFor").textContent = "Pages du dash (tous les jeux) · ▲▼ pour changer l'ordre";
     pgDraw(); showPop("pgDlg"); };
   $m("pgNo").onclick = hidePops;
-  $m("pgOk").onclick = async () => { hidePops(); if (!PGS.length) return;
+  $m("pgOk").onclick = async () => { hidePops(); if (!PGS.length) return; if (DEVC) { await devSave(PGS.map(p => p.ref)); return; }
     await fetch("api/live", { method: "POST", body: JSON.stringify({ main: PGS[0].ref, pages: PGS.slice(1).map(p => p.ref) }) });
     await sendAct("page:1"); loadLV(); };
   $m("bMore").onclick = () => { delArm = 0; $m("mDel").querySelector("span").textContent = "Supprimer la page";
     $m("mDel").style.display = devLock || !LV || (LV.pages || []).length < 2 ? "none" : ""; showPop("more"); };
   $m("mAdd").onclick = () => { $m("addFor").textContent = "Page ajoutée à la suite pour : " + (gameOf() || "ce jeu");
     showPop("addDlg"); };
-  $m("addAuto").onclick = async () => { hidePops(); await sendAct("live_add:auto"); loadLV(); };
-  $m("addLib").onclick = () => location.href = "hub.html?pick=live";
+  $m("addAuto").onclick = async () => { hidePops(); if (DEVC) { await devSave((devSet || []).concat(["auto"])); devPage = (devSet || []).length - 1; return; } await sendAct("live_add:auto"); loadLV(); };
+  $m("addLib").onclick = () => { hidePops(); const box = $m("rdList"); box.innerHTML = "";          /* choisir un dash : il s'ajoute a la suite sur CET ecran */
+    const back = document.createElement("button"); back.innerHTML = "<span>‹ Annuler</span>"; back.onclick = () => rdClose(); box.appendChild(back);
+    [...$m("main").options].filter(o => o.value !== "auto").forEach(o => { const b = document.createElement("button"); b.textContent = o.textContent;
+      b.onclick = async () => { rdClose(); if (DEVC) { const L = (devSet || []).concat([o.value]); await devSave(L); devPage = L.length - 1; } else { await sendAct("live_add:" + o.value); loadLV(); } }; box.appendChild(b); });
+    rdOpen(); $m("rdHome").style.display = "none"; box.style.display = "flex"; };
   $m("addNo").onclick = hidePops;
   $m("addNew").onclick = newPage;
   $m("mDel").onclick = async () => {
     if (!delArm) { delArm = 1; $m("mDel").querySelector("span").textContent = "Appuie encore pour supprimer"; return; }
-    hidePops(); await sendAct("live_del"); loadLV(); };
+    hidePops(); if (DEVC) { const L = (devSet || ["auto"]).slice(); L.splice(devPage, 1); await devSave(L); return; } await sendAct("live_del"); loadLV(); };
   $m("mDisp").onclick = () => { hidePops(); openMenu(); };
   /* ⋮ › Mise a l'echelle : apercu en direct */
   const scUI = () => { $m("scD").value = SC.d; $m("scY").value = SC.y; $m("scU").value = SC.u; $m("scSafe").checked = !!SC.safe;
@@ -1037,7 +1049,7 @@ if (!EMBED) {
       L.appendChild(b); });
   };
   $m("mSet").onclick = () => location.href = "settings.html";
-  $m("mHome").onclick = () => location.href = "index.html?home";
+  $m("mHome").onclick = () => location.href = "settings.html";
   $m("mFull").onclick = async () => { hidePops(); document.body.classList.add("nobar"); localStorage.setItem("barOff", "1"); $m("tap").style.display = "none";
     try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) {} resize(); };
   /* double appui sur le dash : barre cachee (plein ecran) / barre de retour */
@@ -1060,14 +1072,17 @@ if (!EMBED) {
   $m("rdNext").onclick = () => { if (ownPages()) devTurn(1); else sendAct("page_next"); rdClose(); };
   $m("rdLum").oninput = e => rdLumSet(e.target.value);
   $m("rdPc").onclick = () => { location.href = "settings.html"; };
-  $m("rdMore").onclick = () => { location.href = "index.html?home"; };
+  $m("rdMore").onclick = () => { location.href = "settings.html"; };
   $m("rdDash").onclick = async () => {
     let L = { main: "auto" }; try { L = await (await fetch("api/live")).json(); } catch (e) {}
     const box = $m("rdList"); box.innerHTML = "";
     const back = document.createElement("button"); back.innerHTML = "<span>‹ Retour</span>"; back.onclick = rdOpen; box.appendChild(back);
     [...$m("main").options].forEach(o => { const b = document.createElement("button"); b.textContent = o.textContent; if (o.value === L.main) b.className = "cur";
-      b.onclick = async () => { await sendAct(o.value === "auto" ? "dash_auto" : "dash:" + o.value); rdClose(); }; box.appendChild(b); });
+      b.onclick = async () => { rdClose(); if (DEVC) { const L = (devSet || ["auto"]).slice(), i = L.indexOf(o.value);   /* d289 : sur CET ecran (deja dans la liste -> on y va, sinon page 1) */
+          if (i >= 0) { devPage = i; devLocalAt = performance.now(); return; } await devSave([o.value].concat(L)); devPage = 0; return; }
+        await sendAct(o.value === "auto" ? "dash_auto" : "dash:" + o.value); }; box.appendChild(b); });
     $m("rdHome").style.display = "none"; box.style.display = "flex"; };
+  if (DEVC && $m("bMenuJeux")) $m("bMenuJeux").style.display = "none";      /* d289 : les listes par jeu se reglent sur le PC (Pret a rouler) */
   $m("bMenuJeux") && ($m("bMenuJeux").onclick = async () => {
     showPop("drawer"); const box = $m("glist"); box.innerHTML = '<div style="padding:16px;color:#666">…</div>';
     let G = null; try { G = await (await fetch("api/live/games", { cache: "no-store" })).json(); } catch (e) {}
@@ -1123,6 +1138,12 @@ if (KIOSK && !EMBED) (() => { let done = null; try { done = localStorage.getItem
   const start = () => { W.style.display = "block"; ask("Bienvenue · quel jeu ?", "Trois questions pour te proposer des dashs adaptés.", GAMES, g =>
     ask("Comment sera ton téléphone ?", "", [["paysage", "En paysage", "sur le volant ou un support"], ["portrait", "En portrait", "button box, manette"]], o => pick(g, o))); };
   setTimeout(start, 1200); })();
+/* d289 : appli du telephone sur une page du PC : si le PC ne repond plus (eteint, ou nouvelle adresse sur le Wi-Fi),
+   on repasse sur les pages de l'appli qui retrouvent le PC toutes seules, puis reviennent ici. */
+if (window.RSIMNative && RSIMAPI.servedByAgent && !EMBED) setInterval(async () => {
+  if (performance.now() - (lastMsg || 0) < 12000 || document.hidden) return;
+  if (await RSIMAPI.ping(location.origin + "/", 2500)) return;
+  location.href = "http://localhost/live.html?find=1"; }, 6000);
 </script>
 </body>
 </html>

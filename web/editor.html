@@ -995,7 +995,7 @@ async function ovSheet() {
 
 const BACK = Q.get("back") === "live", BACKOV = Q.get("back") === "overlays", BACKPC = Q.get("back") === "pc";   /* pc = nouvelle interface PC (rubrique Dashs) */                 /* ouvert depuis le dash (appui long) : retour direct au dash */
 $("hBack").onclick = () => { if (D && $("ed").style.display !== "none") { if (JSON.stringify(D) !== SAVED && !confirm("Quitter sans enregistrer les derniers changements ?")) return;
-    if (BACK || BACKOV || BACKPC) { location.href = BACKPC ? "pc.html#dash" : BACKOV ? "overlays.html" : "live.html"; return; } D = null; history.replaceState(null, "", "editor.html"); home(); } else location.href = BACKPC ? "pc.html#dash" : BACKOV ? "overlays.html" : BACK ? "live.html" : "hub.html#dashes"; };
+    if (BACK || BACKOV || BACKPC) { location.href = BACKPC ? "pc.html#dash" : BACKOV ? "overlays.html" : "live.html"; return; } D = null; history.replaceState(null, "", "editor.html"); home(); } else location.href = BACKPC ? "pc.html#dash" : BACKOV ? "overlays.html" : BACK ? "live.html" : (matchMedia("(pointer:coarse)").matches ? "live.html" : "pc.html#dash"); };
 /* ouverture directe : editor.html?id=<dash> */
 (async () => { if (Q.get("id")) { try { const d = await (await fetch("api/dashboard?id=" + encodeURIComponent(Q.get("id")))).json(); if (d && d.pages) return open(d); } catch (e) {} } home(); })();
 </script>

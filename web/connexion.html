@@ -92,7 +92,7 @@ async function handoff(s) {
 }
 async function init() {
   if (!CFG.url || !CFG.key || !window.supabase) { msg("Pas de connexion à Internet : réessaie plus tard.", "ko"); return; }
-  SB = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "implicit" } });
+  SB = window.supabase.createClient(CFG.url, CFG.key, { auth: window.RSC_AUTH ? window.RSC_AUTH({ detectSessionInUrl: true, flowType: "implicit" }) : { persistSession: true, detectSessionInUrl: true, flowType: "implicit" } });
   SB.auth.onAuthStateChange((ev, s) => { if (s && BROWSER && (ev === "SIGNED_IN" || ev === "INITIAL_SESSION")) handoff(s); });
   const { data } = await SB.auth.getSession();
   if (data.session) { if (BROWSER) handoff(data.session); else finish(data.session.user); }

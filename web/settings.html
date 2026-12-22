@@ -32,7 +32,7 @@ body.welcome #secAcc { margin-top:6vh; border:0; background:transparent; } body.
 <link rel="stylesheet" href="rsc.css">
 </head>
 <body>
-<header><a href="index.html?home" id="hdBack">⌂ Menu</a><h1 id="hdT">Réglages</h1></header>
+<header><a href="live.html" id="hdBack">‹ Dash</a><h1 id="hdT">Réglages</h1></header>
 <main>
   <section id="secAcc" hidden>
     <div class="wlc" id="wlc" hidden><img src="img/rsc_logo_w.png" alt="RSC"><b>BIENVENUE</b><span>Connecte-toi avec ton compte RSC : ton téléphone retrouvera ton PC tout seul.</span></div>
@@ -59,12 +59,6 @@ body.welcome #secAcc { margin-top:6vh; border:0; background:transparent; } body.
       <li>L'adresse s'affiche dans la fenêtre noire et dans le panneau (onglet <b>Téléphone</b>) : <code>http://192.168.x.x:8890</code>.</li>
       <li>Le téléphone doit être sur le <b>même Wi-Fi</b> que le PC. Astuce : IP fixe pour le PC dans ta box.</li>
     </ol>
-  </section>
-  <section class="pcOnly">
-    <h2>Écrans</h2>
-    <div class="row"><a class="btn" href="hub.html#devices" style="display:inline-flex;align-items:center;padding:10px 14px;text-decoration:none">Appareils (téléphones, tablettes)</a>
-      <a class="btn" href="hub.html#idle" style="display:inline-flex;align-items:center;padding:10px 14px;text-decoration:none">Écran d'attente</a></div>
-    <div class="hint" style="margin-top:8px">Quel appareil affiche quoi, et ce qui s'affiche quand aucun jeu ne tourne.</div>
   </section>
   <section class="pcOnly">
     <h2>Au lancement de l'appli</h2>
@@ -133,7 +127,7 @@ async function test() {
     RSIMAPI.setPC(u);
     $("res").innerHTML = '<span class="ok">✔ PC trouvé' + (j.game ? " — jeu : " + j.game : "") + '. Enregistré.</span>';
     if (Q.get("from") === "live") setTimeout(() => location.href = "live.html", 800);
-    else if (Q.get("first")) setTimeout(() => location.href = window.RSIMNative ? "live.html" : "index.html?home", 800);
+    else if (Q.get("first")) setTimeout(() => location.href = "live.html", 800);
   } else $("res").innerHTML = '<span class="ko">✖ Pas de réponse. Vérifie que RSC Dashboard tourne sur le PC, le même Wi-Fi, et le pare-feu Windows (port 8890).</span>';
 }
 /* ---- compte RSC (telephone) : meme compte que le PC -> l'adresse du PC est retrouvee toute seule (table rsc_pcs) ---- */
@@ -149,7 +143,7 @@ async function accInit() {
   await new Promise(r => { if (window.supabase) return r(); const e = document.createElement("script"); e.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"; e.onload = e.onerror = r; document.head.appendChild(e); });
   const C = window.RSC_ONLINE || {};
   if (!C.url || !C.key || !window.supabase) { $("accHint").textContent = "Compte indisponible (pas d'Internet ?) : utilise la recherche sur le Wi-Fi ci-dessous."; $("accForm").hidden = true; document.body.classList.remove("welcome"); return false; }
-  SBA = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "implicit" } });
+  SBA = window.supabase.createClient(C.url, C.key, { auth: window.RSC_AUTH ? window.RSC_AUTH({ detectSessionInUrl: true, flowType: "implicit" }) : { persistSession: true, detectSessionInUrl: true, flowType: "implicit" } });
   if (window.RSIMNative && RSIMNative.openExternal) $("accGRow").hidden = false;     /* appli Android : Google via le navigateur du telephone */
   if (Q.get("auth")) await new Promise(r => setTimeout(r, 400));                       // retour de Google : la session arrive par l'adresse
   const { data } = await SBA.auth.getSession(); accUI(data.session && data.session.user);
@@ -264,5 +258,8 @@ $("start").onchange = e => localStorage.setItem("rsimStart", e.target.value);
 $("orient").value = localStorage.getItem("orient") || "landscape-primary";
 $("orient").onchange = e => localStorage.setItem("orient", e.target.value);
 </script>
+<script>/* d289 : dans les Reglages du PC, seulement ce qui concerne le PC (les ecrans se reglent dans Pret a rouler, le compte en haut) */
+if (new URLSearchParams(location.search).has("pc")) { document.documentElement.classList.add("inpc");
+  const css = document.createElement("style"); css.textContent = "header,#secAcc,#secPC,section.pcOnly,section:not(#secUpd){display:none!important}"; document.head.appendChild(css); }</script>
 </body>
 </html>

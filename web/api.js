@@ -50,9 +50,17 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
   if (window.RSIMNative && window.RSIMNative.vibrate) {
     try { navigator.vibrate = p => { try { const ms = Array.isArray(p) ? p[0] : p; if (ms > 0) window.RSIMNative.vibrate(Math.round(ms)); } catch (e) {} return true; }; } catch (e) {}
   }
-  const saved = (localStorage.getItem("rsimPC") || "").trim();
+  /* d289 : l'adresse du PC est aussi gardee dans l'appli (commune a toutes les pages) -> une fois synchronise, toujours synchronise */
+  const NP = { get: k => { try { return window.RSIMNative && RSIMNative.getPref ? RSIMNative.getPref(k) || "" : ""; } catch (e) { return ""; } },
+    set: (k, v) => { try { if (window.RSIMNative && RSIMNative.setPref) RSIMNative.setPref(k, v); } catch (e) {} } };
+  let saved = (localStorage.getItem("rsimPC") || "").trim();
+  if (!saved && NP.get("rsimPC")) { saved = NP.get("rsimPC"); try { localStorage.setItem("rsimPC", saved); } catch (e) {} }
   const norm = u => u ? (/^https?:\/\//i.test(u) ? u : "http://" + u).replace(/\/?$/, "/") : "";
   const servedByAgent = location.protocol === "http:" && location.port !== "";
+  const remember = u => { u = norm(u); if (!u) return; try { localStorage.setItem("rsimPC", u); } catch (e) {} NP.set("rsimPC", u);
+    let L = []; try { L = JSON.parse(NP.get("rsimPCs") || localStorage.getItem("rsimPCs") || "[]"); } catch (e) {}
+    L = [u].concat(L.filter(x => x !== u)).slice(0, 6); const s = JSON.stringify(L); NP.set("rsimPCs", s); try { localStorage.setItem("rsimPCs", s); } catch (e) {} };
+  if (servedByAgent && window.RSIMNative) remember(location.origin + "/");        /* page servie par le PC dans l'appli : on retient ce PC */
   const base = servedByAgent ? "" : norm(saved);
   const isApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   /* hors-ligne : pas de PC enregistre, PC injoignable (note pour la session) ou ?offline -> web/offline.js simule le PC */
@@ -63,7 +71,15 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
     base, servedByAgent, isApp, norm, offline,
     needsSetup: false,
     url: p => base + p,
-    setPC(u) { localStorage.setItem("rsimPC", norm(u)); },
+    setPC(u) { remember(u); },
+    /* recherche rapide : PC deja connus, puis tout le reseau Wi-Fi du dernier PC (254 adresses, ~2 s) */
+    async quickFind(port = 8890) { let L = []; try { L = JSON.parse(NP.get("rsimPCs") || localStorage.getItem("rsimPCs") || "[]"); } catch (e) {}
+      if (saved && !L.includes(norm(saved))) L.unshift(norm(saved));
+      for (const u of L) if (await this.ping(u, 1200)) return u;
+      const m = (L[0] || saved || "").match(/(\d+\.\d+\.\d+)\.(\d+)/); if (!m) return null;
+      const hosts = []; for (let i = 1; i < 255; i++) hosts.push(m[1] + "." + i + ":" + port);
+      let found = null; for (let k = 0; k < hosts.length && !found; k += 128) await Promise.all(hosts.slice(k, k + 128).map(async h => { if (!found && await this.ping(h, 1100) && !found) found = norm(h); }));
+      return found; },
     /* Recherche automatique du PC sur le Wi-Fi : teste les adresses courantes des box (port 8890 ; 8888 = ancien port / SimHub). */
     async scan(onProgress, port = 8890) {
       const nets = ["192.168.1", "192.168.0", "192.168.2", "192.168.3", "192.168.10", "192.168.100", "192.168.178", "10.0.0", "10.0.1", "172.16.0"];
@@ -116,10 +132,12 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
       const qs = location.search + (sent ? (location.search ? "&" : "?") + "synced=" + sent : "");
       if (isApp && !/[?&]local\b/.test(location.search)) location.replace(base + location.pathname.replace(/^\//, "") + qs);
       else if (offline) { sessionStorage.removeItem("rsimOff"); location.reload(); } };
+    const relocate = async () => { const u = await window.RSIMAPI.quickFind(); if (u && u !== base) { remember(u); sessionStorage.removeItem("rsimOff"); location.reload(); return true; } return !!u; };
     if (!offline) window.RSIMAPI.ping(base, 1500).then(async j => {          /* PC eteint -> hors-ligne pour la session (le dash aussi) */
       if (!j && /live\.html/.test(location.pathname)) j = await window.RSIMAPI.ping(base, 3000);   /* dash : 2e essai avant de basculer */
-      if (j) goPC(); else { sessionStorage.setItem("rsimOff", "1"); location.reload(); } });
-    else setInterval(() => window.RSIMAPI.ping(base, 1500).then(j => { if (j) goPC(); }), 15000);   /* PC revenu -> on rebascule */
+      if (j) goPC(); else if (!(await relocate())) { sessionStorage.setItem("rsimOff", "1"); location.reload(); } });   /* d289 : le PC a change d'adresse -> retrouve tout seul */
+    else { setInterval(() => window.RSIMAPI.ping(base, 1500).then(j => { if (j) goPC(); }), 8000);   /* PC revenu -> on rebascule */
+      setTimeout(relocate, 1500); setInterval(relocate, 30000); }
   }
   /* ---------- synchro telephone <-> PC ----------
      - hors-ligne, chaque modification (dash, reglage, overlay, radio, macros...) est gardee sur le telephone ET mise dans une file d'envoi
@@ -228,6 +246,9 @@ if (!/(live|remote)\.html/.test(location.pathname)) addEventListener("load", () 
   }
   /* style F : barre du haut RSIM + sous-menu du module sur les pages interieures (les dashs ne changent pas) */
   const PG = (location.pathname.match(/([a-z]+)\.html/) || [])[1] || "";
+  /* d289 : les pages de l'ancienne interface ne s'affichent plus jamais : on part sur la nouvelle */
+  if (/^(hub|dash_home|custom|cars|buttonbox|notes|buttons)$/.test(PG) && !(PG === "buttons" && window.top !== window)) {
+    const touch = !!window.RSIMNative || matchMedia("(pointer:coarse)").matches; location.replace(touch ? "live.html" : "pc.html"); return; }
   if (/^(analyse|buttons|ffb|hub|montage|pacenotes|photos|settings|telemetry|videos|voix)$/.test(PG)) {
     document.write('<link rel="stylesheet" href="rsim-ui.css"><link rel="stylesheet" href="skin-f.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="rsc.css">');   /* rsc.css tout a la fin : DA RSC (polices du logo, damiers) */   // theme.css en dernier : style de l'accueil partout
     addEventListener("DOMContentLoaded", () => {

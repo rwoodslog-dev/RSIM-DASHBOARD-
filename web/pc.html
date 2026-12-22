@@ -146,7 +146,8 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
       <div class="card" id="scr">
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><b style="font-size:20px;flex:1">Mes écrans et leurs pages</b>
           <button id="pvB" class="btn" type="button" title="Fait rouler une voiture de démo pour voir tes dashs bouger sur le téléphone, sans lancer de jeu">▶ Aperçu sans jeu</button></div>
-        <span style="color:var(--m);font-size:15px">Chaque téléphone ou tablette peut afficher ses propres pages. On passe d'une page à l'autre en glissant sur l'écran ou avec le bouton du volant.</span>
+        <span style="color:var(--m);font-size:15px">Chaque écran a ses propres dashs, pour chaque jeu. Choisis le jeu, puis range les dashs de chaque écran. « Auto » sert pour tous les jeux qui n'ont pas leur liste.</span>
+        <div id="scrG" class="pks" style="margin-top:4px"></div>
         <div id="scrL" style="display:flex;flex-direction:column;gap:12px;margin-top:6px"></div>
       </div>
       <div class="card" style="flex-direction:row;align-items:center;gap:24px">
@@ -207,20 +208,20 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
         <a class="btn" id="accB" href="connexion.html">Se connecter</a>
       </div>
       <div class="card" style="flex-direction:row;justify-content:space-between;align-items:center;gap:16px">
-        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:18px">Mode avancé</b><span style="color:var(--m)">Pour les connaisseurs : overlays en jeu, appareils en détail, button box, webcams, radio, ancienne interface.</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:18px">Mode avancé</b><span style="color:var(--m)">Pour les connaisseurs : overlays en jeu, éditeur des feux, webcams, dashs en ligne, radio.</span></div>
         <button class="toggle" id="advT" aria-label="Mode avancé"></button>
       </div>
       <div class="card adv" id="advL" hidden>
         <div class="chips">
-          <a href="hub.html#devices">Appareils (détail)</a><a href="overlays.html">Overlays en jeu</a><a href="feux.html">Éditeur des feux (phares, feux stop)</a><a href="webcams.html">Webcams</a>
-          <a href="hub.html#dashes">Bibliothèque complète</a><a href="enligne.html">Dashs en ligne</a><a href="sub.html">Radio</a><a href="index.html?old">Ancienne interface</a>
+          <a href="overlays.html">Overlays en jeu</a><a href="feux.html">Éditeur des feux (phares, feux stop)</a><a href="webcams.html">Webcams</a>
+          <a href="enligne.html">Dashs en ligne</a><a href="sub.html">Radio</a>
         </div>
       </div>
       <div class="card" id="lgDrop" style="flex-direction:row;justify-content:space-between;align-items:center;gap:16px;border:2px dashed #3a3f48">
         <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:18px">Logos</b><span style="color:var(--m)" id="lgTxt">Glisse ici un pack de logos (.zip) ou des images (png, svg, webp) : ils s'ajoutent aux éléments de l'éditeur, dans toute l'appli.</span></div>
         <label class="btn" style="cursor:pointer">Choisir…<input type="file" id="lgIn" accept=".zip,.png,.svg,.webp,.jpg,.jpeg" multiple hidden></label>
       </div>
-      <iframe class="emb" id="fSet" title="Réglages" data-f="settings.html" style="height:calc(100vh - 330px)"></iframe>
+      <iframe class="emb" id="fSet" title="Réglages" data-f="settings.html?pc" style="height:420px"></iframe>
     </section>
   </main>
 </div>
@@ -272,6 +273,7 @@ const clean = n => (n || "").replace(/^[★🎛▤] /, "");
 const sample = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, speed: 187, throttle: 1, brake: 0, fuel: 42.6, fuelCap: 100, fuelLaps: 13.7, tc: 3, abs: 2,
   bb: 52.4, water: 91, oil: 104, tyreT: [62, 84, 92, 107], tyreP: [1.72, 1.74, 1.69, 1.70], brakeT: [450, 460, 380, 390], lap: 7, pos: 4, cur: 41.233,
   last: 89.412, best: 88.903, delta: -0.214, ffbPct: 70 };
+let SCRG = (() => { try { return localStorage.getItem("scrG") || "*"; } catch (e) { return "*"; } })();
 let state = { frame: {} }, DEV = { devices: [] }, profiles = [], customs = {}, LIVE = { main: "auto" };
 
 /* ---------- navigation : 1 rubrique = 1 endroit ; pages existantes integrees sans leur en-tete ---------- */
@@ -436,43 +438,43 @@ const devPostPc = b => post("api/devices", b);
 const pname = id => id === "auto" ? "Dash de la voiture (automatique)" : id === "carplay" ? "Écran Auto (CarPlay)" : (window.RSIMM && RSIMM.AUTOPG && RSIMM.AUTOPG[id]) ? RSIMM.AUTOPG[id] + " (aux couleurs de ta voiture)" : clean((profiles.find(p => p.id === id) || {}).name || (id.startsWith("custom:") && customs[id.slice(7)] && customs[id.slice(7)].name) || id);
 function scrRender() {
   const dv = (DEV.devices || []).filter(d => d.role !== "remote" && d.role !== "box" && (d.online || d.role || d.ip || d.name));   // pas l'emplacement vide du QR code
-  const sig = JSON.stringify([dv.map(d => [d.code, d.name, d.mode, d.sets, d.online, d.kind, d.kindAuto, d.view, d.sync, d.sw]), LIVE.main, LIVE.extra, profiles.length]);
+  /* d289 : liste des jeux (Auto + jeux connus + jeux deja regles sur un ecran) */
+  const GKN = ["AC Rally", "ACC", "Assetto Corsa", "AC EVO", "Le Mans Ultimate", "Automobilista 2", "RaceRoom", "EA WRC", "DiRT Rally 2.0", "BeamNG.drive"];
+  const games = ["*"].concat(GKN); dv.forEach(d => Object.keys(d.sets || {}).forEach(g => { if (!games.includes(g)) games.push(g); }));
+  (DEV.games || []).forEach(g => { if (g && !g.includes("/") && !games.includes(g)) games.push(g); });
+  if (!games.includes(SCRG)) SCRG = "*";
+  const sig = JSON.stringify([dv.map(d => [d.code, d.name, d.mode, d.sets, d.online, d.kind, d.kindAuto, d.view, d.sync, d.sw]), SCRG, games, profiles.length]);
   if (sig === scrSig) return; scrSig = sig;
   const L = $("scrL"); L.innerHTML = "";
+  const cur = (state.frame && state.frame.connected && state.frame.game) || DEV.game || "";
+  $("scrG").innerHTML = games.map(g => `<button type="button" data-g="${g.replace(/"/g, "&quot;")}" class="${g === SCRG ? "on" : ""}">${g === "*" ? "Auto (tous les jeux)" : g.replace(/</g, "&lt;")}${g !== "*" && cur && cur.toLowerCase() === g.toLowerCase() ? " ●" : ""}</button>`).join("");
+  $("scrG").querySelectorAll("[data-g]").forEach(b => b.onclick = () => { SCRG = b.dataset.g; try { localStorage.setItem("scrG", SCRG); } catch (e) {} scrSig = ""; scrRender(); });
   if (!dv.length) { L.innerHTML = '<span style="color:var(--m)">Aucun écran pour l\'instant : scanne le code ci-dessous avec ton téléphone.</span>'; return; }
   const opts = '<option value="">＋ Ajouter une page…</option><option value="auto">Dash de la voiture (automatique)</option><option value="carplay">Écran Auto (CarPlay)</option>' + profiles.map(p => `<option value="${p.id}">${clean(p.name).replace(/</g, "&lt;")}</option>`).join("");
   const common = [LIVE.main || "auto"].concat(LIVE.extra || []);
   dv.forEach(d => {
-    const own = d.mode === "pages", list = own ? ((d.sets || {})["*"] || []) : common;
+    const S = d.sets || {}, inh = SCRG !== "*" && !(S[SCRG] || []).length, list = inh ? (S["*"] || ["auto"]) : (S[SCRG] || (SCRG === "*" ? ["auto"] : [])), own = true;
     const el = document.createElement("div"); el.className = "dev";
     const kind = d.kind || d.kindAuto || "android", durl = devUrl(d);
     el.innerHTML = `<div class="bd"><div class="side"><div class="ph ${kind}"><div class="qrb"><canvas></canvas></div>
         <span class="lb">${kind === "ios" ? "iPhone" : "Android"}<small>${d.online ? "connecté" : "pas connecté"}${d.view ? " · vue réglée" : ""}</small></span></div>
       <div class="acts"><button data-a="set">⚙ Paramètres</button><button data-a="del">🗑 Supprimer</button><button data-a="cp">⧉ Copier l'adresse</button><button data-a="view">▣ Gérer la vue</button></div></div><div class="mn">
       <div class="hd"><span class="${d.online ? "ok" : "off"}">●</span><input class="nm" value="${(d.name || "Écran " + d.code).replace(/"/g, "&quot;")}" aria-label="Nom de l'écran">
-      <div class="seg"><button data-m="common" class="${own ? "" : "on"}">Pages communes</button><button data-m="own" class="${own ? "on" : ""}">Pages de cet écran</button></div></div>
+      </div>${inh ? `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#15181d;border:1px dashed #3a3f48;border-radius:10px;padding:8px 12px;margin-bottom:6px"><span style="flex:1;color:var(--m);font-size:14px">${SCRG.replace(/</g, "&lt;")} n'a pas sa liste sur cet écran : il affiche la liste Auto (ci-dessous).</span><button type="button" class="btn" data-own="1">Faire une liste pour ${SCRG.replace(/</g, "&lt;")}</button></div>` : ""}
       <div class="pgl">${list.length ? list.map((id, i) => `<div class="pg"><div data-pv="${i}"></div><div class="ln"><b>${i + 1}</b><span>${pname(id).replace(/</g, "&lt;")}</span></div>
-        <div class="ln"><span></span><button data-u="${i}" ${i ? "" : "disabled"} aria-label="Avant">◀</button><button data-d="${i}" ${i < list.length - 1 ? "" : "disabled"} aria-label="Après">▶</button><button data-x="${i}" ${list.length > 1 || own ? "" : "disabled"} aria-label="Retirer">✕</button></div></div>`).join("")
-        : ""}<button class="pg pgAdd" type="button" aria-label="Ajouter un dash"><span>＋</span><small>Ajouter un dash</small></button></div>
-      ${own ? "" : '<span style="color:var(--m);font-size:13px">Pages communes : les mêmes sur tous les écrans qui les utilisent.</span>'}</div></div>`;
+        <div class="ln"><span></span><button data-u="${i}" ${i && !inh ? "" : "disabled"} aria-label="Avant">◀</button><button data-d="${i}" ${i < list.length - 1 && !inh ? "" : "disabled"} aria-label="Après">▶</button><button data-x="${i}" ${inh ? "disabled" : ""} aria-label="Retirer">✕</button></div></div>`).join("")
+        : ""}${inh ? "" : '<button class="pg pgAdd" type="button" aria-label="Ajouter un dash"><span>＋</span><small>Ajouter un dash</small></button>'}</div></div></div>`;
     qr(el.querySelector(".qrb canvas"), durl);
     el.querySelector('[data-a="cp"]').onclick = async () => { try { await navigator.clipboard.writeText(durl); toast("Adresse copiée : " + durl); } catch (e) { prompt("Adresse de l'écran :", durl); } };
     el.querySelector('[data-a="del"]').onclick = async () => { if (!confirm("Supprimer l'écran « " + (d.name || d.code) + " » ? Il faudra rescanner son code pour le relier.")) return;
       await devPostPc({ action: "delete", code: d.code }); scrSig = ""; toast("Écran supprimé"); goRefresh(); };
     el.querySelector('[data-a="set"]').onclick = () => devSettings(d);
     el.querySelector('[data-a="view"]').onclick = () => gvOpen(d, list[0]);
-    const saveList = async nl => {
-      if (own) { const sets = Object.assign({}, d.sets || {}); sets["*"] = nl; await devPostPc({ action: "update", code: d.code, sets }); }
-      else { const main = nl[0] || "auto"; await post("api/action", { action: main === "auto" ? "dash_auto" : "dash:" + main }); await post("api/live", { pages: nl.slice(1) }); LIVE = await (await fetch("api/live")).json(); }
-      scrSig = ""; await goRefresh(); };
+    const saveList = async nl => { await devPostPc({ action: "pages", code: d.code, game: SCRG, list: nl }); scrSig = ""; await goRefresh(); };   /* d289 : liste de CET ecran pour CE jeu */
+    const ownB = el.querySelector("[data-own]"); if (ownB) ownB.onclick = () => saveList(list.slice());
     el.querySelectorAll("[data-pv]").forEach(box => pagePv(box, list[+box.dataset.pv]));      /* apercu de chaque page */
     el.querySelector(".nm").onchange = async e => { await devPostPc({ action: "update", code: d.code, name: e.target.value }); scrSig = ""; goRefresh(); };
-    el.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
-      const m = b.dataset.m === "own" ? "pages" : "auto"; if ((m === "pages") === own) return;
-      const f = { action: "update", code: d.code, mode: m };
-      if (m === "pages" && !((d.sets || {})["*"] || []).length) f.sets = Object.assign({}, d.sets || {}, { "*": common.slice() });   // on part des pages communes
-      await devPostPc(f); scrSig = ""; goRefresh(); });
-    el.querySelector(".pgAdd").onclick = () => pickDash(d.name || ("Écran " + d.code), id => saveList(list.concat([id])));
+    if (el.querySelector(".pgAdd")) el.querySelector(".pgAdd").onclick = () => pickDash(d.name || ("Écran " + d.code), id => saveList(list.concat([id])));
     el.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { const nl = list.slice(); nl.splice(+b.dataset.x, 1); saveList(nl); });
     el.querySelectorAll("[data-u]").forEach(b => b.onclick = () => { const nl = list.slice(), i = +b.dataset.u; [nl[i - 1], nl[i]] = [nl[i], nl[i - 1]]; saveList(nl); });
     el.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { const nl = list.slice(), i = +b.dataset.d; [nl[i + 1], nl[i]] = [nl[i], nl[i + 1]]; saveList(nl); });
@@ -593,16 +595,15 @@ function dSide() {
   $("sEdit").hidden = ["carplay", "auto"].includes(p.family) || /^auto/.test(p.id); $("sReset").hidden = !(dsh && p.builtin && p.modified); $("sShare").hidden = !dsh; $("sDel").hidden = !(dsh && isMine(p) || p.family === "simhub");
 }
 /* d288 : choisir SUR QUEL ECRAN (iPhone, Android, tablette…) on met le dash ; chaque ecran peut avoir ses propres pages */
-function scrList() { const common = [LIVE.main || "auto"].concat(LIVE.extra || []);
+function scrList() { const g = SCRG || "*";                                         /* d289 : liste de chaque ecran pour le jeu choisi dans Pret a rouler */
   return (DEV.devices || []).filter(d => d.role !== "remote" && d.role !== "box" && (d.online || d.role || d.ip || d.name))
-    .map(d => ({ d, name: d.name || "Écran " + d.code, own: d.mode === "pages", list: d.mode === "pages" ? ((d.sets || {})["*"] || []) : common })); }
+    .map(d => { const S = d.sets || {}; return { d, name: d.name || "Écran " + d.code, list: (S[g] && S[g].length ? S[g] : S["*"] || ["auto"]) }; }); }
 async function putOn(s, id, first) {
   const base = s.list.filter(x => x !== id), nl = first ? [id].concat(base) : base.concat([id]);
-  const sets = Object.assign({}, s.d.sets || {}, { "*": nl });                        /* l'ecran passe en « pages de cet ecran » : les autres ne changent pas */
-  await devPostPc({ action: "update", code: s.d.code, mode: "pages", sets }); }
+  await devPostPc({ action: "pages", code: s.d.code, game: SCRG || "*", list: nl }); }
 $("sUse").onclick = () => { const p = dSel, L = scrList(); let M = document.getElementById("putM");
   if (!M) { M = document.createElement("div"); M.id = "putM"; M.className = "mod"; document.body.appendChild(M); }
-  M.hidden = false; M.innerHTML = `<div class="p" style="width:520px;max-height:86vh;overflow:auto"><div style="display:flex;align-items:center;gap:10px"><b style="font-size:19px;flex:1">Mettre « ${clean(p.name).replace(/</g, "&lt;")} » sur…</b><button type="button" id="putX" class="btn2">✕</button></div>
+  M.hidden = false; M.innerHTML = `<div class="p" style="width:520px;max-height:86vh;overflow:auto"><div style="display:flex;align-items:center;gap:10px"><b style="font-size:19px;flex:1">Mettre « ${clean(p.name).replace(/</g, "&lt;")} » sur… <small style="color:var(--m);font-weight:400">(${SCRG === "*" || !SCRG ? "liste Auto" : SCRG.replace(/</g, "&lt;")})</small></b><button type="button" id="putX" class="btn2">✕</button></div>
     <span style="color:var(--m);font-size:14px">Chaque écran garde ses propres pages : ce que tu mets sur l'iPhone ne change pas l'Android.</span>
     <div id="putL" style="display:flex;flex-direction:column;gap:10px;margin-top:12px"></div></div>`;
   const box = M.querySelector("#putL");
@@ -614,7 +615,7 @@ $("sUse").onclick = () => { const p = dSel, L = scrList(); let M = document.getE
     r.querySelectorAll("[data-f]").forEach(b => b.onclick = async () => { await putOn(s, p.id, b.dataset.f === "1"); M.hidden = true; scrSig = ""; await goRefresh();
       toast("« " + clean(p.name) + " » " + (b.dataset.f === "1" ? "affiché sur " : "ajouté à ") + s.name); dSide(); });
     const rm = r.querySelector("[data-rm]"); if (rm) rm.onclick = async () => { const nl = s.list.filter(x => x !== p.id);
-      await devPostPc({ action: "update", code: s.d.code, mode: "pages", sets: Object.assign({}, s.d.sets || {}, { "*": nl.length ? nl : ["auto"] }) }); M.hidden = true; scrSig = ""; await goRefresh(); toast("Retiré de " + s.name); dSide(); };
+      await devPostPc({ action: "pages", code: s.d.code, game: SCRG || "*", list: nl }); M.hidden = true; scrSig = ""; await goRefresh(); toast("Retiré de " + s.name); dSide(); };
     box.appendChild(r); });
   M.querySelector("#putX").onclick = () => { M.hidden = true; }; M.onclick = e => { if (e.target === M) M.hidden = true; }; };
 $("sCar").onclick = async () => { const f = state.frame; await post("api/assign", { game: f.game, car: f.car, profile: dSel.id }); await post("api/action", { action: "dash_auto" });
@@ -709,7 +710,7 @@ async function lgSend(files) { let add = 0, err = ""; $("lgTxt").textContent = "
 let SBC = null;
 async function account() {
   const CFG = window.RSC_ONLINE || {}; if (!CFG.url || !CFG.key || !window.supabase) return;
-  SBC = SBC || window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true } });
+  SBC = SBC || window.supabase.createClient(CFG.url, CFG.key, { auth: window.RSC_AUTH ? window.RSC_AUTH() : { persistSession: true } });
   let u = null; try { const { data } = await SBC.auth.getSession(); u = data.session && data.session.user; } catch (e) {}
   if (!u) { account.ok = false; $("accTxt").textContent = "Connecte-toi : ton téléphone trouvera ce PC tout seul (même compte), et tu pourras partager tes dashs."; $("accB").textContent = "Se connecter"; $("accB").href = "connexion.html"; return; }
   $("accTxt").textContent = "Connecté : " + (u.email || "") + " · ce PC est visible par tes téléphones connectés au même compte.";
@@ -723,7 +724,7 @@ async function account() {
 /* 1re ouverture : se connecter une fois (Google s'ouvre dans Chrome, puis la session revient dans l'appli) */
 async function firstLogin() {
   const CFG = window.RSC_ONLINE || {}; if (!CFG.url || !window.supabase) return;
-  SBC = SBC || window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true } });
+  SBC = SBC || window.supabase.createClient(CFG.url, CFG.key, { auth: window.RSC_AUTH ? window.RSC_AUTH() : { persistSession: true } });
   let u = null; try { const { data } = await SBC.auth.getSession(); u = data.session && data.session.user; } catch (e) {}
   let asked = false; try { asked = localStorage.getItem("rscPcAsked") === "1"; } catch (e) {}
   if (!u && !asked) location.href = "connexion.html";            // page de bienvenue : Google, e-mail, creation de compte
