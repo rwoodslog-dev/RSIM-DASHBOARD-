@@ -81,10 +81,11 @@ class Devices:
         with self.lock:
             dv = next((x for x in self.d["devices"] if uid and x.get("uid") == uid), None)
             if not dv and ip:
-                dv = next((x for x in self.d["devices"] if x.get("ip") == ip and x.get("role") in (None, "dash")), None)
+                same = lambda x: (not uid or not x.get("uid") or x.get("uid") == uid) and (not kind or not x.get("kind") or x.get("kind") == kind)   # d292 : jamais l'ecran d'un AUTRE appareil
+                dv = next((x for x in self.d["devices"] if x.get("ip") == ip and x.get("role") in (None, "dash") and same(x)), None)
             if not dv and ip:                                   # appareils deja crees sans IP notee : vus a cette adresse, sinon le plus ancien
                 dv = next((x for x in self.d["devices"] if x.get("uid") and not x.get("ip") and self.seen.get(x["code"], {}).get("ip") == ip), None) \
-                    or next((x for x in self.d["devices"] if x.get("uid") and not x.get("ip") and x.get("role") == "dash"), None)
+                    or None
             if dv:
                 ch = dv.get("uid") != uid or (ip and dv.get("ip") != ip)
                 dv["uid"] = uid or dv.get("uid")
@@ -93,7 +94,9 @@ class Devices:
                 if ch:
                     self.save()
                 return dv
-            free = next((x for x in self.d["devices"] if not x.get("uid") and x.get("role") in (None, "dash")), None)   # ecran deja cree sur le PC (QR) : le telephone le prend
+            # d292 : seulement un ecran cree sur le PC et JAMAIS utilise (ni adresse, ni vu) ; avant, un iPad ouvert dans le navigateur (sans uid) se faisait prendre sa place
+            free = next((x for x in self.d["devices"] if not x.get("uid") and not x.get("ip") and x.get("role") in (None, "dash")
+                         and x["code"] not in self.seen and not x.get("kind")), None)
             if free:
                 free["uid"] = uid
                 free["role"] = "dash"
