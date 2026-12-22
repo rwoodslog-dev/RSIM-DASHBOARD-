@@ -68,6 +68,7 @@ LIVE_PATH = os.path.join(BASE, "live_pages.json")
 LIVE_PER_GAME = False      # RSC Dashboard : une seule suite de pages (communes) + pages par appareil si on veut ; plus de pages par jeu
 DASH_DIR = os.path.join(BASE, "dashboards")
 BB_DIR = os.path.join(BASE, "buttonboxes")      # button box fournies (modeles d'origine)
+FEUX_PATH = os.path.join(BASE, "feux.json")      # d284 : phares / feux arriere places a la main (editeur des feux), garde aux mises a jour
 BINDS = os.path.join(BASE, "bindings.json")
 HIDDEN_DASH = os.path.join(BASE, "dashs_retires.json")   # dashs de base retires (panneau « Trier les dashs de base »)
 
@@ -1482,6 +1483,8 @@ def make_handler(st):
                 if dsh and dsh.get("id") in st.builtin:              # d283 : dash fourni avec l'appli -> l'editeur propose « Reinitialiser »
                     dsh = dict(dsh, _builtin=True, _modified=os.path.isfile(os.path.join(DASH_DIR, dsh["id"] + ".json")))
                 return self.send(200 if dsh else 404, dsh or {"error": "introuvable"})
+            if p == "/api/feux":
+                return self.send(200, load_json(FEUX_PATH, {}) or {})
             if p == "/api/joy":
                 lp = st.joy.last_press if st.joy else None
                 return self.send(200, {"devices": st.joy.devices if st.joy else [], "last": lp, "now": time.time()})
@@ -2485,6 +2488,10 @@ def make_handler(st):
                 st.binds_rev = getattr(st, "binds_rev", 0) + 1
                 save_json(BINDS, st.binds)
                 return self.send(200, {"ok": True, "rev": st.binds_rev})
+            if p == "/api/feux":                                   # d284 : enregistre les positions des feux {voiture: {f: [...], r: [...]}}
+                if isinstance(data, dict):
+                    save_json(FEUX_PATH, data)
+                return self.send(200, {"ok": True})
             if p == "/api/preview":                                # d283 : apercu des dashs avec un faux tour (pas de jeu lance)
                 on = bool(data.get("on"))
                 if on and getattr(st, "preview", None) is None:

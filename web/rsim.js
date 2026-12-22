@@ -1234,7 +1234,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   /* sens de la carte : AC / ACC / AC Rally / AC EVO -> x, z tels quels ; autres jeux (circuits) -> z inverse. w.mirror inverse en plus (reglage par jeu) */
   const mirZ = (game, stage, flip) => ((/assetto|^ac\b/i.test(game || "") || stage) ? false : true) !== !!flip;
   window.RSIMC = { loadDash: id => RSIMC_loadDash(id), mirZ, W, H, FONT_LIST, FIELDS, DEFAULTS, draw, hit, val, fmt, loadFonts, drawWidget, local, inside,
-    R, H_: { rrect, frame, txt, alignX, rule, test, visible, ledColors, fontCss, isNil, carbon: carbonPat } };
+    R, H_: { rrect, frame, txt, alignX, rule, test, visible, ledColors, fontCss, isNil, carbon: carbonPat,
+      digi, digiW, DIGI, digiOK: s => [...String(s).toUpperCase()].every(ch => ch in SG || ch === "." || ch === ":") } };
 })();
 
 ;

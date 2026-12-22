@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RSC · Éditeur des feux</title>
+<style>
+  :root { --b:#2a2e36; --m:#8a9099; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0b0c0f; color:#fff; font:15px Roboto, Arial, sans-serif; display:flex; flex-direction:column; height:100vh; overflow:hidden; }
+  header { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid var(--b); background:linear-gradient(180deg,#1b1b1b,#070707); }
+  header b { flex:1; font:italic 900 19px "Titillium Web", Rajdhani, sans-serif; text-transform:uppercase; }
+  button { background:#1b1e24; color:#fff; border:1px solid var(--b); border-radius:10px; padding:8px 12px; font:inherit; cursor:pointer; }
+  button.on { background:#f2f2f2; color:#111; border-color:#f2f2f2; }
+  button.pri { background:#e10600; border-color:#e10600; }
+  #cars { display:flex; gap:6px; padding:8px 12px; overflow-x:auto; border-bottom:1px solid var(--b); flex:none; }
+  #cars button { white-space:nowrap; }
+  main { flex:1; display:flex; min-height:0; }
+  #st { flex:1; position:relative; min-width:0; }
+  #cv { position:absolute; inset:0; width:100%; height:100%; touch-action:none; }
+  aside { width:300px; border-left:1px solid var(--b); padding:12px; display:flex; flex-direction:column; gap:10px; overflow:auto; flex:none; }
+  aside small { color:var(--m); }
+  label { display:flex; flex-direction:column; gap:4px; color:#c9ced6; font-size:14px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; }
+  #toast { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); background:#f2f2f2; color:#111; padding:9px 14px; border-radius:10px; display:none; z-index:9; }
+  @media (max-width: 760px) { main { flex-direction:column; } aside { width:auto; border-left:0; border-top:1px solid var(--b); max-height:42vh; } }
+</style>
+</head>
+<body>
+<header><button id="back">←</button><b>Éditeur des feux</b><button id="save" class="pri">✓ Enregistrer</button></header>
+<div id="cars"></div>
+<main>
+  <div id="st"><canvas id="cv"></canvas></div>
+  <aside>
+    <small>Choisis ce que tu ajoutes, puis touche la voiture. Glisse un halo pour le déplacer.</small>
+    <div class="row"><button id="mF" class="on">＋ Phare avant</button><button id="mR">＋ Feu arrière</button><button id="mS">✥ Déplacer</button></div>
+    <label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="sym" checked> Symétrique (gauche = droite)</label>
+    <label>Taille du halo <b id="rV"></b><input type="range" id="r" min="0.02" max="0.2" step="0.005"></label>
+    <label id="lL">Longueur du faisceau (phare) <b id="lV"></b><input type="range" id="l" min="0.1" max="0.9" step="0.01"></label>
+    <button id="del">🗑 Supprimer le halo choisi</button>
+    <hr style="border:0;border-top:1px solid var(--b);width:100%">
+    <small>Aperçu</small>
+    <div class="row"><button id="pL" class="on">Phares allumés</button><button id="pB">Freinage</button></div>
+    <label>Couleur des phares<select id="hc"><option value="1">Xénon bleuté</option><option value="0">Halogène chaud</option><option value="2">Rampe (rallye)</option><option value="3">Vintage orangé</option></select></label>
+    <button id="clr">Effacer tous les feux de cette voiture</button>
+  </aside>
+</main>
+<div id="toast"></div>
+<script src="api.js"></script>
+<script src="rsim.js"></script>
+<script src="rsim_plus.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), cv = $("cv"), cx = cv.getContext("2d");
+const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2600); };
+const NAMES = { gt: "GT", mono: "Monoplace", rallye_wrc: "Rallye WRC", rallye_groupeb: "Rallye groupe B", rallye_rally2: "Rallye Rally2", dtm: "DTM", supertourisme: "Supertourisme", dtm_90: "DTM années 90" };
+let F = {}, CAR = null, MODE = "f", SEL = null, drag = null, LIGHTS = true, BRAKE = false, DIRTY = false, IMG = null;
+const A = () => window.RSCAUTO && RSCAUTO.cars[CAR];
+const set = () => (F[CAR] = F[CAR] || { f: [], r: [] });
+/* chargement : positions deja enregistrees sur le PC */
+fetch("api/feux", { cache: "no-store" }).then(r => r.json()).then(j => { if (j && typeof j === "object" && !j.error) F = j; window.RSC_FEUX = F; ui(); }).catch(() => { window.RSC_FEUX = F; });
+function waitLibs() { if (!window.RSCAUTO || !RSCAUTO.cars) return setTimeout(waitLibs, 100);
+  IMG = new Image(); IMG.src = (window.RSC_BASE || "rsc/") + "autos.webp";
+  $("cars").innerHTML = Object.keys(RSCAUTO.cars).map(k => `<button data-c="${k}">${NAMES[k] || k}</button>`).join("");
+  $("cars").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { CAR = b.dataset.c; SEL = null; ui(); });
+  CAR = Object.keys(RSCAUTO.cars)[0]; ui(); requestAnimationFrame(loop); }
+waitLibs();
+function geo() { const a = A(), W = cv.width, H = cv.height; if (!a) return null; const sc = Math.min(W * 0.8 / a.w, H * 0.62 / a.h), cy = H * 0.62;
+  return { a, sc, ox: W / 2 - a.w * sc / 2, oy: cy - a.h * sc / 2, cx: W / 2, cy }; }
+function loop() {
+  const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  cx.fillStyle = "#101215"; cx.fillRect(0, 0, cv.width, cv.height); const g = geo();
+  if (g && IMG && IMG.complete) { window.RSC_FEUX = F;
+    RSCAUTO.draw(cx, IMG, CAR, g.cx, g.cy, g.sc, { brake: BRAKE ? 1 : 0 }, { lights: LIGHTS, halo: true, haloIdx: +$("hc").value, labels: false, out: 0.2, tyre: CAR === "mono" ? "mono" : "gt" });
+    const L = F[CAR] || { f: [], r: [] };                 /* reperes de placement (visibles seulement ici) */
+    [["f", "#ffd21a"], ["r", "#ff3b30"]].forEach(([k, col]) => (L[k] || []).forEach((p, i) => { const x = g.ox + p.x * g.a.w * g.sc, y = g.oy + p.y * g.a.h * g.sc, rr = Math.max(8, (p.r || 0.05) * g.a.w * g.sc);
+      cx.save(); cx.strokeStyle = col; cx.lineWidth = SEL && SEL.k === k && SEL.i === i ? 3 : 1.5; cx.setLineDash(SEL && SEL.k === k && SEL.i === i ? [] : [5, 4]);
+      cx.beginPath(); cx.arc(x, y, rr, 0, 7); cx.stroke(); cx.restore(); })); }
+  requestAnimationFrame(loop);
+}
+const pt = e => { const r = cv.getBoundingClientRect(), dpr = cv.width / r.width; return [(e.clientX - r.left) * dpr, (e.clientY - r.top) * dpr]; };
+const norm = (g, x, y) => [(x - g.ox) / (g.a.w * g.sc), (y - g.oy) / (g.a.h * g.sc)];
+const mate = (k, i) => { const L = F[CAR][k], p = L[i]; if (!$("sym").checked) return -1;      /* le halo symetrique (meme hauteur, cote oppose) */
+  let best = -1, bd = 0.04; L.forEach((q, j) => { if (j === i) return; const d = Math.abs(q.x - (1 - p.x)) + Math.abs(q.y - p.y); if (d < bd) { bd = d; best = j; } }); return best; };
+cv.onpointerdown = e => { const g = geo(); if (!g) return; const [x, y] = pt(e), [nx, ny] = norm(g, x, y), L = set();
+  let hit = null; ["f", "r"].forEach(k => L[k].forEach((p, i) => { const d = Math.hypot((p.x - nx) * g.a.w, (p.y - ny) * g.a.h); if (d < Math.max((p.r || 0.05) * g.a.w, 14 / g.sc) && (!hit || d < hit.d)) hit = { k, i, d }; }));
+  if (hit) { SEL = { k: hit.k, i: hit.i }; drag = { k: hit.k, i: hit.i, m: mate(hit.k, hit.i) }; cv.setPointerCapture(e.pointerId); ui(); return; }
+  if (MODE === "s" || nx < -0.3 || nx > 1.3 || ny < -0.5 || ny > 1.3) { SEL = null; ui(); return; }
+  const k = MODE, base = k === "f" ? { r: 0.05, l: 0.45 } : { r: 0.06 }, p = Object.assign({ x: +nx.toFixed(4), y: +ny.toFixed(4) }, base); L[k].push(p);
+  if ($("sym").checked && Math.abs(nx - 0.5) > 0.03) L[k].push(Object.assign({}, p, { x: +(1 - nx).toFixed(4) }));
+  SEL = { k, i: L[k].indexOf(p) }; DIRTY = true; drag = { k, i: SEL.i, m: mate(k, SEL.i) }; cv.setPointerCapture(e.pointerId); ui(); };
+cv.onpointermove = e => { if (!drag) return; const g = geo(), [x, y] = pt(e), [nx, ny] = norm(g, x, y), L = F[CAR][drag.k], p = L[drag.i];
+  p.x = +nx.toFixed(4); p.y = +ny.toFixed(4); if (drag.m >= 0 && L[drag.m]) { L[drag.m].x = +(1 - nx).toFixed(4); L[drag.m].y = p.y; } DIRTY = true; };
+cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+function selP() { return SEL && F[CAR] && F[CAR][SEL.k] && F[CAR][SEL.k][SEL.i]; }
+function ui() {
+  $("cars").querySelectorAll("[data-c]").forEach(b => b.classList.toggle("on", b.dataset.c === CAR));
+  [["mF", "f"], ["mR", "r"], ["mS", "s"]].forEach(([id, m]) => $(id).classList.toggle("on", MODE === m));
+  $("pL").classList.toggle("on", LIGHTS); $("pB").classList.toggle("on", BRAKE);
+  const p = selP(); $("r").disabled = $("del").disabled = !p; $("l").disabled = !p || SEL.k !== "f"; $("lL").style.opacity = p && SEL.k === "f" ? 1 : 0.45;
+  if (p) { $("r").value = p.r || 0.05; $("rV").textContent = Math.round((p.r || 0.05) * 100) + " %"; $("l").value = p.l || 0.45; $("lV").textContent = Math.round((p.l || 0.45) * 100) + " %"; } else { $("rV").textContent = $("lV").textContent = ""; }
+}
+const both = (fn) => { const p = selP(); if (!p) return; fn(p); const m = mate(SEL.k, SEL.i); if (m >= 0) fn(F[CAR][SEL.k][m]); DIRTY = true; ui(); };
+$("r").oninput = e => both(p => p.r = +e.target.value);
+$("l").oninput = e => both(p => p.l = +e.target.value);
+$("mF").onclick = () => { MODE = "f"; ui(); }; $("mR").onclick = () => { MODE = "r"; BRAKE = true; ui(); }; $("mS").onclick = () => { MODE = "s"; ui(); };
+$("pL").onclick = () => { LIGHTS = !LIGHTS; ui(); }; $("pB").onclick = () => { BRAKE = !BRAKE; ui(); };
+$("del").onclick = () => { const p = selP(); if (!p) return; const m = mate(SEL.k, SEL.i), L = F[CAR][SEL.k]; const rm = [SEL.i, m].filter(i => i >= 0).sort((a, b) => b - a); rm.forEach(i => L.splice(i, 1)); SEL = null; DIRTY = true; ui(); };
+$("clr").onclick = () => { if (!confirm("Effacer tous les feux de « " + (NAMES[CAR] || CAR) + " » ?")) return; delete F[CAR]; SEL = null; DIRTY = true; ui(); };
+$("save").onclick = async () => { try { await fetch("api/feux", { method: "POST", body: JSON.stringify(F) }); DIRTY = false; try { localStorage.setItem("rscFeux", JSON.stringify(F)); } catch (e) {} toast("✓ Feux enregistrés (dashs, téléphone, éditeur)"); }
+  catch (e) { toast("PC injoignable : non enregistré"); } };
+$("back").onclick = () => { if (DIRTY && !confirm("Quitter sans enregistrer ?")) return; history.length > 1 ? history.back() : location.href = "pc.html"; };
+addEventListener("keydown", e => { if ((e.key === "Delete" || e.key === "Backspace") && selP() && !/INPUT|SELECT/.test(document.activeElement.tagName)) $("del").click(); });
+</script>
+</body>
+</html>
