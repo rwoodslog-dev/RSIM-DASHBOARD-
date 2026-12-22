@@ -494,12 +494,14 @@ function devTurn(dl) {                                    // page suivante / pre
   if (DEVC) fetch("api/devices", { method: "POST", body: JSON.stringify({ action: "page", code: DEVC, page: devPage }) }).catch(() => {});
 }
 /* d266 : l'appli du telephone s'inscrit toute seule comme appareil du PC (elle apparait dans Appareils, sans QR) */
-if (!DEVC && KIOSK && !EMBED) (async () => { try {
+/* d294 : l'appli du telephone se presente A CHAQUE ouverture avec son identifiant (garde dans l'appli) : le PC la retrouve ou la recree,
+   meme si ses ecrans ont ete supprimes ou si un autre appareil avait pris son numero. Plus jamais « aucun ecran ». */
+if ((!DEVC || window.RSIMNative) && KIOSK && !EMBED) (async () => { try {
   let uid = ""; try { uid = (window.RSIMNative && RSIMNative.getPref && RSIMNative.getPref("rscUid")) || ""; } catch (e) {}      // d274 : garde dans l'appli (ne se perd plus)
   uid = uid || localStorage.getItem("rscUid") || ""; if (!uid) uid = "u" + Math.random().toString(36).slice(2, 12);
   localStorage.setItem("rscUid", uid); try { window.RSIMNative && RSIMNative.setPref && RSIMNative.setPref("rscUid", uid); } catch (e) {}
   const r = await fetch("api/devices", { method: "POST", body: JSON.stringify({ action: "auto", uid, kind: /iPhone|iPad|iPod/.test(navigator.userAgent) ? "ios" : "android" }) });
-  const j = await r.json(); if (j && j.code) { localStorage.setItem("rsimDevSel", j.code); localStorage.setItem("rsimDev", j.code); location.replace("live.html?dev=" + j.code); }
+  const j = await r.json(); if (j && j.code) { localStorage.setItem("rsimDevSel", j.code); localStorage.setItem("rsimDev", j.code); if (j.code !== DEVC) location.replace("live.html?dev=" + j.code); }
 } catch (e) {} })();
 let devSet = null;                                          // pages perso de cet appareil pour ce jeu (liste de dashs, reglee sur le PC)
 let DEVJ = null;                                            /* d289 : derniere reponse du PC pour cet ecran (liste en cours, jeu, setKey) */
@@ -513,7 +515,7 @@ async function devPoll() {
   try {
     let qw = innerWidth, qh = innerHeight; if (comp === 90 || comp === 270) [qw, qh] = [qh, qw];
     const r = await fetch("api/device?id=" + DEVC + "&w=" + Math.round(qw) + "&h=" + Math.round(qh), { cache: "no-store" });
-    if (r.status === 404) { location.replace("device.html?dev=" + DEVC); return; }
+    if (r.status === 404) { if (KIOSK) { localStorage.removeItem("rsimDevSel"); localStorage.removeItem("rsimDev"); location.replace("live.html"); } else location.replace("device.html?dev=" + DEVC); return; }   /* ecran supprime sur le PC : l'appli se reinscrit toute seule */
     const j = await r.json(); DEVJ = j;
     if (!j.offline) try { localStorage.setItem("rsimDevInfo:" + DEVC, JSON.stringify(j)); } catch (e) { }   // reouvrable hors-ligne
     if (!j.role) { location.replace("device.html?dev=" + DEVC + "&setup"); return; }
