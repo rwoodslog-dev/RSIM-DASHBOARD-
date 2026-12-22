@@ -4293,7 +4293,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
 
   // d = trame telemetrie ; getDash(id) -> dash perso (ou null) ; profiles = liste cars.json
   function resolve(d, getDash, profiles) {
-    let id = d.profile, page = d.page || 0, multi = null;
+    let id = d.profile, page = d.page || 0, multi = null, scr = null;
+    const S0 = /@(\d+)$/.exec(id || ""); if (S0) { id = id.slice(0, S0.index); scr = +S0[1]; page = scr; }     /* d290 : "dash@n" = affichage n d'un dash (ecran SimHub / page) */
     for (let depth = 0; depth < 3; depth++) {
       if (id && id.startsWith("custom:")) {
         const dsh = getDash(id.slice(7));
@@ -4315,7 +4316,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       }
       break;
     }
-    const p = profiles.find(x => x.id === id) || profiles.find(x => x.id === "universal");
+    let p = profiles.find(x => x.id === id) || profiles.find(x => x.id === "universal");
+    if (scr != null && p && p.family === "simhub") p = Object.assign({}, p, { theme: Object.assign({}, p.theme, { screen: scr }) });
     return { kind: "fam", p, multi };
   }
   function size(v) {

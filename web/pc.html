@@ -340,7 +340,8 @@ async function goRefresh() {
 /* ---------- mes ecrans : pages par appareil (simple) ---------- */
 const devUrl = d => (DEV.phoneUrl || state.phoneUrl || location.origin).replace(/\/$/, "") + "/d/" + d.code;
 /* d268 : apercu d'une page (dash, page auto, CarPlay) dans une case */
-function pagePv(box, id) {
+function pagePv(box, id0) {
+      const SCR = /@(\d+)$/.exec(id0 || ""), id = SCR ? id0.slice(0, SCR.index) : id0, scr = SCR ? +SCR[1] : null;   /* d290 : "dash@n" = un ecran precis d'un dash SimHub */
       const f = state.frame || {}, aid = id === "auto" && f.connected ? ((state.assign || {})[f.game + "|" + f.car] || f.autoProfile) : null, p = id === "carplay" ? CARPLAY : profiles.find(x => x.id === (aid || id));
       if (!p && window.RSIMM && RSIMM.AUTOPG && RSIMM.AUTOPG[id]) {       /* d266 : apercu des pages Delta, Voiture, Circuit, Classement, Radar */
         const base = profiles.find(x => x.id === ((state.assign || {})[f.game + "|" + f.car] || f.autoProfile)) || profiles.find(x => x.family !== "custom" && x.family !== "simhub");
@@ -350,7 +351,7 @@ function pagePv(box, id) {
       if (!p) { box.className = "auto"; box.textContent = id === "auto" ? "Dash de la voiture : il change tout seul selon la voiture du jeu" : pname(id); return; }
       const dsh = p.family === "custom" ? customs[p.id.slice(7)] : null, a = dsh ? (dsh.w ? [dsh.w, dsh.h] : RSIMM.isMulti(dsh) ? [1600, 900] : [RSIMC.W, RSIMC.H]) : (RSIM.ASPECT && RSIM.ASPECT[p.family]) || [1600, 900];
       const cv = document.createElement("canvas"); cv.width = 400; cv.height = Math.round(400 * a[1] / a[0]); box.appendChild(cv);
-      const paint = () => { try { drawThumb(cv, p, sample, 1); } catch (e) {} }; paint(); if (p.family === "simhub" || p.family === "carplay") { setTimeout(paint, 1200); setTimeout(paint, 3000); } }
+      const paint = () => { try { drawThumb(cv, p, sample, 1, scr); } catch (e) {} }; paint(); if (p.family === "simhub" || p.family === "carplay") { setTimeout(paint, 1200); setTimeout(paint, 3000); } }
 /* d268 : choisir un dash a ajouter : page avec les apercus de tous les dashs + recherche */
 function pickDash(scrName, done) {
   const M = $("pkM"); $("pkT").textContent = "Ajouter un dash à « " + scrName + " »"; $("pkQ").value = ""; M.hidden = false;
@@ -361,6 +362,10 @@ function pickDash(scrName, done) {
     : p.family === "simhub" ? "Dashs SimHub" : "Dashs de base";
   const BXG = "Button box et manettes";
   const all = auto.map(id => ({ id, n: pname(id), g: "Pages automatiques" })).concat(profiles.map(p => ({ id: p.id, n: clean(p.name), g: isBox(p) || /manette/i.test(p.name || "") ? BXG : grp(p) })));
+  const addScreens = () => { let added = 0; profiles.filter(p => p.family === "simhub").forEach(p => { const L = pagesOf(p);      /* d290 : chaque affichage d'un dash SimHub */
+      L.forEach((nm, i) => { if (i && !all.some(x => x.id === p.id + "@" + i)) { all.splice(all.findIndex(x => x.id === p.id) + i, 0, { id: p.id + "@" + i, n: clean(p.name) + " · " + nm, g: "Dashs SimHub" }); added++; } }); });
+    return added; };
+  addScreens(); setTimeout(() => { if (addScreens() && !M.hidden) draw(); }, 1500); setTimeout(() => { if (addScreens() && !M.hidden) draw(); }, 4000);
   const STY = [["", "Tous"], ["@box", "Button box et manettes"], ["gt3|gt |gt$|lmgt|ffb", "GT / GT3"], ["rall|wrc|stage", "Rallye"], ["vintage|tourisme|classic|ancien|retro", "Vintage / tourisme"], ["drift", "Drift"], ["mono|f1|formula|formule", "Monoplace"], ["@mine", "Mes dashs"]];
   let sty = ""; $("pkS").innerHTML = STY.map(([k, n]) => `<button type="button" data-s="${k}" class="${k === sty ? "on" : ""}">${n}</button>`).join("");
   $("pkS").querySelectorAll("[data-s]").forEach(b => b.onclick = () => { sty = b.dataset.s; $("pkS").querySelectorAll("[data-s]").forEach(x => x.classList.toggle("on", x === b)); draw(); });
@@ -435,7 +440,9 @@ function gvSend(final) {
 })();
 let scrSig = "";
 const devPostPc = b => post("api/devices", b);
-const pname = id => id === "auto" ? "Dash de la voiture (automatique)" : id === "carplay" ? "Écran Auto (CarPlay)" : (window.RSIMM && RSIMM.AUTOPG && RSIMM.AUTOPG[id]) ? RSIMM.AUTOPG[id] + " (aux couleurs de ta voiture)" : clean((profiles.find(p => p.id === id) || {}).name || (id.startsWith("custom:") && customs[id.slice(7)] && customs[id.slice(7)].name) || id);
+const pname = id0 => { const S = /@(\d+)$/.exec(id0 || ""); if (S) { const b = id0.slice(0, S.index), p = profiles.find(x => x.id === b), L = p ? pagesOf(p) : [];
+    return pname0(b) + " · " + (L[+S[1]] || "Écran " + (+S[1] + 1)); } return pname0(id0); };
+const pname0 = id => id === "auto" ? "Dash de la voiture (automatique)" : id === "carplay" ? "Écran Auto (CarPlay)" : (window.RSIMM && RSIMM.AUTOPG && RSIMM.AUTOPG[id]) ? RSIMM.AUTOPG[id] + " (aux couleurs de ta voiture)" : clean((profiles.find(p => p.id === id) || {}).name || (id.startsWith("custom:") && customs[id.slice(7)] && customs[id.slice(7)].name) || id);
 function scrRender() {
   const dv = (DEV.devices || []).filter(d => d.role !== "remote" && d.role !== "box" && (d.online || d.role || d.ip || d.name));   // pas l'emplacement vide du QR code
   /* d289 : liste des jeux (Auto + jeux connus + jeux deja regles sur un ecran) */
