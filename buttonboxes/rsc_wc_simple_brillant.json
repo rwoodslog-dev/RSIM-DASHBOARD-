@@ -1,0 +1,133 @@
+{
+ "id": "rsc_wc_simple_brillant",
+ "name": "Wheel Center · Simple · carbone brillant",
+ "category": "Wheel Center",
+ "w": 1000,
+ "h": 462,
+ "bg": "#000000",
+ "note": "Téléphone au centre du volant : boutons symétriques et le rapport au milieu.",
+ "pages": [
+  {
+   "name": "Wheel Center",
+   "widgets": [
+    {
+     "id": "r0001",
+     "type": "rscfond",
+     "x": 0,
+     "y": 0,
+     "w": 1000,
+     "h": 462,
+     "model": "carbone_brillant",
+     "light": 0.6
+    },
+    {
+     "id": "r0002",
+     "type": "rscbtn",
+     "x": 31,
+     "y": 20,
+     "w": 128,
+     "h": 128,
+     "model": "rond_vert",
+     "color": "#22d04a",
+     "text": "",
+     "font": "RSC Titre",
+     "latch": false,
+     "key": "",
+     "act": "",
+     "when": "press"
+    },
+    {
+     "id": "r0003",
+     "type": "rscbtn",
+     "x": 57,
+     "y": 167,
+     "w": 77,
+     "h": 128,
+     "model": "levier",
+     "color": "#ff8a1a",
+     "text": "",
+     "font": "RSC Titre",
+     "latch": false,
+     "key": "",
+     "act": "",
+     "when": "press"
+    },
+    {
+     "id": "r0004",
+     "type": "rscbtn",
+     "x": 31,
+     "y": 314,
+     "w": 128,
+     "h": 128,
+     "model": "rond_rouge",
+     "color": "#ff2a1a",
+     "text": "",
+     "font": "RSC Titre",
+     "latch": false,
+     "key": "",
+     "act": "",
+     "when": "press"
+    },
+    {
+     "id": "r0005",
+     "type": "rscbtn",
+     "x": 841,
+     "y": 20,
+     "w": 128,
+     "h": 128,
+     "model": "rond_vert",
+     "color": "#22d04a",
+     "text": "",
+     "font": "RSC Titre",
+     "latch": false,
+     "key": "",
+     "act": "",
+     "when": "press"
+    },
+    {
+     "id": "r0006",
+     "type": "rscbtn",
+     "x": 867,
+     "y": 167,
+     "w": 77,
+     "h": 128,
+     "model": "levier",
+     "color": "#ff8a1a",
+     "text": "",
+     "font": "RSC Titre",
+     "latch": false,
+     "key": "",
+     "act": "",
+     "when": "press"
+    },
+    {
+     "id": "r0007",
+     "type": "rscbtn",
+     "x": 841,
+     "y": 314,
+     "w": 128,
+     "h": 128,
+     "model": "rond_rouge",
+     "color": "#ff2a1a",
+     "text": "",
+     "font": "RSC Titre",
+     "latch": false,
+     "key": "",
+     "act": "",
+     "when": "press"
+    },
+    {
+     "id": "r0008",
+     "type": "rscgear",
+     "x": 370,
+     "y": 40,
+     "w": 260,
+     "h": 382,
+     "frame": "carbone_brillant",
+     "inner": "m1",
+     "color": "#ff2a1a"
+    }
+   ]
+  }
+ ]
+}
