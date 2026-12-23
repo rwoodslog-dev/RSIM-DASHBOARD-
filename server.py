@@ -6,6 +6,7 @@ import argparse
 import glob
 import base64
 import json
+import math
 import os
 import shutil
 import socket
@@ -16,56 +17,68 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 # ---- d300 : sons des boutons joues sur le PC (le telephone demande, le PC joue ; Windows : winsound, aucun fichier fourni) ----
-def _btn_wav(kind, vol, up=False):
-    """meme synthese que le telephone (WebAudio) : bruit qui s'eteint + filtre passe-bande biquad (RBJ, comme BiquadFilter), sinus a enveloppe exp."""
-    import math, random, struct, tempfile, wave
+BTN_EV = {
+  "toggle": [(0, .0008, 2000, 9000, 1), (.0035, .0006, 3000, 10000, .6)],
+  "push": [(0, .0015, 600, 4000, 1), (.004, .0008, 1500, 6000, .35)], "push_up": [(0, .0008, 1500, 7000, .45)],
+  "pushsq": [(0, .001, 1000, 5000, .8)], "pushsq_up": [(0, .0007, 1800, 7000, .35)],
+  "rocker": [(0, .001, 900, 6000, .9), (.009, .0008, 1800, 8000, .7)],
+  "cover": [(0, .003, 400, 3000, .8), (.06, .0008, 2000, 9000, 1), (.0635, .0006, 3000, 10000, .5)],
+  "key": [(0, .0005, 3000, 10000, .5), (.05, .0005, 3000, 10000, .5), (.1, .0005, 3000, 10000, .5), (.16, .0015, 800, 5000, 1)],
+  "knob": [(0, .0004, 3500, 11000, .5)], "pad": [(0, .0005, 2500, 9000, .3)]}
+BTN_EV["func"] = BTN_EV["pushsq"]; BTN_EV["func_up"] = BTN_EV["pushsq_up"]
+def _i32(x): x &= 0xffffffff; return x - (1 << 32) if x & 0x80000000 else x
+def _imul(a, b): return _i32((a & 0xffffffff) * (b & 0xffffffff))
+def btn_synth(kind, up, soft, sr):
+    ev = BTN_EV.get(kind + ("_up" if up else "")) or (None if up else BTN_EV["push"])
+    if not ev: return None
+    end = max(e[0] + e[1] * 10 for e in ev) + 0.01; out = [0.0] * math.ceil(end * sr)
+    st = [12345]
+    def rnd():
+        st[0] = _i32(st[0] + 0x6D2B79F5); s = st[0]
+        t = _imul(s ^ ((s & 0xffffffff) >> 15), 1 | s)
+        t = _i32(_i32(t + _imul(t ^ ((t & 0xffffffff) >> 7), 61 | t)) ^ t)
+        return ((t ^ ((t & 0xffffffff) >> 14)) & 0xffffffff) / 4294967296
+    def bq(typ, f):
+        w = 2 * math.pi * min(f, sr * 0.45) / sr; al = math.sin(w) / (2 * 0.7071); c = math.cos(w); a0 = 1 + al
+        b = [(1 + c) / 2, -(1 + c), (1 + c) / 2] if typ == "hp" else [(1 - c) / 2, 1 - c, (1 - c) / 2]
+        return [b[0] / a0, b[1] / a0, b[2] / a0, -2 * c / a0, (1 - al) / a0, 0.0, 0.0, 0.0, 0.0]
+    def run(f, x):
+        y = f[0] * x + f[1] * f[5] + f[2] * f[6] - f[3] * f[7] - f[4] * f[8]; f[6] = f[5]; f[5] = x; f[8] = f[7]; f[7] = y; return y
+    for t0, tau, hp, lp0, g0 in ev:
+        lp = lp0 * 0.6 if soft else lp0; g = g0 * (0.45 if soft else 1); h = bq("hp", hp); l = bq("lp", lp); n0 = math.floor(t0 * sr + 0.5); n = math.floor(tau * 10 * sr + 0.5)
+        for i in range(n):
+            x = (rnd() * 2 - 1) * math.exp(-i / (tau * sr)); y = run(l, run(h, x))
+            if n0 + i < len(out): out[n0 + i] += y * g
+    return out
+
+
+def _btn_wav(kind, vol, up=False, soft=False):
+    """meme son que le telephone (btnSynth de live.html, meme calcul, meme hasard) -> fichier WAV mis en cache"""
+    import struct, tempfile, wave
     sr = 44100
-    key = "%s_%s_%d" % (kind, "u" if up else "d", int(round(vol * 100)))
-    path = os.path.join(tempfile.gettempdir(), "rsc_btn2_%s.wav" % key)
+    path = os.path.join(tempfile.gettempdir(), "rsc_btn3_%s_%s_%s_%d.wav" % (kind, "u" if up else "d", "s" if soft else "r", int(round(vol * 100))))
     if os.path.isfile(path):
         return path
-    buf = [0.0] * int(sr * 0.32)
-    def noise(t0, dur, f, q, g):
-        n0, n = int(t0 * sr), max(1, int(round(dur * sr)))
-        w0 = 2 * math.pi * f / sr; al = math.sin(w0) / (2 * q); a0 = 1 + al
-        b0, b2, a1, a2 = al / a0, -al / a0, -2 * math.cos(w0) / a0, (1 - al) / a0
-        x1 = x2 = y1 = y2 = 0.0
-        for i in range(n + int(0.03 * sr)):                     # + la queue du filtre
-            x = (random.random() * 2 - 1) * (1 - i / n) ** 3 if i < n else 0.0
-            y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2
-            x2, x1, y2, y1 = x1, x, y1, y
-            if n0 + i < len(buf): buf[n0 + i] += y * g
-    def tone(t0, f, dur, g, f2=None):
-        n0, n = int(t0 * sr), int(dur * sr); ph = 0.0
-        for i in range(n):
-            ff = f if not f2 else f * (f2 / f) ** (i / n); ph += 2 * math.pi * ff / sr
-            if n0 + i < len(buf): buf[n0 + i] += math.sin(ph) * g * (0.0008 / g) ** (i / n)
-    if kind == "toggle": noise(0, .012, 3600, 4, 1.4); tone(0, 2300, .018, .25)
-    elif kind == "rocker": noise(0, .014, 1300, 3, 1.2); noise(.012, .012, 2600, 4, .9)
-    elif kind == "cover": noise(0, .03, 700, 2, 1.3); noise(.05, .016, 2400, 4, .9); tone(.05, 900, .05, .12, 600)
-    elif kind == "key":
-        for k in range(3): noise(k * .06, .01, 4200, 6, .9)
-        noise(.2, .04, 500, 2, 1.4)
-    elif kind == "knob": noise(0, .006, 5200, 8, .9)
-    elif kind in ("pushsq", "func"): noise(0, .01, 2600 if up else 1900, 3, .5 if up else 1)
-    elif kind == "pad": noise(0, .006, 3000, 3, .4)
-    elif up: noise(0, .01, 2200, 3, .45)
-    else: noise(0, .022, 850, 2.2, 1.5); tone(0, 190, .06, .35, 110)
-    k = max(0.05, min(1.0, vol))                                 # meme niveau que sur le telephone (pas de normalisation)
+    buf = btn_synth(kind, up, soft, sr)
+    if not buf:
+        return None
+    k = max(0.05, min(1.0, vol))
     with wave.open(path, "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
         w.writeframes(b"".join(struct.pack("<h", int(max(-1.0, min(1.0, v * k)) * 32000)) for v in buf))
     return path
 
 
-def play_btn_sound(kind, vol, up=False):
+def play_btn_sound(kind, vol, up=False, soft=False):
     try:
         import winsound
     except ImportError:
         return False
     def go():
         try:
-            winsound.PlaySound(_btn_wav(kind, vol, up), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+            p = _btn_wav(kind, vol, up, soft)
+            if p:
+                winsound.PlaySound(p, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
         except Exception:
             pass
     threading.Thread(target=go, daemon=True).start()
@@ -1200,7 +1213,7 @@ def make_handler(st):
                     vol = float((q.get("v") or ["0.7"])[0])
                 except ValueError:
                     vol = 0.7
-                return self.send(200, {"ok": play_btn_sound(kind, vol, (q.get("up") or ["0"])[0] == "1")})
+                return self.send(200, {"ok": play_btn_sound(kind, vol, (q.get("up") or ["0"])[0] == "1", (q.get("s") or ["0"])[0] == "1")})
             if p == "/api/device":                         # un appareil demande ce qu'il doit afficher
                 code = (parse_qs(urlparse(self.path).query).get("id") or [""])[0]
                 dv = st.devs.get(code)
