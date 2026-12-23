@@ -756,11 +756,13 @@ const FB = (() => {
       ios.appendChild(i); ios.style.cssText = "position:fixed;left:-99px;top:-99px;opacity:0;pointer-events:none"; document.body.appendChild(ios); } ios.click(); } catch (e) {} }
   function haptic(kind) {
     const L = lvl(); if (!L) return;
-    const base = [0, 10, 22, 40][L];
-    const pat = kind === "key" ? [base, 45, base, 45, base * 1.6] : kind === "rocker" || kind === "cover" ? [base, 30, base] : kind === "knob" ? [Math.max(6, base * 0.5)] : [base];
+    const base = [0, 18, 38, 70][L];                                    /* d303 : plus fort (moteur a fond, duree selon la force) */
+    const pat = kind === "key" ? [base, 45, base, 45, base * 1.6] : kind === "rocker" || kind === "cover" ? [base, 30, base] : kind === "knob" ? [Math.max(10, base * 0.6)] : [base];
+    if (window.RSIMNative && RSIMNative.vibrate) {                     // appli Android : vibreur du telephone (le WebView n'a pas navigator.vibrate)
+      let at = 0; pat.forEach((ms, i) => { if (i % 2 === 0) setTimeout(() => { try { RSIMNative.vibrate(Math.round(ms)); } catch (e) {} }, at); at += ms; }); return; }
     if (navigator.vibrate) { try { navigator.vibrate(pat.map(Math.round)); } catch (e) {} return; }
-    const n = kind === "key" ? 3 : 1, reps = L >= 3 ? 2 : 1;             // iPhone : la force = nombre de « tics »
-    for (let k = 0; k < n * reps; k++) setTimeout(iosTick, k * (kind === "key" ? 60 : 35));
+    const n = kind === "key" ? 3 : 1, reps = [0, 1, 2, 4][L];          // iPhone : la force = nombre de « tics » enchaines
+    for (let k = 0; k < n * reps; k++) setTimeout(iosTick, k * (kind === "key" ? 60 : 28));
   }
   /* sons synthetises (pas de fichiers) */
   function noise(c, t, dur, f, q, g, out) { const len = Math.max(1, Math.round(c.sampleRate * dur)), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
