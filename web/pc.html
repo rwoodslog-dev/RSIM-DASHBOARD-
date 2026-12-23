@@ -180,7 +180,7 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
           <button class="btn2" id="sFull">⛶ Voir en grand</button>
           <button class="btn" id="sUse">Mettre sur un écran…</button>
           <button class="btn2" id="sCar" hidden></button>
-          <div class="row2"><button class="btn2" id="sEdit">Modifier</button><button class="btn2" id="sReset" hidden title="Revenir à la version fournie avec l'appli">↺ Réinitialiser</button><button class="btn2" id="sShare">Partager</button></div>
+          <div class="row2"><button class="btn2" id="sEdit">Modifier</button><button class="btn2" id="sReset" hidden title="Revenir à la version fournie avec l'appli">↺ Réinitialiser</button><button class="btn2" id="sShare">Partager</button><button class="btn2" id="sCats">🏷 Catégories</button></div>
           <button class="btn2 dan" id="sDel">Supprimer</button>
         </aside>
       </div>
@@ -560,6 +560,49 @@ function gamesOf(p) { if (!p) return []; const out = new Set(); [p.game].concat(
 const gameOk = (p, g) => !g || gamesOf(p).includes(g);          /* d293 : filtre strict : seulement les dashs de ce jeu */
 const gameRank = (p, g) => g && gamesOf(p).includes(g) ? 0 : 1;
 let dGame = "";
+/* d305 : filtres par type (Wheel Center, dash / button box telephone ou tablette, chrono, manette) + categories perso (#Mes favoris…) */
+let dType = "", CATS = { cats: [], tags: {} };
+const dshOf = p => p.family === "custom" ? customs[p.id.slice(7)] : null;
+function ratioOf(p) { const d = dshOf(p), a = d ? (d.w ? [d.w, d.h] : [1600, 900]) : (RSIM.ASPECT && RSIM.ASPECT[p.family]) || [1600, 900]; return a[0] / a[1]; }
+function typesOf(p) {
+  const d = dshOf(p) || {}, id = p.id || "", nm = (p.name || "") + " " + (d.name || ""), cat = (d.category || p.cat || ""), r = ratioOf(p), out = new Set();
+  if (/^custom:rsc_wc_/.test(id) || cat === "Wheel Center") out.add("Wheel Center");
+  if (/^custom:dash_chrono_/.test(id) || /^chrono bo[iî]tier/i.test(nm)) out.add("Chrono");
+  if (/^custom:rsc_manette_/.test(id) || cat === "Manettes") out.add("Manette");
+  if (!out.size) {
+    const box = isBox(p) || /button ?box/i.test(cat + " " + nm), phone = r < 1 || r >= 1.7 || /t[ée]l[ée]phone|_tel\b/i.test(nm + " " + id), tab = (r >= 1 && r <= 1.8) || /tablette|_tab\b/i.test(nm + " " + id);
+    const k = box ? "Button box" : "Dash";
+    if (phone) out.add(k + " téléphone"); if (tab) out.add(k + " tablette");
+  }
+  return [...out];
+}
+const TYPES = ["Wheel Center", "Dash téléphone", "Dash tablette", "Button box téléphone", "Button box tablette", "Chrono", "Manette"];
+const catsOf = p => CATS.tags[p.id] || [];
+const typeOk = (p, t) => !t || (t[0] === "#" ? catsOf(p).includes(t.slice(1)) : typesOf(p).includes(t));
+async function catsLoad() { try { const j = await (await fetch("api/dashcats", { cache: "no-store" })).json(); CATS = { cats: j.cats || [], tags: j.tags || {} }; } catch (e) {} }
+async function catsSave() { try { await fetch("api/dashcats", { method: "POST", body: JSON.stringify(CATS) }); } catch (e) {} }
+function catNew() { const n = (prompt("Nom de la nouvelle catégorie (ex. Mes favoris) :") || "").replace(/^#/, "").trim().slice(0, 30);
+  if (!n) return null; if (!CATS.cats.includes(n)) CATS.cats.push(n); return n; }        /* l'appelant enregistre (une seule requete, pas de course) */
+function catPick(p) {                                   /* choisir les categories d'un dash */
+  let M = $("catM"); if (!M) { M = document.createElement("div"); M.id = "catM"; M.className = "mod"; document.body.appendChild(M); }
+  const draw = () => { const mine = new Set(catsOf(p));
+    M.innerHTML = '<div class="p" style="width:380px;max-height:90vh;overflow:auto"><h3 style="margin:0 0 6px">Catégories</h3><div style="color:var(--m);font-size:13px;margin-bottom:8px"></div><div class="cl" style="display:flex;flex-direction:column;gap:8px"></div>'
+      + '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:14px"><button class="btn2" data-n>＋ Nouvelle catégorie</button><button class="btn" data-ok>OK</button></div></div>';
+    M.querySelector("div[style*='color:var(--m)']").textContent = clean(p.name);
+    const L = M.querySelector(".cl");
+    if (!CATS.cats.length) L.innerHTML = '<span style="color:var(--m)">Aucune catégorie : crée la première (ex. Mes favoris).</span>';
+    CATS.cats.forEach(c => { const lb = document.createElement("label"); lb.style.cssText = "display:flex;gap:10px;align-items:center;font-size:15px;cursor:pointer";
+      lb.innerHTML = '<input type="checkbox" style="width:20px;height:20px"><span></span><button class="btn2" style="margin-left:auto;padding:2px 10px" title="Supprimer la catégorie">✕</button>';
+      lb.querySelector("span").textContent = "#" + c; const cb = lb.querySelector("input"); cb.checked = mine.has(c);
+      cb.onchange = () => { const t = new Set(catsOf(p)); cb.checked ? t.add(c) : t.delete(c); CATS.tags[p.id] = [...t]; catsSave(); };
+      lb.querySelector("button").onclick = ev => { ev.preventDefault(); if (!confirm("Supprimer la catégorie #" + c + " ? (les dashs restent)")) return;
+        CATS.cats = CATS.cats.filter(x => x !== c); Object.keys(CATS.tags).forEach(k => CATS.tags[k] = CATS.tags[k].filter(x => x !== c)); if (dType === "#" + c) dType = ""; catsSave(); draw(); };
+      L.appendChild(lb); });
+    M.querySelector("[data-n]").onclick = () => { const n = catNew(); if (n) { CATS.tags[p.id] = [...new Set(catsOf(p).concat(n))]; catsSave(); draw(); } };
+    M.querySelector("[data-ok]").onclick = () => { M.hidden = true; dRender(); dSide(); }; };
+  M.onclick = e => { if (e.target === M) { M.hidden = true; dRender(); } };
+  draw(); M.hidden = false;
+}
 function dGroups() {
   const f = state.frame || {}, gm = f.connected ? f.game : "";
   const forGame = p => gm && (p.game === gm || (p.games || []).includes(gm) || (p.cat || "").includes(gm));
@@ -573,8 +616,8 @@ function dGroups() {
 function dRender() {
   const G = dGroups(); if (!G.some(g => g[0] === dTab)) dTab = G[0][0];
   const ch = $("dChips"); ch.innerHTML = "";
-  G.forEach(([k, l]) => { const b = document.createElement("button"); b.className = "chip" + (k === dTab && !dGame ? " on" : ""); b.textContent = k + " (" + l.length + ")";
-    b.onclick = () => { dTab = k; dGame = ""; dRender(); }; ch.appendChild(b); });
+  G.forEach(([k, l]) => { const b = document.createElement("button"); b.className = "chip" + (k === dTab && !dGame && !dType ? " on" : ""); b.textContent = k + " (" + l.length + ")";
+    b.onclick = () => { dTab = k; dGame = ""; dType = ""; dRender(); }; ch.appendChild(b); });
   const on = document.createElement("a"); on.className = "chip"; on.href = "enligne.html"; on.textContent = "Officiels et communauté ↗"; on.style.textDecoration = "none"; on.style.color = "#fff"; ch.appendChild(on);
   const s = document.createElement("input"); s.className = "search"; s.placeholder = "Rechercher un jeu, une voiture…"; s.value = dQ;
   s.oninput = () => { dQ = s.value; dGrid(); }; ch.appendChild(s);
@@ -582,13 +625,19 @@ function dRender() {
   let gr = $("dGames"); if (!gr) { gr = document.createElement("div"); gr.id = "dGames"; gr.className = "pks"; ch.after(gr); }
   gr.innerHTML = ['<button type="button" data-j="" class="' + (dGame ? "" : "on") + '">Tous les jeux</button>'].concat(GAMEF.map(g => `<button type="button" data-j="${g}" class="${g === dGame ? "on" : ""}">${g}</button>`)).join("");
   gr.querySelectorAll("[data-j]").forEach(b => b.onclick = () => { dGame = b.dataset.j; dRender(); });
+  let ty = $("dTypes"); if (!ty) { ty = document.createElement("div"); ty.id = "dTypes"; ty.className = "pks"; gr.after(ty); }
+  const tb = (v, l) => `<button type="button" data-t="${v.replace(/"/g, "&quot;")}" class="${v === dType ? "on" : ""}">${l}</button>`;
+  ty.innerHTML = [tb("", "Tous les types")].concat(TYPES.map(t => tb(t, t)), CATS.cats.map(c => tb("#" + c, "#" + c.replace(/</g, "&lt;"))),
+    ['<button type="button" data-newcat>＋ Catégorie</button>']).join("");
+  ty.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { dType = b.dataset.t; dRender(); });
+  ty.querySelector("[data-newcat]").onclick = () => { const n = catNew(); if (n) { catsSave(); dType = "#" + n; dRender(); } };
   dGrid();
 }
 function dGrid() {
   const g = $("dGrid"); g.innerHTML = ""; thumbs = [];
   const q = dQ.trim().toLowerCase();
-  const src = dGame ? profiles : (dGroups().find(x => x[0] === dTab) || [, []])[1];     /* d293 : un jeu choisi = TOUS ses dashs (RSC, SimHub, les miens, button box) */
-  const l = src.filter(p => (!q || [p.name, p.game, p.cat, ...(p.match || []), ...(p.games || [])].join(" ").toLowerCase().includes(q)) && gameOk(p, dGame))
+  const src = (dGame || dType) ? profiles : (dGroups().find(x => x[0] === dTab) || [, []])[1];     /* d293/d305 : un jeu ou un type choisi = TOUS les dashs */
+  const l = src.filter(p => (!q || [p.name, p.game, p.cat, ...(p.match || []), ...(p.games || []), ...catsOf(p).map(c => "#" + c)].join(" ").toLowerCase().includes(q)) && gameOk(p, dGame) && typeOk(p, dType))
     .sort((a, b) => gameRank(a, dGame) - gameRank(b, dGame));
   l.forEach(p => { const el = document.createElement("div"); el.className = "dc" + (dSel && dSel.id === p.id ? " sel" : "");
     const dsh = p.family === "custom" ? customs[p.id.slice(7)] : null, a = dsh ? (dsh.w ? [dsh.w, dsh.h] : RSIMM.isMulti(dsh) ? [1600, 900] : [RSIMC.W, RSIMC.H]) : (RSIM.ASPECT && RSIM.ASPECT[p.family]) || [1600, 900];
@@ -596,6 +645,7 @@ function dGrid() {
     const n = document.createElement("span"); n.textContent = clean(p.name) + (LIVE.main === p.id ? "  ✓" : ""); el.appendChild(n);
     const sm = document.createElement("small"); sm.textContent = (gamesOf(p).join(", ") || (p.family === "custom" || p.family === "simhub" ? "Tous les jeux" : p.cat || "")); el.appendChild(sm);
     { const np = pagesOf(p).length; if (np) sm.textContent += (sm.textContent ? " · " : "") + np + (p.family === "simhub" ? " écrans" : " pages"); }
+    if (catsOf(p).length) sm.textContent += " · " + catsOf(p).map(c => "#" + c).join(" ");
     el.onclick = () => { dSel = p; dPg = null; dGrid(); dSide(); }; g.appendChild(el); });
   if (dTab === "SimHub" || dTab === "Les miens") {
     const d = document.createElement("div"); d.className = "drop"; d.textContent = "Glisse ici un dash SimHub (.simhubdash) ou clique pour le choisir";
@@ -632,6 +682,7 @@ function dSide() {
   const f = state.frame || {}; $("sCar").hidden = !f.connected || p.family === "carplay";
   if (f.connected) $("sCar").textContent = "Toujours pour la " + (f.car || "voiture en cours");
   { const on = scrList().filter(s => s.list.includes(p.id)).map(s => s.name); $("sUse").textContent = on.length ? "✓ Sur " + on.join(", ") + " · changer…" : "Mettre sur un écran…"; }
+  $("sCats").textContent = catsOf(p).length ? "🏷 " + catsOf(p).map(c => "#" + c).join(" ") : "🏷 Catégories"; $("sCats").onclick = () => catPick(p);
   $("sEdit").hidden = ["carplay", "auto"].includes(p.family) || /^auto/.test(p.id); $("sReset").hidden = !(dsh && p.builtin && p.modified); $("sShare").hidden = !dsh; $("sDel").hidden = !(dsh && isMine(p) || p.family === "simhub");
 }
 /* d288 : choisir SUR QUEL ECRAN (iPhone, Android, tablette…) on met le dash ; chaque ecran peut avoir ses propres pages */
@@ -712,6 +763,7 @@ async function dLoad() {
   else { const list = await (await fetch("api/dashboards")).json(); customs = {};
     await Promise.all(list.map(async x => { try { customs[x.id] = await (await fetch("api/dashboard?id=" + encodeURIComponent(x.id))).json(); } catch (e) {} })); }
   try { LIVE = await (await fetch("api/live")).json(); } catch (e) {}
+  await catsLoad();
   dRender();
 }
 

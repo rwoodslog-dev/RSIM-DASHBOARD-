@@ -139,6 +139,7 @@ LIVE_PER_GAME = False      # RSC Dashboard : une seule suite de pages (communes)
 DASH_DIR = os.path.join(BASE, "dashboards")
 BB_DIR = os.path.join(BASE, "buttonboxes")      # button box fournies (modeles d'origine)
 ACC_STORE = os.path.join(BASE, "acc_session.json")   # d289 : session du compte RSC de ce PC (reste sur le PC)
+CATS_PATH = os.path.join(BASE, "dash_categories.json")   # d305 : categories perso des dashs (#Mes favoris…), gardees aux mises a jour
 FEUX_PATH = os.path.join(BASE, "feux.json")      # d284 : phares / feux arriere places a la main (editeur des feux), garde aux mises a jour
 BINDS = os.path.join(BASE, "bindings.json")
 HIDDEN_DASH = os.path.join(BASE, "dashs_retires.json")   # dashs de base retires (panneau « Trier les dashs de base »)
@@ -1573,6 +1574,8 @@ def make_handler(st):
                 if dsh and dsh.get("id") in st.builtin:              # d283 : dash fourni avec l'appli -> l'editeur propose « Reinitialiser »
                     dsh = dict(dsh, _builtin=True, _modified=os.path.isfile(os.path.join(DASH_DIR, dsh["id"] + ".json")))
                 return self.send(200 if dsh else 404, dsh or {"error": "introuvable"})
+            if p == "/api/dashcats":                               # d305 : categories perso des dashs
+                return self.send(200, load_json(CATS_PATH, {}) or {"cats": [], "tags": {}})
             if p == "/api/feux":
                 return self.send(200, load_json(FEUX_PATH, {}) or {})
             if p == "/api/acc_store" and self.client_address[0] in ("127.0.0.1", "::1"):   # d289 : session du compte gardee sur CE PC (jamais envoyee ailleurs)
@@ -2594,6 +2597,11 @@ def make_handler(st):
                     else:
                         cur.pop(k, None)
                     save_json(ACC_STORE, cur)
+                return self.send(200, {"ok": True})
+            if p == "/api/dashcats":                               # d305 : {cats: [nom…], tags: {id_du_dash: [nom…]}}
+                cats = [str(c).strip()[:30] for c in (data.get("cats") or []) if str(c).strip()][:40]
+                tags = {str(k)[:120]: [c for c in (v or []) if c in cats] for k, v in (data.get("tags") or {}).items() if isinstance(v, list)}
+                save_json(CATS_PATH, {"cats": cats, "tags": {k: v for k, v in tags.items() if v}})
                 return self.send(200, {"ok": True})
             if p == "/api/feux":                                   # d284 : enregistre les positions des feux {voiture: {f: [...], r: [...]}}
                 if isinstance(data, dict):
