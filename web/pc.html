@@ -249,7 +249,8 @@ iframe.emb { width:100%; height:calc(100vh - 170px); border:0; border-radius:14p
   <label>Son des boutons<select id="dmSn"><option value="off">Désactivé</option><option value="real">Réaliste</option><option value="soft">Discret</option></select></label>
   <label>Volume du son<select id="dmSv"><option value="30">30 %</option><option value="50">50 %</option><option value="70">70 %</option><option value="100">100 %</option></select></label>
   <label>Le son sort…<select id="dmSo"><option value="tel">du téléphone</option><option value="pc">du PC (casque / enceintes)</option><option value="both">des deux</option></select></label>
-  <label>Wheel Center (iPhone bloqué en portrait au volant)<select id="dmW"><option value="d">Haut du téléphone vers la droite</option><option value="g">Haut du téléphone vers la gauche</option></select></label>
+  <label>Rotation de l'écran (iPhone)<select id="dmR"><option value="free">Libre : le dash suit le téléphone</option><option value="lock">Bloquée : le dash ne tourne jamais (volant)</option></select></label>
+  <label>Sens du dash bloqué<select id="dmW"><option value="d">Haut du téléphone vers la droite</option><option value="g">Haut du téléphone vers la gauche</option></select></label>
   <span id="dmI" style="color:var(--m);font-size:13px"></span>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn2" id="dmX">Annuler</button><button class="btn" id="dmOk">Enregistrer</button></div></div></div>
 <div id="gv" class="mod" hidden><div class="p">
@@ -390,12 +391,12 @@ function pickDash(scrName, done) {
   pjDraw(); $("pkQ").oninput = draw; $("pkX").onclick = () => { M.hidden = true; }; M.onclick = e => { if (e.target === M) M.hidden = true; }; draw(); setTimeout(() => $("pkQ").focus(), 50);
 }
 function devSettings(d) {
-  $("dmN").value = d.name || ""; $("dmK").value = d.kind || ""; $("dmS").checked = !!d.sync; $("dmVU").value = d.volUp || "page"; $("dmVD").value = d.volDown || "page"; const fb = d.fb || {}; $("dmH").value = fb.haptic || "2"; $("dmSn").value = fb.snd || "real"; $("dmSv").value = fb.svol || "70"; $("dmSo").value = fb.sndout || "tel"; $("dmW").value = fb.wc || "d";
+  $("dmN").value = d.name || ""; $("dmK").value = d.kind || ""; $("dmS").checked = !!d.sync; $("dmVU").value = d.volUp || "page"; $("dmVD").value = d.volDown || "page"; const fb = d.fb || {}; $("dmH").value = fb.haptic || "2"; $("dmSn").value = fb.snd || "real"; $("dmSv").value = fb.svol || "70"; $("dmSo").value = fb.sndout || "tel"; $("dmW").value = fb.wc || "d"; $("dmR").value = fb.rot || "free";
   $("dmI").textContent = (d.ip ? "Adresse IP " + d.ip : "Jamais connecté") + (d.sw ? " · écran " + d.sw + " × " + d.sh : "") + " · détecté : " + (d.kindAuto === "ios" ? "iPhone" : "Android");
   $("devM").hidden = false;
   $("dmX").onclick = () => { $("devM").hidden = true; };
   $("dmOk").onclick = async () => { await devPostPc({ action: "update", code: d.code, name: $("dmN").value.trim() || d.name, kind: $("dmK").value, sync: $("dmS").checked, volUp: $("dmVU").value, volDown: $("dmVD").value,
-      fb: { haptic: $("dmH").value, snd: $("dmSn").value, svol: $("dmSv").value, sndout: $("dmSo").value, wc: $("dmW").value } });
+      fb: { haptic: $("dmH").value, snd: $("dmSn").value, svol: $("dmSv").value, sndout: $("dmSo").value, wc: $("dmW").value, rot: $("dmR").value } });
     $("devM").hidden = true; scrSig = ""; toast("Enregistré"); goRefresh(); };
 }
 /* « Gerer la vue » : les 4 coins de la zone du dash sur l'ecran du telephone, apercu en direct sur le telephone */

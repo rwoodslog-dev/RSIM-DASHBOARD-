@@ -186,7 +186,7 @@ class Devices:
                     self.d["carplayDev"] = ""
             if isinstance(fields.get("fb"), dict):     # d301 : retour haptique / sons / sens Wheel Center (regles sur le PC, jamais sur le telephone)
                 f = fields["fb"]; ok = {"haptic": ("0", "1", "2", "3"), "snd": ("off", "real", "soft"), "svol": ("30", "50", "70", "100"),
-                                         "sndout": ("tel", "pc", "both"), "wc": ("d", "g")}
+                                         "sndout": ("tel", "pc", "both"), "wc": ("d", "g"), "rot": ("free", "lock")}
                 dv["fb"] = {k: str(f[k]) for k in ok if str(f.get(k)) in ok[k]}
             for vk in ("volUp", "volDown"):              # d279 : boutons volume du telephone = page ou touche du jeu
                 if vk in fields:

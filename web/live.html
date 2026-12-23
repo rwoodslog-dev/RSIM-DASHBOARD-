@@ -265,6 +265,12 @@ function updateComp() {
     const dashLand = orientPref === "off" ? null : ANG[orientPref] % 180 !== 0, scrLand = innerWidth > innerHeight;
     comp = dashLand === null || dashLand === scrLand ? 0 : 90;
     try { if (comp === 90 && localStorage.getItem("opt_wc") === "g") comp = 270; } catch (e) {}   /* d298 : Wheel Center, telephone tourne dans l'autre sens */
+    try {                                  /* d307 : « rotation bloquee » (reglee sur le PC) : le dash reste fixe par rapport au telephone, meme si l'iPhone tourne l'ecran */
+      if (localStorage.getItem("opt_rot") === "lock" && LW >= LH) {
+        const O = typeof window.orientation === "number" ? +window.orientation : (innerWidth > innerHeight ? -90 : 0), T = localStorage.getItem("opt_wc") === "g" ? 90 : -90;
+        comp = (((O - T) % 360) + 360) % 360;
+      }
+    } catch (e) {}
   } else if (orientPref !== "off") {       // iPhone : pas de vrai verrou -> on tourne le dessin a l'inverse de l'ecran (meme si le verrou « a dit oui »)
     comp = ((screenAngle() - ANG[orientPref]) % 360 + 360) % 360;
     if (nativeLock && comp && innerHeight <= innerWidth === (ANG[orientPref] % 180 !== 0)) comp = 0;   // Android verrouille : rien a compenser
@@ -275,7 +281,7 @@ function updateComp() {
   resize();
 }
 /* apres une rotation, iPhone donne la nouvelle taille d'ecran en retard : on remesure plusieurs fois (sinon dash flou / trop grand / trop petit) */
-const reMeasure = () => [60, 250, 600, 1200].forEach(ms => setTimeout(updateComp, ms));
+const reMeasure = () => [0, 60, 250, 600, 1200].forEach(ms => setTimeout(updateComp, ms));
 if (screen.orientation) screen.orientation.addEventListener("change", reMeasure);
 addEventListener("orientationchange", reMeasure);          // iPhone
 if (window.visualViewport) visualViewport.addEventListener("resize", () => setTimeout(updateComp, 30));
@@ -527,8 +533,8 @@ async function devPoll() {
     if (want !== devLock) { devLock = want; devPage = 0; }
     devRev = j.rev;
     if (j.volUp || j.volDown) VOLK = { up: j.volUp || "page", down: j.volDown || "page" };
-    if (j.fb) { let wcCh = false; try { [["haptic", "2"], ["snd", "real"], ["svol", "70"], ["sndout", "tel"], ["wc", "d"]].forEach(([k, def]) => {   /* d301 : regles sur le PC */
-      const v = j.fb[k] || def; if (localStorage.getItem("opt_" + k) !== v) { if (k === "wc") wcCh = true; localStorage.setItem("opt_" + k, v); } }); } catch (e) {} if (wcCh) updateComp(); }
+    if (j.fb) { let wcCh = false; try { [["haptic", "2"], ["snd", "real"], ["svol", "70"], ["sndout", "tel"], ["wc", "d"], ["rot", "free"]].forEach(([k, def]) => {   /* d301 : regles sur le PC */
+      const v = j.fb[k] || def; if (localStorage.getItem("opt_" + k) !== v) { if (k === "wc" || k === "rot") wcCh = true; localStorage.setItem("opt_" + k, v); } }); } catch (e) {} if (wcCh) updateComp(); }
     if ("view" in j && JSON.stringify(j.view || null) !== JSON.stringify(VIEW)) { VIEW = j.view || null;
       if (!j.viewLive) try { localStorage.setItem("rscView", JSON.stringify(VIEW)); } catch (e) {}
       resize(); }
