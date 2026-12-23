@@ -193,14 +193,6 @@ try { const _d = new URLSearchParams(location.search).get("dev"); if (_d) docume
   <select id="optPit"><option value="on">Activé</option><option value="off">Désactivé</option></select>
   <small>Écran plus sombre quand les phares sont allumés (comme une vraie voiture)</small>
   <select id="optDim"><option value="on">Oui</option><option value="off">Non</option></select>
-  <small>iPhone bloqué en portrait (Wheel Center au volant) : sens du téléphone</small>
-  <select id="optWc"><option value="d">Haut du téléphone vers la droite</option><option value="g">Haut du téléphone vers la gauche</option></select>
-  <small>Retour haptique sur les boutons (vibration au toucher)</small>
-  <select id="optHap"><option value="0">Désactivé</option><option value="1">Léger</option><option value="2">Moyen</option><option value="3">Fort</option></select>
-  <small>Son des boutons (clic d'interrupteur, poussoir, molette…)</small>
-  <select id="optSnd"><option value="off">Désactivé</option><option value="real">Réaliste</option><option value="soft">Discret</option></select>
-  <select id="optVol"><option value="30">Volume 30 %</option><option value="50">Volume 50 %</option><option value="70">Volume 70 %</option><option value="100">Volume 100 %</option></select>
-  <select id="optOut"><option value="tel">Son sur le téléphone</option><option value="pc">Son sur le PC (casque / enceintes du PC)</option><option value="both">Son sur les deux</option></select>
   <button id="place">✥ Placer les repères (halo, molette…)</button>
   <button id="home">⌂ Retour au menu</button>
   <button id="close">Fermer</button>
@@ -535,6 +527,8 @@ async function devPoll() {
     if (want !== devLock) { devLock = want; devPage = 0; }
     devRev = j.rev;
     if (j.volUp || j.volDown) VOLK = { up: j.volUp || "page", down: j.volDown || "page" };
+    if (j.fb) { let wcCh = false; try { [["haptic", "2"], ["snd", "real"], ["svol", "70"], ["sndout", "tel"], ["wc", "d"]].forEach(([k, def]) => {   /* d301 : regles sur le PC */
+      const v = j.fb[k] || def; if (localStorage.getItem("opt_" + k) !== v) { if (k === "wc") wcCh = true; localStorage.setItem("opt_" + k, v); } }); } catch (e) {} if (wcCh) updateComp(); }
     if ("view" in j && JSON.stringify(j.view || null) !== JSON.stringify(VIEW)) { VIEW = j.view || null;
       if (!j.viewLive) try { localStorage.setItem("rscView", JSON.stringify(VIEW)); } catch (e) {}
       resize(); }
@@ -969,8 +963,8 @@ function devUI() {
 $m("dev").onchange = e => { if (e.target.value === "remote") { localStorage.setItem("devLock", "remote"); location.href = "remote.html"; return; }
   devLock = e.target.value; devPage = 0; localStorage.setItem("devLock", devLock); devUI(); };
 $m("fit").onchange = e => { fitPref = e.target.value; localStorage.setItem("fit", fitPref); resize(); };
-[["optPop", "popups"], ["optAl", "alerts"], ["optPit", "pitscr"], ["optDim", "dimlights"], ["optWc", "wc"], ["optHap", "haptic"], ["optSnd", "snd"], ["optVol", "svol"], ["optOut", "sndout"]].forEach(([id, k]) => { const el = $m(id); el.value = OPT[k];
-  el.onchange = () => { OPT[k] = el.value; try { localStorage.setItem("opt_" + k, el.value); } catch (e) {} if (k === "wc") updateComp(); if (k === "haptic" || k === "snd" || k === "svol" || k === "sndout") FB.test(); }; });
+[["optPop", "popups"], ["optAl", "alerts"], ["optPit", "pitscr"], ["optDim", "dimlights"]].forEach(([id, k]) => { const el = $m(id); el.value = OPT[k];
+  el.onchange = () => { OPT[k] = el.value; try { localStorage.setItem("opt_" + k, el.value); } catch (e) {} }; });
 $m("orient").onchange = e => { orientPref = e.target.value; localStorage.setItem("orient", orientPref); lockOrient(); };
 /* capture : point rouge en haut a gauche pendant une video, leger flash blanc a chaque photo */
 let SNAP0 = null;

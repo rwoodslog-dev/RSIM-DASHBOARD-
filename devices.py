@@ -184,6 +184,10 @@ class Devices:
                     self.d["carplayDev"] = code
                 elif self.d.get("carplayDev") == code:
                     self.d["carplayDev"] = ""
+            if isinstance(fields.get("fb"), dict):     # d301 : retour haptique / sons / sens Wheel Center (regles sur le PC, jamais sur le telephone)
+                f = fields["fb"]; ok = {"haptic": ("0", "1", "2", "3"), "snd": ("off", "real", "soft"), "svol": ("30", "50", "70", "100"),
+                                         "sndout": ("tel", "pc", "both"), "wc": ("d", "g")}
+                dv["fb"] = {k: str(f[k]) for k in ok if str(f.get(k)) in ok[k]}
             for vk in ("volUp", "volDown"):              # d279 : boutons volume du telephone = page ou touche du jeu
                 if vk in fields:
                     dv[vk] = str(fields[vk] or "page")[:40]
@@ -229,7 +233,7 @@ class Devices:
                 or next((k for k in sets if k != "*" and g and len(k) > 2 and (k.lower() in g or g in k.lower())), "*")
             dv = dict(dv, _set=[x for x in (sets.get(k) or sets.get("*") or ["auto"]) if x] or ["auto"])
         out = {"code": dv["code"], "name": dv.get("name"), "role": role, "mode": dv.get("mode", "auto"), "rev": dv.get("rev", 0), "setKey": k,
-               "set": dv.get("_set"), "volUp": dv.get("volUp", "page"), "volDown": dv.get("volDown", "page"),
+               "set": dv.get("_set"), "volUp": dv.get("volUp", "page"), "volDown": dv.get("volDown", "page"), "fb": dv.get("fb") or {},
                "sync": bool(dv.get("sync", dv.get("code") == "1")),   # par defaut seul le 1er appareil suit les pages du volant
                "page": self.pages.get(dv["code"], [0, 0])[0], "pageAt": self.pages.get(dv["code"], [0, 0])[1]}
         t = (getattr(self, "tmp", {}) or {}).get(dv["code"])
