@@ -38,6 +38,9 @@
     if (!BTN || !GEAR || !INS || !MX || !AUTO || !DIAL || !CAD) return;
     const KIND = id => (BTN.sprites[id] || {}).k;
 
+    /* d306 : interrupteur a capot (sécurité / ignition) : 1er appui = on leve juste le capot (aucune touche),
+       2e appui = interrupteur ON (touche), 3e appui = le capot se referme et coupe (touche) */
+    C.coverOpening = w => { const sp = w && w.type === "rscbtn" && BTN.sprites[w.model || ""]; return !!(sp && sp.k === "cover" && !(S(w).pos || 0)); };
     /* ---------- bouton photo : appui anime, LED, couleur, icone ou texte ---------- */
     R.rscbtn = (c, w, d, t) => {
       const id = w.model || "start_noir", sp = BTN.sprites[id]; if (!sp) return; const k = sp.k, st = S(w), dt = dtOf(w, t), n = Math.max(2, num(w.positions) || 6);

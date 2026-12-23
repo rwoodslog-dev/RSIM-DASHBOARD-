@@ -809,7 +809,9 @@ const FB = (() => {
     return w.style === "rocker" ? "rocker" : w.style === "kill" ? "toggle" : "push";
   }
   return {
-    press(w) { if (w && w.vibrate === false) return; const k = kindOf(w); haptic(k); sound(k, false); },
+    press(w) { if (w && w.vibrate === false) return; let k = kindOf(w);
+      if (k === "cover" && !(RSIMC.coverOpening && RSIMC.coverOpening(w))) k = "toggle";   // d306 : capot = bruit de capot, ensuite clic de l'interrupteur
+      haptic(k); sound(k, false); },
     release(w) { const k = kindOf(w); if (k === "push" || k === "pushsq" || k === "func") sound(k, true); },
     tick() { haptic("knob"); sound("knob"); },
     test() { haptic("push"); sound("toggle"); }

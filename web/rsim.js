@@ -2629,6 +2629,8 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   }
 
   RSIMC.pressActions = (w, phase, d) => {
+    if (phase === "down") w._coverSkip = !!(RSIMC.coverOpening && RSIMC.coverOpening(w));     // d306 : ouverture du capot = pas de touche
+    if (w._coverSkip) { if (phase !== "down") w._coverSkip = false; return []; }
     const out = pressActions0(w, phase, d);
     if (phase === "down" && Array.isArray(w.also)) out.push(...w.also);     // actions en plus (ex : etat du clignotant tenu par RSIM)
     if (phase === "down" && w.step && w.step.var) {             // + / - d'un compteur (tenu par le PC)
