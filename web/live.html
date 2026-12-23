@@ -231,7 +231,8 @@ const EMBED_ = new URLSearchParams(location.search).has("embed");
 if (EMBED_ || localStorage.getItem("barOff") === "1") document.body.classList.add("nobar");
 /* appli du telephone : le dash, rien d'autre (tout se regle sur le PC) ; seul un bouton de synchro reste */
 const KIOSK = !EMBED_ && (!!window.RSIMNative || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
-  || /[?&]kiosk\b/.test(location.search) || localStorage.getItem("rscKiosk") === "1");
+  || /[?&]kiosk\b/.test(location.search) || localStorage.getItem("rscKiosk") === "1"
+  || matchMedia("(pointer:coarse)").matches);   /* d308 : telephone (iPhone/Safari compris) = le dash seul + synchro, rien d'autre */
 if (KIOSK) { try { localStorage.setItem("rscKiosk", "1"); } catch (e) {} document.body.classList.add("kiosk", "nobar"); }
 let VIEW = null; try { VIEW = JSON.parse(localStorage.getItem("rscView") || "null"); } catch (e) {}   // zone de l'ecran reglee sur le PC (« Gerer la vue »)
 let orientPref = localStorage.getItem("orient") || "landscape-primary", nativeLock = false, comp = 0;
@@ -647,7 +648,9 @@ const isBoxDash = v => v.kind === "custom" && v.dsh && (/box/i.test(v.dsh.catego
 function realism(c, v, d, W, H, t) {               // ce qu'une vraie voiture fait par-dessus son ecran
   if (!v || (v.kind !== "fam" && v.kind !== "custom") || isBoxDash(v)) return;
   if (OPT.dimlights === "on" && d.lights && !(v.dsh && v.dsh.dim === false)) { c.save(); c.fillStyle = "rgba(0,0,0,0.22)"; c.fillRect(0, 0, W, H); c.restore(); }
-  if (OPT.pitscr === "on" && d.limiter && !(v.dsh && v.dsh.pitScreen === false)) { pitScreen(c, d, W, H, t); return true; }
+  if (!d.limiter) PIT.off = false;
+  if (OPT.pitscr === "on" && d.limiter && !PIT.off && !(v.dsh && v.dsh.pitScreen === false)) { pitScreen(c, d, W, H, t); pitBtn(c, v, W, H, t); return true; }
+  PIT.ui = null;
   if (OPT.alerts !== "on") return;
   const rules = [["water", "TEMP. EAU", d.water > 112, "#ff2a1a"], ["oil", "TEMP. HUILE", d.oil > 135, "#ff2a1a"], ["fuel", "CARBURANT", d.fuelLaps > 0 && d.fuelLaps < 1.5, "#ffb020"],
     ["yel", "DRAPEAU JAUNE", !!d.flagYellow, "#ffd21a"], ["blue", "DRAPEAU BLEU", !!d.flagBlue, "#2a7cff"], ["black", "DRAPEAU NOIR", !!d.flagBlack, "#ffffff"]];
@@ -658,6 +661,33 @@ function realism(c, v, d, W, H, t) {               // ce qu'une vraie voiture fa
   const bh = H * 0.26; c.fillStyle = "rgba(0,0,0,0.88)"; c.fillRect(0, H / 2 - bh / 2, W, bh); c.fillStyle = a.col; c.fillRect(0, H / 2 - bh / 2, W, H * 0.012); c.fillRect(0, H / 2 + bh / 2 - H * 0.012, W, H * 0.012);
   c.font = "italic 800 " + Math.round(Math.min(bh * 0.62, W / (a.label.length * 0.62))) + "px 'Titillium Web', Rajdhani, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
   c.fillStyle = ph ? a.col : "#ffffff"; c.fillText(a.label, W / 2, H / 2 + bh * 0.03); c.restore(); }
+/* d308 : ecran limiteur : un bouton envoie la meme touche que le bouton PIT du dash (pour couper le limiteur) ; le reste de l'ecran ne reagit pas */
+const PIT = { ui: null, off: false };
+function pitFind(v) {                              // bouton limiteur du dash (toutes les pages), sinon rien
+  if (!v || v.kind !== "custom" || !v.dsh) return null;
+  const re = /pit|limit/i; let best = null;
+  (v.dsh.pages || []).forEach(pg => (pg.widgets || []).forEach(w => {
+    const n = (re.test(w.model || "") ? 3 : 0) + (re.test(w.text || "") || re.test(w.label || "") ? 2 : 0) + (/limiter/i.test(w.lit || w.litVar || w.var || "") ? 2 : 0);
+    if (n && (w.key || w.act || w.keys || w.also) && (!best || n > best.n)) best = { w, n };
+    else if (n && !best) best = { w, n: 0 };
+  }));
+  return best && best.w;
+}
+function pitBtn(c, v, W, H, t) {
+  const w = pitFind(v), bw = Math.min(W * 0.5, H * 1.1), bh = Math.min(H * 0.12, 70), x = (W - bw) / 2, y = H - H * 0.07 - bh / 2;
+  PIT.ui = { x: x - 10, y: y - 10, w: bw + 20, h: bh + 20, wd: w, t: performance.now() };
+  c.save(); c.fillStyle = "rgba(0,0,0,0.88)"; c.strokeStyle = "#ffd21a"; c.lineWidth = Math.max(2, bh * 0.06);
+  c.beginPath(); if (c.roundRect) c.roundRect(x, y, bw, bh, bh * 0.25); else c.rect(x, y, bw, bh); c.fill(); c.stroke();
+  c.fillStyle = "#ffd21a"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = "800 " + Math.round(bh * 0.42) + "px 'Titillium Web', Rajdhani, sans-serif";
+  c.fillText(w ? "COUPER LE LIMITEUR" : "FERMER", W / 2, y + bh / 2 + 1); c.restore(); }
+function pitTap(x, y, v) {                         // true = appui pris par l'ecran limiteur
+  const u = PIT.ui; if (!u || performance.now() - u.t > 400) return false;
+  if (x < u.x || x > u.x + u.w || y < u.y || y > u.y + u.h) return true;      // ailleurs : on ne touche a rien
+  const w = u.wd;
+  if (!w) { PIT.off = true; FB.test(); return true; }                         // pas de bouton PIT dans ce dash : on ferme juste l'ecran
+  FB.press(w); w._down = true; RSIMC.pressActions(w, "down", frame).forEach(a => localOr(a, v));
+  setTimeout(() => { w._down = false; FB.release(w); RSIMC.pressActions(w, "up", frame).forEach(sendAct); }, 90);
+  return true; }
 function pitScreen(c, d, W, H, t) {               // ecran limiteur facon course : bandes jaunes/noires qui defilent + vitesse
   const on = (t * 2.5) % 1 < 0.55, st = Math.min(W, H) * 0.09, off = (t * st * 2) % (st * 2);
   c.save(); c.fillStyle = "#000"; c.fillRect(0, 0, W, H);
@@ -826,7 +856,9 @@ const FB = (() => {
 let swipe = null, shTap = null;
 cv.addEventListener("pointerdown", e => {
   longDone = false; if (!EMBED && !KIOSK && !LOCKED) pressT = setTimeout(() => { longDone = true; openMenu(); }, 700);
-  const [x, y] = toCanvas(e); swipe = { id: e.pointerId, x, y, t: performance.now() };
+  const [x, y] = toCanvas(e);
+  if (pitTap(x, y, curView)) { clearTimeout(pressT); swipe = null; return; }   /* d308 */
+  swipe = { id: e.pointerId, x, y, t: performance.now() };
   const v = curView;
   if (PLACE && v && v.kind === "fam" && v.p && v.p.family === "simhub") {          // mode placement : on deplace le repere touche
     clearTimeout(pressT); if (RSIM.SIMHUB.editStart(v.p.theme, x, y)) { placing = e.pointerId; swipe = null; if (navigator.vibrate) navigator.vibrate(15); } return;
@@ -1202,7 +1234,7 @@ if (KIOSK) (() => {
   document.addEventListener("pointerdown", wake, true);
 })();
 /* d283 : premier lancement — 3 questions puis 3 dashs proposes (une seule fois) */
-if (KIOSK && !EMBED) (() => { let done = null; try { done = localStorage.getItem("wiz1"); } catch (e) {} if (done) return;
+if (KIOSK && !EMBED && window.RSIMNative) (() => { let done = null; try { done = localStorage.getItem("wiz1"); } catch (e) {} if (done) return;
   const W = document.getElementById("wiz"), T = document.getElementById("wzT"), S = document.getElementById("wzS"), B = document.getElementById("wzB");
   const fin = () => { W.style.display = "none"; try { localStorage.setItem("wiz1", "1"); } catch (e) {} };
   document.getElementById("wzX").onclick = fin;
