@@ -276,6 +276,8 @@ function updateComp() {
     comp = ((screenAngle() - ANG[orientPref]) % 360 + 360) % 360;
     if (nativeLock && comp && innerHeight <= innerWidth === (ANG[orientPref] % 180 !== 0)) comp = 0;   // Android verrouille : rien a compenser
   }
+  try { const R = localStorage.getItem("opt_rotm");          /* d309 : sens choisi sur le PC (bouton ↻) : fixe par rapport au telephone, iPhone et Android */
+    if (R && R !== "auto") comp = ((screenAngle() + +R) % 360 + 360) % 360; } catch (e) {}
   cv.style.transform = `translate(-50%, -50%) rotate(${comp}deg)`;
   const li = document.getElementById("lockinfo");
   if (li) li.textContent = orientPref === "off" ? "rotation libre" : nativeLock ? "verrou natif actif ✔" : "verrou par compensation (bloque aussi la rotation auto Android)";
@@ -534,8 +536,8 @@ async function devPoll() {
     if (want !== devLock) { devLock = want; devPage = 0; }
     devRev = j.rev;
     if (j.volUp || j.volDown) VOLK = { up: j.volUp || "page", down: j.volDown || "page" };
-    if (j.fb) { let wcCh = false; try { [["haptic", "2"], ["snd", "real"], ["svol", "70"], ["sndout", "tel"], ["wc", "d"], ["rot", "free"]].forEach(([k, def]) => {   /* d301 : regles sur le PC */
-      const v = j.fb[k] || def; if (localStorage.getItem("opt_" + k) !== v) { if (k === "wc" || k === "rot") wcCh = true; localStorage.setItem("opt_" + k, v); } }); } catch (e) {} if (wcCh) updateComp(); }
+    if (j.fb) { let wcCh = false; try { [["haptic", "2"], ["snd", "real"], ["svol", "70"], ["sndout", "tel"], ["wc", "d"], ["rot", "free"], ["rotm", "auto"]].forEach(([k, def]) => {   /* d301 : regles sur le PC */
+      const v = j.fb[k] || def; if (localStorage.getItem("opt_" + k) !== v) { if (k === "wc" || k === "rot" || k === "rotm") wcCh = true; localStorage.setItem("opt_" + k, v); } }); } catch (e) {} if (wcCh) updateComp(); }
     if ("view" in j && JSON.stringify(j.view || null) !== JSON.stringify(VIEW)) { VIEW = j.view || null;
       if (!j.viewLive) try { localStorage.setItem("rscView", JSON.stringify(VIEW)); } catch (e) {}
       resize(); }
