@@ -498,7 +498,7 @@ function devTurn(dl) {                                    // page suivante / pre
 /* d266 : l'appli du telephone s'inscrit toute seule comme appareil du PC (elle apparait dans Appareils, sans QR) */
 /* d294 : l'appli du telephone se presente A CHAQUE ouverture avec son identifiant (garde dans l'appli) : le PC la retrouve ou la recree,
    meme si ses ecrans ont ete supprimes ou si un autre appareil avait pris son numero. Plus jamais « aucun ecran ». */
-if ((!DEVC || window.RSIMNative) && KIOSK && !EMBED) (async () => { try {
+if ((((!DEVC || window.RSIMNative) && KIOSK) || (!DEVC && matchMedia("(pointer:coarse)").matches)) && !EMBED) (async () => { try {   /* d297 : Safari (iPhone) sans numero -> se presente aussi */
   let uid = ""; try { uid = (window.RSIMNative && RSIMNative.getPref && RSIMNative.getPref("rscUid")) || ""; } catch (e) {}      // d274 : garde dans l'appli (ne se perd plus)
   uid = uid || localStorage.getItem("rscUid") || ""; if (!uid) uid = "u" + Math.random().toString(36).slice(2, 12);
   localStorage.setItem("rscUid", uid); try { window.RSIMNative && RSIMNative.setPref && RSIMNative.setPref("rscUid", uid); } catch (e) {}

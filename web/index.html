@@ -45,7 +45,7 @@
 const NATIVE = !!(window.RSIMNative || (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
 if (NATIVE || matchMedia("(pointer:coarse)").matches) {          /* d289 : telephone / tablette -> toujours le dash (plus d'ancien accueil) */
   /* 1er lancement de l'appli telephone : compte RSC (trouve le PC tout seul) avant le dash */
-  let first = false; try { first = !localStorage.getItem("rscAccAsked"); if (first) localStorage.setItem("rscAccAsked", "1"); } catch (e) {}
+  let first = false; try { first = NATIVE && !localStorage.getItem("rscAccAsked"); if (first) localStorage.setItem("rscAccAsked", "1"); } catch (e) {}   /* d297 : navigateur (Safari) servi par le PC -> direct le dash */
   location.replace(first ? "settings.html?first=1&local" : "live.html"); }
 /* PC (souris) : nouvelle interface ; l'ancien accueil reste joignable avec ?old */
 else (window.top !== window ? window.top : window).location.replace("pc.html");   /* PC : toujours la nouvelle interface */</script>

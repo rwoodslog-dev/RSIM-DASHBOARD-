@@ -100,7 +100,8 @@ const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 /* d277 : 1re ouverture de l'appli = page de connexion seule (bienvenue), le reste des reglages vient apres */
 if (Q.get("first")) { document.body.classList.add("welcome"); document.addEventListener("DOMContentLoaded", () => { const w = document.getElementById("wlc"); if (w) w.hidden = false;
-  const t = document.getElementById("hdT"); if (t) t.textContent = "Connexion"; }); }
+  const t = document.getElementById("hdT"); if (t) t.textContent = "Connexion";
+  setTimeout(() => { const a = document.getElementById("secAcc"); if (!a || a.hidden || !a.offsetHeight) location.replace("live.html"); }, 600); }); }   /* d297 : rien a afficher (Safari servi par le PC) -> le dash, plus de page vide */
 if (Q.get("first") || Q.get("from")) { $("secPC").classList.add("first"); }
 $("mode").textContent = RSIMAPI.servedByAgent
   ? "Tu utilises l'appli servie directement par ton PC : rien à régler ici (adresse : " + location.host + ")."
