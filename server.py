@@ -13,6 +13,59 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+# ---- d300 : sons des boutons joues sur le PC (le telephone demande, le PC joue ; Windows : winsound, aucun fichier fourni) ----
+def _btn_wav(kind, vol, up=False):
+    import math, random, struct, tempfile, wave
+    sr = 44100
+    key = "%s_%s_%d" % (kind, "u" if up else "d", int(vol * 10))
+    path = os.path.join(tempfile.gettempdir(), "rsc_btn_%s.wav" % key)
+    if os.path.isfile(path):
+        return path
+    buf = [0.0] * int(sr * 0.32)
+    def noise(t0, dur, f, g):                     # bruit filtre (resonateur simple) qui s'eteint
+        n0, n = int(t0 * sr), max(1, int(dur * sr)); r = math.exp(-math.pi * f / 4 / sr); c = 2 * r * math.cos(2 * math.pi * f / sr); y1 = y2 = 0.0
+        for i in range(n):
+            x = (random.random() * 2 - 1) * (1 - i / n) ** 3
+            y = x + c * y1 - r * r * y2; y2, y1 = y1, y
+            if n0 + i < len(buf): buf[n0 + i] += y * g * (1 - r)
+    def tone(t0, f, dur, g, f2=None):
+        n0, n = int(t0 * sr), int(dur * sr); ph = 0.0
+        for i in range(n):
+            ff = f if not f2 else f * (f2 / f) ** (i / n); ph += 2 * math.pi * ff / sr
+            if n0 + i < len(buf): buf[n0 + i] += math.sin(ph) * g * (0.0008 / g) ** (i / n) if g else 0
+    if kind == "toggle": noise(0, .012, 3600, 1.4); tone(0, 2300, .018, .25)
+    elif kind == "rocker": noise(0, .014, 1300, 1.2); noise(.012, .012, 2600, .9)
+    elif kind == "cover": noise(0, .03, 700, 1.3); noise(.05, .016, 2400, .9); tone(.05, 900, .05, .12, 600)
+    elif kind == "key":
+        for k in range(3): noise(k * .06, .01, 4200, .9)
+        noise(.2, .04, 500, 1.4)
+    elif kind == "knob": noise(0, .006, 5200, .9)
+    elif kind in ("pushsq", "func"): noise(0, .01, 2600 if up else 1900, .5 if up else 1)
+    elif kind == "pad": noise(0, .006, 3000, .4)
+    elif up: noise(0, .01, 2200, .45)
+    else: noise(0, .022, 850, 1.5); tone(0, 190, .06, .35, 110)
+    peak = max(1e-6, max(abs(v) for v in buf))
+    k = min(1.0, 0.9 / peak) * max(0.05, min(1.0, vol))
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, v * k)) * 32000)) for v in buf))
+    return path
+
+
+def play_btn_sound(kind, vol, up=False):
+    try:
+        import winsound
+    except ImportError:
+        return False
+    def go():
+        try:
+            winsound.PlaySound(_btn_wav(kind, vol, up), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        except Exception:
+            pass
+    threading.Thread(target=go, daemon=True).start()
+    return True
 from urllib.parse import urlparse, parse_qs, unquote, quote as _q
 import re
 import subprocess
@@ -1136,6 +1189,14 @@ def make_handler(st):
                        "scope": "/", "display": "fullscreen", "orientation": "any", "background_color": "#000000", "theme_color": "#000000",
                        "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
                 return self.send(200, json.dumps(man).encode(), "application/manifest+json")
+            if p == "/api/btnsound":                       # d300 : le telephone demande au PC de jouer le son d'un bouton
+                q = parse_qs(urlparse(self.path).query)
+                kind = re.sub(r"\W", "", (q.get("k") or ["push"])[0])[:10] or "push"
+                try:
+                    vol = float((q.get("v") or ["0.7"])[0])
+                except ValueError:
+                    vol = 0.7
+                return self.send(200, {"ok": play_btn_sound(kind, vol, (q.get("up") or ["0"])[0] == "1")})
             if p == "/api/device":                         # un appareil demande ce qu'il doit afficher
                 code = (parse_qs(urlparse(self.path).query).get("id") or [""])[0]
                 dv = st.devs.get(code)
