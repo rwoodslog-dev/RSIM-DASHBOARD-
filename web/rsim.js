@@ -1982,6 +1982,11 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   function roller(c, w, d, t) {
     const x = w.x, y = w.y, W = w.w, H = w.h, loc = RSIMC.ctr ? RSIMC.ctr.get(w.var || w.id, 0) : 0;
     if (w._rv == null) w._rv = loc; w._rv += (loc - w._rv) * 0.25;                         // le rouleau tourne quand la valeur change
+    const im = roller.img || (roller.img = Object.assign(new Image(), { src: "rsc/rouleau.webp" }));   /* photo du rouleau : 4 images qui bouclent */
+    if (im.complete && im.naturalWidth) { const fw = im.naturalWidth / 4, i = ((Math.floor(w._rv * 2) % 4) + 4) % 4;
+      c.drawImage(im, i * fw, 0, fw, im.naturalHeight, x, y, W, H);
+      if (w._flash && performance.now() - w._flash.t < 220) { c.save(); c.fillStyle = "rgba(255,255,255,0.10)"; c.fillRect(x + W * 0.2, w._flash.up ? y + H * 0.12 : y + H / 2, W * 0.6, H * 0.38); c.restore(); }
+      return; }
     const r = Math.min(W * 0.2, 14);
     c.save(); c.fillStyle = "#050506"; c.strokeStyle = "rgba(255,255,255,0.08)"; c.lineWidth = 2;
     c.beginPath(); if (c.roundRect) c.roundRect(x, y, W, H, r); else c.rect(x, y, W, H); c.fill(); c.stroke();   // logement
