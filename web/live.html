@@ -195,6 +195,11 @@ try { const _d = new URLSearchParams(location.search).get("dev"); if (_d) docume
   <select id="optDim"><option value="on">Oui</option><option value="off">Non</option></select>
   <small>iPhone bloqué en portrait (Wheel Center au volant) : sens du téléphone</small>
   <select id="optWc"><option value="d">Haut du téléphone vers la droite</option><option value="g">Haut du téléphone vers la gauche</option></select>
+  <small>Retour haptique sur les boutons (vibration au toucher)</small>
+  <select id="optHap"><option value="0">Désactivé</option><option value="1">Léger</option><option value="2">Moyen</option><option value="3">Fort</option></select>
+  <small>Son des boutons (clic d'interrupteur, poussoir, molette…)</small>
+  <select id="optSnd"><option value="off">Désactivé</option><option value="real">Réaliste</option><option value="soft">Discret</option></select>
+  <select id="optVol"><option value="30">Volume 30 %</option><option value="50">Volume 50 %</option><option value="70">Volume 70 %</option><option value="100">Volume 100 %</option></select>
   <button id="place">✥ Placer les repères (halo, molette…)</button>
   <button id="home">⌂ Retour au menu</button>
   <button id="close">Fermer</button>
@@ -635,7 +640,7 @@ let curView = null, pageSig = "", pageChangedAt = -9, clipSeen = null, clipShowT
 /* changement d'ABS / TC / repartition de freinage : affichage en grand 1,5 s (dans le style du dash si c'est un dash SimHub) */
 let POP = null; const PREV = {};
 /* d283 : options d'affichage de cet ecran (pop-ups, alertes, ecran limiteur, attenuation phares) */
-const OPT = {}; [["popups", "on"], ["alerts", "on"], ["pitscr", "on"], ["dimlights", "on"], ["wc", "d"]].forEach(([k, def]) => { let x = null; try { x = localStorage.getItem("opt_" + k); } catch (e) {} OPT[k] = x || def; });
+const OPT = {}; [["popups", "on"], ["alerts", "on"], ["pitscr", "on"], ["dimlights", "on"], ["wc", "d"], ["haptic", "2"], ["snd", "real"], ["svol", "70"]].forEach(([k, def]) => { let x = null; try { x = localStorage.getItem("opt_" + k); } catch (e) {} OPT[k] = x || def; });
 const ALS = { prev: {}, cur: null };
 const isBoxDash = v => v.kind === "custom" && v.dsh && (/box/i.test(v.dsh.category || "") || /^bb/i.test(v.dsh.id || "") || v.dsh.idle === false);
 function realism(c, v, d, W, H, t) {               // ce qu'une vraie voiture fait par-dessus son ecran
@@ -745,6 +750,61 @@ function stickMove(w, x, y) {
   if (added && navigator.vibrate) navigator.vibrate(10);
   w._dirs = want;
 }
+/* d299 : retour haptique + sons des boutons (selon le type : interrupteur « tic », poussoir « clonk », bascule, cle, molette…) */
+const FB = (() => {
+  const opt = k => { try { return localStorage.getItem("opt_" + k); } catch (e) { return null; } };
+  const lvl = () => +(opt("haptic") ?? "2"), mode = () => opt("snd") || "real", vol = () => (+(opt("svol") || 70)) / 100;
+  let ac = null, ios = null;
+  const ctx = () => { if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; ac = new A(); } if (ac.state === "suspended") ac.resume(); return ac; };
+  /* iPhone (Safari 18+) : pas de vibrate() ; le clic d'un interrupteur « switch » natif donne un petit retour haptique */
+  function iosTick() { try { if (!ios) { ios = document.createElement("label"); const i = document.createElement("input"); i.type = "checkbox"; i.setAttribute("switch", "");
+      ios.appendChild(i); ios.style.cssText = "position:fixed;left:-99px;top:-99px;opacity:0;pointer-events:none"; document.body.appendChild(ios); } ios.click(); } catch (e) {} }
+  function haptic(kind) {
+    const L = lvl(); if (!L) return;
+    const base = [0, 10, 22, 40][L];
+    const pat = kind === "key" ? [base, 45, base, 45, base * 1.6] : kind === "rocker" || kind === "cover" ? [base, 30, base] : kind === "knob" ? [Math.max(6, base * 0.5)] : [base];
+    if (navigator.vibrate) { try { navigator.vibrate(pat.map(Math.round)); } catch (e) {} return; }
+    const n = kind === "key" ? 3 : 1, reps = L >= 3 ? 2 : 1;             // iPhone : la force = nombre de « tics »
+    for (let k = 0; k < n * reps; k++) setTimeout(iosTick, k * (kind === "key" ? 60 : 35));
+  }
+  /* sons synthetises (pas de fichiers) */
+  function noise(c, t, dur, f, q, g, out) { const len = Math.max(1, Math.round(c.sampleRate * dur)), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    const s = c.createBufferSource(); s.buffer = b; const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = f; bp.Q.value = q;
+    const gn = c.createGain(); gn.gain.value = g; s.connect(bp); bp.connect(gn); gn.connect(out); s.start(t); }
+  function tone(c, t, f, dur, g, out, f2) { const o = c.createOscillator(), gn = c.createGain(); o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    gn.gain.setValueAtTime(g, t); gn.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(gn); gn.connect(out); o.start(t); o.stop(t + dur + 0.02); }
+  function sound(kind, up) {
+    const m = mode(); if (m === "off") return; const c = ctx(); if (!c) return;
+    const out = c.createGain(); out.gain.value = vol() * (m === "soft" ? 0.45 : 1); out.connect(c.destination);
+    const t = c.currentTime + 0.002, hi = m === "soft" ? 1.35 : 1;
+    switch (kind) {
+      case "toggle": noise(c, t, 0.012, 3600 * hi, 4, 1.4, out); tone(c, t, 2300 * hi, 0.018, 0.25, out); break;                       // « tic » sec
+      case "rocker": noise(c, t, 0.014, 1300 * hi, 3, 1.2, out); noise(c, t + 0.012, 0.012, 2600 * hi, 4, 0.9, out); break;          // « clac »
+      case "cover": noise(c, t, 0.03, 700 * hi, 2, 1.3, out); noise(c, t + 0.05, 0.016, 2400 * hi, 4, 0.9, out); tone(c, t + 0.05, 900, 0.05, 0.12, out, 600); break;
+      case "key": for (let k = 0; k < 3; k++) noise(c, t + k * 0.06, 0.01, 4200 * hi, 6, 0.9, out); noise(c, t + 0.2, 0.04, 500 * hi, 2, 1.4, out); break;   // cran, cran, cran, contact
+      case "knob": noise(c, t, 0.006, 5200 * hi, 8, 0.9, out); break;                                                                     // cran de molette
+      case "pushsq": case "func": noise(c, t, 0.01, (up ? 2600 : 1900) * hi, 3, up ? 0.5 : 1, out); break;                              // touche plastique
+      case "pad": noise(c, t, 0.006, 3000 * hi, 3, 0.4, out); break;
+      default: if (up) { noise(c, t, 0.01, 2200 * hi, 3, 0.45, out); break; }                                                          // poussoir : « clonk » + relache
+        noise(c, t, 0.022, 850 * hi, 2.2, 1.5, out); tone(c, t, 190, 0.06, 0.35, out, 110); }
+  }
+  function kindOf(w) {
+    if (!w) return "push";
+    if (w.type === "rscbtn") { const k = ((window.RSCBTN && RSCBTN.sprites[w.model || "start_noir"]) || {}).k || "push";
+      return /^rocker/.test(k) ? "rocker" : /^knob/.test(k) ? "knob" : k === "toggle" ? "toggle" : k === "cover" ? "cover" : k === "key" ? "key" : k === "pushsq" ? "pushsq" : k === "func" ? "func" : "push"; }
+    if (w.type === "switch") return "toggle";
+    if (w.type === "dial" || w.type === "knob") return "knob";
+    if (w.type === "pad" || w.type === "stick" || w.type === "rscpadbtn" || w.type === "rscdpad") return "pad";
+    return w.style === "rocker" ? "rocker" : w.style === "kill" ? "toggle" : "push";
+  }
+  return {
+    press(w) { if (w && w.vibrate === false) return; const k = kindOf(w); haptic(k); sound(k, false); },
+    release(w) { const k = kindOf(w); if (k === "push" || k === "pushsq" || k === "func") sound(k, true); },
+    tick() { haptic("knob"); sound("knob"); },
+    test() { haptic("push"); sound("toggle"); }
+  };
+})();
 let swipe = null, shTap = null;
 cv.addEventListener("pointerdown", e => {
   longDone = false; if (!EMBED && !KIOSK && !LOCKED) pressT = setTimeout(() => { longDone = true; openMenu(); }, 700);
@@ -763,7 +823,7 @@ cv.addEventListener("pointerdown", e => {
     const w = RSIMC.hit(v.dsh, v.page, x, y);
     if (w) {
       clearTimeout(pressT); swipe = null; lastPress = { dash: v.dsh, x, y, t: performance.now() / 1000 };
-      if (w.vibrate !== false && navigator.vibrate) navigator.vibrate(25);
+      FB.press(w);                                   /* d299 : haptique + son selon le type de bouton (reglables dans le menu) */
       if (w.type === "pad") { padG[e.pointerId] = { w, x, y, x0: x, y0: y, cx: e.clientX, cy: e.clientY, t0: performance.now(), moved: false };
         if (w.mode === "mouse") { mwsOpen(); const now = performance.now(); if (now - (w._lastTap || 0) < 260) { padG[e.pointerId].drag = true; minp({ t: "btn", b: "left", down: true }); if (navigator.vibrate) navigator.vibrate(20); } }
         return; }
@@ -842,7 +902,7 @@ function release(e) {
     if (!pg.moved && performance.now() - pg.t0 < 450) { sendAct("key:" + (pg.w.tapKey || "ENTER")); pg.w._flash = { dir: "TAP", t: performance.now() / 1000 }; if (navigator.vibrate) navigator.vibrate(20); }
     return; }
   const w = held[e.pointerId]; if (!w) return;
-  delete held[e.pointerId]; w._down = false; clearInterval(w._rep);
+  delete held[e.pointerId]; w._down = false; clearInterval(w._rep); FB.release(w);
   RSIMC.pressActions(w, "up", frame).forEach(sendAct);
 }
 cv.addEventListener("pointerup", release);
@@ -904,8 +964,8 @@ function devUI() {
 $m("dev").onchange = e => { if (e.target.value === "remote") { localStorage.setItem("devLock", "remote"); location.href = "remote.html"; return; }
   devLock = e.target.value; devPage = 0; localStorage.setItem("devLock", devLock); devUI(); };
 $m("fit").onchange = e => { fitPref = e.target.value; localStorage.setItem("fit", fitPref); resize(); };
-[["optPop", "popups"], ["optAl", "alerts"], ["optPit", "pitscr"], ["optDim", "dimlights"], ["optWc", "wc"]].forEach(([id, k]) => { const el = $m(id); el.value = OPT[k];
-  el.onchange = () => { OPT[k] = el.value; try { localStorage.setItem("opt_" + k, el.value); } catch (e) {} if (k === "wc") updateComp(); }; });
+[["optPop", "popups"], ["optAl", "alerts"], ["optPit", "pitscr"], ["optDim", "dimlights"], ["optWc", "wc"], ["optHap", "haptic"], ["optSnd", "snd"], ["optVol", "svol"]].forEach(([id, k]) => { const el = $m(id); el.value = OPT[k];
+  el.onchange = () => { OPT[k] = el.value; try { localStorage.setItem("opt_" + k, el.value); } catch (e) {} if (k === "wc") updateComp(); if (k === "haptic" || k === "snd" || k === "svol") FB.test(); }; });
 $m("orient").onchange = e => { orientPref = e.target.value; localStorage.setItem("orient", orientPref); lockOrient(); };
 /* capture : point rouge en haut a gauche pendant une video, leger flash blanc a chaque photo */
 let SNAP0 = null;
