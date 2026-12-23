@@ -535,7 +535,7 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     ["gear", "Rapport"], ["rpm", "Régime (tr/min)"], ["rpmPct", "Régime (% du max)"], ["maxRpm", "Régime max"],
     ["speed", "Vitesse km/h"], ["throttle", "Accélérateur (0-1)"], ["brake", "Frein (0-1)"], ["clutch", "Embrayage (0-1)"],
     ["fuel", "Carburant (L)"], ["fuelCap", "Capacité réservoir"], ["fuelPerLap", "Conso / tour"], ["fuelLaps", "Tours restants (fuel)"],
-    ["tc", "TC"], ["abs", "ABS"], ["map", "Map moteur"], ["bb", "Répartition frein %"],
+    ["tc", "TC"], ["abs", "ABS"], ["sct", "SCT (compteur des boutons)"], ["map", "Map moteur"], ["bb", "Répartition frein %"],
     ["water", "Temp. eau"], ["oil", "Temp. huile"], ["turbo", "Turbo (bar)"],
     ["lap", "Tour"], ["pos", "Position"], ["cur", "Tour en cours"], ["last", "Dernier tour"], ["best", "Meilleur tour"],
     ["delta", "Delta"], ["sessionLeft", "Temps session restant (s)"],
@@ -2635,8 +2635,10 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
     if (phase === "down" && Array.isArray(w.also)) out.push(...w.also);     // actions en plus (ex : etat du clignotant tenu par RSIM)
     if (phase === "down" && w.step && w.step.var) {             // + / - d'un compteur (tenu par le PC)
       const s = w.step, st = s.start ?? 1, lo = s.min ?? -1e9, hi = s.max ?? 1e9, dd = +s.d || 0;
-      RSIMC.ctr.set(s.var, Math.max(lo, Math.min(hi, RSIMC.ctr.get(s.var, st) + dd)));
-      out.push("ctr:" + s.var + ":" + (dd >= 0 ? "+" : "") + dd + ":" + lo + ":" + hi + ":" + st);
+      let nv = RSIMC.ctr.get(s.var, st) + dd;                   /* d311 : « boucle » : apres le max on revient au min (ex ACR : 1, 2, 3, 1) */
+      if (s.wrap) nv = nv > hi ? lo : nv < lo ? hi : nv; else nv = Math.max(lo, Math.min(hi, nv));
+      RSIMC.ctr.set(s.var, nv);
+      out.push("ctr:" + s.var + ":" + (dd >= 0 ? "+" : "") + dd + ":" + lo + ":" + hi + ":" + st + (s.wrap ? ":wrap" : ""));
     }
     return out;
   };

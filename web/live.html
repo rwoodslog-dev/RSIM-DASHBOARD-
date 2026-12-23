@@ -881,6 +881,11 @@ cv.addEventListener("pointerdown", e => {
     const w = RSIMC.hit(v.dsh, v.page, x, y);
     const cutBy = w && RSIMC.cutBlocked ? RSIMC.cutBlocked(v.dsh, w) : null;          /* d310 : bouton bride par un coupe-contact sur OFF : rien n'est envoye */
     if (cutBy) { clearTimeout(pressT); swipe = null; cutDeny(cutBy); return; }
+    if (!w) { const all = (v.dsh.pages || []).flatMap(p => p.widgets || []), pgW = ((v.dsh.pages || [])[v.page] || { widgets: [] }).widgets;   /* d311 : case ABS / TC... touchee : +1 sans rien envoyer au jeu (recaler) */
+      const cw = pgW.slice().reverse().find(q => /^(abs|tc|sct|map)$/.test(q.field || "") && x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
+      const sb = cw && all.find(q => q.step && q.step.var === cw.field);
+      if (sb) { const s = sb.step, lo = s.min ?? 1, hi = s.max ?? 3, st = s.start ?? lo; let nv = RSIMC.ctr.get(s.var, st) + 1; if (nv > hi) nv = lo;
+        RSIMC.ctr.set(s.var, nv); sendAct("ctr:" + s.var + ":+1:" + lo + ":" + hi + ":" + st + ":wrap"); FB.tick(); clearTimeout(pressT); swipe = null; return; } }
     if (w) {
       clearTimeout(pressT); swipe = null; lastPress = { dash: v.dsh, x, y, t: performance.now() / 1000 };
       FB.press(w);                                   /* d299 : haptique + son selon le type de bouton (reglables dans le menu) */

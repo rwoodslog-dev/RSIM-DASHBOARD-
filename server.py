@@ -643,6 +643,8 @@ class State:
                     lo, hi = float(pr[3]), float(pr[4])
                     start = float(pr[5]) if len(pr) > 5 else lo
                     v = float(self.ctr.get(name, start)) + float(op)
+                    if len(pr) > 6 and pr[6] == "wrap":           # d311 : boucle (ACR : 1, 2, 3, 1)
+                        v = lo if v > hi else hi if v < lo else v
                     v = max(lo, min(hi, v))
                     self.ctr[name] = int(v) if v == int(v) else round(v, 2)
                 self.ctr_at[name] = time.time()
@@ -869,6 +871,10 @@ class State:
         d["ffbPct"] = getattr(getattr(self, "macros", None), "current_ffb", None)   # FFB : valeur interne (macros FFB+/FFB-/calibrage), pas la telemetrie
         d["absLvl"] = d.get("abs") if d.get("abs") else self.ctr.get("abs")
         d["tcLvl"] = d.get("tc") if d.get("tc") else self.ctr.get("tc")
+        for k_ in ("abs", "tc", "map"):                      # d311 : le jeu ne donne rien (ex : AC Rally) -> les cases ABS / TC / MAP montrent le compteur des boutons
+            if not d.get(k_) and self.ctr.get(k_) is not None:
+                d[k_] = self.ctr.get(k_)
+        d["sct"] = d.get("sct") or self.ctr.get("sct")
         d["wiper"] = self.ctr.get("wiper", 0)
         # clignotants : ceux du jeu s'il les envoie, sinon ceux actives par les boutons CLIGNO de la box
         if d.get("blinkL") or d.get("blinkR"):
