@@ -622,7 +622,7 @@
      "font": "RSC Titre",
      "textSize": 70,
      "color": "#ff8a1a",
-     "latch": false,
+     "latch": true,
      "stretch": true,
      "key": "HOME",
      "act": "",

@@ -31,7 +31,7 @@
      "color": "#22d04a",
      "text": "",
      "font": "RSC Titre",
-     "latch": false,
+     "latch": true,
      "key": "",
      "act": "",
      "when": "press"
@@ -47,7 +47,7 @@
      "color": "#2a7cff",
      "text": "",
      "font": "RSC Titre",
-     "latch": false,
+     "latch": true,
      "key": "",
      "act": "",
      "when": "press"
@@ -63,7 +63,7 @@
      "color": "#ff8a1a",
      "text": "",
      "font": "RSC Titre",
-     "latch": false,
+     "latch": true,
      "key": "",
      "act": "",
      "when": "press"
@@ -95,7 +95,7 @@
      "color": "#2a7cff",
      "text": "",
      "font": "RSC Titre",
-     "latch": false,
+     "latch": true,
      "key": "",
      "act": "",
      "when": "press"

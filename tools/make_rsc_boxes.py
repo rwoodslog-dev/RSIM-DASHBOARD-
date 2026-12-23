@@ -57,7 +57,7 @@ def toggle_widget(style, text, key, x, y, s):
         return wid("rscbtn", x, y, s * 0.6, s, model="levier", color=AMB, field="limiter" if "PIT" in t else "", **keyprops(key))
     if style == "rocker":
         return wid("rscbtn", x, y, s * 0.62, s, model="bascule_lum", color=GRN if "PHARE" in t else BLU, field="lights" if t == "PHARES" else "", **keyprops(key))
-    return wid("rscbtn", x, y, s, s, model="b_carre", text=text.replace("APPEL PHARES", "APPEL").replace("DEMANDE STAND", "STAND"), font=FONT, color=AMB, latch=False, **keyprops(key))
+    return wid("rscbtn", x, y, s, s, model="b_carre", text=text.replace("APPEL PHARES", "APPEL").replace("DEMANDE STAND", "STAND"), font=FONT, color=AMB, latch=bool(__import__("re").search("pit|limit|phare|light|essuie|wiper|warning|feux|drs|ventil", t, __import__("re").I)) and "APPEL" not in t, **keyprops(key))
 
 
 def pm_block(out, x, y, w, h, lab, field, km, kp, mat, fmt="num", dec=0):

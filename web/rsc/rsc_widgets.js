@@ -40,6 +40,15 @@
 
     /* d306 : interrupteur a capot (sécurité / ignition) : 1er appui = on leve juste le capot (aucune touche),
        2e appui = interrupteur ON (touche), 3e appui = le capot se referme et coupe (touche) */
+    /* d310 : boutons « a etat » (phares, pit, warning, essuie-glace, DRS...) : restent allumes apres l'appui, sauf si on a choisi autrement dans l'editeur */
+    C.LATCHY = w => /pit|limit|phare|light|essuie|wiper|warning|feux|drs|ventil/i.test((w.model || "") + " " + (w.text || "")) && !/appel|flash/i.test(w.text || "");
+    C.latchOf = w => w.latch === false && !w.latchUser && C.LATCHY(w) ? true : w.latch !== false;
+    /* d310 : coupe-contact : le bouton est-il sur ON ? (cle : des le 1er cran ; capot : interrupteur leve ; molette : hors 0 ; le reste : allume) */
+    C.isOn = w => { const sp = w && w.type === "rscbtn" && BTN.sprites[w.model || ""]; if (!sp) return false; const k = sp.k, p = S(w).pos || 0;
+      if (k === "cover") return p >= sp.f.length - 1; if (k === "key") return p >= 1; if (/^knob/.test(k)) return p > 0; return !!S(w).on; };
+    C.cutBlocked = (dsh, w) => { if (!dsh || !w || !w.id) return null; let r = null;
+      (dsh.pages || []).forEach(pg => (pg.widgets || []).forEach(c => { if (!r && c !== w && c.cut && Array.isArray(c.cutFor) && c.cutFor.includes(w.id) && !C.isOn(c)) r = c; }));
+      return r; };
     C.coverOpening = w => { const sp = w && w.type === "rscbtn" && BTN.sprites[w.model || ""]; return !!(sp && sp.k === "cover" && !(S(w).pos || 0)); };
     /* ---------- bouton photo : appui anime, LED, couleur, icone ou texte ---------- */
     R.rscbtn = (c, w, d, t) => {
@@ -53,7 +62,7 @@
       const lit = w.field ? C.lampOn(w, d) : null;
       if (k === "knob" || k === "knobled" || k === "knobring") { st.v = S(w).pos || 0; st.n = n; st.lit = w.field ? (lit ? 1 : 0.25) : 1; }
       else if (k === "cover" || k === "key") st.v = S(w).pos || 0;
-      else if (k === "push" || k === "pushsq" || k === "func") st.v = lit != null ? (lit ? 1 : 0) : (w.latch === false ? (st.down ? 1 : 0) : (S(w).on ? 1 : 0));
+      else if (k === "push" || k === "pushsq" || k === "func") st.v = lit != null ? (lit ? 1 : 0) : (!C.latchOf(w) ? (st.down ? 1 : 0) : (S(w).on ? 1 : 0));
       else st.v = lit != null ? (lit ? 1 : 0) : (S(w).on ? 1 : 0);
       if (k === "pushsq" || k === "lamp") st.deco = w.text ? { text: w.text, font: w.font || "", color: tcol(w), size: tsz(w) } : w.icon ? { fn: icoFn(w.icon) } : null;
       if (w.mode) st.mode = w.mode;
@@ -261,7 +270,7 @@
       rscpadbtn: { w: 120, h: 120, text: "OK", font: "RSC Titre", color: "#ffffff", textSize: 100, variant: 1, key: "ENTER", act: "", when: "press" },
       rsctrim: { w: 240, h: 110, model: "plaque_alu", text: "" , bgOn: false, bgColor: "#000000", radius: 8 , font: "", textSame: true, textColor: "#ffffff", align: "center" , textSize: 100 },
     });
-    C.RSC_LAB = { model: "Modèle", color: "Couleur", ledColor: "Couleur des LED", text: "Texte", icon: "Icône", latch: "Reste allumé après l'appui", positions: "Nombre de positions", field: "Allumé / valeur selon",
+    C.RSC_LAB = { model: "Modèle", color: "Couleur", ledColor: "Couleur des LED", text: "Texte", icon: "Icône", latch: "Reste allumé après l'appui (phares, pit…)", positions: "Nombre de positions", field: "Allumé / valeur selon",
       op: "Condition", v: "Valeur", mode: "Rendu de la lumière", blink: "Clignote", inner: "Écran", frame: "Boîtier", start: "Début des LED (0 à 1)", content: "Contenu", speed: "Vitesse de défilement", every: "Secondes par message",
       min: "Minimum", max: "Maximum", maxField: "Maximum selon", ticks: "Graduations", redFrom: "Zone rouge (0 à 1)", unit: "Unité", div: "Diviser par", finish: "Peinture", number: "Numéro", tyre: "Pneus", out: "Sortie des pneus (0 à 1)",
       font: "Police", textSize: "Taille du texte (%)", align: "Alignement", light: "Luminosité (0 = noir, 1 = normal, 2 = clair)", tintOn: "Teinter le fond", tint: "Couleur de la teinte", kind: "Type", lights: "Phares", stretch: "Étirer à la taille du cadre", intensity: "Luminosité (0 à 2)", textSame: "Texte de la couleur d'origine", textColor: "Couleur du texte", bgOn: "Fond derrière", bgColor: "Couleur du fond", radius: "Arrondi du fond", halo: "Faisceau des phares", center: "Milieu", suffix: "Après la valeur", format: "Format", decimals: "Décimales", lowColor: "Couleur réserve", shift: "Seuil (0 à 1)" };

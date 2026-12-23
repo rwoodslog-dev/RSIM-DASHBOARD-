@@ -95,7 +95,7 @@
      "color": "#22d04a",
      "text": "",
      "font": "RSC Titre",
-     "latch": false,
+     "latch": true,
      "key": "",
      "act": "",
      "when": "press"

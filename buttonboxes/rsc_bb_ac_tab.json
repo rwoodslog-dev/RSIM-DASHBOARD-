@@ -228,7 +228,7 @@
      "text": "DRS",
      "font": "RSC Titre",
      "color": "#ff8a1a",
-     "latch": false,
+     "latch": true,
      "key": "NUM4",
      "act": "",
      "when": "press"
@@ -670,7 +670,7 @@
      "font": "RSC Titre",
      "textSize": 70,
      "color": "#ff8a1a",
-     "latch": false,
+     "latch": true,
      "stretch": true,
      "key": "PGDN",
      "act": "",

@@ -855,6 +855,12 @@ const FB = (() => {
     test() { haptic("push"); sound("toggle"); }
   };
 })();
+function cutDeny(c) {
+  try { if (window.RSIMNative && RSIMNative.vibrate) { RSIMNative.vibrate(40); setTimeout(() => RSIMNative.vibrate(40), 110); } else if (navigator.vibrate) navigator.vibrate([40, 70, 40]); } catch (e) {}
+  let b = document.getElementById("cutT"); if (!b) { b = document.createElement("div"); b.id = "cutT";
+    b.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:70;background:rgba(0,0,0,.85);color:#ffd21a;border:2px solid #ffd21a;border-radius:14px;padding:10px 20px;font:800 20px 'Titillium Web',Rajdhani,sans-serif;pointer-events:none";
+    document.body.appendChild(b); }
+  b.textContent = "🔑 Contact coupé" + (c.text ? " · " + c.text : ""); b.style.display = "block"; clearTimeout(b.h); b.h = setTimeout(() => b.style.display = "none", 1100); }
 let swipe = null, shTap = null;
 cv.addEventListener("pointerdown", e => {
   longDone = false; if (!EMBED && !KIOSK && !LOCKED) pressT = setTimeout(() => { longDone = true; openMenu(); }, 700);
@@ -873,6 +879,8 @@ cv.addEventListener("pointerdown", e => {
     const gw = pg0.widgets.slice().reverse().find(q => (q.type === "gps" || q.type === "stagemap") && x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
     if (gw) gpsTap = { id: e.pointerId, w: gw, x, y };
     const w = RSIMC.hit(v.dsh, v.page, x, y);
+    const cutBy = w && RSIMC.cutBlocked ? RSIMC.cutBlocked(v.dsh, w) : null;          /* d310 : bouton bride par un coupe-contact sur OFF : rien n'est envoye */
+    if (cutBy) { clearTimeout(pressT); swipe = null; cutDeny(cutBy); return; }
     if (w) {
       clearTimeout(pressT); swipe = null; lastPress = { dash: v.dsh, x, y, t: performance.now() / 1000 };
       FB.press(w);                                   /* d299 : haptique + son selon le type de bouton (reglables dans le menu) */

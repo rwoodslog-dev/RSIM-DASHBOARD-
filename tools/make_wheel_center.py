@@ -1,16 +1,17 @@
 # -*- coding: utf-8 -*-
 """d298 : presets « Wheel Center » (telephone au centre du volant, iPhone 11 19,5:9) -> buttonboxes/rsc_wc_*.json
     python tools/make_wheel_center.py [dossier_sortie]"""
-import json, os, sys
+import json, os, re, sys
 DST = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'buttonboxes')
 sys.argv = ['x']; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_rsc_boxes as M
 from make_rsc_boxes import wid, RED, AMB, GRN, BLU, FONT
 W, H = 1000, 462
 FONDS = {"carbone_forge": "carbone_forge", "carbone_brillant": "carbone_brillant", "alu": "alu_brosse", "anodise": "anodise_noir", "carbone_mat": "carbone_mat", "titane": "titane"}
+LATCHY = re.compile(r"pit|limit|phare|light|essuie|wiper|warning|feux|drs|ventil", re.I)   # d310 : restent allumes apres l'appui
 def k(): return {"key": "", "act": "", "when": "press"}
 def btn(model, x, y, s, color=RED, text="", ratio=1.0, **kw):
-    return wid("rscbtn", x, y, s * ratio, s, model=model, color=color, text=text, font=FONT, latch=False, **k(), **kw)
+    return wid("rscbtn", x, y, s * ratio, s, model=model, color=color, text=text, font=FONT, latch=bool(LATCHY.search(model + " " + text)), **k(), **kw)
 def side(out, x, models):
     """colonne de 3 boutons (pouces) : (model, couleur, ratio)"""
     s = 128; gap = (H - 3 * s) / 4
