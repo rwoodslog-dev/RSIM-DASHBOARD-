@@ -32,6 +32,12 @@ def knob(cx, cy, s, model, color, fn, pos=6):
     return wid("rscbtn", cx - s / 2, cy - s / 2, s, s, model=model, color=color, text="", font=FONT, latch=True, positions=pos, key=K.get(fn, ""), act="", when="press")
 
 
+def roll(cx, cy, w, h, var, plus, minus, lo=1, hi=3):
+    """molette a rouleau : haut = +1 (touche plus), bas = -1 (touche moins) ; compte la valeur (cases ABS / TC)"""
+    return wid("dial", cx - w / 2, cy - h / 2, w, h, roller=True, field=var, var=var, min=lo, max=hi, wrap=True, plate=False, text="", color="#ffffff",
+               keyPlus=K[plus], keyMinus=K[minus], key="")
+
+
 def lab(cx, cy, w, t, h=34, model="etiquette"):
     return wid("rsctrim", cx - w / 2, cy - h / 2, w, h, model=model, text=t, font=FONT, textSize=100)
 
@@ -49,19 +55,19 @@ def dash(did, name, fond, light, widgets, note):
 def skoda():
     N[0] = 0; S = 84; o = []
     o += logo(500, 150, 92, "skoda")
-    o += [knob(345, 62, 92, "molette_noire", WHT, "ESSUIE", 4), lab(345, 128, 120, "ESSUIE"),
-          knob(655, 62, 92, "molette_noire", WHT, "PHARES", 3), lab(655, 128, 120, "PHARES")]
+    o += [roll(345, 62, 54, 104, "sct", "SCT+", "SCT-"), lab(345, 134, 110, "SCT"),
+          roll(655, 62, 54, 104, "abs", "ABS+", "ABS-"), lab(655, 134, 110, "ABS")]
     o += [btn(110, 80, S, "rond_rouge", YEL, "CLIGNO_G"), lab(215, 80, 110, "◀"),
           btn(890, 80, S, "rond_bleu", BLU, "CLIGNO_D"), lab(785, 80, 110, "▶")]
     o += [btn(110, 190, S, "rond_bleu", BLU, "PH. ROUTE", latch=True), lab(215, 236, 110, "PLEINS PH."),
           wid("rscbtn", 255, 172, 40, 40, model="b_carre", color=WHT, text="N", font=FONT, latch=False, stretch=True, key=K["N"], act="", when="press"),
           btn(890, 190, S, "rond_rouge", RED, "START"), lab(785, 236, 110, "START")]
-    o += [btn(200, 300, S, "rond_bleu", WHT, "SCT+"), lab(200, 360, 110, "SCT +"),
+    o += [btn(200, 300, S, "rond_bleu", WHT, "ESSUIE", latch=True), lab(200, 360, 110, "ESSUIE"),
           btn(500, 300, S + 6, "rond_rouge", RED, "FREIN_MAIN"), lab(500, 362, 140, "FREIN MAIN"),
-          btn(800, 300, S, "rond_bleu", WHT, "ABS+"), lab(800, 360, 110, "ABS +")]
-    o += [btn(300, 405, S - 6, "rond_vert", TEA, "SCT-"), lab(170, 412, 100, "SCT −"),
-          btn(700, 405, S - 6, "rond_vert", TEA, "ABS-"), lab(830, 412, 100, "ABS −")]
-    o += [btn(430, 425, 66, "rond_bleu", "#2a2d33", "R"), btn(570, 425, 66, "rond_rouge", YEL, "CARTO+")]
+          btn(800, 300, S, "rond_bleu", WHT, "PHARES", latch=True), lab(800, 360, 110, "PHARES")]
+    o += [btn(300, 405, S - 6, "rond_vert", TEA, "CARTO-"), lab(170, 412, 110, "CARTO −"),
+          btn(700, 405, S - 6, "rond_vert", TEA, "CARTO+"), lab(830, 412, 110, "CARTO +")]
+    o += [btn(430, 425, 66, "rond_bleu", "#2a2d33", "BB-"), btn(570, 425, 66, "rond_rouge", YEL, "BB+")]
     return dash("rsc_wc_replique_fabia", "Wheel Center · Réplique Fabia Rally2", "anodise_noir", 0.55, o,
                 "Disposition du volant Skoda Fabia Rally2 (ACR). Touches des box ACR de RSC. Logo : ajoute ton image sur la pastille.")
 
@@ -86,16 +92,18 @@ def polo():
 def i20():
     N[0] = 0; S = 76; G = "#30343a"; o = []
     o += logo(500, 330, 70, "hyundai", oval=True)
-    o += [knob(265, 70, 96, "molette_noire", WHT, "ESSUIE", 4), lab(150, 60, 110, "WIPER"),
+    o += [roll(40, 85, 50, 120, "sct", "SCT+", "SCT-"), lab(40, 165, 70, "SCT"),
+          roll(960, 85, 50, 120, "abs", "ABS+", "ABS-"), lab(960, 165, 70, "ABS"),
+          knob(265, 70, 96, "molette_noire", WHT, "ESSUIE", 4), lab(150, 60, 110, "WIPER"),
           knob(735, 70, 96, "molette_noire", WHT, "PHARES", 3), lab(850, 60, 110, "LIGHT")]
     o += [btn(300, 195, S, "rond_bleu", G, "CLIGNO_G"), lab(380, 195, 70, "◀"),
           btn(700, 195, S, "rond_bleu", G, "CLIGNO_D"), lab(620, 195, 70, "▶")]
-    o += [btn(95, 205, S, "rond_bleu", G, "SCT+"), lab(95, 260, 120, "LAUNCH"),
-          btn(905, 205, S, "rond_bleu", G, "PH. ROUTE", latch=False), lab(905, 260, 120, "FLASH")]
+    o += [btn(95, 225, S, "rond_bleu", G, "CARTO+"), lab(95, 280, 120, "LAUNCH"),
+          btn(905, 225, S, "rond_bleu", G, "PH. ROUTE", latch=False), lab(905, 280, 120, "FLASH")]
     o += [btn(305, 290, S + 4, "start_noir", RED, "START"), lab(305, 352, 110, "START"),
-          btn(695, 290, S, "rond_bleu", G, "ABS+"), lab(695, 352, 110, "ABS +")]
-    o += [btn(120, 330, S, "rond_bleu", G, "SCT-"), lab(120, 385, 100, "RPM"),
-          btn(880, 330, S, "rond_bleu", G, "ABS-"), lab(880, 385, 100, "SHIFT")]
+          btn(695, 290, S, "rond_bleu", G, "BB-"), lab(695, 352, 110, "BB −")]
+    o += [btn(150, 328, S, "rond_bleu", G, "CARTO-"), lab(150, 380, 100, "RPM"),
+          btn(850, 328, S, "rond_bleu", G, "BB+"), lab(850, 380, 100, "SHIFT")]
     o += [btn(330, 420, S - 6, "rond_bleu", G, "FREIN_MAIN"), lab(220, 425, 120, "ALARM"),
           btn(670, 420, S - 6, "rond_bleu", G, "N"), lab(780, 425, 120, "HORN")]
     return dash("rsc_wc_replique_i20", "Wheel Center · Réplique i20 N Rally2", "anodise_noir", 0.45, o,

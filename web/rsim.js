@@ -1978,7 +1978,27 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
   };
 
   /* ---- selecteur rotatif (molette TC / ABS / MAP) : affiche la position de la donnee ---- */
+  /* d312 : molette a rouleau (pouce haut / bas) facon volant de rallye : haut = +1, bas = -1 */
+  function roller(c, w, d, t) {
+    const x = w.x, y = w.y, W = w.w, H = w.h, loc = RSIMC.ctr ? RSIMC.ctr.get(w.var || w.id, 0) : 0;
+    if (w._rv == null) w._rv = loc; w._rv += (loc - w._rv) * 0.25;                         // le rouleau tourne quand la valeur change
+    const r = Math.min(W * 0.2, 14);
+    c.save(); c.fillStyle = "#050506"; c.strokeStyle = "rgba(255,255,255,0.08)"; c.lineWidth = 2;
+    c.beginPath(); if (c.roundRect) c.roundRect(x, y, W, H, r); else c.rect(x, y, W, H); c.fill(); c.stroke();   // logement
+    const ix = x + W * 0.14, iw = W * 0.72, iy = y + H * 0.06, ih = H * 0.88;
+    c.beginPath(); if (c.roundRect) c.roundRect(ix, iy, iw, ih, r * 0.6); else c.rect(ix, iy, iw, ih); c.clip();
+    const g = c.createLinearGradient(ix, 0, ix + iw, 0); g.addColorStop(0, "#08090a"); g.addColorStop(0.45, "#3a3d42"); g.addColorStop(0.55, "#2e3135"); g.addColorStop(1, "#08090a");
+    c.fillStyle = g; c.fillRect(ix, iy, iw, ih);
+    const sp = Math.max(6, ih / 14), off = ((w._rv * sp * 2.3) % sp + sp) % sp;            // stries horizontales (vues en perspective sur le cylindre)
+    for (let yy = iy - sp + off; yy < iy + ih + sp; yy += sp) { const k = (yy - iy) / ih, f = Math.sin(Math.max(0, Math.min(1, k)) * Math.PI);
+      c.fillStyle = "rgba(0,0,0," + (0.75 * f) + ")"; c.fillRect(ix, yy, iw, Math.max(1.5, sp * 0.32 * f));
+      c.fillStyle = "rgba(255,255,255," + (0.10 * f) + ")"; c.fillRect(ix, yy + sp * 0.34 * f, iw, 1); }
+    const sh = c.createLinearGradient(0, iy, 0, iy + ih); sh.addColorStop(0, "rgba(0,0,0,0.85)"); sh.addColorStop(0.22, "rgba(0,0,0,0)"); sh.addColorStop(0.78, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,0,0.85)");
+    c.fillStyle = sh; c.fillRect(ix, iy, iw, ih); c.restore();
+    if (w._flash && performance.now() - w._flash.t < 220) { c.save(); c.fillStyle = "rgba(255,255,255,0.12)"; const up = w._flash.up; c.fillRect(x, up ? y : y + H / 2, W, H / 2); c.restore(); }
+  }
   R.dial = (c, w, d, t) => {
+    if (w.roller) return roller(c, w, d, t);
     const cx = w.x + w.w / 2, bh = w.plate ? w.h - (w.size || 18) * 1.9 : w.h, cy = w.y + bh / 2, R0 = Math.min(w.w, bh) / 2 - 4;
     const gv = val(d, w.field || "tc"), loc = RSIMC.ctr ? RSIMC.ctr.get(w.var || w.id, null) : null;
     const v = (isNil(gv) || (w._setAt && performance.now() - w._setAt < 1500)) && loc !== null ? loc : gv;   // touche : la molette tourne tout de suite (puis suit le jeu)
@@ -2665,9 +2685,12 @@ window.RSIM = { W, H, FAMILIES, drawWaiting };
       if (phase !== "down") return [];
       const lo = +w.min || 0, hi = w.max === undefined || w.max === "" ? 12 : +w.max, k = w.var || w.id, up = (w._tapSide || 1) > 0;
       const gv = val(d || {}, w.field || "tc"), cur = !isNil(gv) && !(w._setAt && performance.now() - w._setAt < 1500) ? +gv : RSIMC.ctr.get(k, lo);
-      RSIMC.ctr.set(k, Math.max(lo, Math.min(hi, cur + (up ? 1 : -1)))); w._setAt = performance.now();
+      let nv = cur + (up ? 1 : -1); nv = w.wrap ? (nv > hi ? lo : nv < lo ? hi : nv) : Math.max(lo, Math.min(hi, nv));   /* d312 : boucle (ACR 1-2-3-1) */
+      RSIMC.ctr.set(k, nv); w._setAt = performance.now(); w._flash = { t: performance.now(), up };
       const ky = up ? (combo(w, "Plus") || combo(w)) : combo(w, "Minus");
-      return ky ? ["key:" + ky] : [];
+      const out = ky ? ["key:" + ky] : [];
+      if (/^(abs|tc|sct|map)$/.test(w.var || "")) out.push("ctr:" + w.var + ":set:" + nv);   // les cases ABS / TC du dash suivent
+      return out;
     }
     const act = w.act || (w.action ? (w.action.startsWith("key:") ? "key" : w.action) : "key");
     if (!w.act && w.action && w.action.startsWith("key:") && !w.key) w.key = w.action.slice(4);

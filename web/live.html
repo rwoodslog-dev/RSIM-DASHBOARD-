@@ -894,7 +894,7 @@ cv.addEventListener("pointerdown", e => {
         return; }
       if (w.type === "stick") { stickG[e.pointerId] = w; stickMove(w, x, y); return; }
       w._tapL = RSIMC.local ? RSIMC.local(w, x, y) : [x, y];                            // point touche dans le repere de l'element (boitier chrono)
-      if (w.type === "dial") { const [lx] = w._tapL; w._tapSide = lx >= w.x + w.w / 2 ? 1 : -1; }   // molette : cote touche
+      if (w.type === "dial") { const [lx, ly] = w._tapL; w._tapSide = w.roller ? (ly < w.y + w.h / 2 ? 1 : -1) : lx >= w.x + w.w / 2 ? 1 : -1; }   /* d312 : rouleau : haut / bas */   // molette : cote touche
       w._down = true; held[e.pointerId] = w;
       const acts = RSIMC.pressActions(w, "down", frame); acts.forEach(a => localOr(a, v));
       if (w.when === "repeat" && acts.length) { clearInterval(w._rep); const t0 = performance.now();      /* appui « repete » : la touche part en rafale tant qu'on reste appuye */
