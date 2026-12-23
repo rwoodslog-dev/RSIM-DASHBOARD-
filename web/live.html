@@ -8,6 +8,8 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
+<script>/* d296 : raccourci « ecran d'accueil » (iPhone/Safari) = CET appareil, sinon il rouvrait l'ancien accueil */
+try { const _d = new URLSearchParams(location.search).get("dev"); if (_d) document.querySelector('link[rel="manifest"]').href = "/device.webmanifest?dev=" + encodeURIComponent(_d); } catch (e) {}</script>
 <title>RSC Dashboard</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }

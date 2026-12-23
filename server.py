@@ -1111,7 +1111,7 @@ def make_handler(st):
         def do_GET(self):
             p = urlparse(self.path).path
             if p in ("/", "/index.html"):
-                return self.static("dash_home.html" if LITE and os.path.isfile(os.path.join(WEB, "dash_home.html")) else "index.html")
+                return self.static("index.html")          # d296 : plus jamais l'ancien accueil (dash_home) a la racine
             if p in ("/admin", "/hub"):                   # d289 : ancienne interface retiree -> nouvelle interface
                 self.send_response(302)
                 self.send_header("Location", "/pc.html")
@@ -1132,7 +1132,7 @@ def make_handler(st):
             if p == "/device.webmanifest":                 # raccourci ecran d'accueil qui rouvre CET appareil
                 code = re.sub(r"\W", "", (parse_qs(urlparse(self.path).query).get("dev") or [""])[0])[:12]
                 dv = st.devs.get(code) or {}
-                man = {"name": "RSIM " + (dv.get("name") or code), "short_name": "RSIM " + code, "start_url": "/device.html?dev=" + code,
+                man = {"name": "RSIM " + (dv.get("name") or code), "short_name": "RSIM " + code, "start_url": "/live.html?dev=" + code,
                        "scope": "/", "display": "fullscreen", "orientation": "any", "background_color": "#000000", "theme_color": "#000000",
                        "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
                 return self.send(200, json.dumps(man).encode(), "application/manifest+json")
